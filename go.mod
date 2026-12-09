@@ -5,11 +5,13 @@ go 1.27
 require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/luminyra/cask v0.2.0
+	github.com/luminyra/conc v0.1.0
 	github.com/luminyra/conf v0.1.1
 	github.com/luminyra/dove/outbox v0.1.0
 	github.com/luminyra/errs v0.1.0
 	github.com/luminyra/trans v0.3.0
 	github.com/luminyra/veto v0.1.0
+	golang.org/x/crypto v0.57.0
 )
 
 require (
@@ -19,7 +21,6 @@ require (
 	github.com/luminyra/cask/caskvet v0.1.0 // indirect
 	github.com/luminyra/codec v0.2.0 // indirect
 	github.com/luminyra/coll v0.1.0 // indirect
-	github.com/luminyra/conc v0.1.0 // indirect
 	github.com/luminyra/dove v0.1.0 // indirect
 	github.com/luminyra/fp v0.2.0 // indirect
 	github.com/luminyra/memo v0.1.1 // indirect
@@ -28,7 +29,8 @@ require (
 	github.com/luminyra/tick v0.1.1 // indirect
 	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/text v0.41.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/text v0.42.0 // indirect
 	golang.org/x/tools v0.53.0 // indirect
 )
 
