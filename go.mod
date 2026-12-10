@@ -9,6 +9,7 @@ require (
 	github.com/luminyra/conf v0.1.1
 	github.com/luminyra/dove/outbox v0.1.0
 	github.com/luminyra/errs v0.1.0
+	github.com/luminyra/tick v0.1.1
 	github.com/luminyra/trans v0.3.0
 	github.com/luminyra/trans/proto v0.3.0
 	github.com/luminyra/trans/rest v0.1.2
@@ -32,7 +33,6 @@ require (
 	github.com/luminyra/memo v0.1.1 // indirect
 	github.com/luminyra/resil v0.3.1 // indirect
 	github.com/luminyra/rx v0.2.0 // indirect
-	github.com/luminyra/tick v0.1.1 // indirect
 	github.com/luminyra/trans/rpc v0.3.0 // indirect
 	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/net v0.63.0 // indirect
