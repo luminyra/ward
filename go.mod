@@ -33,6 +33,7 @@ require (
 	github.com/luminyra/memo v0.1.1 // indirect
 	github.com/luminyra/resil v0.3.1 // indirect
 	github.com/luminyra/rx v0.2.0 // indirect
+	github.com/luminyra/seal v0.2.0
 	github.com/luminyra/trans/rpc v0.3.0 // indirect
 	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/net v0.63.0 // indirect

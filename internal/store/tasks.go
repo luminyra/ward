@@ -71,3 +71,12 @@ func (s *Store) Cleanup(ctx context.Context, now time.Time, lockoutWindow, audit
 		return err
 	})
 }
+
+// LockKeysEncryptedByPrevious returns the rows that still use key slot 1.
+func (s *Store) LockKeysEncryptedByPrevious(ctx context.Context) ([]SigningKey, error) {
+	return s.DB.List[SigningKey](ctx, `
+		SELECT * FROM signing_keys
+		WHERE substring(private_enc FROM 2 FOR 1) = decode('01', 'hex')
+		FOR UPDATE
+	`)
+}

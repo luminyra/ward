@@ -28,9 +28,9 @@ caskvet: ## Check transaction context propagation
 test: ## Run unit tests
 	$(GO) test -count=1 ./...
 
-cover: ## Check statement coverage with the race detector
+cover: ## Check unit and integration statement coverage with the race detector
 	@set -eu; out=$$(mktemp); source=$$(mktemp); trap 'rm -f "$$out" "$$source"' EXIT; \
-	$(GO) test -race -count=1 -shuffle=on -coverprofile="$$out" ./...; \
+	./deploy/integration.sh "$(GO)" -shuffle=on -coverprofile="$$out"; \
 	awk '!/\.pb\.go:/' "$$out" > "$$source"; \
 	$(GO) tool cover -func="$$source" | awk -v min="$(COVER_MIN)" '/^total:/ { print "source coverage: " $$NF " (minimum " min "%)"; found = 1; pass = $$NF+0 >= min } END { exit !(found && pass) }'
 
