@@ -30,7 +30,7 @@ test: ## Run unit tests
 
 cover: ## Check unit and integration statement coverage with the race detector
 	@set -eu; out=$$(mktemp); source=$$(mktemp); trap 'rm -f "$$out" "$$source"' EXIT; \
-	./deploy/integration.sh "$(GO)" -shuffle=on -coverprofile="$$out"; \
+	./deploy/integration.sh "$(GO)" -shuffle=on -coverpkg=./... -coverprofile="$$out"; \
 	awk '!/\.pb\.go:/' "$$out" > "$$source"; \
 	$(GO) tool cover -func="$$source" | awk -v min="$(COVER_MIN)" '/^total:/ { print "source coverage: " $$NF " (minimum " min "%)"; found = 1; pass = $$NF+0 >= min } END { exit !(found && pass) }'
 

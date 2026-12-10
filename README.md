@@ -41,6 +41,7 @@ module. Generated files belong in `api/ward/v1`.
 | `WARD_DATABASE_URL` | Required | PostgreSQL data source |
 | `WARD_ISSUER` | Required | HTTPS issuer URL. Loopback HTTP is accepted for tests. |
 | `WARD_AUDIENCE` | `api` | Comma-separated accepted audiences |
+| `WARD_FIRST_PARTY_CLIENT_ID` | `ward` | Client ID included in user access tokens |
 | `WARD_KEK` | Required | Base64-encoded 32-byte encryption key |
 | `WARD_KEK_PREVIOUS` | Empty | Previous encryption key during a rotation |
 | `WARD_HTTP_ADDR` | `:8080` | HTTP listener |

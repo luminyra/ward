@@ -15,27 +15,28 @@ import (
 
 // Config defines how ward serves requests and connects to its dependencies.
 type Config struct {
-	DatabaseURL       string        `env:"DATABASE_URL" secret:"true"`
-	Issuer            string        `env:"ISSUER"`
-	Audience          []string      `env:"AUDIENCE" default:"api"`
-	KEK               string        `env:"KEK" secret:"true"`
-	KEKPrevious       string        `env:"KEK_PREVIOUS" secret:"true"`
-	HTTPAddr          string        `env:"HTTP_ADDR" default:":8080"`
-	GRPCAddr          string        `env:"GRPC_ADDR" default:":9090"`
-	NATSURL           string        `env:"NATS_URL" secret:"true"`
-	ConsulAddr        string        `env:"CONSUL_ADDR"`
-	SigningAlg        string        `env:"SIGNING_ALG" default:"EdDSA"`
-	AccessTTL         time.Duration `env:"ACCESS_TTL" default:"15m"`
-	SessionIdle       time.Duration `env:"SESSION_IDLE" default:"336h"`
-	SessionMax        time.Duration `env:"SESSION_MAX" default:"720h"`
-	LockoutThreshold  int           `env:"LOCKOUT_THRESHOLD" default:"5"`
-	LockoutWindow     time.Duration `env:"LOCKOUT_WINDOW" default:"15m"`
-	LockoutDuration   time.Duration `env:"LOCKOUT_DURATION" default:"15m"`
-	AuthRate          float64       `env:"AUTH_RATE" default:"50"`
-	AuthBurst         int           `env:"AUTH_BURST" default:"100"`
-	AuditRetention    time.Duration `env:"AUDIT_RETENTION" default:"8760h"`
-	BootstrapEmail    string        `env:"BOOTSTRAP_EMAIL"`
-	BootstrapPassword string        `env:"BOOTSTRAP_PASSWORD" secret:"true"`
+	DatabaseURL        string        `env:"DATABASE_URL" secret:"true"`
+	Issuer             string        `env:"ISSUER"`
+	Audience           []string      `env:"AUDIENCE" default:"api"`
+	FirstPartyClientID string        `env:"FIRST_PARTY_CLIENT_ID" default:"ward"`
+	KEK                string        `env:"KEK" secret:"true"`
+	KEKPrevious        string        `env:"KEK_PREVIOUS" secret:"true"`
+	HTTPAddr           string        `env:"HTTP_ADDR" default:":8080"`
+	GRPCAddr           string        `env:"GRPC_ADDR" default:":9090"`
+	NATSURL            string        `env:"NATS_URL" secret:"true"`
+	ConsulAddr         string        `env:"CONSUL_ADDR"`
+	SigningAlg         string        `env:"SIGNING_ALG" default:"EdDSA"`
+	AccessTTL          time.Duration `env:"ACCESS_TTL" default:"15m"`
+	SessionIdle        time.Duration `env:"SESSION_IDLE" default:"336h"`
+	SessionMax         time.Duration `env:"SESSION_MAX" default:"720h"`
+	LockoutThreshold   int           `env:"LOCKOUT_THRESHOLD" default:"5"`
+	LockoutWindow      time.Duration `env:"LOCKOUT_WINDOW" default:"15m"`
+	LockoutDuration    time.Duration `env:"LOCKOUT_DURATION" default:"15m"`
+	AuthRate           float64       `env:"AUTH_RATE" default:"50"`
+	AuthBurst          int           `env:"AUTH_BURST" default:"100"`
+	AuditRetention     time.Duration `env:"AUDIT_RETENTION" default:"8760h"`
+	BootstrapEmail     string        `env:"BOOTSTRAP_EMAIL"`
+	BootstrapPassword  string        `env:"BOOTSTRAP_PASSWORD" secret:"true"`
 }
 
 // Load reads the WARD_ environment and applies the configuration defaults.
