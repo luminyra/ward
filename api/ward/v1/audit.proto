@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package ward.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "trans/v1/access.proto";
+
+option go_package = "github.com/luminyra/ward/api/ward/v1;wardv1";
+
+service AuditService {
+  rpc ListAuditEvents(ListAuditEventsRequest) returns (ListAuditEventsResponse) {
+    option (google.api.http) = {get: "/v1/tenants/{tenant_id}/auditEvents"};
+    option (trans.v1.access) = {
+      scopes: ["ward.audit.read"]
+    };
+  }
+}
+
+message ListAuditEventsRequest {
+  string tenant_id = 1;
+  string actor_id = 2;
+  string action = 3;
+  google.protobuf.Timestamp since = 4;
+  google.protobuf.Timestamp until = 5;
+  int32 page_size = 6;
+  string page_token = 7;
+  string order_by = 8;
+}
+
+message AuditEvent {
+  string id = 1;
+  string tenant_id = 2;
+  string actor_kind = 3;
+  string actor_id = 4;
+  string action = 5;
+  string target_kind = 6;
+  string target_id = 7;
+  string outcome = 8;
+  string ip = 9;
+  google.protobuf.Struct detail = 10;
+  google.protobuf.Timestamp created_at = 11;
+}
+
+message ListAuditEventsResponse {
+  repeated AuditEvent events = 1;
+  string next_page_token = 2;
+}

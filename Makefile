@@ -2,7 +2,7 @@ GO ?= go
 BUF ?= buf
 COVER_MIN ?= 90
 
-export GOWORK := off
+export GOWORK ?= off
 
 .DEFAULT_GOAL := help
 .PHONY: help generate fmt fmt-check vet caskvet test cover check integration run
@@ -11,7 +11,7 @@ help: ## List the available targets
 	@awk 'BEGIN { FS = ":.*## " } /^[a-z-]+:.*## / { printf "  %-12s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 
 generate: ## Generate Go and gateway bindings
-	$(BUF) generate
+	sh scripts/generate.sh "$(GO)" "$(BUF)"
 
 fmt: ## Format Go source files
 	gofmt -w .
@@ -29,9 +29,10 @@ test: ## Run unit tests
 	$(GO) test -count=1 ./...
 
 cover: ## Check statement coverage with the race detector
-	@set -eu; out=$$(mktemp); trap 'unlink "$$out"' EXIT; \
+	@set -eu; out=$$(mktemp); source=$$(mktemp); trap 'rm -f "$$out" "$$source"' EXIT; \
 	$(GO) test -race -count=1 -shuffle=on -coverprofile="$$out" ./...; \
-	$(GO) tool cover -func="$$out" | awk -v min="$(COVER_MIN)" '/^total:/ { print "coverage: " $$NF " (minimum " min "%)"; found = 1; pass = $$NF+0 >= min } END { exit !(found && pass) }'
+	awk '!/\.pb\.go:/' "$$out" > "$$source"; \
+	$(GO) tool cover -func="$$source" | awk -v min="$(COVER_MIN)" '/^total:/ { print "source coverage: " $$NF " (minimum " min "%)"; found = 1; pass = $$NF+0 >= min } END { exit !(found && pass) }'
 
 check: fmt-check vet caskvet test cover ## Run lint, tests, and coverage
 

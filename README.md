@@ -27,6 +27,11 @@ make integration
 loopback ports. At this stage it verifies the database migration. The
 Compose project, containers, and volumes are removed when the check ends.
 
+With Buf installed and the required trans proto release available, run
+`make generate` from the ward checkout. Buf reads Google APIs from the
+locked registry dependency and trans annotations from the published Go
+module. Generated files belong in `api/ward/v1`.
+
 <p align="center"><a href="https://images.luminyra.dev/luminyra/github/ward/demo.webp"><img src="https://images.luminyra.dev/luminyra/github/ward/demo.webp" alt="A login with tenant, email, and password yields a 15-minute access token with tenant and scopes. Each service verifies it through JWKS." width="760"></a></p>
 
 ## Configuration

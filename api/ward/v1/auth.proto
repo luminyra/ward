@@ -1,0 +1,57 @@
+syntax = "proto3";
+
+package ward.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/empty.proto";
+import "trans/v1/access.proto";
+
+option go_package = "github.com/luminyra/ward/api/ward/v1;wardv1";
+
+// AuthService issues and revokes credentials for a user session.
+service AuthService {
+  rpc Login(LoginRequest) returns (Tokens) {
+    option (google.api.http) = {
+      post: "/v1/auth:login"
+      body: "*"
+    };
+    option (trans.v1.access) = {public: true};
+  }
+
+  rpc Refresh(RefreshRequest) returns (Tokens) {
+    option (google.api.http) = {
+      post: "/v1/auth:refresh"
+      body: "*"
+    };
+    option (trans.v1.access) = {public: true};
+  }
+
+  rpc Logout(LogoutRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/v1/auth:logout"
+      body: "*"
+    };
+    option (trans.v1.access) = {public: true};
+  }
+}
+
+message LoginRequest {
+  string tenant = 1;
+  string email = 2;
+  string password = 3;
+}
+
+message RefreshRequest {
+  string refresh_token = 1;
+}
+
+message LogoutRequest {
+  string refresh_token = 1;
+}
+
+message Tokens {
+  string access_token = 1;
+  string refresh_token = 2;
+  int32 expires_in = 3;
+  bool password_change_required = 4;
+}

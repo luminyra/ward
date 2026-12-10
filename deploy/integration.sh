@@ -7,7 +7,7 @@ go_bin=${1:-go}
 project=ward-integration-$(openssl rand -hex 6)
 WARD_POSTGRES_PASSWORD=$(openssl rand -hex 24)
 export WARD_POSTGRES_PASSWORD
-export GOWORK=off
+export GOWORK=${GOWORK:-off}
 
 compose() {
     docker compose --project-name "$project" --file deploy/compose.yaml "$@"
