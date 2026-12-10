@@ -393,3 +393,62 @@ func TestClientGrant(t *testing.T) {
 		t.Fatal("client grant disclosed the tenant state")
 	}
 }
+
+func TestMePasswordAndSessions(t *testing.T) {
+	f := authFixture(t, 20)
+	m := NewMe(f.service)
+	tokens := f.login(t)
+	outside := f.login(t)
+	ctx, err := f.verifier.Authenticate(t.Context(), "Bearer "+tokens.GetAccessToken())
+	if err != nil {
+		t.Fatal("cannot authenticate the current session")
+	}
+	user, err := m.GetMe(ctx, &wardv1.GetMeRequest{})
+	if err != nil || user.GetId() != f.user.ID.String() || !user.GetMustChangePassword() {
+		t.Fatal("initial credential did not reach GetMe")
+	}
+	if _, err := m.GetMe(t.Context(), &wardv1.GetMeRequest{}); !errors.Is(err, invalidCredentials) {
+		t.Fatal("missing claims reached GetMe")
+	}
+	if _, err := m.ChangePassword(ctx, &wardv1.ChangePasswordRequest{CurrentPassword: "wrong-fixture-current", NewPassword: "new-fixture-password"}); !errors.Is(err, invalidCredentials) {
+		t.Fatal("incorrect current password passed")
+	}
+	if _, err := m.ChangePassword(ctx, &wardv1.ChangePasswordRequest{CurrentPassword: fixturePassword, NewPassword: f.user.Email}); err == nil {
+		t.Fatal("email address was accepted as a password")
+	}
+	if _, err := m.ChangePassword(ctx, &wardv1.ChangePasswordRequest{CurrentPassword: fixturePassword, NewPassword: "new-fixture-password"}); err != nil {
+		t.Fatal("fixture password change failed")
+	}
+	if _, err := f.service.Refresh(t.Context(), &wardv1.RefreshRequest{RefreshToken: outside.GetRefreshToken()}); !errors.Is(err, invalidCredentials) {
+		t.Fatal("password change preserved another session")
+	}
+	fresh, err := f.service.Refresh(t.Context(), &wardv1.RefreshRequest{RefreshToken: tokens.GetRefreshToken()})
+	if err != nil || fresh.GetPasswordChangeRequired() {
+		t.Fatal("password change revoked the current session")
+	}
+	page, err := m.ListMySessions(ctx, &wardv1.ListMySessionsRequest{PageSize: 1, OrderBy: "created"})
+	if err != nil || len(page.GetSessions()) != 1 || page.GetNextPageToken() == "" {
+		t.Fatal("self-service session pagination failed")
+	}
+	next, err := m.ListMySessions(ctx, &wardv1.ListMySessionsRequest{PageSize: 1, OrderBy: "created", PageToken: page.GetNextPageToken()})
+	if err != nil || len(next.GetSessions()) != 1 || next.GetSessions()[0].GetId() == page.GetSessions()[0].GetId() {
+		t.Fatal("self-service page cursor did not advance")
+	}
+	if _, err := m.ListMySessions(ctx, &wardv1.ListMySessionsRequest{PageToken: "bad-fixture-cursor"}); !errors.Is(err, errOperation) {
+		t.Fatal("list operation leaked a cursor decoder error")
+	}
+	if _, err := m.RevokeMySession(ctx, &wardv1.RevokeMySessionRequest{Id: "bad-fixture-id"}); !errors.Is(err, notFound) {
+		t.Fatal("malformed session ID was not handled")
+	}
+	if _, err := m.RevokeMySession(ctx, &wardv1.RevokeMySessionRequest{Id: uuid.NewV7().String()}); !errors.Is(err, notFound) {
+		t.Fatal("unknown session was not handled")
+	}
+	for _, session := range []*wardv1.Session{page.GetSessions()[0], next.GetSessions()[0]} {
+		if _, err := m.RevokeMySession(ctx, &wardv1.RevokeMySessionRequest{Id: session.GetId()}); err != nil {
+			t.Fatal("owner could not revoke their session")
+		}
+	}
+	if _, err := f.service.Refresh(t.Context(), &wardv1.RefreshRequest{RefreshToken: fresh.GetRefreshToken()}); !errors.Is(err, invalidCredentials) {
+		t.Fatal("self-service revoke preserved its refresh token")
+	}
+}

@@ -2,13 +2,17 @@ package auth
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"slices"
 	"testing"
+	"time"
 	"uuid"
 
+	"github.com/luminyra/seal"
+	wardv1 "github.com/luminyra/ward/api/ward/v1"
 	"github.com/luminyra/ward/internal/store"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
@@ -57,5 +61,40 @@ func TestRequestMetadata(t *testing.T) {
 		if requestIP(peer.NewContext(context.Background(), invalid)) != nil {
 			t.Fatal("invalid peer address became a session IP")
 		}
+	}
+}
+
+func TestMeIdentity(t *testing.T) {
+	m := NewMe(nil)
+	for _, tt := range []struct {
+		ctx context.Context
+		err error
+	}{
+		{t.Context(), invalidCredentials},
+		{seal.WithClaims(t.Context(), &seal.Claims{}), notFound},
+		{seal.WithClaims(t.Context(), &seal.Claims{Raw: map[string]json.RawMessage{"kind": json.RawMessage(`"user"`)}}), invalidCredentials},
+	} {
+		if _, err := m.GetMe(tt.ctx, &wardv1.GetMeRequest{}); !errors.Is(err, tt.err) {
+			t.Fatal("identity did not fail before reading user data")
+		}
+		if _, err := m.ChangePassword(tt.ctx, &wardv1.ChangePasswordRequest{}); !errors.Is(err, tt.err) {
+			t.Fatal("identity did not fail before changing a password")
+		}
+		if _, err := m.ListMySessions(tt.ctx, &wardv1.ListMySessionsRequest{}); !errors.Is(err, tt.err) {
+			t.Fatal("identity did not fail before listing sessions")
+		}
+		if _, err := m.RevokeMySession(tt.ctx, &wardv1.RevokeMySessionRequest{}); !errors.Is(err, tt.err) {
+			t.Fatal("identity did not fail before revoking a session")
+		}
+	}
+}
+
+func TestSessionMessage(t *testing.T) {
+	ip := "127.0.0.1"
+	now := time.Now()
+	reason := "logout"
+	session := sessionMessage(store.Session{IP: &ip, RevokedAt: &now, RevokeReason: &reason})
+	if session.GetIp() != ip || session.GetRevokeReason() != reason || !session.GetRevokedAt().AsTime().Equal(now) {
+		t.Fatal("session response lost its network or revocation state")
 	}
 }
