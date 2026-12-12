@@ -1,0 +1,13 @@
+package user
+
+import "errors"
+
+var (
+	// ErrEmailTaken reports that the app already has a user with the email
+	// address, compared case-insensitively.
+	ErrEmailTaken = errors.New("user: email address already registered")
+	// ErrNotFound reports that no user matches.
+	ErrNotFound = errors.New("user: not found")
+	// ErrInvalidToken reports an unknown, used or expired one-time token.
+	ErrInvalidToken = errors.New("user: invalid or expired token")
+)

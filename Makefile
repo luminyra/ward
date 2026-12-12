@@ -2,10 +2,13 @@ GO ?= go
 BUF ?= buf
 COVER_MIN ?= 90
 
-export GOWORK ?= off
+# Inside the Luminyra workspace, build against the local libraries in
+# ../go.work; a standalone checkout, such as CI, uses published versions.
+WORKSPACE := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../go.work)
+export GOWORK ?= $(if $(wildcard $(WORKSPACE)),$(WORKSPACE),off)
 
 .DEFAULT_GOAL := help
-.PHONY: help generate fmt fmt-check vet caskvet test cover check integration run
+.PHONY: help generate fmt fmt-check vet caskvet test cover check integration run image
 
 help: ## List the available targets
 	@awk 'BEGIN { FS = ":.*## " } /^[a-z-]+:.*## / { printf "  %-12s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -41,3 +44,6 @@ integration: ## Run integration tests in a disposable Compose project
 
 run: ## Run ward with configuration from the environment
 	$(GO) run ./cmd/ward
+
+image: ## Build the ward image from the workspace root, using go.work
+	docker build --build-arg GOPROXY="$$($(GO) env GOPROXY)" -f Dockerfile -t ward:dev ..

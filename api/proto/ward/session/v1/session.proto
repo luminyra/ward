@@ -1,0 +1,75 @@
+syntax = "proto3";
+
+package ward.session.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+import "trans/v1/access.proto";
+
+option go_package = "github.com/luminyra/ward/api/gen/go/ward/session/v1;sessionv1";
+
+// SessionService signs end users in and keeps them signed in. A browser
+// names the app in the X-Ward-App header; the app's backend sends
+// Authorization: Bearer <secret key> and should pass the end user's address
+// in X-Ward-Client-IP.
+//
+// Over HTTP from a browser, ward keeps the refresh token in an HttpOnly
+// cookie: responses leave refresh_token empty, and Refresh and Logout read
+// the cookie when the request omits the token.
+service SessionService {
+  // Login checks an email address and password. Unknown addresses, wrong
+  // passwords and disabled accounts fail the same way.
+  rpc Login(LoginRequest) returns (Tokens) {
+    option (google.api.http) = {
+      post: "/v1/sessions:login"
+      body: "*"
+    };
+    option (trans.v1.access) = {public: true};
+  }
+
+  // Refresh exchanges a refresh token for new tokens. Each refresh token
+  // works once: presenting a used one ends the whole session.
+  rpc Refresh(RefreshRequest) returns (Tokens) {
+    option (google.api.http) = {
+      post: "/v1/sessions:refresh"
+      body: "*"
+    };
+    option (trans.v1.access) = {public: true};
+  }
+
+  // Logout ends the session of a refresh token. Ending an unknown or ended
+  // session succeeds.
+  rpc Logout(LogoutRequest) returns (LogoutResponse) {
+    option (google.api.http) = {
+      post: "/v1/sessions:logout"
+      body: "*"
+    };
+    option (trans.v1.access) = {public: true};
+  }
+}
+
+message LoginRequest {
+  string email = 1;
+  string password = 2;
+}
+
+message RefreshRequest {
+  string refresh_token = 1;
+}
+
+message LogoutRequest {
+  string refresh_token = 1;
+}
+
+message LogoutResponse {}
+
+// Tokens is a signed-in session. The access token is a JWT for the app's
+// own API: its audience is the app ID, its subject the user ID. Verify it
+// with the keys at /.well-known/jwks.json.
+message Tokens {
+  string access_token = 1;
+  google.protobuf.Timestamp access_token_expire_time = 2;
+  // Empty for browsers, which get it as a cookie.
+  string refresh_token = 3;
+  google.protobuf.Timestamp refresh_token_expire_time = 4;
+}

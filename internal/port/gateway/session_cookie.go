@@ -1,0 +1,143 @@
+package gateway
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strconv"
+	"time"
+	"uuid"
+
+	"github.com/luminyra/ward/internal/port/rpc"
+)
+
+const (
+	loginPath   = "/v1/sessions:login"
+	refreshPath = "/v1/sessions:refresh"
+	logoutPath  = "/v1/sessions:logout"
+	// maxSessionBody bounds the session requests this wrapper reads.
+	maxSessionBody = 64 << 10
+)
+
+// CookieName names the cookie that holds an app's refresh token. The
+// __Host- prefix makes browsers keep it to ward's own host, over HTTPS,
+// for every path.
+func CookieName(appID uuid.UUID) string { return "__Host-ward_rt_" + appID.String() }
+
+// SessionCookies keeps browsers' refresh tokens in HttpOnly cookies, out of
+// reach of page scripts. For a browser call to SessionService, one that
+// names an app and sends no Authorization, it moves the refresh token from
+// the response body into the app's cookie, and from the cookie into the
+// body of Refresh and Logout requests that do not carry one. Logout and
+// rejected refreshes clear the cookie. Other requests pass through.
+//
+// The cookie is SameSite=Strict, so only pages on the same site as ward,
+// which all apps share, send it; the CORS check then holds those pages to
+// the origins the app allows.
+func SessionCookies(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		appID, err := uuid.Parse(r.Header.Get(rpc.AppHeader))
+		if r.Method != http.MethodPost || err != nil || r.Header.Get("Authorization") != "" ||
+			(r.URL.Path != loginPath && r.URL.Path != refreshPath && r.URL.Path != logoutPath) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		name := CookieName(appID)
+		if r.URL.Path != loginPath {
+			if err := fillRefreshToken(r, name); err != nil {
+				http.Error(w, "request body too large or not JSON", http.StatusBadRequest)
+				return
+			}
+		}
+		rec := &recorder{header: http.Header{}, status: http.StatusOK}
+		next.ServeHTTP(rec, r)
+		body := rec.body.Bytes()
+		switch {
+		case r.URL.Path == logoutPath && rec.status == http.StatusOK,
+			r.URL.Path == refreshPath && rec.status == http.StatusUnauthorized:
+			http.SetCookie(w, &http.Cookie{Name: name, Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+		case rec.status == http.StatusOK:
+			body = moveTokenToCookie(w, name, body)
+		}
+		for k, v := range rec.header { // Add, keeping the CORS headers already set.
+			w.Header()[k] = append(w.Header()[k], v...)
+		}
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		w.WriteHeader(rec.status)
+		_, _ = w.Write(body)
+	})
+}
+
+// fillRefreshToken puts the cookie's token into a request body that lacks
+// one. The body may be empty, as a browser's refresh often is.
+func fillRefreshToken(r *http.Request, cookieName string) error {
+	data, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, maxSessionBody))
+	if err != nil {
+		return err
+	}
+	fields := map[string]any{}
+	if len(bytes.TrimSpace(data)) > 0 {
+		if err := json.Unmarshal(data, &fields); err != nil {
+			return err
+		}
+	}
+	if token, _ := fields["refreshToken"].(string); token == "" {
+		if c, err := r.Cookie(cookieName); err == nil && c.Value != "" {
+			fields["refreshToken"] = c.Value
+		}
+	}
+	data, _ = json.Marshal(fields)
+	r.Body = io.NopCloser(bytes.NewReader(data))
+	r.ContentLength = int64(len(data))
+	r.Header.Set("Content-Length", strconv.Itoa(len(data)))
+	r.Header.Set("Content-Type", "application/json")
+	return nil
+}
+
+// moveTokenToCookie sets the cookie from a Tokens response and returns the
+// body without the refresh token.
+func moveTokenToCookie(w http.ResponseWriter, cookieName string, body []byte) []byte {
+	var tokens map[string]any
+	if err := json.Unmarshal(body, &tokens); err != nil {
+		return body
+	}
+	token, _ := tokens["refreshToken"].(string)
+	if token == "" {
+		return body
+	}
+	cookie := &http.Cookie{Name: cookieName, Value: token, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	if raw, _ := tokens["refreshTokenExpireTime"].(string); raw != "" {
+		if expires, err := time.Parse(time.RFC3339Nano, raw); err == nil {
+			cookie.MaxAge = max(int(time.Until(expires).Seconds()), 1)
+		}
+	}
+	http.SetCookie(w, cookie)
+	delete(tokens, "refreshToken")
+	out, err := json.Marshal(tokens)
+	if err != nil {
+		return body
+	}
+	return out
+}
+
+// recorder buffers a response so the wrapper can rewrite it.
+type recorder struct {
+	header http.Header
+	status int
+	body   bytes.Buffer
+	wrote  bool
+}
+
+func (r *recorder) Header() http.Header { return r.header }
+
+func (r *recorder) WriteHeader(status int) {
+	if !r.wrote {
+		r.status, r.wrote = status, true
+	}
+}
+
+func (r *recorder) Write(b []byte) (int, error) {
+	r.WriteHeader(http.StatusOK)
+	return r.body.Write(b)
+}

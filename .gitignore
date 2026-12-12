@@ -2,3 +2,4 @@
 .env.local
 /ward
 /coverage.out
+*.pem

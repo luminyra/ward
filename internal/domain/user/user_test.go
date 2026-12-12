@@ -1,0 +1,112 @@
+package user
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+	"uuid"
+
+	"github.com/luminyra/veto"
+)
+
+func reasons(t *testing.T, err error) []string {
+	t.Helper()
+	var ve *veto.Error
+	if !errors.As(err, &ve) {
+		t.Fatalf("got %v, want a veto error", err)
+	}
+	var out []string
+	for _, v := range ve.Violations {
+		out = append(out, v.Field+":"+v.Reason)
+	}
+	return out
+}
+
+func TestParseEmail(t *testing.T) {
+	e, err := ParseEmail("  Ada@Example.test ")
+	if err != nil || e.String() != "Ada@Example.test" {
+		t.Fatalf("ParseEmail kept %q, %v", e, err)
+	}
+	for _, bad := range []string{"", "   ", "not-an-address"} {
+		if _, err := ParseEmail(bad); err == nil {
+			t.Fatalf("ParseEmail(%q) accepted an invalid address", bad)
+		}
+	}
+}
+
+func TestPasswordPolicy(t *testing.T) {
+	email, _ := ParseEmail("person@example.org")
+	for _, value := range []string{
+		strings.Repeat("界", 12),
+		strings.Repeat("界", 128),
+		"long password with spaces",
+	} {
+		p, err := NewPassword(value, email)
+		if err != nil || p.Plain() != value {
+			t.Fatalf("valid password %q was rejected", value)
+		}
+	}
+	for _, tc := range []struct {
+		value  string
+		reason string
+	}{
+		{strings.Repeat("界", 11), "TOO_SHORT"},
+		{strings.Repeat("界", 129), "TOO_LONG"},
+		{"long enough\nwith control", "PRINTABLE"},
+		{"long enough\xff", "PRINTABLE"},
+		{"perſon@Example.org", "PASSWORD_EQUALS_EMAIL"},
+	} {
+		_, err := NewPassword(tc.value, email)
+		got := reasons(t, err)
+		if len(got) != 1 || got[0] != "password:"+tc.reason || strings.Contains(err.Error(), tc.value) {
+			t.Fatalf("%s: got %v", tc.reason, got)
+		}
+	}
+}
+
+func TestRegister(t *testing.T) {
+	email, _ := ParseEmail("ada@example.test")
+	id, appID, now := uuid.NewV7(), uuid.NewV7(), time.Now()
+	u, err := Register(id, appID, email, "  Ada  ", "hash", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.ID() != id || u.AppID() != appID || u.Email() != email || u.DisplayName() != "Ada" ||
+		u.PasswordHash() != "hash" || u.Status() != Active || u.EmailVerifiedAt() != nil || !u.CreatedAt().Equal(now) {
+		t.Fatal("Register did not keep its inputs")
+	}
+	if _, err := Register(id, appID, email, strings.Repeat("x", 101), "hash", now); err == nil {
+		t.Fatal("an overlong display name was accepted")
+	}
+	if _, err := Register(id, appID, email, "Ada", "", now); err == nil {
+		t.Fatal("a user without a password hash was created")
+	}
+}
+
+func TestUserLifecycle(t *testing.T) {
+	now := time.Now()
+	email, _ := ParseEmail("ada@example.com")
+	u, err := Register(uuid.NewV7(), uuid.NewV7(), email, "Ada", "hash", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !u.CanSignIn() || u.EmailVerified() {
+		t.Fatal("a new user should sign in with an unverified address")
+	}
+	u.VerifyEmail(now)
+	u.VerifyEmail(now.Add(time.Hour))
+	if !u.EmailVerified() || !u.EmailVerifiedAt().Equal(now) {
+		t.Fatal("the first verification time was not kept")
+	}
+	if err := u.ChangePassword(""); err == nil || u.PasswordHash() != "hash" {
+		t.Fatal("an empty hash replaced the password")
+	}
+	if err := u.ChangePassword("new"); err != nil || u.PasswordHash() != "new" {
+		t.Fatal("the password did not change")
+	}
+	disabled := Restore(u.ID(), u.AppID(), RestoreEmail("ada@example.com"), "Ada", "new", Disabled, nil, now)
+	if disabled.CanSignIn() || disabled.Email() != email || disabled.Status() != Disabled {
+		t.Fatal("Restore did not keep its inputs")
+	}
+}

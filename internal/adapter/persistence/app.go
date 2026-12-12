@@ -1,0 +1,190 @@
+package persistence
+
+import (
+	"context"
+	"errors"
+	"time"
+	"uuid"
+
+	"github.com/luminyra/cask"
+	"github.com/luminyra/ward/internal/domain/app"
+)
+
+type appPO struct {
+	ID               uuid.UUID `db:"id,pk"`
+	Name             string    `db:"name"`
+	VerifyEmailURL   string    `db:"verify_email_url"`
+	ResetPasswordURL string    `db:"reset_password_url"`
+	CreatedAt        time.Time `db:"created_at"`
+}
+
+func newAppPO(a *app.App) appPO {
+	links := a.EmailLinks()
+	return appPO{
+		ID: a.ID(), Name: a.Name(), VerifyEmailURL: string(links.VerifyEmail),
+		ResetPasswordURL: string(links.ResetPassword), CreatedAt: a.CreatedAt(),
+	}
+}
+
+type appOriginPO struct {
+	AppID  uuid.UUID `db:"app_id,pk"`
+	Origin string    `db:"origin,pk"`
+}
+
+// appTables reads and writes an app together with its origins.
+type appTables struct {
+	db      *cask.DB
+	apps    *cask.Table[appPO]
+	origins *cask.Table[appOriginPO]
+}
+
+func newAppTables(db *cask.DB) appTables {
+	return appTables{db: db, apps: db.Table[appPO]("apps"), origins: db.Table[appOriginPO]("app_origins")}
+}
+
+// find loads the app that first returns, mapping no row to app.ErrNotFound.
+func (t appTables) find(ctx context.Context, first func() (appPO, error)) (*app.App, error) {
+	po, err := first()
+	if errors.Is(err, cask.ErrNotFound) {
+		return nil, app.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	origins, err := t.origins.Find(ctx, cask.Args{"app_id": po.ID})
+	if err != nil {
+		return nil, err
+	}
+	return po.toDomain(origins), nil
+}
+
+func (po appPO) toDomain(origins []appOriginPO) *app.App {
+	allowed := make([]app.Origin, len(origins))
+	for i, o := range origins {
+		allowed[i] = app.Origin(o.Origin)
+	}
+	links := app.EmailLinks{VerifyEmail: app.Link(po.VerifyEmailURL), ResetPassword: app.Link(po.ResetPasswordURL)}
+	return app.Restore(po.ID, po.Name, allowed, links, po.CreatedAt)
+}
+
+func (t appTables) writeOrigins(ctx context.Context, a *app.App) error {
+	origins := a.AllowedOrigins()
+	if len(origins) == 0 {
+		return nil
+	}
+	pos := make([]appOriginPO, len(origins))
+	for i, o := range origins {
+		pos[i] = appOriginPO{AppID: a.ID(), Origin: string(o)}
+	}
+	return t.origins.InsertAll(ctx, pos)
+}
+
+// AppRepository implements app.Repository.
+type AppRepository struct{ appTables }
+
+func NewAppRepository(db *cask.DB) *AppRepository {
+	return &AppRepository{newAppTables(db)}
+}
+
+func (r *AppRepository) Add(ctx context.Context, a *app.App) error {
+	return r.db.Tx(ctx, func(ctx context.Context) error {
+		po := newAppPO(a)
+		if err := r.apps.Insert(ctx, &po); err != nil {
+			return err
+		}
+		return r.writeOrigins(ctx, a)
+	})
+}
+
+func (r *AppRepository) Get(ctx context.Context, id uuid.UUID) (*app.App, error) {
+	return r.find(ctx, func() (appPO, error) {
+		return r.apps.First(ctx, cask.Args{"id": id})
+	})
+}
+
+// Update locks the app row, so concurrent updates apply one after another.
+func (r *AppRepository) Update(ctx context.Context, id uuid.UUID, fn func(*app.App) error) error {
+	return r.db.Tx(ctx, func(ctx context.Context) error {
+		a, err := r.find(ctx, func() (appPO, error) {
+			return r.apps.First(ctx, cask.Args{"id": id}, cask.ForUpdate())
+		})
+		if err != nil {
+			return err
+		}
+		if err := fn(a); err != nil {
+			return err
+		}
+		po := newAppPO(a)
+		if err := r.apps.Update(ctx, &po, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL); err != nil {
+			return err
+		}
+		if _, err := r.origins.DeleteWhere(ctx, cask.Args{"app_id": a.ID()}); err != nil {
+			return err
+		}
+		return r.writeOrigins(ctx, a)
+	})
+}
+
+// AppReadModel implements the app query.ReadModel.
+type AppReadModel struct {
+	appTables
+	keys *cask.Table[secretKeyPO]
+}
+
+func NewAppReadModel(db *cask.DB) *AppReadModel {
+	return &AppReadModel{appTables: newAppTables(db), keys: db.Table[secretKeyPO]("secret_keys")}
+}
+
+func (m *AppReadModel) AppByID(ctx context.Context, id uuid.UUID) (*app.App, error) {
+	return m.find(ctx, func() (appPO, error) {
+		return m.apps.First(ctx, cask.Args{"id": id})
+	})
+}
+
+func (m *AppReadModel) AppBySecretKey(ctx context.Context, digest app.Digest) (*app.App, error) {
+	return m.find(ctx, func() (appPO, error) {
+		return m.db.Get[appPO](ctx, `
+			SELECT a.*
+			FROM apps a JOIN secret_keys k ON k.app_id = a.id
+			WHERE k.digest = @digest AND k.revoked_at IS NULL`, cask.Args{"digest": digest[:]})
+	})
+}
+
+func (m *AppReadModel) AllApps(ctx context.Context) ([]*app.App, error) {
+	pos, err := m.apps.Find(ctx, nil, cask.Order("created_at,id", "created_at", "id"))
+	if err != nil {
+		return nil, err
+	}
+	origins, err := m.origins.Find(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	byApp := map[uuid.UUID][]appOriginPO{}
+	for _, o := range origins {
+		byApp[o.AppID] = append(byApp[o.AppID], o)
+	}
+	apps := make([]*app.App, len(pos))
+	for i, po := range pos {
+		apps[i] = po.toDomain(byApp[po.ID])
+	}
+	return apps, nil
+}
+
+func (m *AppReadModel) SecretKeysOfApp(ctx context.Context, appID uuid.UUID) ([]*app.SecretKey, error) {
+	pos, err := m.keys.Find(ctx, cask.Args{"app_id": appID}, cask.Order("created_at,id", "created_at", "id"))
+	if err != nil {
+		return nil, err
+	}
+	keys := make([]*app.SecretKey, len(pos))
+	for i, po := range pos {
+		keys[i] = po.toDomain()
+	}
+	return keys, nil
+}
+
+func (m *AppReadModel) OriginAllowed(ctx context.Context, id uuid.UUID, origin app.Origin) (bool, error) {
+	if id == (uuid.UUID{}) {
+		return m.origins.Exists(ctx, cask.Args{"origin": string(origin)})
+	}
+	return m.origins.Exists(ctx, cask.Args{"app_id": id, "origin": string(origin)})
+}

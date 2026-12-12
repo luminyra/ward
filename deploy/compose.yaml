@@ -1,22 +1,29 @@
 services:
   ward:
     build:
-      context: ..
+      # The Luminyra workspace root, so the build uses its go.work.
+      context: ../..
+      dockerfile: ward/Dockerfile
+      args:
+        GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
     environment:
       WARD_DATABASE_URL: ${WARD_DATABASE_URL:-postgres://ward:${WARD_POSTGRES_PASSWORD:?Set WARD_POSTGRES_PASSWORD}@postgres:5432/ward?sslmode=disable}
-      WARD_ISSUER: ${WARD_ISSUER:-http://127.0.0.1:8080}
-      WARD_KEK: ${WARD_KEK:-}
-      WARD_KEK_PREVIOUS: ${WARD_KEK_PREVIOUS:-}
-      WARD_NATS_URL: nats://nats:4222
-      WARD_BOOTSTRAP_EMAIL: ${WARD_BOOTSTRAP_EMAIL:-}
-      WARD_BOOTSTRAP_PASSWORD: ${WARD_BOOTSTRAP_PASSWORD:-}
+      WARD_ADMIN_TOKEN: ${WARD_ADMIN_TOKEN:-}
+      WARD_ISSUER: ${WARD_ISSUER:?Set WARD_ISSUER to ward's public URL, such as https://auth.example.com}
+      WARD_SIGNING_KEYS_FILE: /run/secrets/ward_signing_keys
+      WARD_SMTP_ADDR: ${WARD_SMTP_ADDR:?Set WARD_SMTP_ADDR to the mail server host:port}
+      WARD_SMTP_SECURITY: ${WARD_SMTP_SECURITY:-starttls}
+      WARD_SMTP_USERNAME: ${WARD_SMTP_USERNAME:-}
+      WARD_SMTP_PASSWORD: ${WARD_SMTP_PASSWORD:-}
+      WARD_SMTP_FROM: ${WARD_SMTP_FROM:?Set WARD_SMTP_FROM, such as Ward <no-reply@example.com>}
+      WARD_TRUSTED_PROXIES: ${WARD_TRUSTED_PROXIES:-}
+    secrets:
+      - ward_signing_keys
     ports:
-      - "127.0.0.1:8080:8080"
-      - "127.0.0.1:9090:9090"
+      - "127.0.0.1:${WARD_HTTP_PORT:-8080}:8080"
+      - "127.0.0.1:${WARD_GRPC_PORT:-9090}:9090"
     depends_on:
       postgres:
-        condition: service_healthy
-      nats:
         condition: service_healthy
 
   postgres:
@@ -36,28 +43,22 @@ services:
       timeout: 3s
       retries: 30
 
-  nats:
-    image: nats:2.12.15-alpine
-    command: ["-js", "-sd", "/data", "-m", "8222"]
+  # A development mail catcher: start with --profile dev, set
+  # WARD_SMTP_ADDR=mailpit:1025 and WARD_SMTP_SECURITY=none, and read the
+  # mail at http://127.0.0.1:8025.
+  mailpit:
+    image: axllent/mailpit:latest
+    profiles: [dev]
     ports:
-      - target: 4222
-        host_ip: 127.0.0.1
-    volumes:
-      - nats:/data
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8222/healthz"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
+      - "127.0.0.1:${WARD_MAILPIT_PORT:-8025}:8025"
 
-  consul:
-    image: hashicorp/consul:1.21
-    profiles: ["consul"]
-    command: ["agent", "-dev", "-client", "0.0.0.0"]
-    ports:
-      - target: 8500
-        host_ip: 127.0.0.1
+# The signing keys file holds PEM PKCS #8 private keys, the first of which
+# signs. ward runs as uid 65532, which must be able to read it:
+#   openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out signing-keys.pem
+#   sudo chown 65532 signing-keys.pem && chmod 400 signing-keys.pem
+secrets:
+  ward_signing_keys:
+    file: ${WARD_SIGNING_KEYS_PATH:-./signing-keys.pem}
 
 volumes:
   postgres:
-  nats:

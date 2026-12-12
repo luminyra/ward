@@ -1,0 +1,144 @@
+//go:build integration
+
+package persistence_test
+
+import (
+	"errors"
+	"testing"
+	"time"
+	"uuid"
+
+	"github.com/luminyra/cask"
+	"github.com/luminyra/ward/internal/adapter/persistence"
+	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/user"
+	"github.com/luminyra/ward/internal/infrastructure/database/dbtest"
+	"github.com/luminyra/ward/internal/pkg/token"
+)
+
+func TestUserRepository(t *testing.T) {
+	db := dbtest.DB(t)
+	apps := persistence.NewAppRepository(db)
+	newApp := func() uuid.UUID {
+		a, _ := app.New(uuid.NewV7(), "Shop", time.Now())
+		if err := apps.Add(t.Context(), a); err != nil {
+			t.Fatal(err)
+		}
+		return a.ID()
+	}
+	shop, blog := newApp(), newApp()
+	repo := persistence.NewUserRepository(db)
+	add := func(appID uuid.UUID, address string) error {
+		email, err := user.ParseEmail(address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		u, err := user.Register(uuid.NewV7(), appID, email, "", "hash", time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return repo.Add(t.Context(), u)
+	}
+
+	if err := add(shop, "Ada@example.test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := add(shop, "ada@EXAMPLE.test"); !errors.Is(err, user.ErrEmailTaken) {
+		t.Fatalf("got %v, want ErrEmailTaken for a case variant", err)
+	}
+	if err := add(blog, "ada@example.test"); err != nil {
+		t.Fatalf("the same address in another app was refused: %v", err)
+	}
+	if err := add(uuid.NewV7(), "ada@example.test"); err == nil || errors.Is(err, user.ErrEmailTaken) {
+		t.Fatalf("got %v, want a foreign key failure for an unknown app", err)
+	}
+}
+
+func newUser(t *testing.T, db *cask.DB, appID uuid.UUID, address string) *user.User {
+	t.Helper()
+	email, _ := user.ParseEmail(address)
+	u, err := user.Register(uuid.NewV7(), appID, email, "Ada", "hash", time.Now().UTC().Truncate(time.Microsecond))
+	if err == nil {
+		err = persistence.NewUserRepository(db).Add(t.Context(), u)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+func TestUserLookupsAndUpdates(t *testing.T) {
+	db := dbtest.DB(t)
+	ctx := t.Context()
+	shop := newApp(t, db)
+	ada := newUser(t, db, shop.ID(), "Ada@example.test")
+	repo := persistence.NewUserRepository(db)
+
+	email, _ := user.ParseEmail("ADA@EXAMPLE.TEST")
+	found, err := repo.FindByEmail(ctx, shop.ID(), email)
+	if err != nil || found.ID() != ada.ID() || found.Email().String() != "Ada@example.test" || !found.CreatedAt().Equal(ada.CreatedAt()) {
+		t.Fatalf("FindByEmail: %v", err)
+	}
+	if _, err := repo.FindByEmail(ctx, uuid.NewV7(), email); !errors.Is(err, user.ErrNotFound) {
+		t.Fatal("a user was found in another app")
+	}
+	if err := repo.Update(ctx, ada.ID(), func(u *user.User) error {
+		u.VerifyEmail(time.Now())
+		return u.ChangePassword("new hash")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.Get(ctx, ada.ID())
+	if err != nil || got.PasswordHash() != "new hash" || !got.EmailVerified() {
+		t.Fatalf("Get after Update: %v", err)
+	}
+	boom := errors.New("refused")
+	if err := repo.Update(ctx, ada.ID(), func(u *user.User) error { u.ChangePassword("lost"); return boom }); !errors.Is(err, boom) {
+		t.Fatal("fn's error was lost")
+	}
+	if got, _ := repo.Get(ctx, ada.ID()); got.PasswordHash() != "new hash" {
+		t.Fatal("a failed update was saved")
+	}
+	if _, err := repo.Get(ctx, uuid.NewV7()); !errors.Is(err, user.ErrNotFound) {
+		t.Fatal("Get found an unknown user")
+	}
+	if err := repo.Update(ctx, uuid.NewV7(), func(*user.User) error { return nil }); !errors.Is(err, user.ErrNotFound) {
+		t.Fatal("Update found an unknown user")
+	}
+}
+
+func TestUserTokenRepository(t *testing.T) {
+	db := dbtest.DB(t)
+	ctx := t.Context()
+	ada := newUser(t, db, newApp(t, db).ID(), "ada@example.test")
+	repo := persistence.NewUserTokenRepository(db)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+
+	first, firstPlain := user.IssueToken(ada.ID(), user.ResetPassword, now)
+	second, secondPlain := user.IssueToken(ada.ID(), user.ResetPassword, now)
+	verify, verifyPlain := user.IssueToken(ada.ID(), user.VerifyEmail, now.Add(-48*time.Hour))
+	for _, tok := range []*user.Token{first, second, verify} {
+		if err := repo.Replace(ctx, tok); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := repo.Take(ctx, token.Hash(firstPlain), user.ResetPassword); !errors.Is(err, user.ErrInvalidToken) {
+		t.Fatal("a replaced token survived")
+	}
+	if _, err := repo.Take(ctx, token.Hash(secondPlain), user.VerifyEmail); !errors.Is(err, user.ErrInvalidToken) {
+		t.Fatal("a token was taken for the wrong purpose")
+	}
+	got, err := repo.Take(ctx, token.Hash(secondPlain), user.ResetPassword)
+	if err != nil || got.UserID() != ada.ID() || !got.ExpiresAt().Equal(second.ExpiresAt()) {
+		t.Fatalf("Take: %v", err)
+	}
+	if _, err := repo.Take(ctx, token.Hash(secondPlain), user.ResetPassword); !errors.Is(err, user.ErrInvalidToken) {
+		t.Fatal("a token was taken twice")
+	}
+	if n, err := repo.DeleteExpired(ctx, now); err != nil || n != 1 {
+		t.Fatalf("DeleteExpired removed %d: %v", n, err)
+	}
+	if _, err := repo.Take(ctx, token.Hash(verifyPlain), user.VerifyEmail); !errors.Is(err, user.ErrInvalidToken) {
+		t.Fatal("an expired token survived")
+	}
+}

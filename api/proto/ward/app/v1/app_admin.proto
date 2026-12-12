@@ -1,0 +1,153 @@
+syntax = "proto3";
+
+package ward.app.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+import "trans/v1/access.proto";
+
+option go_package = "github.com/luminyra/ward/api/gen/go/ward/app/v1;appv1";
+
+// AppAdminService manages apps and their credentials. Only the
+// operator calls it, with Authorization: Bearer <WARD_ADMIN_TOKEN>.
+service AppAdminService {
+  // CreateApp creates an app with no allowed origins and no keys.
+  rpc CreateApp(CreateAppRequest) returns (App) {
+    option (google.api.http) = {
+      post: "/v1/apps"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // ListApps returns every app, oldest first.
+  rpc ListApps(ListAppsRequest) returns (ListAppsResponse) {
+    option (google.api.http) = {get: "/v1/apps"};
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  rpc GetApp(GetAppRequest) returns (App) {
+    option (google.api.http) = {get: "/v1/apps/{app_id}"};
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // SetAllowedOrigins replaces the browser origins that may call ward for
+  // the app, such as https://app.example.com.
+  rpc SetAllowedOrigins(SetAllowedOriginsRequest) returns (App) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}:setAllowedOrigins"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // SetEmailLinks sets the app pages that ward's emails link to. Ward
+  // appends a token query parameter to each URL. Until a URL is set, ward
+  // sends no email that needs it.
+  rpc SetEmailLinks(SetEmailLinksRequest) returns (App) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}:setEmailLinks"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // CreateSecretKey issues a backend credential. The response is the only
+  // place the key appears: ward stores a digest.
+  rpc CreateSecretKey(CreateSecretKeyRequest) returns (CreateSecretKeyResponse) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}/secretKeys"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // ListSecretKeys returns the app's keys, revoked ones included.
+  rpc ListSecretKeys(ListSecretKeysRequest) returns (ListSecretKeysResponse) {
+    option (google.api.http) = {get: "/v1/apps/{app_id}/secretKeys"};
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // RevokeSecretKey stops a key from authenticating. Revoking twice is not
+  // an error.
+  rpc RevokeSecretKey(RevokeSecretKeyRequest) returns (SecretKey) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}/secretKeys/{key_id}:revoke"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+}
+
+message App {
+  // A UUID. Browsers send it in the X-Ward-App header, and access tokens
+  // carry it as their audience.
+  string app_id = 1;
+  string name = 2;
+  repeated string allowed_origins = 3;
+  google.protobuf.Timestamp create_time = 4;
+  // The app page that confirms an email address, such as
+  // https://app.example.com/verify-email. Empty when unset.
+  string verify_email_url = 5;
+  // The app page that sets a new password, such as
+  // https://app.example.com/reset-password. Empty when unset.
+  string reset_password_url = 6;
+}
+
+message SecretKey {
+  string key_id = 1;
+  // The last four characters of the key.
+  string hint = 2;
+  google.protobuf.Timestamp create_time = 3;
+  // Unset while the key is active.
+  google.protobuf.Timestamp revoke_time = 4;
+}
+
+message CreateAppRequest {
+  string name = 1;
+}
+
+message ListAppsRequest {}
+
+message ListAppsResponse {
+  repeated App apps = 1;
+}
+
+message GetAppRequest {
+  string app_id = 1;
+}
+
+message SetAllowedOriginsRequest {
+  string app_id = 1;
+  repeated string allowed_origins = 2;
+}
+
+message SetEmailLinksRequest {
+  string app_id = 1;
+  // Empty clears the link.
+  string verify_email_url = 2;
+  string reset_password_url = 3;
+}
+
+message CreateSecretKeyRequest {
+  string app_id = 1;
+}
+
+message CreateSecretKeyResponse {
+  SecretKey secret_key = 1;
+  // The key itself, such as sk_.... Store it in the app's backend.
+  string secret = 2;
+}
+
+message ListSecretKeysRequest {
+  string app_id = 1;
+}
+
+message ListSecretKeysResponse {
+  repeated SecretKey secret_keys = 1;
+}
+
+message RevokeSecretKeyRequest {
+  string app_id = 1;
+  string key_id = 2;
+}

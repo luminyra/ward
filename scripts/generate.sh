@@ -1,4 +1,6 @@
 #!/bin/sh
+# Generates Go, gRPC and trans bindings for every proto package under
+# api/proto/ward into api/gen/go.
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -19,9 +21,9 @@ stage=$(mktemp -d)
 trap 'find "$stage" -depth -delete' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-mkdir -p "$stage/api/ward/v1" "$stage/api/trans/v1"
-cp buf.yaml buf.lock buf.gen.yaml "$stage/"
-cp api/ward/v1/*.proto "$stage/api/ward/v1/"
+mkdir -p "$stage/proto/trans/v1"
+cp api/buf.yaml api/buf.lock api/buf.gen.yaml "$stage/"
+(cd api/proto && find ward -name '*.proto' -exec sh -c 'mkdir -p "$1/proto/$(dirname "$2")" && cp "$2" "$1/proto/$2"' _ "$stage" {} \;)
 if [ "$GOWORK" = off ]; then
     "$go_bin" mod download "$trans_module@$trans_version"
     cache=$("$go_bin" env GOMODCACHE)
@@ -31,13 +33,14 @@ else
     generator="$stage/protoc-gen-go-trans"
     "$go_bin" build -o "$generator" "$trans_module/cmd/protoc-gen-go-trans"
     sed "s|\[go, run, \"$trans_module/cmd/protoc-gen-go-trans@$trans_version\"\]|[\"$generator\"]|" \
-        buf.gen.yaml > "$stage/buf.gen.yaml"
+        api/buf.gen.yaml > "$stage/buf.gen.yaml"
 fi
-cp "$trans_dir/access.proto" "$trans_dir/binding.proto" "$stage/api/trans/v1/"
+cp "$trans_dir/access.proto" "$trans_dir/binding.proto" "$stage/proto/trans/v1/"
 
 (
     cd "$stage"
-    "$buf_bin" lint --path api/ward/v1
-    "$buf_bin" generate --path api/ward/v1
+    "$buf_bin" lint --path proto/ward
+    "$buf_bin" generate --path proto/ward
 )
-cp "$stage/api/ward/v1/"*.pb.go api/ward/v1/
+rm -rf api/gen/go/ward
+(cd "$stage/gen/go" && find ward -name '*.pb.go' -exec sh -c 'mkdir -p "$1/$(dirname "$2")" && cp "$2" "$1/$2"' _ "$root/api/gen/go" {} \;)

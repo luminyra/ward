@@ -1,0 +1,75 @@
+package app
+
+import (
+	"slices"
+	"strings"
+	"time"
+	"uuid"
+
+	"github.com/luminyra/veto"
+)
+
+// App is the aggregate root.
+type App struct {
+	id             uuid.UUID
+	name           string
+	allowedOrigins []Origin
+	emailLinks     EmailLinks
+	createdAt      time.Time
+}
+
+// New creates an app with no allowed origins. Clients use the ID as the
+// public app ID, so the caller passes a fresh random one.
+func New(id uuid.UUID, name string, now time.Time) (*App, error) {
+	name = strings.TrimSpace(name)
+	if err := veto.Field("name", name, veto.Required[string], veto.MaxRunes(100)); err != nil {
+		return nil, err
+	}
+	return &App{id: id, name: name, createdAt: now}, nil
+}
+
+// Restore rebuilds a stored app without validating it. Only repositories
+// call it.
+func Restore(id uuid.UUID, name string, allowedOrigins []Origin, emailLinks EmailLinks, createdAt time.Time) *App {
+	return &App{id: id, name: name, allowedOrigins: allowedOrigins, emailLinks: emailLinks, createdAt: createdAt}
+}
+
+// SetAllowedOrigins replaces the browser origins that may call ward for this
+// app. Duplicates after normalization collapse into one.
+func (a *App) SetAllowedOrigins(origins []string) error {
+	if err := veto.All(
+		veto.Field("allowed_origins", origins, veto.MaxItems[string](MaxOrigins)),
+		veto.Each("allowed_origins", origins, func(s string) error { _, err := ParseOrigin(s); return err }),
+	); err != nil {
+		return err
+	}
+	parsed := make([]Origin, len(origins))
+	for i, s := range origins {
+		parsed[i], _ = ParseOrigin(s)
+	}
+	slices.Sort(parsed)
+	a.allowedOrigins = slices.Compact(parsed)
+	return nil
+}
+
+// SetEmailLinks replaces the pages the app's emails point to. Empty strings
+// clear them.
+func (a *App) SetEmailLinks(verifyEmail, resetPassword string) error {
+	link := func(s string) error { _, err := ParseLink(s); return err }
+	if err := veto.All(
+		veto.Field("verify_email_url", verifyEmail, link),
+		veto.Field("reset_password_url", resetPassword, link),
+	); err != nil {
+		return err
+	}
+	verify, _ := ParseLink(verifyEmail)
+	reset, _ := ParseLink(resetPassword)
+	a.emailLinks = EmailLinks{VerifyEmail: verify, ResetPassword: reset}
+	return nil
+}
+
+func (a *App) ID() uuid.UUID            { return a.id }
+func (a *App) Name() string             { return a.name }
+func (a *App) AllowedOrigins() []Origin { return slices.Clone(a.allowedOrigins) }
+func (a *App) EmailLinks() EmailLinks   { return a.emailLinks }
+func (a *App) CreatedAt() time.Time     { return a.createdAt }

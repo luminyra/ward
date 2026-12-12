@@ -1,0 +1,112 @@
+package persistence
+
+import (
+	"context"
+	"errors"
+	"time"
+	"uuid"
+
+	"github.com/luminyra/cask"
+	"github.com/luminyra/ward/internal/domain/session"
+	"github.com/luminyra/ward/internal/pkg/token"
+)
+
+type sessionPO struct {
+	ID             uuid.UUID  `db:"id,pk"`
+	AppID          uuid.UUID  `db:"app_id"`
+	UserID         uuid.UUID  `db:"user_id"`
+	TokenDigest    []byte     `db:"token_digest"`
+	TokenExpiresAt time.Time  `db:"token_expires_at"`
+	CreatedAt      time.Time  `db:"created_at"`
+	ExpiresAt      time.Time  `db:"expires_at"`
+	EndedAt        *time.Time `db:"ended_at"`
+}
+
+type sessionTokenPO struct {
+	Digest    []byte    `db:"digest,pk"`
+	SessionID uuid.UUID `db:"session_id"`
+}
+
+func newSessionPO(s *session.Session) sessionPO {
+	digest := s.Token()
+	return sessionPO{
+		ID: s.ID(), AppID: s.AppID(), UserID: s.UserID(), TokenDigest: digest[:], TokenExpiresAt: s.TokenExpiresAt(),
+		CreatedAt: s.CreatedAt(), ExpiresAt: s.ExpiresAt(), EndedAt: s.EndedAt(),
+	}
+}
+
+func (po sessionPO) toDomain() *session.Session {
+	return session.Restore(po.ID, po.AppID, po.UserID, po.CreatedAt, po.ExpiresAt, po.EndedAt,
+		token.Digest(po.TokenDigest), po.TokenExpiresAt)
+}
+
+// SessionRepository implements session.Repository.
+type SessionRepository struct {
+	db       *cask.DB
+	sessions *cask.Table[sessionPO]
+	tokens   *cask.Table[sessionTokenPO]
+}
+
+func NewSessionRepository(db *cask.DB) *SessionRepository {
+	return &SessionRepository{db: db, sessions: db.Table[sessionPO]("sessions"), tokens: db.Table[sessionTokenPO]("session_tokens")}
+}
+
+func (r *SessionRepository) Add(ctx context.Context, s *session.Session) error {
+	return r.db.Tx(ctx, func(ctx context.Context) error {
+		po := newSessionPO(s)
+		if err := r.sessions.Insert(ctx, &po); err != nil {
+			return err
+		}
+		return r.tokens.Insert(ctx, &sessionTokenPO{Digest: po.TokenDigest, SessionID: po.ID})
+	})
+}
+
+// UpdateByToken locks the session row and saves the session whatever fn
+// returns, then reports fn's error.
+func (r *SessionRepository) UpdateByToken(ctx context.Context, digest token.Digest, fn func(*session.Session) error) error {
+	var fnErr error
+	err := r.db.Tx(ctx, func(ctx context.Context) error {
+		po, err := r.db.Get[sessionPO](ctx, `
+			SELECT s.* FROM sessions s JOIN session_tokens t ON t.session_id = s.id
+			WHERE t.digest = @digest FOR UPDATE OF s`, cask.Args{"digest": digest[:]})
+		if errors.Is(err, cask.ErrNotFound) {
+			return session.ErrInvalidToken
+		}
+		if err != nil {
+			return err
+		}
+		s := po.toDomain()
+		fnErr = fn(s)
+		next := newSessionPO(s)
+		if err := r.sessions.Update(ctx, &next, &next.TokenDigest, &next.TokenExpiresAt, &next.EndedAt); err != nil {
+			return err
+		}
+		if s.Token() == token.Digest(po.TokenDigest) {
+			return nil
+		}
+		return r.tokens.Insert(ctx, &sessionTokenPO{Digest: next.TokenDigest, SessionID: next.ID})
+	})
+	if err != nil {
+		return err
+	}
+	return fnErr
+}
+
+func (r *SessionRepository) EndAllOfUser(ctx context.Context, userID uuid.UUID, now time.Time) error {
+	_, err := r.db.Exec(ctx, `UPDATE sessions SET ended_at = @now WHERE user_id = @user_id AND ended_at IS NULL`,
+		cask.Args{"now": now, "user_id": userID})
+	return err
+}
+
+// DeleteExpired removes sessions past their lifetime, and ended sessions a
+// day after they ended, with their tokens. Until then a replaced token
+// still fails as reused rather than as unknown, which reads the same to a
+// client.
+func (r *SessionRepository) DeleteExpired(ctx context.Context, now time.Time) (int64, error) {
+	res, err := r.db.Exec(ctx, `DELETE FROM sessions WHERE expires_at < @now OR ended_at < @ended`,
+		cask.Args{"now": now, "ended": now.Add(-24 * time.Hour)})
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}

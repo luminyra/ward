@@ -1,0 +1,164 @@
+//go:build integration
+
+package persistence_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+	"uuid"
+
+	"github.com/luminyra/cask"
+	"github.com/luminyra/ward/internal/adapter/persistence"
+	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/session"
+	"github.com/luminyra/ward/internal/domain/user"
+	"github.com/luminyra/ward/internal/infrastructure/database/dbtest"
+	"github.com/luminyra/ward/internal/pkg/token"
+)
+
+func newApp(t *testing.T, db *cask.DB, origins ...string) *app.App {
+	t.Helper()
+	a, err := app.New(uuid.NewV7(), "Shop", time.Now().UTC().Truncate(time.Microsecond))
+	if err == nil {
+		err = a.SetAllowedOrigins(origins)
+	}
+	if err == nil {
+		err = persistence.NewAppRepository(db).Add(t.Context(), a)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func TestAppRepository(t *testing.T) {
+	db := dbtest.DB(t)
+	repo := persistence.NewAppRepository(db)
+	ctx := t.Context()
+	shop := newApp(t, db, "https://shop.example.com", "https://admin.shop.example.com")
+
+	got, err := repo.Get(ctx, shop.ID())
+	if err != nil || got.ID() != shop.ID() || got.Name() != "Shop" || !got.CreatedAt().Equal(shop.CreatedAt()) ||
+		!slices.Equal(got.AllowedOrigins(), []app.Origin{"https://admin.shop.example.com", "https://shop.example.com"}) {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	if _, err := repo.Get(ctx, uuid.NewV7()); !errors.Is(err, app.ErrNotFound) {
+		t.Fatalf("got %v, want ErrNotFound", err)
+	}
+	if err := repo.Add(ctx, shop); err == nil {
+		t.Fatal("a duplicate app was stored")
+	}
+
+	if err := repo.Update(ctx, shop.ID(), func(a *app.App) error {
+		return a.SetAllowedOrigins([]string{"https://blog.example.com"})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	failure := errors.New("rejected")
+	if err := repo.Update(ctx, shop.ID(), func(a *app.App) error {
+		_ = a.SetAllowedOrigins(nil)
+		return failure
+	}); !errors.Is(err, failure) {
+		t.Fatal("an update's failure was lost")
+	}
+	if got, _ := repo.Get(ctx, shop.ID()); !slices.Equal(got.AllowedOrigins(), []app.Origin{"https://blog.example.com"}) {
+		t.Fatalf("a failed update changed the origins: %v", got.AllowedOrigins())
+	}
+	if err := repo.Update(ctx, uuid.NewV7(), func(*app.App) error { return nil }); !errors.Is(err, app.ErrNotFound) {
+		t.Fatalf("got %v, want ErrNotFound", err)
+	}
+}
+
+func TestAppReadModel(t *testing.T) {
+	db := dbtest.DB(t)
+	rm := persistence.NewAppReadModel(db)
+	ctx := t.Context()
+	shop := newApp(t, db, "https://shop.example.com")
+	blog := newApp(t, db)
+
+	if got, err := rm.AppByID(ctx, shop.ID()); err != nil || got.ID() != shop.ID() {
+		t.Fatalf("got %v, %v", got, err)
+	}
+	all, err := rm.AllApps(ctx)
+	if err != nil || len(all) != 2 || all[0].ID() != shop.ID() || len(all[0].AllowedOrigins()) != 1 || len(all[1].AllowedOrigins()) != 0 {
+		t.Fatalf("got %v, %v", all, err)
+	}
+
+	for _, tc := range []struct {
+		id     uuid.UUID
+		origin app.Origin
+		want   bool
+	}{
+		{uuid.UUID{}, "https://shop.example.com", true},
+		{uuid.UUID{}, "https://evil.example.com", false},
+		{shop.ID(), "https://shop.example.com", true},
+		{blog.ID(), "https://shop.example.com", false},
+		{uuid.NewV7(), "https://shop.example.com", false},
+	} {
+		if got, err := rm.OriginAllowed(ctx, tc.id, tc.origin); err != nil || got != tc.want {
+			t.Errorf("OriginAllowed(%v, %q) = %v, %v", tc.id, tc.origin, got, err)
+		}
+	}
+}
+
+func TestReadsFailWithTheDatabase(t *testing.T) {
+	db := dbtest.DB(t)
+	rm := persistence.NewAppReadModel(db)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := rm.AllApps(ctx); err == nil {
+		t.Fatal("AllApps ignored a canceled context")
+	}
+	if _, err := rm.AppByID(ctx, uuid.NewV7()); err == nil || errors.Is(err, app.ErrNotFound) {
+		t.Fatal("a database failure looked like a missing app")
+	}
+	if _, err := rm.SecretKeysOfApp(ctx, uuid.NewV7()); err == nil {
+		t.Fatal("SecretKeysOfApp ignored a canceled context")
+	}
+	if err := persistence.NewAppRepository(db).Update(ctx, uuid.NewV7(), func(*app.App) error { return nil }); err == nil || errors.Is(err, app.ErrNotFound) {
+		t.Fatal("a database failure looked like a missing app")
+	}
+	if err := persistence.NewSecretKeyRepository(db).Update(ctx, uuid.NewV7(), uuid.NewV7(), func(*app.SecretKey) error { return nil }); err == nil || errors.Is(err, app.ErrSecretKeyNotFound) {
+		t.Fatal("a database failure looked like a missing key")
+	}
+	users := persistence.NewUserRepository(db)
+	email, _ := user.ParseEmail("ada@example.test")
+	tokens := persistence.NewUserTokenRepository(db)
+	sessions := persistence.NewSessionRepository(db)
+	for name, err := range map[string]error{
+		"user get":        second(users.Get(ctx, uuid.NewV7())),
+		"user find":       second(users.FindByEmail(ctx, uuid.NewV7(), email)),
+		"user update":     users.Update(ctx, uuid.NewV7(), func(*user.User) error { return nil }),
+		"token take":      second(tokens.Take(ctx, token.Hash("x"), user.VerifyEmail)),
+		"token cleanup":   second(tokens.DeleteExpired(ctx, time.Now())),
+		"session update":  sessions.UpdateByToken(ctx, token.Hash("x"), func(*session.Session) error { return nil }),
+		"session end":     sessions.EndAllOfUser(ctx, uuid.NewV7(), time.Now()),
+		"session cleanup": second(sessions.DeleteExpired(ctx, time.Now())),
+		"transaction":     persistence.NewTransactor(db).InTx(ctx, func(context.Context) error { return nil }),
+	} {
+		if err == nil || errors.Is(err, user.ErrNotFound) || errors.Is(err, user.ErrInvalidToken) || errors.Is(err, session.ErrInvalidToken) {
+			t.Errorf("%s: a database failure was hidden or misread: %v", name, err)
+		}
+	}
+}
+
+func second[T any](_ T, err error) error { return err }
+
+func TestEmailLinksPersist(t *testing.T) {
+	db := dbtest.DB(t)
+	a := newApp(t, db)
+	repo := persistence.NewAppRepository(db)
+	if err := repo.Update(t.Context(), a.ID(), func(a *app.App) error {
+		return a.SetEmailLinks("https://shop.example.com/verify", "https://shop.example.com/reset")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	want := app.EmailLinks{VerifyEmail: "https://shop.example.com/verify", ResetPassword: "https://shop.example.com/reset"}
+	got, err := persistence.NewAppReadModel(db).AppByID(t.Context(), a.ID())
+	if err != nil || got.EmailLinks() != want {
+		t.Fatalf("got %+v, %v", got.EmailLinks(), err)
+	}
+}
