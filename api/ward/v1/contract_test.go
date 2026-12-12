@@ -14,11 +14,13 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-func TestServiceContract(t *testing.T) {
-	for _, service := range []struct {
-		file    protoreflect.FileDescriptor
-		methods map[string]string
-	}{
+type serviceContract struct {
+	file    protoreflect.FileDescriptor
+	methods map[string]string
+}
+
+func serviceContracts() []serviceContract {
+	return []serviceContract{
 		{File_ward_v1_auth_proto, map[string]string{"Login": "public", "Refresh": "public", "Logout": "public"}},
 		{File_ward_v1_me_proto, map[string]string{"GetMe": "", "ChangePassword": "", "ListMySessions": "ward.me", "RevokeMySession": "ward.me"}},
 		{File_ward_v1_tenant_proto, map[string]string{
@@ -40,7 +42,11 @@ func TestServiceContract(t *testing.T) {
 		}},
 		{File_ward_v1_session_proto, map[string]string{"ListSessions": "ward.users.read", "RevokeSession": "ward.users.write", "RevokeUserSessions": "ward.users.write"}},
 		{File_ward_v1_audit_proto, map[string]string{"ListAuditEvents": "ward.audit.read"}},
-	} {
+	}
+}
+
+func TestServiceContract(t *testing.T) {
+	for _, service := range serviceContracts() {
 		methods := service.file.Services().Get(0).Methods()
 		if methods.Len() != len(service.methods) {
 			t.Fatalf("%s has %d RPCs, want %d", service.file.Path(), methods.Len(), len(service.methods))
@@ -69,18 +75,16 @@ func TestServiceContract(t *testing.T) {
 	}
 }
 
-func testRequestContract(t *testing.T, input protoreflect.MessageDescriptor) {
+const fixtureTenantID = "01920000-0000-7000-8000-000000000001"
+
+func validRequest(t *testing.T, input protoreflect.MessageDescriptor) protoreflect.Message {
 	t.Helper()
 	messageType, err := protoregistry.GlobalTypes.FindMessageByName(input.FullName())
 	if err != nil {
 		t.Fatal("generated Go request cannot be found")
 	}
 	request := messageType.New()
-	validator, ok := request.Interface().(interface{ Validate() error })
-	if !ok {
-		t.Fatal("generated request has no validation")
-	}
-	const id = "01920000-0000-7000-8000-000000000001"
+	id := fixtureTenantID
 	values := map[protoreflect.Name]string{
 		"id": id, "tenant_id": id, "user_id": id, "role_id": id, "actor_id": id,
 		"email": "example@localhost.dev", "tenant": "example", "slug": "example", "name": "Example",
@@ -90,6 +94,16 @@ func testRequestContract(t *testing.T, input protoreflect.MessageDescriptor) {
 		if field := input.Fields().ByName(name); field != nil {
 			request.Set(field, protoreflect.ValueOfString(value))
 		}
+	}
+	return request
+}
+
+func testRequestContract(t *testing.T, input protoreflect.MessageDescriptor) {
+	t.Helper()
+	request := validRequest(t, input)
+	validator, ok := request.Interface().(interface{ Validate() error })
+	if !ok {
+		t.Fatal("generated request has no validation")
 	}
 	if err := validator.Validate(); err != nil {
 		t.Fatal("valid fixture rejected")

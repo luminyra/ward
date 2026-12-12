@@ -1,4 +1,24 @@
 services:
+  ward:
+    build:
+      context: ..
+    environment:
+      WARD_DATABASE_URL: ${WARD_DATABASE_URL:-postgres://ward:${WARD_POSTGRES_PASSWORD:?Set WARD_POSTGRES_PASSWORD}@postgres:5432/ward?sslmode=disable}
+      WARD_ISSUER: ${WARD_ISSUER:-http://127.0.0.1:8080}
+      WARD_KEK: ${WARD_KEK:-}
+      WARD_KEK_PREVIOUS: ${WARD_KEK_PREVIOUS:-}
+      WARD_NATS_URL: nats://nats:4222
+      WARD_BOOTSTRAP_EMAIL: ${WARD_BOOTSTRAP_EMAIL:-}
+      WARD_BOOTSTRAP_PASSWORD: ${WARD_BOOTSTRAP_PASSWORD:-}
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:9090:9090"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+
   postgres:
     image: postgres:16
     environment:

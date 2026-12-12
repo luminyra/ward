@@ -52,10 +52,10 @@ func TestScopes(t *testing.T) {
 	if err := Scopes(ctx, false, []string{"ward.roles.write", "orders.read"}); err != nil {
 		t.Fatal("valid grant was denied")
 	}
-	if !errors.Is(Scopes(ctx, false, []string{"ward.users.write"}), scopeEscalation) {
+	if !errors.Is(Scopes(ctx, false, []string{"ward.users.write"}), ErrScopeEscalation) {
 		t.Fatal("granting an unheld Ward scope was allowed")
 	}
-	if !errors.Is(Scopes(t.Context(), false, nil), scopeEscalation) {
+	if !errors.Is(Scopes(t.Context(), false, nil), ErrScopeEscalation) {
 		t.Fatal("anonymous caller was granted role changes")
 	}
 	if _, ok := errors.AsType[*veto.Error](Scopes(ctx, false, []string{"ward.tenants.read"})); !ok {

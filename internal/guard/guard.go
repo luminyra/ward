@@ -15,8 +15,9 @@ import (
 )
 
 var (
-	tenantMismatch  = reasons.New(trans.PermissionDenied, reasons.TenantMismatch, "Tenant access denied.", "ward: tenant mismatch")
-	scopeEscalation = reasons.New(trans.PermissionDenied, reasons.ScopeEscalation, "Scope grant denied.", "ward: scope escalation")
+	tenantMismatch = reasons.New(trans.PermissionDenied, reasons.TenantMismatch, "Tenant access denied.", "ward: tenant mismatch")
+	// ErrScopeEscalation reports that a caller cannot grant the requested scopes.
+	ErrScopeEscalation = reasons.New(trans.PermissionDenied, reasons.ScopeEscalation, "Scope grant denied.", "ward: scope escalation")
 )
 
 // Tenant isolates RPCs carrying tenant_id after method authorization.
@@ -45,7 +46,7 @@ func Scopes(ctx context.Context, platform bool, requested []string) error {
 	}
 	claims, ok := seal.FromContext(ctx)
 	if !ok {
-		return scopeEscalation
+		return ErrScopeEscalation
 	}
 	var managed []string
 	for _, scope := range requested {
@@ -54,7 +55,7 @@ func Scopes(ctx context.Context, platform bool, requested []string) error {
 		}
 	}
 	if len(coll.Difference(managed, claims.Scopes)) != 0 {
-		return scopeEscalation
+		return ErrScopeEscalation
 	}
 	return nil
 }
