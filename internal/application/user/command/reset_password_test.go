@@ -37,6 +37,9 @@ func TestPasswordReset(t *testing.T) {
 	if got.PasswordHash() != "hashed:a brand new password" || !got.EmailVerified() {
 		t.Fatal("the reset did not change the password and verify the address")
 	}
+	if w.hashedInTx {
+		t.Fatal("the password was hashed inside the transaction")
+	}
 	if !slices.Equal(w.ended, []uuid.UUID{u.ID()}) {
 		t.Fatal("the user's sessions did not end")
 	}
@@ -81,5 +84,25 @@ func TestResetPasswordFailuresRollBack(t *testing.T) {
 				t.Fatal("a failed reset changed the password or used up the token")
 			}
 		})
+	}
+}
+
+// A token used up while the password is hashed fails the reset.
+func TestResetPasswordLosesARace(t *testing.T) {
+	w := newWorld(t)
+	u := w.register("ada@example.test", user.Active, false)
+	if err := command.NewRequestPasswordResetHandler(users{w}, w.mailing()).Handle(t.Context(),
+		command.RequestPasswordResetCommand{AppID: w.app.ID(), Email: "ada@example.test"}); err != nil {
+		t.Fatal(err)
+	}
+	plain := w.lastLinkToken(command.ResetPasswordMail)
+	w.onHash = func() { clear(w.tokens) }
+	err := command.NewResetPasswordHandler(users{w}, hasher{w}, sessions{w}, w.mailing()).Handle(t.Context(),
+		command.ResetPasswordCommand{AppID: w.app.ID(), Token: plain, Password: "a brand new password"})
+	if !errors.Is(err, user.ErrInvalidLinkToken) {
+		t.Fatalf("got %v, want ErrInvalidLinkToken", err)
+	}
+	if w.users[u.ID()].PasswordHash() != "hashed:old password" || len(w.ended) != 0 {
+		t.Fatal("a reset with a used token changed the account")
 	}
 }

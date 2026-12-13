@@ -120,22 +120,37 @@ func (m Mailing) mailUser(ctx context.Context, users user.Repository, appID uuid
 // is valid for the app. Call it inside a transaction, so that a failure
 // later on puts the token back.
 func (m Mailing) redeem(ctx context.Context, users user.Repository, appID uuid.UUID, plain string, purpose user.Purpose) (uuid.UUID, error) {
-	if plain == "" {
-		return uuid.UUID{}, user.ErrInvalidLinkToken
-	}
-	t, err := m.linkTokens.Take(ctx, token.Hash(plain), purpose)
+	u, err := m.tokenUser(ctx, users, appID, plain, purpose, m.linkTokens.Take)
 	if err != nil {
 		return uuid.UUID{}, err
 	}
+	return u.ID(), nil
+}
+
+// peek returns the user of a token valid for the app, as redeem would,
+// but leaves the token usable.
+func (m Mailing) peek(ctx context.Context, users user.Repository, appID uuid.UUID, plain string, purpose user.Purpose) (*user.User, error) {
+	return m.tokenUser(ctx, users, appID, plain, purpose, m.linkTokens.Find)
+}
+
+func (m Mailing) tokenUser(ctx context.Context, users user.Repository, appID uuid.UUID, plain string, purpose user.Purpose,
+	find func(context.Context, token.Digest, user.Purpose) (*user.LinkToken, error)) (*user.User, error) {
+	if plain == "" {
+		return nil, user.ErrInvalidLinkToken
+	}
+	t, err := find(ctx, token.Hash(plain), purpose)
+	if err != nil {
+		return nil, err
+	}
 	if err := t.Redeem(m.clock.Now()); err != nil {
-		return uuid.UUID{}, err
+		return nil, err
 	}
 	u, err := users.Get(ctx, t.UserID())
 	if err != nil {
-		return uuid.UUID{}, err
+		return nil, err
 	}
 	if u.AppID() != appID {
-		return uuid.UUID{}, user.ErrInvalidLinkToken
+		return nil, user.ErrInvalidLinkToken
 	}
-	return u.ID(), nil
+	return u, nil
 }

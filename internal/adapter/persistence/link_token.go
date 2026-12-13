@@ -18,6 +18,10 @@ type linkTokenPO struct {
 	ExpiresAt time.Time `db:"expires_at"`
 }
 
+func (po linkTokenPO) toDomain() *user.LinkToken {
+	return user.RestoreLinkToken(token.Digest(po.Digest), po.UserID, user.Purpose(po.Purpose), po.ExpiresAt)
+}
+
 // LinkTokenRepository implements user.LinkTokenRepository.
 type LinkTokenRepository struct {
 	db     *cask.DB
@@ -41,6 +45,17 @@ func (r *LinkTokenRepository) Replace(ctx context.Context, t *user.LinkToken) er
 	})
 }
 
+func (r *LinkTokenRepository) Find(ctx context.Context, digest token.Digest, purpose user.Purpose) (*user.LinkToken, error) {
+	po, err := r.tokens.First(ctx, cask.Args{"digest": digest[:], "purpose": string(purpose)})
+	if errors.Is(err, cask.ErrNotFound) {
+		return nil, user.ErrInvalidLinkToken
+	}
+	if err != nil {
+		return nil, err
+	}
+	return po.toDomain(), nil
+}
+
 // Take deletes the row as it reads it, so two requests cannot both use a
 // token.
 func (r *LinkTokenRepository) Take(ctx context.Context, digest token.Digest, purpose user.Purpose) (*user.LinkToken, error) {
@@ -53,7 +68,7 @@ func (r *LinkTokenRepository) Take(ctx context.Context, digest token.Digest, pur
 	if err != nil {
 		return nil, err
 	}
-	return user.RestoreLinkToken(token.Digest(po.Digest), po.UserID, user.Purpose(po.Purpose), po.ExpiresAt), nil
+	return po.toDomain(), nil
 }
 
 // DeleteExpired removes tokens that expired before now.

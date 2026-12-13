@@ -3,6 +3,7 @@
 package persistence_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -128,9 +129,18 @@ func TestLinkTokenRepository(t *testing.T) {
 	if _, err := repo.Take(ctx, token.Hash(secondPlain), user.VerifyEmail); !errors.Is(err, user.ErrInvalidLinkToken) {
 		t.Fatal("a token was taken for the wrong purpose")
 	}
-	got, err := repo.Take(ctx, token.Hash(secondPlain), user.ResetPassword)
-	if err != nil || got.UserID() != ada.ID() || !got.ExpiresAt().Equal(second.ExpiresAt()) {
-		t.Fatalf("Take: %v", err)
+	if _, err := repo.Find(ctx, token.Hash(secondPlain), user.VerifyEmail); !errors.Is(err, user.ErrInvalidLinkToken) {
+		t.Fatal("a token was found for the wrong purpose")
+	}
+	// Find leaves the token for Take.
+	for _, find := range []func(context.Context, token.Digest, user.Purpose) (*user.LinkToken, error){repo.Find, repo.Find, repo.Take} {
+		got, err := find(ctx, token.Hash(secondPlain), user.ResetPassword)
+		if err != nil || got.UserID() != ada.ID() || got.Digest() != second.Digest() || !got.ExpiresAt().Equal(second.ExpiresAt()) {
+			t.Fatalf("Find or Take: %v", err)
+		}
+	}
+	if _, err := repo.Find(ctx, token.Hash(secondPlain), user.ResetPassword); !errors.Is(err, user.ErrInvalidLinkToken) {
+		t.Fatal("a taken token was found")
 	}
 	if _, err := repo.Take(ctx, token.Hash(secondPlain), user.ResetPassword); !errors.Is(err, user.ErrInvalidLinkToken) {
 		t.Fatal("a token was taken twice")

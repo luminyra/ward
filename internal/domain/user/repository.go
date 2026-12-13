@@ -26,6 +26,10 @@ type LinkTokenRepository interface {
 	// Replace stores t and deletes the user's other tokens for the same
 	// purpose, so only the latest link works.
 	Replace(ctx context.Context, t *LinkToken) error
+	// Find returns the token with the digest and purpose without using it
+	// up, or returns ErrInvalidLinkToken. The caller checks that it has not
+	// expired.
+	Find(ctx context.Context, digest token.Digest, purpose Purpose) (*LinkToken, error)
 	// Take deletes and returns the token with the digest and purpose, or
 	// returns ErrInvalidLinkToken. The caller checks that it has not expired.
 	Take(ctx context.Context, digest token.Digest, purpose Purpose) (*LinkToken, error)

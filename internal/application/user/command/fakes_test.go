@@ -30,6 +30,11 @@ type world struct {
 	mail   []command.Mail
 	ended  []uuid.UUID
 	hashes int
+	// inTx is true while a transaction runs, and hashedInTx records a hash
+	// made during one.
+	inTx, hashedInTx bool
+	// onHash, if set, runs as a password is hashed.
+	onHash func()
 	// fail makes the named operation return its error.
 	fail map[string]error
 }
@@ -50,7 +55,10 @@ func (w *world) mailingAt(t time.Time) command.Mailing {
 
 func (w *world) Tx(ctx context.Context, fn func(context.Context) error) error {
 	users, toks, mail := maps.Clone(w.users), maps.Clone(w.tokens), slices.Clone(w.mail)
-	if err := fn(ctx); err != nil {
+	w.inTx = true
+	err := fn(ctx)
+	w.inTx = false
+	if err != nil {
 		w.users, w.tokens, w.mail = users, toks, mail
 		return err
 	}
@@ -149,13 +157,20 @@ func (r tokens) Replace(_ context.Context, t *user.LinkToken) error {
 	return nil
 }
 
-func (r tokens) Take(_ context.Context, digest token.Digest, purpose user.Purpose) (*user.LinkToken, error) {
+func (r tokens) Find(_ context.Context, digest token.Digest, purpose user.Purpose) (*user.LinkToken, error) {
 	t, ok := r.tokens[digest]
 	if !ok || t.Purpose() != purpose {
 		return nil, user.ErrInvalidLinkToken
 	}
-	delete(r.tokens, digest)
 	return t, nil
+}
+
+func (r tokens) Take(ctx context.Context, digest token.Digest, purpose user.Purpose) (*user.LinkToken, error) {
+	t, err := r.Find(ctx, digest, purpose)
+	if err == nil {
+		delete(r.tokens, digest)
+	}
+	return t, err
 }
 
 type apps struct{ *world }
@@ -190,6 +205,10 @@ type hasher struct{ *world }
 
 func (h hasher) Hash(_ context.Context, password string) (string, error) {
 	h.hashes++
+	h.hashedInTx = h.hashedInTx || h.inTx
+	if h.onHash != nil {
+		h.onHash()
+	}
 	if err := h.fail["hash"]; err != nil {
 		return "", err
 	}

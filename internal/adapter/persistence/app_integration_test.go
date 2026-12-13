@@ -133,6 +133,7 @@ func TestReadsFailWithTheDatabase(t *testing.T) {
 		"user find":       second(users.FindByEmail(ctx, uuid.NewV7(), email)),
 		"user update":     users.Update(ctx, uuid.NewV7(), func(*user.User) error { return nil }),
 		"token take":      second(tokens.Take(ctx, token.Hash("x"), user.VerifyEmail)),
+		"token find":      second(tokens.Find(ctx, token.Hash("x"), user.VerifyEmail)),
 		"token cleanup":   second(tokens.DeleteExpired(ctx, time.Now())),
 		"session update":  sessions.UpdateByToken(ctx, token.Hash("x"), func(*session.Session) error { return nil }),
 		"session end":     sessions.EndAllOfUser(ctx, uuid.NewV7(), time.Now()),
