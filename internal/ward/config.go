@@ -34,6 +34,7 @@ type Config struct {
 	Tokens     TokenConfig      `yaml:"tokens"`
 	SMTP       smtp.Config      `yaml:"smtp"`
 	RateLimits RateLimitConfig  `yaml:"rate_limits"`
+	AuthCache  AuthCacheConfig  `yaml:"auth_cache"`
 	Log        sl.Config        `yaml:"log"`
 	Telemetry  telemetry.Config `yaml:"telemetry"`
 }
@@ -75,6 +76,17 @@ type RateLimitConfig struct {
 	MaxKeys  int                 `yaml:"max_keys" default:"100000" usage:"keys remembered per limit"`
 }
 
+// AuthCacheConfig sets up the cache of the lookups that identify callers
+// and check browser origins. Each ward instance keeps its own: a change to
+// an app made through another instance shows here after at most TTL, and a
+// revoked secret key stops working here after at most SecretKeyTTL.
+// Changes made through this instance show at once.
+type AuthCacheConfig struct {
+	TTL          time.Duration `yaml:"ttl" default:"30s" usage:"how long apps and origin checks are reused"`
+	SecretKeyTTL time.Duration `yaml:"secret_key_ttl" default:"5s" usage:"how long secret keys are reused; bounds how long another instance accepts a revoked key"`
+	Capacity     int           `yaml:"capacity" default:"10000" usage:"entries per cache, unknown apps and keys included"`
+}
+
 // LoadConfig reads the configuration of the ward command run with args.
 // It reports every problem at once, and returns an error wrapping
 // flag.ErrHelp after -h printed the help.
@@ -100,6 +112,9 @@ func (cfg Config) Validate() error {
 		veto.Field("tokens.session_ttl", cfg.Tokens.SessionTTL, veto.Min(cfg.Tokens.RefreshTTL)),
 		veto.Field("tokens.refresh_reuse_grace", cfg.Tokens.RefreshReuseGrace, veto.Between(0, time.Minute)),
 		veto.Field("rate_limits.max_keys", cfg.RateLimits.MaxKeys, veto.Min(1)),
+		veto.Field("auth_cache.ttl", cfg.AuthCache.TTL, positive, veto.Max(5*time.Minute)),
+		veto.Field("auth_cache.secret_key_ttl", cfg.AuthCache.SecretKeyTTL, positive, veto.Max(cfg.AuthCache.TTL)),
+		veto.Field("auth_cache.capacity", cfg.AuthCache.Capacity, veto.Min(1)),
 	)
 }
 

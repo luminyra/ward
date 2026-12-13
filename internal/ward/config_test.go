@@ -93,6 +93,7 @@ func TestLoadConfigDefaults(t *testing.T) {
 		cfg.Tokens.SessionTTL != 90*24*time.Hour || cfg.SMTP.Timeout != 30*time.Second ||
 		cfg.RateLimits.ClientIP != (resil.LimiterConfig{Rate: 60, Per: time.Minute, Burst: 30}) || cfg.RateLimits.MaxKeys != 100_000 ||
 		cfg.Tokens.RefreshReuseGrace != 10*time.Second ||
+		cfg.AuthCache != (AuthCacheConfig{TTL: 30 * time.Second, SecretKeyTTL: 5 * time.Second, Capacity: 10_000}) ||
 		cfg.Log.Level != slog.LevelInfo || cfg.Log.Format != sl.JSON || cfg.Telemetry.Endpoint != "" || cfg.Telemetry.SampleRatio == nil || *cfg.Telemetry.SampleRatio != 1 ||
 		cfg.Database.MaxOpenConns != 20 || len(cfg.HTTP.TrustedProxies) != 0 {
 		t.Fatalf("defaults: %+v", cfg)
@@ -177,7 +178,7 @@ func TestShippedConfigLoads(t *testing.T) {
 		t.Fatal(err)
 	}
 	defaults := testConfig(t)
-	if cfg.Tokens.AccessTTL != defaults.Tokens.AccessTTL || cfg.Tokens.RefreshReuseGrace != defaults.Tokens.RefreshReuseGrace || cfg.RateLimits != defaults.RateLimits ||
+	if cfg.Tokens.AccessTTL != defaults.Tokens.AccessTTL || cfg.Tokens.RefreshReuseGrace != defaults.Tokens.RefreshReuseGrace || cfg.RateLimits != defaults.RateLimits || cfg.AuthCache != defaults.AuthCache ||
 		cfg.Database != (cask.PoolConfig{URL: cfg.Database.URL, MaxOpenConns: 20, MaxIdleConns: 10, ConnMaxLifetime: 30 * time.Minute}) ||
 		cfg.SMTP.Timeout != defaults.SMTP.Timeout || !reflect.DeepEqual(cfg.Telemetry, defaults.Telemetry) || cfg.Log != defaults.Log {
 		t.Fatalf("deploy/ward.yaml differs from the defaults: %+v", cfg)
@@ -188,7 +189,8 @@ func TestShippedConfigLoads(t *testing.T) {
 func TestConfigReportsEveryProblem(t *testing.T) {
 	cfg := Config{
 		AdminToken: "sk_" + strings.Repeat("x", 40), Issuer: "auth.example.test",
-		Tokens: TokenConfig{AccessTTL: 48 * time.Hour, RefreshTTL: time.Hour, SessionTTL: time.Minute, RefreshReuseGrace: 2 * time.Minute},
+		Tokens:    TokenConfig{AccessTTL: 48 * time.Hour, RefreshTTL: time.Hour, SessionTTL: time.Minute, RefreshReuseGrace: 2 * time.Minute},
+		AuthCache: AuthCacheConfig{TTL: 10 * time.Minute, SecretKeyTTL: 11 * time.Minute},
 	}
 	var ve *veto.Error
 	if !errors.As(cfg.Validate(), &ve) {
@@ -198,7 +200,8 @@ func TestConfigReportsEveryProblem(t *testing.T) {
 	for _, v := range ve.Violations {
 		fields = append(fields, v.Field)
 	}
-	for _, want := range []string{"issuer", "admin_token", "tokens.access_ttl", "tokens.session_ttl", "tokens.refresh_reuse_grace", "rate_limits.max_keys"} {
+	for _, want := range []string{"issuer", "admin_token", "tokens.access_ttl", "tokens.session_ttl", "tokens.refresh_reuse_grace", "rate_limits.max_keys",
+		"auth_cache.ttl", "auth_cache.secret_key_ttl", "auth_cache.capacity"} {
 		if !slices.Contains(fields, want) {
 			t.Errorf("no violation for %s in %v", want, fields)
 		}

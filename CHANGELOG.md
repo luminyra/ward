@@ -13,6 +13,7 @@ users of apps.
 ### Added
 
 - Apps, each with its own pool of end users, managed by the operator through an admin API authenticated with the configured `admin_token`. App IDs are UUIDs.
+- Apps, secret keys and origin checks cached in memory to identify callers without a query, answers that nothing was found included, for `auth_cache.ttl` (30 seconds), and secret keys for `auth_cache.secret_key_ttl` (5 seconds). Changes apply at once on the instance that makes them and within the TTL on the others.
 - Two ways to call ward: from a browser that names its app in `X-Ward-App` and is held to the app's allowed origins, or from a backend that authenticates with one of the app's `sk_` secret keys and reports the end user's address in `X-Ward-Client-IP`.
 - Sign-up that answers the same way for registered addresses and mails their owner a notice instead.
 - Email verification and self-service password reset through one-time links to pages the app chooses. A reset ends every session of the user.

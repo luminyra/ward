@@ -6,9 +6,12 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"uuid"
 
 	"github.com/luminyra/ioc"
+	"github.com/luminyra/memo"
 	"github.com/luminyra/sl"
+	"github.com/luminyra/ward/internal/adapter/appcache"
 )
 
 // Every secret setting is masked wherever it is logged, by its name.
@@ -34,8 +37,14 @@ func TestRegisterAssemblesTheService(t *testing.T) {
 	if _, err := c.Resolve[*Service](); err != nil {
 		t.Fatal(err)
 	}
+	cache := c.Need[*appcache.ReadModel]()
 	if err := c.Close(t.Context()); err != nil {
 		t.Fatal(err)
+	}
+	// Closing the container closes the auth cache, which then looks up
+	// nothing more.
+	if _, err := cache.AppByID(t.Context(), uuid.NewV7()); !errors.Is(err, memo.ErrClosed) {
+		t.Fatalf("got %v, want memo.ErrClosed", err)
 	}
 }
 

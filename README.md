@@ -181,7 +181,7 @@ The HTTP paths below map one to one onto three gRPC services in [`api/proto`](ap
 | `POST /v1/apps/{app_id}:setAllowedOrigins` | Operator | Set the browser origins of an app. |
 | `POST /v1/apps/{app_id}:setEmailLinks` | Operator | Set the pages that emails link to. |
 | `POST /v1/apps/{app_id}/secretKeys`, `GET` the same path | Operator | Issue and list secret keys. |
-| `POST /v1/apps/{app_id}/secretKeys/{key_id}:revoke` | Operator | Revoke a secret key at once. |
+| `POST /v1/apps/{app_id}/secretKeys/{key_id}:revoke` | Operator | Revoke a secret key: at once on the instance that serves the call, within `auth_cache.secret_key_ttl` on the others. |
 | `GET /.well-known/jwks.json` | Anyone | The public keys of access tokens. |
 | `GET /livez`, `GET /readyz` | Anyone | Liveness, and readiness including the database. |
 
@@ -249,6 +249,7 @@ The file holds ward's secrets too, so make it readable by ward's user alone. war
 | `smtp.local_name` | The host name | The name ward gives in `EHLO`. In a container the host name is the container ID; set a name that resolves to the sending address if the server checks it. |
 | `rate_limits.client_ip`, `login`, `mail` | `60/1m burst=30`, `10/1h burst=10`, `5/1h burst=3` | Calls per end-user address, sign-in attempts per account, and emails per address, written `rate/period burst=n`. |
 | `rate_limits.max_keys` | `100000` | Keys each limit remembers. |
+| `auth_cache.ttl`, `secret_key_ttl`, `capacity` | `30s`, `5s`, `10000` | How long apps and origin checks, and secret keys, are reused to identify callers, and how many entries each cache holds, unknown ones included. Changes made through one instance apply there at once and on the others after the TTL: a revoked key keeps working elsewhere for up to `secret_key_ttl`. |
 | `log.level`, `log.format` | `info`, `json` | `debug`, `info`, `warn` or `error`; `json` or `text`. |
 | `telemetry.otlp_endpoint` | Empty | OTLP/gRPC collector `host:port`. Empty exports nothing. |
 | `telemetry.otlp_insecure` | `false` | Send to the collector without TLS. |

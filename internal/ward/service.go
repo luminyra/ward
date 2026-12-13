@@ -21,6 +21,7 @@ import (
 	"github.com/luminyra/srv"
 	"github.com/luminyra/tick"
 	"github.com/luminyra/trans/rest"
+	"github.com/luminyra/ward/internal/adapter/appcache"
 	"github.com/luminyra/ward/internal/adapter/mail"
 	"github.com/luminyra/ward/internal/adapter/persistence"
 	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
@@ -83,10 +84,11 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	cors := gateway.CORS(apps.CheckOrigin, logger)
+	auth := authQueries(c.Need[*appcache.ReadModel]())
+	cors := gateway.CORS(auth.CheckOrigin, logger)
 	server := rest.NewServer(rest.ServerOptions{
 		GRPCAddr: cfg.GRPC.Addr, HTTPAddr: cfg.HTTP.Addr, Logger: logger,
-		Middleware: rpc.Middleware(rpc.NewAuth(apps, cfg.AdminToken), limits, logger),
+		Middleware: rpc.Middleware(rpc.NewAuth(auth, cfg.AdminToken), limits, logger),
 		// The cross-origin policy is the apps' own, enforced by cors.
 		Gateway:         rest.Options{ForwardHeaders: []string{rpc.AppHeader, rpc.ClientIPHeader}, AllowCrossOrigin: true},
 		WrapGateway:     func(h http.Handler) http.Handler { return cors(gateway.SessionCookies(h)) },

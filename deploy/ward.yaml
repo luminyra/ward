@@ -64,6 +64,17 @@ rate_limits:
   mail: 5/1h burst=3        # emails per address
   max_keys: 100000
 
+# Apps, secret keys and origin checks are looked up once and reused, so a
+# request costs no queries to identify its caller. Each instance caches on
+# its own: changes made through it apply at once, changes made through
+# another instance after the TTL. A revoked key therefore keeps working on
+# other instances for up to secret_key_ttl, and a removed origin for up to
+# ttl.
+auth_cache:
+  ttl: 30s            # at most 5m
+  secret_key_ttl: 5s  # at most ttl
+  capacity: 10000     # entries per cache, unknown apps and keys included
+
 log:
   level: info  # debug, info, warn or error
   format: json # json or text
