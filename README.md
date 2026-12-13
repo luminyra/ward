@@ -8,7 +8,7 @@ ward is an API, not a login page. Each app builds its own sign-up and sign-in sc
 
 - **One user pool per app.** An address registered in one app is unknown to the others, and a token issued for one app is rejected by the rest.
 - **Browser or backend.** A browser names its app in a header and is held to the app's allowed origins. A backend authenticates with the app's secret key.
-- **Refresh tokens that rotate.** Each refresh issues a new token. Replaying a used one ends the session. Browsers keep the token in an `HttpOnly` cookie that page scripts cannot read.
+- **Refresh tokens that rotate.** Each refresh issues a new token. Replaying a used one ends the session, unless it was replaced within the last `tokens.refresh_reuse_grace`, 10 seconds by default, as when a response was lost or two tabs refreshed at once. Browsers keep the token in an `HttpOnly` cookie that page scripts cannot read.
 - **Standard access tokens.** RFC 9068 JWTs signed with ES256, EdDSA or RS256 and published at `/.well-known/jwks.json`, so any JWT library can verify them.
 - **No account enumeration.** Sign-up, verification resends and reset requests answer the same way whether or not an address is registered. The owner of an address gets an email instead.
 - **Mail only for changes that happened.** Emails are written in the same transaction as the change that needs them, and delivered over SMTP, with retries, after it commits.
@@ -99,7 +99,7 @@ async function refresh() {
 }
 ```
 
-Refresh shortly before `accessTokenExpireTime`, and let one tab refresh at a time: a refresh token works once, so two tabs refreshing with the same cookie end the session. Sign out with `POST /v1/sessions:logout`, which also clears the cookie.
+Refresh shortly before `accessTokenExpireTime`. A replaced refresh token still works for `tokens.refresh_reuse_grace`, 10 seconds by default, so a retry after a lost response, or two tabs refreshing with the same cookie, keep the session; a replaced token used later ends it. Sign out with `POST /v1/sessions:logout`, which also clears the cookie.
 
 The cookie is named `__Host-ward_rt_<app ID>` and is `Secure`, `HttpOnly` and `SameSite=Strict`. Browsers accept it only over HTTPS, except on `localhost`.
 
@@ -241,6 +241,7 @@ The file holds ward's secrets too, so make it readable by ward's user alone. war
 | `tokens.access_ttl` | `15m` | Access token lifetime, at most `24h`. |
 | `tokens.refresh_ttl` | `720h` | How long an unused session stays signed in. |
 | `tokens.session_ttl` | `2160h` | The longest a session lasts, however often it is refreshed. |
+| `tokens.refresh_reuse_grace` | `10s` | How long a replaced refresh token still works, at most `1m`. `0` ends the session on any reuse. |
 | `smtp.addr`, `smtp.from` | Required | Mail server `host:port`, and the sender, such as `Ward <no-reply@example.com>`. |
 | `smtp.security` | `starttls` | `starttls`, `tls` for implicit TLS, or `none` for a local relay only. |
 | `smtp.username`, `smtp.password` | Empty | SMTP login. The password is secret. |

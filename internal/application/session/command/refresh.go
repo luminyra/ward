@@ -34,6 +34,8 @@ func NewRefreshHandler(users user.Repository, sessions session.Repository, issue
 
 // Handle fails with session.ErrInvalidToken for every refresh token it
 // does not accept. A user who was disabled or deleted loses the session.
+// A token replaced within the policy's reuse grace is accepted; see
+// session.Session.Refresh.
 func (h *RefreshHandler) Handle(ctx context.Context, cmd RefreshCommand) (Tokens, error) {
 	if cmd.RefreshToken == "" {
 		return Tokens{}, session.ErrInvalidToken
@@ -45,10 +47,12 @@ func (h *RefreshHandler) Handle(ctx context.Context, cmd RefreshCommand) (Tokens
 		u       *user.User
 		refresh string
 	)
-	err := h.sessions.UpdateByToken(ctx, digest, func(found *session.Session) error {
+	// The user is read in the session's transaction, so a refresh holds one
+	// database connection, never one while it waits for another.
+	err := h.sessions.UpdateByToken(ctx, digest, func(ctx context.Context, found *session.Session, presented session.Presented) error {
 		s = found
 		var err error
-		if refresh, err = found.Refresh(cmd.AppID, digest, now, h.policy); err != nil {
+		if refresh, err = found.Refresh(cmd.AppID, presented, now, h.policy); err != nil {
 			return err
 		}
 		u, err = h.users.Get(ctx, found.UserID())

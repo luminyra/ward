@@ -59,23 +59,45 @@ func (r users) add(address, hash string, status user.Status) *user.User {
 	return u
 }
 
-// sessions keeps every token a session issued, like the real repository.
+// sessions keeps every token a session issued with when it was replaced,
+// like the real repository. fn runs with a context marked as inside the
+// update.
 type sessions struct {
-	byToken map[token.Digest]*session.Session
+	byToken  map[token.Digest]*session.Session
+	replaced map[token.Digest]time.Time
+	holding  bool
 }
+
+type inUpdate struct{}
 
 func (r *sessions) Add(_ context.Context, s *session.Session) error {
 	r.byToken[s.Token()] = s
 	return nil
 }
 
-func (r *sessions) UpdateByToken(_ context.Context, digest token.Digest, fn func(*session.Session) error) error {
+func (r *sessions) UpdateByToken(ctx context.Context, digest token.Digest, fn func(context.Context, *session.Session, session.Presented) error) error {
 	s, ok := r.byToken[digest]
 	if !ok {
 		return session.ErrInvalidToken
 	}
-	err := fn(s)
-	r.byToken[s.Token()] = s
+	presented := session.Presented{Digest: digest}
+	if at, ok := r.replaced[digest]; ok {
+		presented.ReplacedAt = &at
+	}
+	before := s.Token()
+	r.holding = true
+	err := fn(context.WithValue(ctx, inUpdate{}, true), s, presented)
+	r.holding = false
+	if s.Token() != before {
+		if at, ok := s.Rotated(); ok {
+			for d, other := range r.byToken {
+				if _, done := r.replaced[d]; other == s && !done {
+					r.replaced[d] = at
+				}
+			}
+		}
+		r.byToken[s.Token()] = s
+	}
 	return err
 }
 
@@ -125,7 +147,7 @@ type fixture struct {
 }
 
 func setup(at time.Time) *fixture {
-	f := &fixture{users: users{}, sessions: &sessions{byToken: map[token.Digest]*session.Session{}}, hasher: &hasher{}}
+	f := &fixture{users: users{}, sessions: &sessions{byToken: map[token.Digest]*session.Session{}, replaced: map[token.Digest]time.Time{}}, hasher: &hasher{}}
 	c := clock.Fixed(at)
 	f.login = command.NewLoginHandler(f.users, f.sessions, f.hasher, issuer{}, policy, c)
 	f.refresh = command.NewRefreshHandler(f.users, f.sessions, issuer{}, policy, c)
@@ -259,6 +281,33 @@ func TestRefreshAndLogout(t *testing.T) {
 	}
 }
 
+// pooledUsers stands for a pool with one connection: while sessions holds
+// it, a read must join the session's update.
+type pooledUsers struct {
+	users
+	sessions *sessions
+}
+
+func (r pooledUsers) Get(ctx context.Context, id uuid.UUID) (*user.User, error) {
+	if r.sessions.holding && ctx.Value(inUpdate{}) == nil {
+		return nil, errors.New("no free connection")
+	}
+	return r.users.Get(ctx, id)
+}
+
+func TestRefreshReadsTheUserInTheSessionUpdate(t *testing.T) {
+	f := setup(now)
+	f.users.add("ada@example.test", "hashed:pw", user.Active)
+	first, err := f.login.Handle(t.Context(), command.LoginCommand{AppID: appID, Email: "ada@example.test", Password: "pw"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refresh := command.NewRefreshHandler(pooledUsers{f.users, f.sessions}, f.sessions, issuer{}, policy, clock.Fixed(now))
+	if _, err := refresh.Handle(t.Context(), command.RefreshCommand{AppID: appID, RefreshToken: first.RefreshToken}); err != nil {
+		t.Fatalf("refresh read the user outside the session's update: %v", err)
+	}
+}
+
 // A request that gives up while the decoy is made does not break the
 // unknown-address path for the requests after it.
 func TestLoginDecoySurvivesACancelledRequest(t *testing.T) {
@@ -271,4 +320,132 @@ func TestLoginDecoySurvivesACancelledRequest(t *testing.T) {
 	if _, err := f.login.Handle(t.Context(), command.LoginCommand{AppID: appID, Email: "nobody@example.test", Password: "pw"}); !errors.Is(err, session.ErrInvalidCredentials) {
 		t.Fatalf("got %v after a cancelled request, want ErrInvalidCredentials", err)
 	}
+}
+
+// manual is a clock that tests move by hand.
+type manual struct{ now time.Time }
+
+func (c *manual) Now() time.Time { return c.now }
+
+func TestRefreshReuseGrace(t *testing.T) {
+	grace := policy
+	grace.ReuseGrace = 10 * time.Second
+	setupGrace := func(t *testing.T) (*fixture, *manual, *command.RefreshHandler, command.Tokens) {
+		f := setup(now)
+		f.users.add("ada@example.test", "hashed:pw", user.Active)
+		clk := &manual{now: now}
+		login := command.NewLoginHandler(f.users, f.sessions, f.hasher, issuer{}, grace, clk)
+		first, err := login.Handle(t.Context(), command.LoginCommand{AppID: appID, Email: "ada@example.test", Password: "pw"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f, clk, command.NewRefreshHandler(f.users, f.sessions, issuer{}, grace, clk), first
+	}
+	refreshWith := func(t *testing.T, h *command.RefreshHandler, tokens command.Tokens) (command.Tokens, error) {
+		return h.Handle(t.Context(), command.RefreshCommand{AppID: appID, RefreshToken: tokens.RefreshToken})
+	}
+	ended := func(f *fixture, tokens command.Tokens) bool {
+		return f.sessions.byToken[token.Hash(tokens.RefreshToken)].EndedAt() != nil
+	}
+
+	t.Run("a lost response is retried", func(t *testing.T) {
+		f, clk, refresh, first := setupGrace(t)
+		clk.now = now.Add(time.Hour)
+		if _, err := refreshWith(t, refresh, first); err != nil { // its response is lost
+			t.Fatal(err)
+		}
+		clk.now = clk.now.Add(5 * time.Second)
+		retried, err := refreshWith(t, refresh, first)
+		if err != nil || ended(f, first) {
+			t.Fatalf("the retry within the grace failed: %v", err)
+		}
+		clk.now = clk.now.Add(time.Hour)
+		if _, err := refreshWith(t, refresh, retried); err != nil || ended(f, first) {
+			t.Fatalf("the retried token did not keep the session: %v", err)
+		}
+	})
+
+	t.Run("tabs refresh at once", func(t *testing.T) {
+		f, clk, refresh, first := setupGrace(t)
+		clk.now = now.Add(time.Hour)
+		a, errA := refreshWith(t, refresh, first)
+		b, errB := refreshWith(t, refresh, first)
+		if errA != nil || errB != nil || a.RefreshToken == b.RefreshToken {
+			t.Fatalf("concurrent refreshes: %v, %v", errA, errB)
+		}
+		// The shared cookie keeps either token; both work.
+		for _, cookie := range []command.Tokens{a, b} {
+			if f.sessions.replaced[token.Hash(cookie.RefreshToken)] != (time.Time{}) {
+				t.Fatal("a token of the race is not current")
+			}
+		}
+		clk.now = clk.now.Add(time.Minute)
+		next, err := refreshWith(t, refresh, a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Using one replaced the other, which is now as old as any token.
+		clk.now = clk.now.Add(time.Minute)
+		if _, err := refreshWith(t, refresh, b); !errors.Is(err, session.ErrInvalidToken) || !ended(f, next) {
+			t.Fatalf("the other token of the race outlived the grace: %v", err)
+		}
+	})
+
+	t.Run("a replay after the grace ends the session", func(t *testing.T) {
+		f, clk, refresh, first := setupGrace(t)
+		clk.now = now.Add(time.Hour)
+		second, err := refreshWith(t, refresh, first)
+		if err != nil {
+			t.Fatal(err)
+		}
+		clk.now = clk.now.Add(10 * time.Second)
+		if _, err := refreshWith(t, refresh, first); !errors.Is(err, session.ErrInvalidToken) {
+			t.Fatalf("got %v, want ErrInvalidToken", err)
+		}
+		if _, err := refreshWith(t, refresh, second); !errors.Is(err, session.ErrInvalidToken) || !ended(f, first) {
+			t.Fatal("the replay did not end the session")
+		}
+	})
+
+	// A thief who uses a stolen token within the grace gets a working token
+	// alongside the owner's. Nothing is revoked until the next rotation:
+	// whichever of them refreshes first replaces the other's token, and
+	// that token's next use after the grace ends the session for both.
+	t.Run("a token stolen and used within the grace", func(t *testing.T) {
+		f, clk, refresh, first := setupGrace(t)
+		clk.now = now.Add(time.Hour)
+		owner, err := refreshWith(t, refresh, first)
+		if err != nil {
+			t.Fatal(err)
+		}
+		clk.now = clk.now.Add(3 * time.Second)
+		thief, err := refreshWith(t, refresh, first)
+		if err != nil || ended(f, first) {
+			t.Fatalf("the stolen token within the grace: %v", err)
+		}
+		clk.now = clk.now.Add(time.Minute)
+		thief, err = refreshWith(t, refresh, thief)
+		if err != nil {
+			t.Fatalf("the thief's token: %v", err)
+		}
+		clk.now = clk.now.Add(15 * time.Minute)
+		if _, err := refreshWith(t, refresh, owner); !errors.Is(err, session.ErrInvalidToken) || !ended(f, first) {
+			t.Fatalf("the owner's next refresh did not end the session: %v", err)
+		}
+		if _, err := refreshWith(t, refresh, thief); !errors.Is(err, session.ErrInvalidToken) {
+			t.Fatal("the thief kept the session after it ended")
+		}
+	})
+
+	t.Run("a zero grace keeps the strict behaviour", func(t *testing.T) {
+		f := setup(now)
+		f.users.add("ada@example.test", "hashed:pw", user.Active)
+		first, _ := f.login.Handle(t.Context(), command.LoginCommand{AppID: appID, Email: "ada@example.test", Password: "pw"})
+		if _, err := f.refresh.Handle(t.Context(), command.RefreshCommand{AppID: appID, RefreshToken: first.RefreshToken}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.refresh.Handle(t.Context(), command.RefreshCommand{AppID: appID, RefreshToken: first.RefreshToken}); !errors.Is(err, session.ErrInvalidToken) || !ended(f, first) {
+			t.Fatal("an immediate reuse kept the session")
+		}
+	})
 }

@@ -135,7 +135,7 @@ func TestReadsFailWithTheDatabase(t *testing.T) {
 		"token take":      second(tokens.Take(ctx, token.Hash("x"), user.VerifyEmail)),
 		"token find":      second(tokens.Find(ctx, token.Hash("x"), user.VerifyEmail)),
 		"token cleanup":   second(tokens.DeleteExpired(ctx, time.Now())),
-		"session update":  sessions.UpdateByToken(ctx, token.Hash("x"), func(*session.Session) error { return nil }),
+		"session update":  sessions.UpdateByToken(ctx, token.Hash("x"), func(context.Context, *session.Session, session.Presented) error { return nil }),
 		"session end":     sessions.EndAllOfUser(ctx, uuid.NewV7(), time.Now()),
 		"session cleanup": second(sessions.DeleteExpired(ctx, time.Now())),
 	} {

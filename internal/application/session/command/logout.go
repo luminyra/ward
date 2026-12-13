@@ -33,7 +33,7 @@ func (h *LogoutHandler) Handle(ctx context.Context, cmd LogoutCommand) error {
 	if cmd.RefreshToken == "" {
 		return nil
 	}
-	err := h.sessions.UpdateByToken(ctx, token.Hash(cmd.RefreshToken), func(s *session.Session) error {
+	err := h.sessions.UpdateByToken(ctx, token.Hash(cmd.RefreshToken), func(_ context.Context, s *session.Session, _ session.Presented) error {
 		if s.AppID() == cmd.AppID {
 			s.End(h.clock.Now())
 		}

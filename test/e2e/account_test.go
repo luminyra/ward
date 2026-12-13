@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/luminyra/seal"
@@ -76,12 +77,18 @@ func TestAccountLifecycle(t *testing.T) {
 		t.Fatalf("access token: %+v, %v", claims, err)
 	}
 
-	// Refreshing rotates the cookie; replaying the old one ends the session.
+	// Refreshing rotates the cookie. Within the reuse grace, 1s here, the
+	// old cookie still works, as for a retry after a lost response; once
+	// the grace has passed, replaying it ends the session.
 	refreshed := c.do("POST", "/v1/sessions:refresh", with(map[string]string{"Cookie": cookieName + "=" + first.Value}), "")
 	second := cookie(refreshed, cookieName)
 	if refreshed.status != http.StatusOK || second == nil || second.Value == first.Value || refreshed.body["accessToken"] == nil {
 		t.Fatalf("refresh: %d %v", refreshed.status, refreshed.body)
 	}
+	if retried := c.do("POST", "/v1/sessions:refresh", with(map[string]string{"Cookie": cookieName + "=" + first.Value}), ""); retried.status != http.StatusOK {
+		t.Fatalf("a retry within the grace: %d %v", retried.status, retried.body)
+	}
+	time.Sleep(1100 * time.Millisecond)
 	replayed := c.do("POST", "/v1/sessions:refresh", with(map[string]string{"Cookie": cookieName + "=" + first.Value}), "")
 	if cleared := cookie(replayed, cookieName); replayed.status != http.StatusUnauthorized || cleared == nil || cleared.MaxAge >= 0 {
 		t.Fatalf("replay: %d %v", replayed.status, replayed.header)

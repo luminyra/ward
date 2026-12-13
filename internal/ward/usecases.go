@@ -41,7 +41,7 @@ func registerUseCases(c *ioc.Container) {
 			return sessionbus.CommandBus{}, err
 		}
 		hasher := c.Need[*password.Argon2Hasher]()
-		policy := session.Policy{Idle: cfg.Tokens.RefreshTTL, Lifetime: cfg.Tokens.SessionTTL}
+		policy := session.Policy{Idle: cfg.Tokens.RefreshTTL, Lifetime: cfg.Tokens.SessionTTL, ReuseGrace: cfg.Tokens.RefreshReuseGrace}
 		return sessionbus.CommandBus{
 			Login:   sessioncmd.NewLoginHandler(users, sessions, hasher, issuer, policy, clk),
 			Refresh: sessioncmd.NewRefreshHandler(users, sessions, issuer, policy, clk),

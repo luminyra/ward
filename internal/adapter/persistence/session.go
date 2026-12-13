@@ -23,8 +23,16 @@ type sessionPO struct {
 }
 
 type sessionTokenPO struct {
-	Digest    []byte    `db:"digest,pk"`
-	SessionID uuid.UUID `db:"session_id"`
+	Digest     []byte     `db:"digest,pk"`
+	SessionID  uuid.UUID  `db:"session_id"`
+	ReplacedAt *time.Time `db:"replaced_at"`
+}
+
+// presentedSessionPO is a session with the state of the token it was
+// found by.
+type presentedSessionPO struct {
+	sessionPO
+	PresentedReplacedAt *time.Time `db:"presented_replaced_at"`
 }
 
 func newSessionPO(s *session.Session) sessionPO {
@@ -62,13 +70,15 @@ func (r *SessionRepository) Add(ctx context.Context, s *session.Session) error {
 	})
 }
 
-// UpdateByToken locks the session row and saves the session whatever fn
-// returns, then reports fn's error.
-func (r *SessionRepository) UpdateByToken(ctx context.Context, digest token.Digest, fn func(*session.Session) error) error {
+// UpdateByToken locks the session row, runs fn in the same transaction and
+// saves the session whatever fn returns, then reports fn's error.
+func (r *SessionRepository) UpdateByToken(ctx context.Context, digest token.Digest,
+	fn func(context.Context, *session.Session, session.Presented) error) error {
 	var fnErr error
 	err := r.db.Tx(ctx, func(ctx context.Context) error {
-		po, err := r.db.Get[sessionPO](ctx, `
-			SELECT s.* FROM sessions s JOIN session_tokens t ON t.session_id = s.id
+		po, err := r.db.Get[presentedSessionPO](ctx, `
+			SELECT s.*, t.replaced_at AS presented_replaced_at
+			FROM sessions s JOIN session_tokens t ON t.session_id = s.id
 			WHERE t.digest = @digest FOR UPDATE OF s`, cask.Args{"digest": digest[:]})
 		if errors.Is(err, cask.ErrNotFound) {
 			return session.ErrInvalidToken
@@ -77,13 +87,20 @@ func (r *SessionRepository) UpdateByToken(ctx context.Context, digest token.Dige
 			return err
 		}
 		s := po.toDomain()
-		fnErr = fn(s)
+		fnErr = fn(ctx, s, session.Presented{Digest: digest, ReplacedAt: po.PresentedReplacedAt})
 		next := newSessionPO(s)
 		if err := r.sessions.Update(ctx, &next, &next.TokenDigest, &next.TokenExpiresAt, &next.EndedAt); err != nil {
 			return err
 		}
 		if s.Token() == token.Digest(po.TokenDigest) {
 			return nil
+		}
+		if at, ok := s.Rotated(); ok {
+			if _, err := r.db.Exec(ctx, `
+				UPDATE session_tokens SET replaced_at = @at WHERE session_id = @id AND replaced_at IS NULL`,
+				cask.Args{"at": at, "id": next.ID}); err != nil {
+				return err
+			}
 		}
 		return r.tokens.Insert(ctx, &sessionTokenPO{Digest: next.TokenDigest, SessionID: next.ID})
 	})

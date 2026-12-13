@@ -129,6 +129,7 @@ tokens:
     %s
   refresh_ttl: 1h
   session_ttl: 24h
+  refresh_reuse_grace: 1s
 smtp:
   addr: %s
   security: none

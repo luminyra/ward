@@ -42,6 +42,10 @@ tokens:
   access_ttl: 15m    # at most 24h
   refresh_ttl: 720h  # an unused session signs out after 30 days...
   session_ttl: 2160h # ...and every session after 90 days
+  # A replaced refresh token still works this long, so that a retry after a
+  # lost response, or browser tabs refreshing at once, keep the session; a
+  # token used later ends it. 0 ends the session on any reuse; at most 1m.
+  refresh_reuse_grace: 10s
 
 smtp:
   addr: mailpit:1025

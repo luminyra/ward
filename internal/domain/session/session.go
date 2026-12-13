@@ -14,6 +14,18 @@ type Policy struct {
 	Idle time.Duration
 	// Lifetime is how long a session lasts however often it is refreshed.
 	Lifetime time.Duration
+	// ReuseGrace is how long a replaced refresh token may still be
+	// exchanged, once or more, for a new one; see Session.Refresh. Zero
+	// treats any reuse as a leak.
+	ReuseGrace time.Duration
+}
+
+// Presented is a refresh token as the repository found it.
+type Presented struct {
+	Digest token.Digest
+	// ReplacedAt is when the token stopped being current, or nil while it
+	// is current.
+	ReplacedAt *time.Time
 }
 
 // Session is the aggregate root.
@@ -24,10 +36,13 @@ type Session struct {
 	createdAt time.Time
 	expiresAt time.Time
 	endedAt   *time.Time
-	// The current refresh token. Earlier tokens of the session are kept by
-	// the repository so that their reuse can be detected.
+	// The newest refresh token and when the current tokens expire. The
+	// repository keeps every token the session issued, with when it was
+	// replaced, so that reuse can be detected.
 	token          token.Digest
 	tokenExpiresAt time.Time
+	// rotatedAt is set by a Refresh that replaced every current token.
+	rotatedAt *time.Time
 }
 
 // Start opens a session and returns it with its first refresh token.
@@ -54,20 +69,56 @@ func (s *Session) issue(now time.Time, p Policy) string {
 	return plain
 }
 
-// Refresh replaces the refresh token presented by an app. A token that
-// was already replaced means it leaked, or the client raced itself: either
-// way the session ends, and Refresh reports ErrInvalidToken.
-func (s *Session) Refresh(appID uuid.UUID, presented token.Digest, now time.Time, p Policy) (string, error) {
+// Refresh exchanges a refresh token presented by an app for a new one.
+//
+// Presenting a current token replaces it: every current token of the
+// session becomes replaced, and the new one is the only current token.
+// Presenting a token replaced less than Policy.ReuseGrace ago issues a new
+// current token too, but replaces nothing, so that whatever the client did
+// with the token that replaced it still works. Any other replaced token
+// means it leaked: the session ends, and Refresh reports ErrInvalidToken.
+//
+// The grace serves two clients that are not at fault: one whose response
+// was lost after the rotation, and so retries with the token it has, and
+// a browser whose tabs refresh at once with the one cookie they share, so
+// that one of them presents the token another just replaced, while the
+// cookie ends up holding either of the new tokens. Both are current until
+// one of them is presented.
+//
+// The cost is in what a stolen token can do. Used within the grace, before
+// or after its owner, it obtains a current token alongside the owner's,
+// and nothing is revoked yet. Detection waits for the next rotation: the
+// first of the two to refresh replaces the other's token, whose next use,
+// once the grace has passed, ends the session for both. The thief thus
+// keeps access until then, typically one access-token lifetime, where a
+// zero grace would end the session at once. The window does not move:
+// tokens issued in the grace leave the presented token's replacement time
+// as it was, so the grace cannot be stretched by using it repeatedly.
+func (s *Session) Refresh(appID uuid.UUID, presented Presented, now time.Time, p Policy) (string, error) {
+	s.rotatedAt = nil
 	switch {
 	case appID != s.appID || s.endedAt != nil:
 		return "", ErrInvalidToken
-	case presented != s.token:
+	case presented.ReplacedAt != nil && !now.Before(presented.ReplacedAt.Add(p.ReuseGrace)):
 		s.End(now)
 		return "", ErrInvalidToken
 	case !now.Before(s.tokenExpiresAt):
 		return "", ErrInvalidToken
 	}
+	if presented.ReplacedAt == nil {
+		s.rotatedAt = &now
+	}
 	return s.issue(now, p), nil
+}
+
+// Rotated reports when the last Refresh replaced the session's current
+// tokens, which the repository then records as replaced then, and false
+// when it replaced none.
+func (s *Session) Rotated() (time.Time, bool) {
+	if s.rotatedAt == nil {
+		return time.Time{}, false
+	}
+	return *s.rotatedAt, true
 }
 
 // End signs the session out. Ending an ended session keeps the first time.

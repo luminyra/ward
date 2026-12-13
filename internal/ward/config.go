@@ -58,6 +58,11 @@ type TokenConfig struct {
 	AccessTTL   time.Duration `yaml:"access_ttl" default:"15m" usage:"access token lifetime"`
 	RefreshTTL  time.Duration `yaml:"refresh_ttl" default:"720h" usage:"how long an unused session stays signed in"`
 	SessionTTL  time.Duration `yaml:"session_ttl" default:"2160h" usage:"longest session lifetime"`
+	// RefreshReuseGrace is how long a replaced refresh token may still be
+	// exchanged, so that a client whose response was lost, or browser tabs
+	// refreshing at once, keep the session. Zero ends the session on any
+	// reuse.
+	RefreshReuseGrace time.Duration `yaml:"refresh_reuse_grace" default:"10s" usage:"how long a replaced refresh token still works; 0 ends the session on reuse"`
 }
 
 // RateLimitConfig limits end users, each written "rate/period burst=n".
@@ -93,6 +98,7 @@ func (cfg Config) Validate() error {
 		veto.Field("tokens.access_ttl", cfg.Tokens.AccessTTL, positive, veto.Max(24*time.Hour)),
 		veto.Field("tokens.refresh_ttl", cfg.Tokens.RefreshTTL, positive),
 		veto.Field("tokens.session_ttl", cfg.Tokens.SessionTTL, veto.Min(cfg.Tokens.RefreshTTL)),
+		veto.Field("tokens.refresh_reuse_grace", cfg.Tokens.RefreshReuseGrace, veto.Between(0, time.Minute)),
 		veto.Field("rate_limits.max_keys", cfg.RateLimits.MaxKeys, veto.Min(1)),
 	)
 }
