@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/luminyra/errs"
 	"github.com/luminyra/trans/rpc/mw"
 	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
@@ -43,12 +44,12 @@ func (l Limits) Middleware() mw.Server {
 			return next(ctx, req)
 		}
 		if ip := ClientIP(ctx); ip.IsValid() && !allow(l.ClientIP, ip.String()) {
-			return nil, errRateLimited
+			return nil, errs.Wrap(errRateLimited, "client address over its limit")
 		}
 		// A call without an app fails in the handler, unlimited.
 		if limiter, ok := perAccount[info.FullMethod]; ok && c.kind != anonymous {
 			if r, ok := req.(interface{ GetEmail() string }); ok && !allow(limiter, accountKey(c, r.GetEmail())) {
-				return nil, errRateLimited
+				return nil, errs.Wrap(errRateLimited, "account over its limit")
 			}
 		}
 		return next(ctx, req)

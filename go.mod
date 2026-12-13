@@ -11,6 +11,7 @@ require (
 	github.com/luminyra/dove v0.2.0
 	github.com/luminyra/dove/outbox v0.1.0
 	github.com/luminyra/dove/smtp v0.1.0
+	github.com/luminyra/errs v0.1.0
 	github.com/luminyra/ioc v0.1.2
 	github.com/luminyra/obs/otelcask v0.1.0
 	github.com/luminyra/obs/oteldove v0.1.0
@@ -46,7 +47,6 @@ require (
 	github.com/luminyra/cask/caskvet v0.1.0 // indirect
 	github.com/luminyra/coll v0.1.1 // indirect
 	github.com/luminyra/disc v0.1.0 // indirect
-	github.com/luminyra/errs v0.1.0 // indirect
 	github.com/luminyra/fp v0.2.0 // indirect
 	github.com/luminyra/memo v0.1.1 // indirect
 	github.com/luminyra/obs v0.1.1 // indirect

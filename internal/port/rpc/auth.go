@@ -10,6 +10,7 @@ import (
 	"strings"
 	"uuid"
 
+	"github.com/luminyra/errs"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/sl"
 	"github.com/luminyra/trans/rpc/mw"
@@ -119,16 +120,18 @@ func (a *Auth) identify(ctx context.Context, authorization string) (context.Cont
 	return ctx, nil
 }
 
+// caller finds who sent the request. Each refusal says why, for the HTTP
+// gateway's debug log, while the client sees one public error.
 func (a *Auth) caller(ctx context.Context, authorization string) (caller, error) {
 	if authorization != "" {
 		scheme, token, ok := strings.Cut(authorization, " ")
 		if !ok || !strings.EqualFold(scheme, "bearer") || token == "" {
-			return caller{}, errCredentials
+			return caller{}, errs.Wrap(errCredentials, "malformed authorization header")
 		}
 		if strings.HasPrefix(token, secretKeyPrefix) {
 			found, err := a.apps.AuthenticateSecretKey.Handle(ctx, query.AuthenticateSecretKeyQuery{Secret: token})
 			if errors.Is(err, app.ErrNotFound) {
-				return caller{}, errCredentials
+				return caller{}, errs.Wrap(errCredentials, "unknown secret key")
 			}
 			if err != nil {
 				return caller{}, err
@@ -137,7 +140,7 @@ func (a *Auth) caller(ctx context.Context, authorization string) (caller, error)
 		}
 		given := sha256.Sum256([]byte(token))
 		if !a.adminEnabled || subtle.ConstantTimeCompare(given[:], a.admin[:]) != 1 {
-			return caller{}, errCredentials
+			return caller{}, errs.Wrap(errCredentials, "wrong or disabled admin token")
 		}
 		return caller{kind: operator}, nil
 	}
@@ -146,15 +149,15 @@ func (a *Auth) caller(ctx context.Context, authorization string) (caller, error)
 		return caller{}, nil
 	}
 	if len(values) > 1 {
-		return caller{}, errUnknownApp
+		return caller{}, errs.Wrap(errUnknownApp, "several app headers")
 	}
 	id, err := app.ParseID(values[0])
 	if err != nil {
-		return caller{}, errUnknownApp
+		return caller{}, errs.Wrap(errUnknownApp, "malformed app ID")
 	}
 	found, err := a.apps.GetApp.Handle(ctx, query.GetAppQuery{AppID: id})
 	if errors.Is(err, app.ErrNotFound) {
-		return caller{}, errUnknownApp
+		return caller{}, errs.Wrap(errUnknownApp, "no such app")
 	}
 	if err != nil {
 		return caller{}, err
@@ -233,5 +236,5 @@ func CallerApp(ctx context.Context) (uuid.UUID, error) {
 	if c := callerOf(ctx); c.kind == browser || c.kind == backend {
 		return c.appID, nil
 	}
-	return uuid.UUID{}, errUnknownApp
+	return uuid.UUID{}, errs.Wrap(errUnknownApp, "the caller names no app")
 }

@@ -5,11 +5,15 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"reflect"
 	"testing"
 	"time"
 	"uuid"
 
+	"github.com/luminyra/errs"
+	"github.com/luminyra/trans"
 	"github.com/luminyra/trans/rest"
+	"github.com/luminyra/trans/rpc"
 	appv1 "github.com/luminyra/ward/api/gen/go/ward/app/v1"
 	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
@@ -25,6 +29,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 )
 
 // spy records the command it handles and returns resp and err.
@@ -305,5 +311,41 @@ func TestLimitsMiddleware(t *testing.T) {
 	}
 	if !allow(nil, "anything") {
 		t.Fatal("a missing limiter refused")
+	}
+}
+
+// Wrapping a public error where it is returned records where it happened
+// and changes nothing a client sees.
+func TestWrappedErrorsLookTheSameToClients(t *testing.T) {
+	ctx := context.WithValue(t.Context(), clientIPKey{}, netip.MustParseAddr("203.0.113.7"))
+	_, limited := Limits{ClientIP: limiter{}}.Middleware().Unary(ctx, nil, &grpc.UnaryServerInfo{}, func(context.Context, any) (any, error) { return nil, nil })
+	_, noApp := CallerApp(t.Context())
+	_, badHeader := testAuth(testAdminToken).caller(t.Context(), "Basic x")
+	_, unknownApp := testAuth(testAdminToken).caller(metadata.NewIncomingContext(t.Context(), metadata.Pairs(AppHeader, uuid.NewV7().String())), "")
+	for _, tc := range []struct{ got, want error }{
+		{limited, errRateLimited}, {noApp, errUnknownApp}, {badHeader, errCredentials}, {unknownApp, errUnknownApp},
+	} {
+		if !errors.Is(tc.got, tc.want) {
+			t.Fatalf("got %v, want %v", tc.got, tc.want)
+		}
+		got, want := status.Convert(rpc.Public(tc.got)).Proto(), status.Convert(rpc.Public(tc.want)).Proto()
+		if !proto.Equal(got, want) {
+			t.Errorf("gRPC status: got %v, want %v", got, want)
+		}
+		if got, want := trans.Public(tc.got), trans.Public(tc.want); !reflect.DeepEqual(got, want) {
+			t.Errorf("problem: got %+v, want %+v", got, want)
+		}
+		e, ok := errors.AsType[*errs.Error](tc.got)
+		if !ok || e.Time().IsZero() {
+			t.Errorf("%v records no time or stack", tc.got)
+			continue
+		}
+		var frames int
+		for range e.Stack() {
+			frames++
+		}
+		if frames == 0 {
+			t.Errorf("%v records no stack", tc.got)
+		}
 	}
 }
