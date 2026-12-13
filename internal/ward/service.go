@@ -21,6 +21,7 @@ import (
 	"github.com/luminyra/srv"
 	"github.com/luminyra/tick"
 	"github.com/luminyra/trans/rest"
+	"github.com/luminyra/ward/internal/adapter/mail"
 	"github.com/luminyra/ward/internal/adapter/persistence"
 	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 	appbus "github.com/luminyra/ward/internal/application/app"
@@ -113,16 +114,24 @@ func newLimits(cfg RateLimitConfig) (rpc.Limits, error) {
 	return rpc.Limits{ClientIP: clientIP, Login: login, Mail: mailed}, nil
 }
 
-// newRelay sends committed mail. Sent rows are kept briefly: they hold
-// links with live tokens.
+// newRelay sends committed mail.
 func newRelay(c *ioc.Container) (*outbox.Relay, error) {
 	cfg, logger := c.Need[Config](), c.Need[*slog.Logger]()
 	sender, err := smtp.New(cfg.SMTP, logger, oteldove.Middleware(c.Need[*telemetry.Instruments]()))
 	if err != nil {
 		return nil, err
 	}
-	box := c.Need[*outbox.Outbox]()
-	return box.Relay(sender, outbox.RelayConfig{Interval: time.Second, Retention: time.Hour, Logger: logger}), nil
+	return c.Need[*outbox.Outbox]().Relay(sender, relayConfig(logger)), nil
+}
+
+// relayConfig keeps no mail once the relay is done with it, since its links
+// carry live tokens: a mail's row is deleted as soon as it is sent. Mail
+// that can never be sent, such as one the server refuses with a 5xx reply
+// to RCPT TO or DATA, goes to mail.DeadLetters, which logs it without its
+// recipient or content, and its row is deleted too. Failures that may pass,
+// such as an unreachable server, are retried without limit.
+func relayConfig(logger *slog.Logger) outbox.RelayConfig {
+	return outbox.RelayConfig{Interval: time.Second, Retention: -1, DeadLetter: mail.DeadLetters(logger), Logger: logger}
 }
 
 // newHousekeeping deletes expired sessions and one-time tokens hourly.

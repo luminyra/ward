@@ -18,7 +18,7 @@ users of apps.
 - Email verification and self-service password reset through one-time links to pages the app chooses. A reset ends every session of the user.
 - Login, refresh and logout. Refresh tokens rotate on every use, and replaying a used one ends the session. Browsers keep the refresh token in an `HttpOnly`, `SameSite=Strict` `__Host-` cookie.
 - RFC 9068 access tokens signed with ES256, EdDSA or RS256, with the app ID as audience and the user ID as subject, and their keys at `/.well-known/jwks.json`. Several keys may be configured for rotation.
-- Mail staged in a transactional outbox and delivered over SMTP with STARTTLS, implicit TLS or, for local relays, neither.
+- Mail staged in a transactional outbox and delivered over SMTP with STARTTLS, implicit TLS or, for local relays, neither. Mail, whose links carry live tokens, leaves the database as soon as it is sent: its outbox row is deleted then. Mail that can never be sent, such as a bounce from the server, is logged at `error` without its recipient or content and deleted too, and other delivery failures are retried until they pass.
 - Rate limits per client address, per account for sign-in, and per address for mail, each configurable. Client addresses from trusted reverse proxies are read from `X-Forwarded-For`.
 - Argon2id password hashing, upgraded on login when its parameters change, and SHA-256 digests for every stored token and key.
 - gRPC services with HTTP/JSON bindings, health endpoints, and errors as `application/problem+json`.

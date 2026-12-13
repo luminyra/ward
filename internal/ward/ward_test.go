@@ -68,3 +68,15 @@ func TestMissingPartsAreReported(t *testing.T) {
 		t.Fatalf("got %v, want ErrNotFound", err)
 	}
 }
+
+// Mail holds links with live tokens, so the relay keeps none of it: sent
+// rows go as they are marked, and dead letters leave the table too.
+func TestRelayKeepsNoMail(t *testing.T) {
+	cfg := relayConfig(slog.New(slog.DiscardHandler))
+	if cfg.Retention >= 0 {
+		t.Errorf("Retention %v keeps sent mail", cfg.Retention)
+	}
+	if cfg.DeadLetter == nil {
+		t.Error("dead letters stay in the outbox table")
+	}
+}

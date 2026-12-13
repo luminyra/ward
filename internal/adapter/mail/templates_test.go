@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/luminyra/dove/smtp"
 	"github.com/luminyra/ward/internal/application/user/command"
 )
 
@@ -14,6 +15,10 @@ func TestRender(t *testing.T) {
 			Link: "https://shop.example.com/x?token=abc", LinkLifetime: time.Hour})
 		if err != nil {
 			t.Fatal(err)
+		}
+		// smtp checks what it stages: every template must pass.
+		if _, err := smtp.Message(Topic, m); err != nil {
+			t.Errorf("%s: %v", template, err)
 		}
 		if strings.ContainsAny(m.Subject, "\r\n") || !strings.Contains(m.Subject, "Shop Bcc") {
 			t.Errorf("%s: subject %q kept a line break", template, m.Subject)

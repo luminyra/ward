@@ -50,6 +50,7 @@ smtp:
   password: ""
   from: Ward <no-reply@example.test>
   timeout: 30s       # time allowed for one delivery
+  local_name: ""     # host name sent in EHLO; empty uses the machine's, a container ID in Compose
 
 # Limits per end user, written rate/period burst=n. Each ward instance
 # counts on its own, remembering up to max_keys keys per limit.

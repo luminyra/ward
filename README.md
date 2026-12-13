@@ -245,6 +245,7 @@ The file holds ward's secrets too, so make it readable by ward's user alone. war
 | `smtp.security` | `starttls` | `starttls`, `tls` for implicit TLS, or `none` for a local relay only. |
 | `smtp.username`, `smtp.password` | Empty | SMTP login. The password is secret. |
 | `smtp.timeout` | `30s` | Time allowed for one delivery. |
+| `smtp.local_name` | The host name | The name ward gives in `EHLO`. In a container the host name is the container ID; set a name that resolves to the sending address if the server checks it. |
 | `rate_limits.client_ip`, `login`, `mail` | `60/1m burst=30`, `10/1h burst=10`, `5/1h burst=3` | Calls per end-user address, sign-in attempts per account, and emails per address, written `rate/period burst=n`. |
 | `rate_limits.max_keys` | `100000` | Keys each limit remembers. |
 | `log.level`, `log.format` | `info`, `json` | `debug`, `info`, `warn` or `error`; `json` or `text`. |
