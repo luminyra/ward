@@ -12,7 +12,7 @@ import (
 // RegisterAppServiceTrans registers ward.app.v1.AppService and its declared HTTP bindings.
 func RegisterAppServiceTrans(gw *rest.Gateway, impl AppServiceServer) error {
 	if impl == nil {
-		return errors.New("trans: nil implementation for ward.app.v1.AppService")
+		return errors.New("rest: nil implementation for ward.app.v1.AppService")
 	}
 	client := NewAppServiceClient(gw.Conn())
 	return gw.Register(rest.Service{

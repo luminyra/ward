@@ -12,7 +12,7 @@ import (
 // RegisterSessionServiceTrans registers ward.session.v1.SessionService and its declared HTTP bindings.
 func RegisterSessionServiceTrans(gw *rest.Gateway, impl SessionServiceServer) error {
 	if impl == nil {
-		return errors.New("trans: nil implementation for ward.session.v1.SessionService")
+		return errors.New("rest: nil implementation for ward.session.v1.SessionService")
 	}
 	client := NewSessionServiceClient(gw.Conn())
 	return gw.Register(rest.Service{

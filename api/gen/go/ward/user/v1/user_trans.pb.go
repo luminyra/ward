@@ -12,7 +12,7 @@ import (
 // RegisterUserServiceTrans registers ward.user.v1.UserService and its declared HTTP bindings.
 func RegisterUserServiceTrans(gw *rest.Gateway, impl UserServiceServer) error {
 	if impl == nil {
-		return errors.New("trans: nil implementation for ward.user.v1.UserService")
+		return errors.New("rest: nil implementation for ward.user.v1.UserService")
 	}
 	client := NewUserServiceClient(gw.Conn())
 	return gw.Register(rest.Service{
