@@ -22,12 +22,3 @@ type ReadModel interface {
 	// app does when id is the zero UUID.
 	OriginAllowed(ctx context.Context, id uuid.UUID, origin app.Origin) (bool, error)
 }
-
-// byID treats a malformed ID as an unknown app.
-func byID(ctx context.Context, apps ReadModel, appID string) (*app.App, error) {
-	id, err := app.ParseID(appID)
-	if err != nil {
-		return nil, err
-	}
-	return apps.AppByID(ctx, id)
-}

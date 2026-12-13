@@ -46,6 +46,16 @@ type SecretKey struct {
 	revokedAt *time.Time
 }
 
+// ParseSecretKeyID reads a key ID as clients send it. A malformed ID names
+// no key, so it reports ErrSecretKeyNotFound.
+func ParseSecretKeyID(s string) (uuid.UUID, error) {
+	id, err := uuid.Parse(s)
+	if err != nil {
+		return uuid.UUID{}, ErrSecretKeyNotFound
+	}
+	return id, nil
+}
+
 // NewSecretKey records a key made by GenerateSecretKey.
 func NewSecretKey(id, appID uuid.UUID, secret string, now time.Time) (*SecretKey, error) {
 	digest, err := DigestOf(secret)

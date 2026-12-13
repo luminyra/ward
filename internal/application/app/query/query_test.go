@@ -47,13 +47,10 @@ func TestQueries(t *testing.T) {
 	a, _ := app.New(uuid.NewV7(), "Shop", time.Now())
 	rm := readModel{t: t, app: a}
 	ctx := t.Context()
-	appID := a.ID().String()
+	appID := a.ID()
 
 	if got, err := query.NewGetAppHandler(rm).Handle(ctx, query.GetAppQuery{AppID: appID}); err != nil || got != a {
 		t.Fatal("a valid app ID was not looked up")
-	}
-	if _, err := query.NewGetAppHandler(rm).Handle(ctx, query.GetAppQuery{AppID: "nope"}); !errors.Is(err, app.ErrNotFound) {
-		t.Fatal("a malformed app ID was not refused")
 	}
 	if all, err := query.NewListAppsHandler(rm).Handle(ctx, query.ListAppsQuery{}); err != nil || len(all) != 1 {
 		t.Fatal("ListApps lost the read model's result")
@@ -63,7 +60,7 @@ func TestQueries(t *testing.T) {
 	if _, err := keys.Handle(ctx, query.ListSecretKeysQuery{AppID: appID}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := keys.Handle(ctx, query.ListSecretKeysQuery{AppID: uuid.NewV7().String()}); !errors.Is(err, app.ErrNotFound) {
+	if _, err := keys.Handle(ctx, query.ListSecretKeysQuery{AppID: uuid.NewV7()}); !errors.Is(err, app.ErrNotFound) {
 		t.Fatal("the keys of an unknown app were listed")
 	}
 
@@ -77,18 +74,18 @@ func TestQueries(t *testing.T) {
 
 	check := query.NewCheckOriginHandler(rm)
 	for _, tc := range []struct {
-		appID, origin string
-		want          bool
+		appID  uuid.UUID
+		origin string
+		want   bool
 	}{
-		{"", "https://shop.example.com", true},
+		{uuid.UUID{}, "https://shop.example.com", true},
 		{appID, "https://shop.example.com", true},
-		{uuid.NewV7().String(), "https://shop.example.com", false},
-		{"nope", "https://shop.example.com", false},
-		{"", "https://Shop.example.com", false},
-		{"", "null", false},
+		{uuid.NewV7(), "https://shop.example.com", false},
+		{uuid.UUID{}, "https://Shop.example.com", false},
+		{uuid.UUID{}, "null", false},
 	} {
 		if got, err := check.Handle(ctx, query.CheckOriginQuery{AppID: tc.appID, Origin: tc.origin}); err != nil || got != tc.want {
-			t.Errorf("CheckOrigin(%q, %q) = %v, %v", tc.appID, tc.origin, got, err)
+			t.Errorf("CheckOrigin(%v, %q) = %v, %v", tc.appID, tc.origin, got, err)
 		}
 	}
 }

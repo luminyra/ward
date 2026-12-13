@@ -5,7 +5,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/luminyra/ward/internal/pkg/token"
+	"github.com/luminyra/ward/pkg/token"
 )
 
 // Repository stores sessions with every refresh token they issued.

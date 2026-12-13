@@ -3,3 +3,5 @@
 /ward
 /coverage.out
 *.pem
+*.local.yaml
+/deploy/postgres-password

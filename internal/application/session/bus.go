@@ -4,11 +4,12 @@ package session
 
 import (
 	"github.com/luminyra/ward/internal/application/session/command"
-	"github.com/luminyra/ward/internal/pkg/usecase"
+	"github.com/luminyra/ward/pkg/usecase"
 )
 
+// CommandBus holds the session commands, which sign end users in and out.
 type CommandBus struct {
-	Login   usecase.Command[command.LoginCommand, command.Tokens]
-	Refresh usecase.Command[command.RefreshCommand, command.Tokens]
-	Logout  usecase.Command[command.LogoutCommand, struct{}]
+	Login   usecase.CommandWithResult[command.LoginCommand, command.Tokens]
+	Refresh usecase.CommandWithResult[command.RefreshCommand, command.Tokens]
+	Logout  usecase.Command[command.LogoutCommand]
 }

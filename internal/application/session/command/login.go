@@ -7,11 +7,18 @@ import (
 	"uuid"
 
 	"github.com/luminyra/veto"
-	"github.com/luminyra/ward/internal/application/session/port"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
-	"github.com/luminyra/ward/internal/pkg/clock"
+	"github.com/luminyra/ward/pkg/clock"
 )
+
+// PasswordHasher checks passwords against their stored encoding.
+type PasswordHasher interface {
+	Hash(ctx context.Context, password string) (string, error)
+	// Verify reports whether password matches, and whether the encoding
+	// uses outdated parameters and should be replaced.
+	Verify(ctx context.Context, password, encoded string) (matched, rehash bool, err error)
+}
 
 // LoginCommand signs a user in to an app with an email address and
 // password.
@@ -21,11 +28,12 @@ type LoginCommand struct {
 	Password string
 }
 
+// LoginHandler runs LoginCommand.
 type LoginHandler struct {
 	users    user.Repository
 	sessions session.Repository
-	hasher   port.PasswordHasher
-	issuer   port.AccessTokenIssuer
+	hasher   PasswordHasher
+	issuer   AccessTokenIssuer
 	policy   session.Policy
 	clock    clock.Clock
 
@@ -36,8 +44,9 @@ type LoginHandler struct {
 	decoyOnce sync.Once
 }
 
-func NewLoginHandler(users user.Repository, sessions session.Repository, hasher port.PasswordHasher,
-	issuer port.AccessTokenIssuer, policy session.Policy, clock clock.Clock) *LoginHandler {
+// NewLoginHandler returns a LoginHandler.
+func NewLoginHandler(users user.Repository, sessions session.Repository, hasher PasswordHasher,
+	issuer AccessTokenIssuer, policy session.Policy, clock clock.Clock) *LoginHandler {
 	return &LoginHandler{users: users, sessions: sessions, hasher: hasher, issuer: issuer, policy: policy, clock: clock}
 }
 
@@ -46,7 +55,7 @@ func NewLoginHandler(users user.Repository, sessions session.Repository, hasher 
 // validation error, which reveals nothing about accounts.
 func (h *LoginHandler) Handle(ctx context.Context, cmd LoginCommand) (Tokens, error) {
 	email, emailErr := user.ParseEmail(cmd.Email)
-	if err := veto.All(emailErr, veto.Field("password", cmd.Password, veto.Required[string])); err != nil {
+	if err := veto.All(emailErr, veto.Field("password", cmd.Password, veto.Required)); err != nil {
 		return Tokens{}, err
 	}
 	u, err := h.users.FindByEmail(ctx, cmd.AppID, email)

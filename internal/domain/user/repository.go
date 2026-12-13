@@ -4,7 +4,7 @@ import (
 	"context"
 	"uuid"
 
-	"github.com/luminyra/ward/internal/pkg/token"
+	"github.com/luminyra/ward/pkg/token"
 )
 
 // Repository stores users.
@@ -21,12 +21,12 @@ type Repository interface {
 	Update(ctx context.Context, id uuid.UUID, fn func(u *User) error) error
 }
 
-// TokenRepository stores one-time tokens.
-type TokenRepository interface {
+// LinkTokenRepository stores one-time tokens.
+type LinkTokenRepository interface {
 	// Replace stores t and deletes the user's other tokens for the same
 	// purpose, so only the latest link works.
-	Replace(ctx context.Context, t *Token) error
+	Replace(ctx context.Context, t *LinkToken) error
 	// Take deletes and returns the token with the digest and purpose, or
-	// returns ErrInvalidToken. The caller checks that it has not expired.
-	Take(ctx context.Context, digest token.Digest, purpose Purpose) (*Token, error)
+	// returns ErrInvalidLinkToken. The caller checks that it has not expired.
+	Take(ctx context.Context, digest token.Digest, purpose Purpose) (*LinkToken, error)
 }

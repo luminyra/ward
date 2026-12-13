@@ -1,20 +1,10 @@
 package session
 
 import (
-	"errors"
 	"time"
 	"uuid"
 
-	"github.com/luminyra/ward/internal/pkg/token"
-)
-
-var (
-	// ErrInvalidToken reports a refresh token that is unknown, expired,
-	// already used, or belongs to an ended session or to another app.
-	ErrInvalidToken = errors.New("session: invalid refresh token")
-	// ErrInvalidCredentials reports a failed sign-in. It does not say
-	// whether the address, the password or the account was at fault.
-	ErrInvalidCredentials = errors.New("session: invalid credentials")
+	"github.com/luminyra/ward/pkg/token"
 )
 
 // Policy bounds how long sessions last.

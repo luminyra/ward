@@ -10,11 +10,10 @@ import (
 
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/application/session/command"
-	"github.com/luminyra/ward/internal/application/session/port"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
-	"github.com/luminyra/ward/internal/pkg/clock"
-	"github.com/luminyra/ward/internal/pkg/token"
+	"github.com/luminyra/ward/pkg/clock"
+	"github.com/luminyra/ward/pkg/token"
 )
 
 var (
@@ -105,7 +104,7 @@ func (h *hasher) Verify(_ context.Context, password, encoded string) (bool, bool
 
 type issuer struct{ fail bool }
 
-func (i issuer) Issue(_ context.Context, t port.AccessToken) (string, time.Time, error) {
+func (i issuer) Issue(_ context.Context, t command.AccessToken) (string, time.Time, error) {
 	if i.fail {
 		return "", time.Time{}, errors.New("signer down")
 	}
@@ -243,7 +242,7 @@ func TestRefreshAndLogout(t *testing.T) {
 		{AppID: appID, RefreshToken: "nope"},
 		{AppID: uuid.NewV7(), RefreshToken: bob.RefreshToken},
 	} {
-		if _, err := f.logout.Handle(t.Context(), cmd); err != nil {
+		if err := f.logout.Handle(t.Context(), cmd); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -251,7 +250,7 @@ func TestRefreshAndLogout(t *testing.T) {
 	if s.EndedAt() != nil {
 		t.Fatal("another app ended the session")
 	}
-	if _, err := f.logout.Handle(t.Context(), command.LogoutCommand{AppID: appID, RefreshToken: bob.RefreshToken}); err != nil || s.EndedAt() == nil {
+	if err := f.logout.Handle(t.Context(), command.LogoutCommand{AppID: appID, RefreshToken: bob.RefreshToken}); err != nil || s.EndedAt() == nil {
 		t.Fatal("logout did not end the session")
 	}
 }

@@ -5,12 +5,12 @@ import (
 	"uuid"
 
 	"github.com/luminyra/ward/internal/domain/app"
-	"github.com/luminyra/ward/internal/pkg/clock"
+	"github.com/luminyra/ward/pkg/clock"
 )
 
 // CreateSecretKeyCommand issues a backend credential for an app.
 type CreateSecretKeyCommand struct {
-	AppID string
+	AppID uuid.UUID
 }
 
 // CreatedSecretKey carries the only copy of the secret. Ward keeps its
@@ -20,18 +20,21 @@ type CreatedSecretKey struct {
 	Secret string
 }
 
+// CreateSecretKeyHandler runs CreateSecretKeyCommand.
 type CreateSecretKeyHandler struct {
 	apps  app.Repository
 	keys  app.SecretKeyRepository
 	clock clock.Clock
 }
 
+// NewCreateSecretKeyHandler returns a CreateSecretKeyHandler.
 func NewCreateSecretKeyHandler(apps app.Repository, keys app.SecretKeyRepository, clock clock.Clock) *CreateSecretKeyHandler {
 	return &CreateSecretKeyHandler{apps: apps, keys: keys, clock: clock}
 }
 
+// Handle fails with app.ErrNotFound for an unknown app.
 func (h *CreateSecretKeyHandler) Handle(ctx context.Context, cmd CreateSecretKeyCommand) (CreatedSecretKey, error) {
-	a, err := getApp(ctx, h.apps, cmd.AppID)
+	a, err := h.apps.Get(ctx, cmd.AppID)
 	if err != nil {
 		return CreatedSecretKey{}, err
 	}
@@ -44,13 +47,4 @@ func (h *CreateSecretKeyHandler) Handle(ctx context.Context, cmd CreateSecretKey
 		return CreatedSecretKey{}, err
 	}
 	return CreatedSecretKey{Key: k, Secret: secret}, nil
-}
-
-// getApp treats a malformed ID as an unknown app.
-func getApp(ctx context.Context, apps app.Repository, appID string) (*app.App, error) {
-	id, err := app.ParseID(appID)
-	if err != nil {
-		return nil, err
-	}
-	return apps.Get(ctx, id)
 }

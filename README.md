@@ -2,225 +2,303 @@
 
 # ward
 
-ward is the identity and access service for Luminyra. Its v0.1.0 design uses
-short-lived access tokens, rotating user sessions, OAuth 2.0 client
-credentials, and method access declarations in Protobuf. Each service
-verifies the token it receives using the issuer's public keys.
+ward signs users in for your apps. Each app gets its own pool of end users who sign up with an email address and a password. ward verifies their addresses, resets forgotten passwords, and issues short-lived access tokens that your app's API checks against ward's public keys.
+
+ward is an API, not a login page. Each app builds its own sign-up and sign-in screens and calls ward over gRPC or HTTP/JSON, either from the browser or from its own backend.
+
+- **One user pool per app.** An address registered in one app is unknown to the others, and a token issued for one app is rejected by the rest.
+- **Browser or backend.** A browser names its app in a header and is held to the app's allowed origins. A backend authenticates with the app's secret key.
+- **Refresh tokens that rotate.** Each refresh issues a new token. Replaying a used one ends the session. Browsers keep the token in an `HttpOnly` cookie that page scripts cannot read.
+- **Standard access tokens.** RFC 9068 JWTs signed with ES256, EdDSA or RS256 and published at `/.well-known/jwks.json`, so any JWT library can verify them.
+- **No account enumeration.** Sign-up, verification resends and reset requests answer the same way whether or not an address is registered. The owner of an address gets an email instead.
+- **Mail only for changes that happened.** Emails are written in the same transaction as the change that needs them, and delivered over SMTP, with retries, after it commits.
 
 <p align="center"><img src="https://images.luminyra.dev/luminyra/github/ward/cover.webp" alt="A brass lock cylinder and its matching teal-inlaid key rest on a walnut tray." width="640"></p>
 
-## Local quick start
+## Contents
 
-This workflow requires a buildable Ward command and the published modules
-listed under Development. Run it in a disposable checkout with Docker
-Compose, `curl`, `jq`, and OpenSSL. Keep the generated database password and
-encryption key when reusing a Compose volume. Use the platform administrator
-credentials only for this local environment.
+- [When to use it](#when-to-use-it) · [Quick start](#quick-start) · [How it works](#how-it-works)
+- [Calling ward from a browser](#calling-ward-from-a-browser) · [Calling ward from a backend](#calling-ward-from-a-backend) · [Verifying access tokens](#verifying-access-tokens)
+- [API](#api) · [Configuration](#configuration) · [Operating ward](#operating-ward) · [Development](#development)
 
-```sh
-set +x
-export WARD_POSTGRES_PASSWORD="$(openssl rand -hex 24)"
-export WARD_KEK="$(openssl rand -base64 32)"
-export WARD_BOOTSTRAP_EMAIL=admin@example.test
-printf 'Initial administrator password: '
-IFS= read -r -s WARD_BOOTSTRAP_PASSWORD
-printf '\n'
-export WARD_BOOTSTRAP_PASSWORD
-docker compose -f deploy/compose.yaml up --build --wait
-curl --fail --silent --show-error --retry 20 --retry-all-errors \
-  --output /dev/null http://127.0.0.1:8080/readyz
-```
+## When to use it
 
-Use an initial password and a replacement password that meet the configured
-password policy. The first login issues a password-change-only token. After
-changing the password, sign in with the replacement to get the management
-scopes. This workflow keeps response credentials in a private temporary
-directory and removes them on exit.
+ward suits a handful of apps run by one owner that need email and password accounts without each app storing passwords. All apps must be served from subdomains of one site, such as `app.example.com` and `shop.example.com` next to ward at `auth.example.com`, because browsers send ward's session cookie only to same-site requests.
+
+ward does not provide hosted login pages, OAuth or OpenID Connect redirect flows, social login, multi-factor authentication, or roles and permissions. If you need those, use a full identity provider such as Keycloak, Zitadel or Ory.
+
+## Quick start
+
+This runs ward, PostgreSQL and the [Mailpit](https://mailpit.axllent.org) mail catcher with Docker Compose. The image builds from a checkout of the Luminyra workspace, the parent of this directory, because ward uses the workspace's `go.work`. You also need OpenSSL, `curl` and `jq`.
 
 ```sh
-(
-  set -e
-  set +x
-  umask 077
-  work="$(mktemp -d)"
-  trap 'rm -f "$work/session.json" "$work/refreshed.json" "$work/bearer.conf"; rmdir "$work"' EXIT
-  base=http://127.0.0.1:8080
-
-  post_json() {
-    curl --silent --show-error --fail --header 'Content-Type: application/json' \
-      --data-binary @- "$@"
-  }
-
-  jq -n '{tenant:"platform", email:env.WARD_BOOTSTRAP_EMAIL,
-    password:env.WARD_BOOTSTRAP_PASSWORD}' |
-    post_json "$base/v1/auth:login" > "$work/session.json"
-  jq -er '"header = \"Authorization: Bearer " + .accessToken + "\""' \
-    "$work/session.json" > "$work/bearer.conf"
-
-  printf 'Replacement administrator password: '
-  IFS= read -r -s WARD_LOCAL_NEW_PASSWORD
-  printf '\n'
-  export WARD_LOCAL_NEW_PASSWORD
-  jq -n '{currentPassword:env.WARD_BOOTSTRAP_PASSWORD,
-    newPassword:env.WARD_LOCAL_NEW_PASSWORD}' |
-    post_json --config "$work/bearer.conf" --output /dev/null "$base/v1/me:changePassword"
-
-  jq -n '{tenant:"platform", email:env.WARD_BOOTSTRAP_EMAIL,
-    password:env.WARD_LOCAL_NEW_PASSWORD}' |
-    post_json "$base/v1/auth:login" > "$work/session.json"
-  jq -er '"header = \"Authorization: Bearer " + .accessToken + "\""' \
-    "$work/session.json" > "$work/bearer.conf"
-  curl --silent --show-error --fail --config "$work/bearer.conf" "$base/v1/tenants" |
-    jq -e '.tenants[] | select(.slug == "platform") | {id, slug}'
-
-  jq '{refreshToken}' "$work/session.json" |
-    post_json "$base/v1/auth:refresh" > "$work/refreshed.json"
-  jq '{refreshToken}' "$work/refreshed.json" |
-    post_json --output /dev/null "$base/v1/auth:logout"
-)
+make dev
 ```
 
-Stop the local services with `docker compose -f deploy/compose.yaml down`.
+The first run of `make dev` writes `deploy/ward.local.yaml`, a copy of [`deploy/ward.yaml`](deploy/ward.yaml) with a fresh database password, admin token and signing key, and gives PostgreSQL the same password; later runs keep them. ward listens on `127.0.0.1:8080` for HTTP and `127.0.0.1:9090` for gRPC, and Mailpit shows the mail at <http://127.0.0.1:8025>.
 
-## Development
-
-Standalone builds require Seal v0.2.0 and trans RPC and proto v0.3.0.
-
-Use Go 1.27 or later and Docker Compose.
+Create an app as the operator. A browser on `http://localhost:3000` may call ward for it, and the emails link to pages on the same origin:
 
 ```sh
-make check
-make integration
+base=http://localhost:8080
+admin_token=$(sed -n 's/^admin_token: //p' deploy/ward.local.yaml)
+admin=(-H "Authorization: Bearer $admin_token" -H 'Content-Type: application/json')
+
+app=$(curl -s "${admin[@]}" -d '{"name":"Demo"}' "$base/v1/apps" | jq -r .appId)
+curl -s "${admin[@]}" -d '{"allowedOrigins":["http://localhost:3000"]}' "$base/v1/apps/${app}:setAllowedOrigins"
+curl -s "${admin[@]}" "$base/v1/apps/${app}:setEmailLinks" \
+  -d '{"verifyEmailUrl":"http://localhost:3000/verify-email","resetPasswordUrl":"http://localhost:3000/reset-password"}'
 ```
 
-The integration suite starts PostgreSQL 16 and NATS JetStream on ephemeral
-loopback ports. `make check` runs the suite with the race detector and
-measures coverage across handwritten packages. The Compose project,
-containers, and volumes are removed when the suite ends.
-
-With Buf installed and the required trans proto release available, run
-`make generate` from the ward checkout. Buf reads Google APIs from the
-locked registry dependency and trans annotations from the published Go
-module. Generated files belong in `api/ward/v1`.
-
-For development in the Luminyra workspace, pass the workspace file explicitly
-to use the checked-out foundation libraries.
+Sign up a user, confirm the address with the token from the mailed link, and sign in:
 
 ```sh
-make generate GO="$(mise which go)" GOWORK="$(realpath ../go.work)"
-make check GO="$(mise which go)" GOWORK="$(realpath ../go.work)"
+user=(-H "X-Ward-App: $app" -H 'Content-Type: application/json')
+
+curl -s "${user[@]}" "$base/v1/users:register" -d '{"email":"ada@example.test","password":"correct horse battery"}'
+token=$(curl -s http://127.0.0.1:8025/api/v1/message/latest | jq -r .Text | grep -o 'token=[^[:space:]]*' | cut -d= -f2)
+curl -s "${user[@]}" "$base/v1/users:verifyEmail" -d "{\"token\":\"$token\"}"
+curl -si "${user[@]}" "$base/v1/sessions:login" -d '{"email":"ada@example.test","password":"correct horse battery"}'
 ```
 
-<p align="center"><a href="https://images.luminyra.dev/luminyra/github/ward/demo.webp"><img src="https://images.luminyra.dev/luminyra/github/ward/demo.webp" alt="A login with tenant, email, and password yields a 15-minute access token with tenant and scopes. Each service verifies it through JWKS." width="760"></a></p>
+The login response carries the access token in its body and the refresh token in a `Set-Cookie` header. Stop everything with `docker compose --file deploy/compose.yaml --profile dev down -v`.
 
-## Configuration
+## How it works
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `WARD_DATABASE_URL` | Required | PostgreSQL data source |
-| `WARD_ISSUER` | Required | HTTPS issuer URL. Loopback HTTP is accepted for tests. |
-| `WARD_AUDIENCE` | `api` | Comma-separated accepted audiences |
-| `WARD_FIRST_PARTY_CLIENT_ID` | `ward` | Client ID included in user access tokens |
-| `WARD_KEK` | Required | Base64-encoded 32-byte encryption key |
-| `WARD_KEK_PREVIOUS` | Empty | Previous encryption key during a rotation |
-| `WARD_HTTP_ADDR` | `:8080` | HTTP listener |
-| `WARD_GRPC_ADDR` | `:9090` | Native gRPC listener |
-| `WARD_NATS_URL` | Required | NATS connection URL |
-| `WARD_CONSUL_ADDR` | Empty | Optional Consul address |
-| `WARD_SIGNING_ALG` | `EdDSA` | JWT signing algorithm. `ES256` is also supported. |
-| `WARD_ACCESS_TTL` | `15m` | Access token lifetime, between 1 and 60 minutes |
-| `WARD_SESSION_IDLE` | `336h` | Idle session lifetime |
-| `WARD_SESSION_MAX` | `720h` | Maximum session lifetime from login |
-| `WARD_LOCKOUT_THRESHOLD` | `5` | Failed attempts per account before lockout |
-| `WARD_LOCKOUT_WINDOW` | `15m` | Time window for counting failed attempts |
-| `WARD_LOCKOUT_DURATION` | `15m` | Time before an account unlocks |
-| `WARD_AUTH_RATE` | `50` | Authentication calls per second per replica |
-| `WARD_AUTH_BURST` | `100` | Per-replica burst capacity |
-| `WARD_AUDIT_RETENTION` | `8760h` | Audit retention |
-| `WARD_BOOTSTRAP_EMAIL` | Empty | Initial platform administrator email |
-| `WARD_BOOTSTRAP_PASSWORD` | Empty | Initial platform administrator password |
+The **operator** holds the `admin_token` and manages apps through the admin API. An **app** has:
 
-Supply credentials through your secret store. A supported environment
-variable can also be supplied through a mounted file using its `_FILE`
-variant.
+- an ID, a UUID that clients send and access tokens carry as their audience
+- the browser origins allowed to call ward for it
+- the pages that ward's emails link to
+- any number of secret keys for its backend
 
-## Consuming Ward identities
+Each **user** belongs to one app and is identified by an email address, compared without regard to case. A user signs up, proves the address with a mailed link, and signs in to start a **session**. A session yields a short-lived access token and a refresh token. The refresh token keeps the session alive for `tokens.refresh_ttl` after each use, up to `tokens.session_ttl` in total.
 
-Declare the scope needed by each RPC and verify the request before applying
-that declaration. For example, an order reader can require `orders.read`.
+ward stores no secret in a form it could give back. Passwords are hashed with Argon2id. Secret keys, refresh tokens and the tokens in emailed links are stored as SHA-256 digests. Logs never contain request fields.
 
-```proto
-import "trans/v1/access.proto";
+## Calling ward from a browser
 
-service Orders {
-  rpc GetOrder(GetOrderRequest) returns (Order) {
-    option (trans.v1.access) = {scopes: ["orders.read"]};
-  }
+Send the app ID in the `X-Ward-App` header and include credentials, so the browser stores and sends the session cookie:
+
+```js
+const ward = "https://auth.example.com";
+const headers = { "Content-Type": "application/json", "X-Ward-App": APP_ID };
+
+async function login(email, password) {
+  const res = await fetch(`${ward}/v1/sessions:login`, {
+    method: "POST", headers, credentials: "include",
+    body: JSON.stringify({ email, password }),
+  });
+  if (!res.ok) throw await res.json();
+  return res.json(); // { accessToken, accessTokenExpireTime, refreshTokenExpireTime }
+}
+
+async function refresh() {
+  const res = await fetch(`${ward}/v1/sessions:refresh`, { method: "POST", headers, credentials: "include" });
+  return res.ok ? res.json() : null; // null: sign in again
 }
 ```
 
-Use `seal`, `trans/rpc`, and `trans/rpc/mw` to configure the consumer's
-gRPC endpoint. Set the issuer and audience to the values used by Ward.
+Refresh shortly before `accessTokenExpireTime`, and let one tab refresh at a time: a refresh token works once, so two tabs refreshing with the same cookie end the session. Sign out with `POST /v1/sessions:logout`, which also clears the cookie.
+
+The cookie is named `__Host-ward_rt_<app ID>` and is `Secure`, `HttpOnly` and `SameSite=Strict`. Browsers accept it only over HTTPS, except on `localhost`.
+
+## Calling ward from a backend
+
+Issue a secret key for the app and keep it in the backend's secret store:
+
+```sh
+curl -s "${admin[@]}" -d '{}' "$base/v1/apps/${app}/secretKeys"  # {"secretKey":{...},"secret":"sk_..."}
+```
+
+Send it as a bearer token, and pass the end user's address in `X-Ward-Client-IP` so that ward limits each user rather than your backend as a whole. ward believes that header only from callers with a secret key.
+
+```sh
+curl -s -H "Authorization: Bearer $secret" -H "X-Ward-Client-IP: 203.0.113.7" -H 'Content-Type: application/json' \
+  "$base/v1/sessions:login" -d '{"email":"ada@example.test","password":"correct horse battery"}'
+```
+
+Over gRPC, send the same values as `authorization` and `x-ward-client-ip` metadata. Backends get the refresh token in the response body and send it back in the `refreshToken` field of Refresh and Logout.
+
+## Verifying access tokens
+
+Your app's API checks each request's access token with ward's public keys; it does not call ward per request. With [seal](https://github.com/luminyra/seal), build one verifier at startup. It caches the keys and fetches them again when a token names a new one, so key rotation needs nothing from your app:
 
 ```go
 verifier, err := seal.NewVerifier(seal.VerifierConfig{
-    Issuer:   "https://ward.example.com",
-    Audience: []string{"api"},
-    Keys: seal.JWKS("https://ward.example.com/.well-known/jwks.json", seal.JWKSConfig{}),
+    Issuer:   "https://auth.example.com",
+    Audience: []string{appID}, // tokens issued for your other apps are rejected
+    Keys:     seal.JWKS("https://auth.example.com/.well-known/jwks.json", seal.JWKSConfig{}),
 })
 if err != nil {
     return err
 }
-unary, stream := mw.ServerChain(mw.Authenticate(verifier.Authenticate), mw.Authorize(seal.RequireScopes))
-endpoint := rpc.NewEndpoint(":9090", rpc.Options{UnaryInterceptors: unary, StreamInterceptors: stream})
 ```
 
-Receive a client ID and secret from the administrator who provisions the
-service account. Load them from the service's secret store. The same
-outbound gRPC client can forward a verified user's token and get a service
-token for work started without an incoming request.
+Then let the middleware check every request, and read the user from the context:
 
 ```go
-fallback, err := seal.ClientCredentials(seal.ClientConfig{
-    TokenURL: "https://ward.example.com/oauth2/token",
-    ClientID: clientID, ClientSecret: clientSecret,
-    Scopes: []string{"orders.read"},
-})
-if err != nil {
-    return err
-}
-outUnary, outStream := mw.ClientChain(mw.Bearer(seal.Forward(fallback)))
-downstream, err := rpc.Dial("orders.example.com:443", rpc.ClientOptions{
-    TLS: &tls.Config{MinVersion: tls.VersionTLS12},
-    UnaryInterceptors: outUnary,
-    StreamInterceptors: outStream,
-})
-if err != nil {
-    return err
-}
+// A gRPC or trans service: methods declared public skip the check.
+unary, stream := mw.ServerChain(mw.Recover(logger),
+    mw.Authenticate(verifier.Authenticate), mw.Authorize(seal.RequireScopes))
+
+// A plain net/http handler: requests without a valid token get 401.
+handler = verifier.HTTP(handler)
+
+// In the handler:
+claims, _ := seal.FromContext(ctx)
+userID := claims.Subject // key your app's own tables by it
 ```
 
-Use the authenticated request context when calling downstream. In an event
-publisher, get identity from `seal.FromContext(ctx)` in one place and set
-the `tenant` and `subject` fields on each `dove.Message.Headers` map. Those
-headers describe event provenance. Authorize requests using verified token
-claims at each service.
+`mw` is [`trans/rpc/mw`](https://github.com/luminyra/trans). To include the user ID in your logs, add `seal.LogAttrs` to an [obs](https://github.com/luminyra/obs) log handler. Any other JWT library works the same way: fetch the JWKS, then check the signature, `iss`, `aud` and `exp`.
 
-## Session and signing key operation
+| Claim | Value |
+|---|---|
+| `iss` | The `issuer` setting |
+| `sub` | The user ID |
+| `aud` | The app ID |
+| `exp`, `iat`, `jti` | Expiry, issue time and token ID |
+| `sid` | The session ID |
+| `email`, `email_verified` | The user's address, and whether it was confirmed |
 
-Serialise refresh requests per session. A successful refresh replaces the
-refresh token. If a consumed token is used again, Ward revokes the session
-and the client must sign in again.
+The token header has `typ: at+jwt`. ward lets users sign in before they verify their address; check `email_verified` where it matters.
 
-A signing-key rotation publishes the successor immediately. The successor
-starts signing two hours later. The previous key remains in JWKS for one
-more hour so consumers can verify tokens issued before the switch.
+## API
 
-## Kubernetes
+The HTTP paths below map one to one onto three gRPC services in [`api/proto`](api/proto): `ward.user.v1.UserService` (`/v1/users:*`), `ward.session.v1.SessionService` (`/v1/sessions:*`) and `ward.app.v1.AppService` (`/v1/apps…`). Requests and responses are JSON with camelCase field names.
 
-The manifests in `deploy/k8s` describe a two-replica deployment backed by
-external PostgreSQL and NATS JetStream. Set the deployment image to the
-Ward image available to your cluster. Set `WARD_ISSUER` to the HTTPS URL
-clients will use, and populate a `ward` Secret using the names in
-`secret.example.yaml`. Supply the platform administrator bootstrap values
-for an empty database. Keep production values in your secret store.
+| Method and path | Who may call | Purpose |
+|---|---|---|
+| `POST /v1/users:register` | Browser, backend | Sign up. Answers `{}` whether or not the address is taken. |
+| `POST /v1/users:verifyEmail` | Browser, backend | Confirm an address with the token from the link. |
+| `POST /v1/users:resendVerificationEmail` | Browser, backend | Mail a new verification link. |
+| `POST /v1/users:requestPasswordReset` | Browser, backend | Mail a password reset link. |
+| `POST /v1/users:resetPassword` | Browser, backend | Set a new password with the token from the link, ending every session. |
+| `POST /v1/sessions:login` | Browser, backend | Sign in with an email address and a password. |
+| `POST /v1/sessions:refresh` | Browser, backend | Exchange a refresh token for new tokens. |
+| `POST /v1/sessions:logout` | Browser, backend | End the session of a refresh token. |
+| `POST /v1/apps`, `GET /v1/apps`, `GET /v1/apps/{app_id}` | Operator | Create, list and read apps. |
+| `POST /v1/apps/{app_id}:setAllowedOrigins` | Operator | Set the browser origins of an app. |
+| `POST /v1/apps/{app_id}:setEmailLinks` | Operator | Set the pages that emails link to. |
+| `POST /v1/apps/{app_id}/secretKeys`, `GET` the same path | Operator | Issue and list secret keys. |
+| `POST /v1/apps/{app_id}/secretKeys/{key_id}:revoke` | Operator | Revoke a secret key at once. |
+| `GET /.well-known/jwks.json` | Anyone | The public keys of access tokens. |
+| `GET /livez`, `GET /readyz` | Anyone | Liveness, and readiness including the database. |
+
+Errors are `application/problem+json` documents with a gRPC-style `code`. Validation errors list `fieldViolations` in their `details`, one for each bad field; ward's other errors carry an `ErrorInfo` there whose `reason` says what went wrong:
+
+| Status | Reason | Meaning |
+|---|---|---|
+| 400 | | A field failed validation. Each violation names the field and its own reason, such as `TOO_SHORT`. |
+| 400 | `UNKNOWN_APP` | The request names no app, or an unknown one. |
+| 400 | `INVALID_TOKEN` | An emailed link is unknown, used or expired. |
+| 401 | `INVALID_LOGIN` | Wrong address or password, or a disabled account. |
+| 401 | `INVALID_REFRESH_TOKEN` | The refresh token is unknown, used, expired, or its session ended. |
+| 401 | `INVALID_CREDENTIALS` | A bearer token that is neither a valid secret key nor the admin token. |
+| 403 | | The caller may not use the method, or a browser origin is not allowed. |
+| 404 | `APP_NOT_FOUND`, `SECRET_KEY_NOT_FOUND` | The operator named an app or key that does not exist. |
+| 429 | `RATE_LIMITED` | Too many requests. Try again later. |
+
+ward limits each client address to 60 requests a minute after a burst of 30, sign-in attempts to 10 an hour per account, and mail to 5 an hour per address after a burst of 3. Each instance keeps its own counts.
+
+## Configuration
+
+ward reads one YAML file, named by `-config`, and nothing else: no environment variable configures it. [`deploy/ward.yaml`](deploy/ward.yaml) lists every setting with its default and an explanation, and `ward -h` lists them too. An unknown key, such as a misspelling, stops ward at startup, as does an invalid value or a missing required setting; ward reports every problem at once, naming each by its key.
+
+```yaml
+issuer: https://auth.example.com
+database:
+  url: postgres://ward@db.internal:5432/ward
+  password: secret
+http:
+  trusted_proxies: [10.0.0.0/8]
+tokens:
+  signing_keys: |
+    -----BEGIN PRIVATE KEY-----
+    ...
+    -----END PRIVATE KEY-----
+smtp:
+  addr: smtp.example.com:587
+  username: ward
+  password: secret
+  from: Ward <no-reply@example.com>
+telemetry:
+  otlp_endpoint: otel-collector:4317
+```
+
+The file holds ward's secrets too, so make it readable by ward's user alone. ward never logs their values.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `issuer` | Required | ward's public URL, such as `https://auth.example.com`. Tokens carry it as `iss`. |
+| `admin_token` | Empty | The operator's bearer token, at least 32 characters. Empty turns the admin API off. Secret. |
+| `database.url` | Required | PostgreSQL connection URL, such as `postgres://ward@db:5432/ward`. Secret. |
+| `database.password` | Empty | The database password, added to the URL. Secret. |
+| `database.max_open_conns`, `max_idle_conns`, `conn_max_lifetime`, `conn_max_idle_time` | `20`, `10`, `30m`, none | Connection pool size and reuse. |
+| `http.addr`, `grpc.addr` | `:8080`, `:9090` | Listen addresses. |
+| `http.trusted_proxies` | Empty | CIDRs of reverse proxies whose `X-Forwarded-For` ward believes. |
+| `tokens.signing_keys` | Required | PEM PKCS #8 private keys, as a YAML block: P-256, Ed25519, or RSA of 2048 bits or more. The first signs. Secret. |
+| `tokens.access_ttl` | `15m` | Access token lifetime, at most `24h`. |
+| `tokens.refresh_ttl` | `720h` | How long an unused session stays signed in. |
+| `tokens.session_ttl` | `2160h` | The longest a session lasts, however often it is refreshed. |
+| `smtp.addr`, `smtp.from` | Required | Mail server `host:port`, and the sender, such as `Ward <no-reply@example.com>`. |
+| `smtp.security` | `starttls` | `starttls`, `tls` for implicit TLS, or `none` for a local relay only. |
+| `smtp.username`, `smtp.password` | Empty | SMTP login. The password is secret. |
+| `smtp.timeout` | `30s` | Time allowed for one delivery. |
+| `rate_limits.client_ip`, `login`, `mail` | `60/1m burst=30`, `10/1h burst=10`, `5/1h burst=3` | Calls per end-user address, sign-in attempts per account, and emails per address, written `rate/period burst=n`. |
+| `rate_limits.max_keys` | `100000` | Keys each limit remembers. |
+| `log.level`, `log.format` | `info`, `json` | `debug`, `info`, `warn` or `error`; `json` or `text`. |
+| `telemetry.otlp_endpoint` | Empty | OTLP/gRPC collector `host:port`. Empty exports nothing. |
+| `telemetry.otlp_insecure` | `false` | Send to the collector without TLS. |
+| `telemetry.trace_sample_ratio`, `metric_interval` | `1`, `30s` | Share of new traces recorded, and how often metrics are exported. |
+
+## Operating ward
+
+[`deploy/compose.yaml`](deploy/compose.yaml) runs ward and PostgreSQL, with ward configured by `deploy/ward.local.yaml` and PostgreSQL's password in `deploy/postgres-password`. For production, copy [`deploy/ward.yaml`](deploy/ward.yaml) to `ward.local.yaml` and fill it in: `issuer`, `admin_token`, `database.password`, `tokens.signing_keys` and `smtp`. Write the same database password to `postgres-password`, or point `database.url` at your own PostgreSQL. ward runs as user 65532, so make that user the owner of the configuration instead of widening its permissions:
+
+```sh
+sudo chown 65532 ward.local.yaml && chmod 400 ward.local.yaml
+```
+
+Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' site, and list the proxy in `http.trusted_proxies`. ward applies its database migrations at startup and deletes expired sessions and link tokens every hour. Every call gets a deadline of 10 seconds unless the caller asks for less.
+
+**Logs, traces and metrics.** ward logs JSON to standard output: one record when it starts, with its configuration and the secrets masked; one per HTTP request, except health checks; one per RPC call, named `rpc call`, with its method, status code and duration, logged at `debug` when it succeeds, `info` when the caller made a mistake, `warn` when it ran out of time and `error` for a fault in ward; and one per email delivered, with its outbox ID and subject but not its recipient. Every record logged during a request carries its `trace_id` and `span_id`, and the calling app's `app.id`, so one search finds everything a request did; the email's record carries the trace of the request that sent it. A request's record logs the client's address as found through `http.trusted_proxies`, and durations are written as text, such as `1.5ms`. A 4xx response, such as a wrong password, logs at `info`, since it is the service working; only 5xx responses log at `error`. Values under keys such as `password`, `token` and `secret` are masked even if they reach a log call by mistake. Set `telemetry.otlp_endpoint` to send traces and metrics to an OpenTelemetry collector. A request's trace covers the HTTP request, the RPC it becomes, each SQL statement, and the email it sends, including its delivery by the relay.
+
+**Rotating the signing key.** ward reads its keys at startup, and only the first key signs. To rotate without rejecting valid tokens:
+
+1. Append a new key to `tokens.signing_keys` and restart ward. The JWKS now publishes it.
+2. Once verifiers have refreshed their cached JWKS, move the new key to the front and restart. It now signs.
+3. After the access token lifetime has passed, remove the old key and restart.
+
+## Development
+
+ward needs Go 1.27 and builds against the other Luminyra modules through the workspace's `go.work`, which the Makefile finds by itself. A standalone checkout builds once the Luminyra module versions that ward requires are released.
+
+```sh
+make dev          # Run ward, PostgreSQL and Mailpit with Compose
+make run          # Run ward from source with deploy/ward.local.yaml, or CONFIG=<file>
+make check        # Formatting, vet, unit tests and integration coverage, at least 90%
+make integration  # Integration and end-to-end tests against PostgreSQL in Docker
+make generate     # Regenerate the Go code under api/gen from api/proto
+make image        # Build the ward:dev image
+make help         # Every target
+```
+
+The code is organized by layer, with each layer split into the `app`, `user` and `session` modules:
+
+```text
+api/proto                  gRPC services with their HTTP bindings and access rules
+cmd/ward                   the program
+internal/domain            aggregates, value objects and repository interfaces
+internal/application       commands and queries, each declaring the interfaces it needs from adapters
+internal/adapter           requests going out: PostgreSQL repositories and migrations, Argon2id, mail staged in the outbox, access tokens
+internal/port              requests coming in: gRPC servers, authentication, and the HTTP gateway's cross-origin policy and cookies
+internal/ward              configuration and wiring with ioc, and the logger
+pkg/clock, pkg/token       the clock, and opaque tokens stored as digests
+pkg/usecase                the shape of command and query handlers
+test/e2e                   end-to-end tests over HTTP and gRPC
+```
+
+## License
+
+[MIT](LICENSE)

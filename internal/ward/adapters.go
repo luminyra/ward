@@ -1,0 +1,54 @@
+package ward
+
+import (
+	"context"
+	"log/slog"
+
+	_ "github.com/jackc/pgx/v5/stdlib" // registers pgx
+	"github.com/luminyra/cask"
+	"github.com/luminyra/dove/outbox"
+	"github.com/luminyra/ioc"
+	"github.com/luminyra/obs/otelcask"
+	"github.com/luminyra/obs/oteldove"
+	"github.com/luminyra/obs/telemetry"
+	"github.com/luminyra/seal"
+	"github.com/luminyra/ward/internal/adapter/mail"
+	"github.com/luminyra/ward/internal/adapter/password"
+	"github.com/luminyra/ward/internal/adapter/persistence"
+)
+
+func registerAdapters(c *ioc.Container) {
+	c.Provide(func(c *ioc.Container) (*telemetry.Instruments, error) {
+		return telemetry.Setup(context.Background(), c.Need[Config]().Telemetry,
+			telemetry.WithService("ward", ""), telemetry.WithErrorLogger(c.Need[*slog.Logger]()))
+	})
+	c.Provide(func(c *ioc.Container) (*cask.DB, error) {
+		hook := otelcask.Hook(c.Need[*telemetry.Instruments]())
+		return cask.Open("pgx", c.Need[Config]().Database, cask.Config{Dialect: cask.Postgres, Hook: hook})
+	})
+	c.Provide(func(c *ioc.Container) (*outbox.Outbox, error) {
+		return outbox.New(c.Need[*cask.DB]().Pool(), outbox.Config{Dialect: outbox.Postgres})
+	})
+	// Mail is staged in the transaction of the use case that sends it, and
+	// the trace of that request continues in its delivery.
+	c.Provide(func(c *ioc.Container) (*mail.Outbox, error) {
+		db, box := c.Need[*cask.DB](), c.Need[*outbox.Outbox]()
+		return mail.NewOutbox(db, oteldove.Publisher(c.Need[*telemetry.Instruments](), box.TxPublisher(db.TxOf))), nil
+	})
+	c.Provide(func(c *ioc.Container) (*seal.KeyRing, error) {
+		return seal.ParseKeyRing([]byte(c.Need[Config]().Tokens.SigningKeys))
+	})
+	c.Provide(func(*ioc.Container) (*password.Argon2Hasher, error) {
+		return password.NewArgon2Hasher(), nil
+	})
+	// The repositories that several use cases share.
+	repository(c, persistence.NewAppRepository)
+	repository(c, persistence.NewUserRepository)
+	repository(c, persistence.NewSessionRepository)
+	repository(c, persistence.NewLinkTokenRepository)
+}
+
+// repository registers the repository that newRepo builds on the database.
+func repository[R any](c *ioc.Container, newRepo func(*cask.DB) R) {
+	c.Provide(func(c *ioc.Container) (R, error) { return newRepo(c.Need[*cask.DB]()), nil })
+}

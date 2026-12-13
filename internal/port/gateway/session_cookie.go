@@ -9,16 +9,34 @@ import (
 	"time"
 	"uuid"
 
+	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
 	"github.com/luminyra/ward/internal/port/rpc"
+	"google.golang.org/genproto/googleapis/api/annotations"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
-const (
-	loginPath   = "/v1/sessions:login"
-	refreshPath = "/v1/sessions:refresh"
-	logoutPath  = "/v1/sessions:logout"
-	// maxSessionBody bounds the session requests this wrapper reads.
-	maxSessionBody = 64 << 10
+// The paths of the SessionService methods, as session.proto maps them.
+var (
+	loginPath   = sessionPath("Login")
+	refreshPath = sessionPath("Refresh")
+	logoutPath  = sessionPath("Logout")
 )
+
+// maxSessionBody bounds the session requests this wrapper reads.
+const maxSessionBody = 64 << 10
+
+// sessionPath returns the path of a SessionService method's POST binding.
+func sessionPath(method protoreflect.Name) string {
+	var rule *annotations.HttpRule
+	if m := sessionv1.File_ward_session_v1_session_proto.Services().ByName("SessionService").Methods().ByName(method); m != nil {
+		rule, _ = proto.GetExtension(m.Options(), annotations.E_Http).(*annotations.HttpRule)
+	}
+	if rule.GetPost() == "" {
+		panic("gateway: session.proto has no POST binding for " + string(method))
+	}
+	return rule.GetPost()
+}
 
 // CookieName names the cookie that holds an app's refresh token. The
 // __Host- prefix makes browsers keep it to ward's own host, over HTTPS,

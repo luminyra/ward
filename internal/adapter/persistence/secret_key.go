@@ -29,6 +29,7 @@ type SecretKeyRepository struct {
 	keys *cask.Table[secretKeyPO]
 }
 
+// NewSecretKeyRepository keeps secret keys in db.
 func NewSecretKeyRepository(db *cask.DB) *SecretKeyRepository {
 	return &SecretKeyRepository{db: db, keys: db.Table[secretKeyPO]("secret_keys")}
 }

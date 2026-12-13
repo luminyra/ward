@@ -18,11 +18,21 @@ type App struct {
 	createdAt      time.Time
 }
 
+// ParseID reads an app ID as clients send it. A malformed ID names no app,
+// so it reports ErrNotFound.
+func ParseID(s string) (uuid.UUID, error) {
+	id, err := uuid.Parse(s)
+	if err != nil {
+		return uuid.UUID{}, ErrNotFound
+	}
+	return id, nil
+}
+
 // New creates an app with no allowed origins. Clients use the ID as the
 // public app ID, so the caller passes a fresh random one.
 func New(id uuid.UUID, name string, now time.Time) (*App, error) {
 	name = strings.TrimSpace(name)
-	if err := veto.Field("name", name, veto.Required[string], veto.MaxRunes(100)); err != nil {
+	if err := veto.Field("name", name, veto.Required, veto.MaxRunes(100)); err != nil {
 		return nil, err
 	}
 	return &App{id: id, name: name, createdAt: now}, nil

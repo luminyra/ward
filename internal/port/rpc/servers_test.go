@@ -7,14 +7,18 @@ import (
 	"net/netip"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/luminyra/trans/rest"
+	appv1 "github.com/luminyra/ward/api/gen/go/ward/app/v1"
 	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
+	appbus "github.com/luminyra/ward/internal/application/app"
 	sessionbus "github.com/luminyra/ward/internal/application/session"
 	sessioncmd "github.com/luminyra/ward/internal/application/session/command"
 	userbus "github.com/luminyra/ward/internal/application/user"
 	usercmd "github.com/luminyra/ward/internal/application/user/command"
+	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"google.golang.org/grpc"
@@ -23,7 +27,7 @@ import (
 	"google.golang.org/grpc/peer"
 )
 
-// spy records the command it handles and returns err.
+// spy records the command it handles and returns resp and err.
 type spy[C, R any] struct {
 	got   C
 	calls int
@@ -36,62 +40,76 @@ func (s *spy[C, R]) Handle(_ context.Context, cmd C) (R, error) {
 	return s.resp, s.err
 }
 
+// commandSpy records the command it handles and returns err.
+type commandSpy[C any] struct{ spy[C, struct{}] }
+
+func (s *commandSpy[C]) Handle(ctx context.Context, cmd C) error {
+	_, err := s.spy.Handle(ctx, cmd)
+	return err
+}
+
 // limiter allows the keys it lists.
 type limiter map[string]bool
 
 func (l limiter) Allow(key string) bool { return l[key] }
 
-// asBrowser runs identification so the handler sees the context a browser
-// request for the shop app would carry.
-func asBrowser(t *testing.T, call func(ctx context.Context) error) error {
+// shopBrowser is the metadata of a browser request for the shop app.
+func shopBrowser() metadata.MD { return metadata.Pairs(AppHeader, shop.ID().String()) }
+
+// serve calls a server method behind ward's middleware, as a request with
+// the metadata md reaches it, and returns what the client gets.
+func serve[Req, Resp any](t *testing.T, md metadata.MD, limits Limits, method string, handle func(context.Context, Req) (Resp, error), req Req) (Resp, error) {
 	t.Helper()
-	ctx := metadata.NewIncomingContext(t.Context(), metadata.Pairs(AppHeader, "shop"))
-	_, err := testAuth("").identify(ctx, nil, &grpc.UnaryServerInfo{}, func(ctx context.Context, _ any) (any, error) {
-		return nil, call(ctx)
+	resp, err := chain(t.Context(), testAuth(testAdminToken), limits, method, md, req, func(ctx context.Context, req any) (any, error) {
+		return handle(ctx, req.(Req))
 	})
-	return err
+	r, _ := resp.(Resp)
+	return r, err
 }
 
-func TestUserServers(t *testing.T) {
-	register := &spy[usercmd.RegisterCommand, struct{}]{}
-	verify := &spy[usercmd.VerifyEmailCommand, struct{}]{}
-	resend := &spy[usercmd.ResendVerificationEmailCommand, struct{}]{}
-	request := &spy[usercmd.RequestPasswordResetCommand, struct{}]{}
-	reset := &spy[usercmd.ResetPasswordCommand, struct{}]{}
-	bus := userbus.CommandBus{Register: register, VerifyEmail: verify, ResendVerificationEmail: resend, RequestPasswordReset: request, ResetPassword: reset}
-	shopKey := shop.ID().String() + "/ada@example.test"
-	limits := Limits{Mail: limiter{shopKey: true}}
-	registration := NewRegistrationServer(bus, limits)
-	verification := NewEmailVerificationServer(bus, limits)
-	passwords := NewPasswordResetServer(bus, limits)
+func TestUserServer(t *testing.T) {
+	register := &commandSpy[usercmd.RegisterCommand]{}
+	verify := &commandSpy[usercmd.VerifyEmailCommand]{}
+	resend := &commandSpy[usercmd.ResendVerificationEmailCommand]{}
+	request := &commandSpy[usercmd.RequestPasswordResetCommand]{}
+	reset := &commandSpy[usercmd.ResetPasswordCommand]{}
+	server := NewUserServer(userbus.CommandBus{Register: register, VerifyEmail: verify, ResendVerificationEmail: resend, RequestPasswordReset: request, ResetPassword: reset})
+	// Mail is limited per address: only ada's is allowed.
+	limits := Limits{Mail: limiter{shop.ID().String() + "/ada@example.test": true}}
 
-	calls := map[string]func(ctx context.Context, email string) error{
-		"Register": func(ctx context.Context, email string) error {
-			_, err := registration.Register(ctx, &userv1.RegisterRequest{Email: email, Password: "pw", DisplayName: "Ada"})
+	calls := map[string]func(md metadata.MD, email string) error{
+		"Register": func(md metadata.MD, email string) error {
+			_, err := serve(t, md, limits, userv1.UserService_Register_FullMethodName, server.Register,
+				&userv1.RegisterRequest{Email: email, Password: "pw", DisplayName: "Ada"})
 			return err
 		},
-		"ResendVerificationEmail": func(ctx context.Context, email string) error {
-			_, err := verification.ResendVerificationEmail(ctx, &userv1.ResendVerificationEmailRequest{Email: email})
+		"ResendVerificationEmail": func(md metadata.MD, email string) error {
+			_, err := serve(t, md, limits, userv1.UserService_ResendVerificationEmail_FullMethodName, server.ResendVerificationEmail,
+				&userv1.ResendVerificationEmailRequest{Email: email})
 			return err
 		},
-		"RequestPasswordReset": func(ctx context.Context, email string) error {
-			_, err := passwords.RequestPasswordReset(ctx, &userv1.RequestPasswordResetRequest{Email: email})
+		"RequestPasswordReset": func(md metadata.MD, email string) error {
+			_, err := serve(t, md, limits, userv1.UserService_RequestPasswordReset_FullMethodName, server.RequestPasswordReset,
+				&userv1.RequestPasswordResetRequest{Email: email})
 			return err
 		},
-		"VerifyEmail": func(ctx context.Context, _ string) error {
-			_, err := verification.VerifyEmail(ctx, &userv1.VerifyEmailRequest{Token: "tok"})
+		"VerifyEmail": func(md metadata.MD, _ string) error {
+			_, err := serve(t, md, limits, userv1.UserService_VerifyEmail_FullMethodName, server.VerifyEmail,
+				&userv1.VerifyEmailRequest{Token: "tok"})
 			return err
 		},
-		"ResetPassword": func(ctx context.Context, _ string) error {
-			_, err := passwords.ResetPassword(ctx, &userv1.ResetPasswordRequest{Token: "tok", Password: "pw"})
+		"ResetPassword": func(md metadata.MD, _ string) error {
+			_, err := serve(t, md, limits, userv1.UserService_ResetPassword_FullMethodName, server.ResetPassword,
+				&userv1.ResetPasswordRequest{Token: "tok", Password: "pw"})
 			return err
 		},
 	}
 	for name, call := range calls {
-		if err := asBrowser(t, func(ctx context.Context) error { return call(ctx, " ADA@example.test") }); err != nil {
+		if err := call(shopBrowser(), " ADA@example.test"); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
-		if err := call(t.Context(), "ada@example.test"); !errors.Is(err, errUnknownApp) {
+		// A call without an app fails before any limit counts it.
+		if err := call(metadata.MD{}, "ada@example.test"); !errors.Is(err, errUnknownApp) {
 			t.Errorf("%s without an app: %v", name, err)
 		}
 	}
@@ -101,23 +119,23 @@ func TestUserServers(t *testing.T) {
 		t.Fatal("a server did not pass the request to its command")
 	}
 
-	// Mail is limited per address.
 	for _, name := range []string{"Register", "ResendVerificationEmail", "RequestPasswordReset"} {
-		err := asBrowser(t, func(ctx context.Context) error { return calls[name](ctx, "bob@example.test") })
-		if code(err) != codes.ResourceExhausted {
+		if err := calls[name](shopBrowser(), "bob@example.test"); code(err) != codes.ResourceExhausted {
 			t.Errorf("%s: got %v, want ResourceExhausted", name, err)
 		}
 	}
+	if register.calls != 1 {
+		t.Fatal("a limited call reached its command")
+	}
 
 	// Failures are translated.
-	register.err, verify.err, reset.err = errors.New("database down"), user.ErrInvalidToken, user.ErrInvalidToken
+	register.err, verify.err, reset.err = errors.New("database down"), user.ErrInvalidLinkToken, user.ErrInvalidLinkToken
 	resend.err, request.err = register.err, register.err
 	for name, want := range map[string]codes.Code{
 		"Register": codes.Internal, "ResendVerificationEmail": codes.Internal, "RequestPasswordReset": codes.Internal,
 		"VerifyEmail": codes.InvalidArgument, "ResetPassword": codes.InvalidArgument,
 	} {
-		err := asBrowser(t, func(ctx context.Context) error { return calls[name](ctx, "ada@example.test") })
-		if code(err) != want {
+		if err := calls[name](shopBrowser(), "ada@example.test"); code(err) != want {
 			t.Errorf("%s: got %v, want %v", name, err, want)
 		}
 	}
@@ -128,69 +146,94 @@ func TestSessionServer(t *testing.T) {
 	tokens := sessioncmd.Tokens{AccessToken: "jwt", AccessTokenExpiresAt: expires, RefreshToken: "rt", RefreshTokenExpiresAt: expires}
 	login := &spy[sessioncmd.LoginCommand, sessioncmd.Tokens]{resp: tokens}
 	refresh := &spy[sessioncmd.RefreshCommand, sessioncmd.Tokens]{resp: tokens}
-	logout := &spy[sessioncmd.LogoutCommand, struct{}]{}
-	server := NewSessionServer(sessionbus.CommandBus{Login: login, Refresh: refresh, Logout: logout},
-		Limits{Login: limiter{shop.ID().String() + "/ada@example.test": true}})
-
-	var got *sessionv1.Tokens
-	err := asBrowser(t, func(ctx context.Context) (err error) {
-		got, err = server.Login(ctx, &sessionv1.LoginRequest{Email: "ada@example.test", Password: "pw"})
+	logout := &commandSpy[sessioncmd.LogoutCommand]{}
+	server := NewSessionServer(sessionbus.CommandBus{Login: login, Refresh: refresh, Logout: logout})
+	limits := Limits{Login: limiter{shop.ID().String() + "/ada@example.test": true}}
+	loginAs := func(md metadata.MD, email string) (*sessionv1.Tokens, error) {
+		return serve(t, md, limits, sessionv1.SessionService_Login_FullMethodName, server.Login, &sessionv1.LoginRequest{Email: email, Password: "pw"})
+	}
+	refreshWith := func(md metadata.MD, token string) (*sessionv1.Tokens, error) {
+		return serve(t, md, limits, sessionv1.SessionService_Refresh_FullMethodName, server.Refresh, &sessionv1.RefreshRequest{RefreshToken: token})
+	}
+	logoutWith := func(md metadata.MD, token string) error {
+		_, err := serve(t, md, limits, sessionv1.SessionService_Logout_FullMethodName, server.Logout, &sessionv1.LogoutRequest{RefreshToken: token})
 		return err
-	})
+	}
+
+	got, err := loginAs(shopBrowser(), "ada@example.test")
 	if err != nil || got.GetAccessToken() != "jwt" || got.GetRefreshToken() != "rt" || !got.GetRefreshTokenExpireTime().AsTime().Equal(expires) ||
 		login.got.AppID != shop.ID() || login.got.Password != "pw" {
 		t.Fatalf("login: %v, %v", got, err)
 	}
-	if err := asBrowser(t, func(ctx context.Context) error {
-		_, err := server.Login(ctx, &sessionv1.LoginRequest{Email: "bob@example.test"})
-		return err
-	}); code(err) != codes.ResourceExhausted || login.calls != 1 {
+	if _, err := loginAs(shopBrowser(), "bob@example.test"); code(err) != codes.ResourceExhausted || login.calls != 1 {
 		t.Fatalf("an account over its limit signed in: %v", err)
 	}
 	login.err = session.ErrInvalidCredentials
-	if err := asBrowser(t, func(ctx context.Context) error {
-		_, err := server.Login(ctx, &sessionv1.LoginRequest{Email: "ada@example.test"})
-		return err
-	}); code(err) != codes.Unauthenticated {
+	if _, err := loginAs(shopBrowser(), "ada@example.test"); code(err) != codes.Unauthenticated {
 		t.Fatalf("login failure: %v", err)
 	}
 
-	if err := asBrowser(t, func(ctx context.Context) (err error) {
-		got, err = server.Refresh(ctx, &sessionv1.RefreshRequest{RefreshToken: "old"})
-		return err
-	}); err != nil || refresh.got.RefreshToken != "old" || got.GetAccessToken() != "jwt" {
+	if got, err := refreshWith(shopBrowser(), "old"); err != nil || refresh.got.RefreshToken != "old" || got.GetAccessToken() != "jwt" {
 		t.Fatalf("refresh: %v", err)
 	}
 	refresh.err = session.ErrInvalidToken
-	if err := asBrowser(t, func(ctx context.Context) error {
-		_, err := server.Refresh(ctx, &sessionv1.RefreshRequest{RefreshToken: "old"})
-		return err
-	}); code(err) != codes.Unauthenticated {
+	if _, err := refreshWith(shopBrowser(), "old"); code(err) != codes.Unauthenticated {
 		t.Fatalf("refresh failure: %v", err)
 	}
 
-	if err := asBrowser(t, func(ctx context.Context) error {
-		_, err := server.Logout(ctx, &sessionv1.LogoutRequest{RefreshToken: "rt"})
-		return err
-	}); err != nil || logout.got.RefreshToken != "rt" || logout.got.AppID != shop.ID() {
+	if err := logoutWith(shopBrowser(), "rt"); err != nil || logout.got.RefreshToken != "rt" || logout.got.AppID != shop.ID() {
 		t.Fatalf("logout: %v", err)
 	}
 	logout.err = errors.New("database down")
-	if err := asBrowser(t, func(ctx context.Context) error {
-		_, err := server.Logout(ctx, &sessionv1.LogoutRequest{})
-		return err
-	}); code(err) != codes.Internal {
+	if err := logoutWith(shopBrowser(), ""); code(err) != codes.Internal {
 		t.Fatalf("logout failure: %v", err)
 	}
 
 	for name, call := range map[string]func() error{
-		"Login":   func() error { _, err := server.Login(t.Context(), &sessionv1.LoginRequest{}); return err },
-		"Refresh": func() error { _, err := server.Refresh(t.Context(), &sessionv1.RefreshRequest{}); return err },
-		"Logout":  func() error { _, err := server.Logout(t.Context(), &sessionv1.LogoutRequest{}); return err },
+		"Login":   func() error { _, err := loginAs(metadata.MD{}, "ada@example.test"); return err },
+		"Refresh": func() error { _, err := refreshWith(metadata.MD{}, ""); return err },
+		"Logout":  func() error { return logoutWith(metadata.MD{}, "") },
 	} {
 		if err := call(); !errors.Is(err, errUnknownApp) {
 			t.Errorf("%s without an app: %v", name, err)
 		}
+	}
+}
+
+// Malformed IDs are unknown apps and keys, and never reach a use case.
+func TestAppServerParsesIDs(t *testing.T) {
+	server := NewAppServer(appbus.CommandBus{}, appbus.QueryBus{})
+	id := uuid.NewV7().String()
+	for name, call := range map[string]func() error{
+		"GetApp": func() error { _, err := server.GetApp(t.Context(), &appv1.GetAppRequest{AppId: "nope"}); return err },
+		"SetEmailLinks": func() error {
+			_, err := server.SetEmailLinks(t.Context(), &appv1.SetEmailLinksRequest{AppId: "nope"})
+			return err
+		},
+		"SetAllowedOrigins": func() error {
+			_, err := server.SetAllowedOrigins(t.Context(), &appv1.SetAllowedOriginsRequest{AppId: "nope"})
+			return err
+		},
+		"CreateSecretKey": func() error {
+			_, err := server.CreateSecretKey(t.Context(), &appv1.CreateSecretKeyRequest{AppId: "nope"})
+			return err
+		},
+		"ListSecretKeys": func() error {
+			_, err := server.ListSecretKeys(t.Context(), &appv1.ListSecretKeysRequest{AppId: "nope"})
+			return err
+		},
+		"RevokeSecretKey": func() error {
+			_, err := server.RevokeSecretKey(t.Context(), &appv1.RevokeSecretKeyRequest{AppId: "nope", KeyId: id})
+			return err
+		},
+	} {
+		if err := call(); !errors.Is(err, app.ErrNotFound) {
+			t.Errorf("%s: got %v, want app.ErrNotFound", name, err)
+		}
+	}
+	_, err := server.RevokeSecretKey(t.Context(), &appv1.RevokeSecretKeyRequest{AppId: id, KeyId: "nope"})
+	if !errors.Is(err, app.ErrSecretKeyNotFound) {
+		t.Fatalf("RevokeSecretKey with a malformed key: %v", err)
 	}
 }
 
@@ -202,15 +245,15 @@ func identifyIP(t *testing.T, p net.Addr, md metadata.MD) netip.Addr {
 	if p != nil {
 		ctx = peer.NewContext(ctx, &peer.Peer{Addr: p})
 	}
-	var ip netip.Addr
-	_, err := testAuth("").identify(ctx, nil, &grpc.UnaryServerInfo{}, func(ctx context.Context, _ any) (any, error) {
-		ip = ClientIP(ctx)
-		return nil, nil
-	})
+	var authorization string
+	if values := md.Get("authorization"); len(values) > 0 {
+		authorization = values[0]
+	}
+	ctx, err := testAuth("").identify(ctx, authorization)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return ip
+	return ClientIP(ctx)
 }
 
 func TestClientIP(t *testing.T) {
@@ -221,14 +264,12 @@ func TestClientIP(t *testing.T) {
 		want string
 	}{
 		"gRPC client":            {tcp, metadata.MD{}, "203.0.113.7"},
-		"gRPC with forged peer":  {tcp, metadata.Pairs(PeerHeader, "198.51.100.1"), "203.0.113.7"},
-		"through the gateway":    {rest.LocalAddr{}, metadata.Pairs(PeerHeader, "198.51.100.1"), "198.51.100.1"},
-		"gateway without a peer": {rest.LocalAddr{}, metadata.MD{}, ""},
+		"in-process call":        {rest.LocalAddr{}, metadata.MD{}, ""},
 		"no peer at all":         {nil, metadata.MD{}, ""},
 		"backend reporting":      {tcp, metadata.Pairs("authorization", "Bearer sk_backend", ClientIPHeader, " 2001:db8::1 "), "2001:db8::1"},
 		"backend not reporting":  {tcp, metadata.Pairs("authorization", "Bearer sk_backend"), ""},
 		"backend garbled":        {tcp, metadata.Pairs("authorization", "Bearer sk_backend", ClientIPHeader, "nope"), ""},
-		"browser claiming an IP": {tcp, metadata.Pairs(AppHeader, "shop", ClientIPHeader, "198.51.100.1"), "203.0.113.7"},
+		"browser claiming an IP": {tcp, metadata.Pairs(AppHeader, shop.ID().String(), ClientIPHeader, "198.51.100.1"), "203.0.113.7"},
 	} {
 		got := identifyIP(t, tc.peer, tc.md)
 		if (tc.want == "" && got.IsValid()) || (tc.want != "" && got.String() != tc.want) {

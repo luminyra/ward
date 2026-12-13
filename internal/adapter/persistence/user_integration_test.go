@@ -10,10 +10,10 @@ import (
 
 	"github.com/luminyra/cask"
 	"github.com/luminyra/ward/internal/adapter/persistence"
+	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/user"
-	"github.com/luminyra/ward/internal/infrastructure/database/dbtest"
-	"github.com/luminyra/ward/internal/pkg/token"
+	"github.com/luminyra/ward/pkg/token"
 )
 
 func TestUserRepository(t *testing.T) {
@@ -107,38 +107,38 @@ func TestUserLookupsAndUpdates(t *testing.T) {
 	}
 }
 
-func TestUserTokenRepository(t *testing.T) {
+func TestLinkTokenRepository(t *testing.T) {
 	db := dbtest.DB(t)
 	ctx := t.Context()
 	ada := newUser(t, db, newApp(t, db).ID(), "ada@example.test")
-	repo := persistence.NewUserTokenRepository(db)
+	repo := persistence.NewLinkTokenRepository(db)
 	now := time.Now().UTC().Truncate(time.Microsecond)
 
-	first, firstPlain := user.IssueToken(ada.ID(), user.ResetPassword, now)
-	second, secondPlain := user.IssueToken(ada.ID(), user.ResetPassword, now)
-	verify, verifyPlain := user.IssueToken(ada.ID(), user.VerifyEmail, now.Add(-48*time.Hour))
-	for _, tok := range []*user.Token{first, second, verify} {
+	first, firstPlain := user.IssueLinkToken(ada.ID(), user.ResetPassword, now)
+	second, secondPlain := user.IssueLinkToken(ada.ID(), user.ResetPassword, now)
+	verify, verifyPlain := user.IssueLinkToken(ada.ID(), user.VerifyEmail, now.Add(-48*time.Hour))
+	for _, tok := range []*user.LinkToken{first, second, verify} {
 		if err := repo.Replace(ctx, tok); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := repo.Take(ctx, token.Hash(firstPlain), user.ResetPassword); !errors.Is(err, user.ErrInvalidToken) {
+	if _, err := repo.Take(ctx, token.Hash(firstPlain), user.ResetPassword); !errors.Is(err, user.ErrInvalidLinkToken) {
 		t.Fatal("a replaced token survived")
 	}
-	if _, err := repo.Take(ctx, token.Hash(secondPlain), user.VerifyEmail); !errors.Is(err, user.ErrInvalidToken) {
+	if _, err := repo.Take(ctx, token.Hash(secondPlain), user.VerifyEmail); !errors.Is(err, user.ErrInvalidLinkToken) {
 		t.Fatal("a token was taken for the wrong purpose")
 	}
 	got, err := repo.Take(ctx, token.Hash(secondPlain), user.ResetPassword)
 	if err != nil || got.UserID() != ada.ID() || !got.ExpiresAt().Equal(second.ExpiresAt()) {
 		t.Fatalf("Take: %v", err)
 	}
-	if _, err := repo.Take(ctx, token.Hash(secondPlain), user.ResetPassword); !errors.Is(err, user.ErrInvalidToken) {
+	if _, err := repo.Take(ctx, token.Hash(secondPlain), user.ResetPassword); !errors.Is(err, user.ErrInvalidLinkToken) {
 		t.Fatal("a token was taken twice")
 	}
 	if n, err := repo.DeleteExpired(ctx, now); err != nil || n != 1 {
 		t.Fatalf("DeleteExpired removed %d: %v", n, err)
 	}
-	if _, err := repo.Take(ctx, token.Hash(verifyPlain), user.VerifyEmail); !errors.Is(err, user.ErrInvalidToken) {
+	if _, err := repo.Take(ctx, token.Hash(verifyPlain), user.VerifyEmail); !errors.Is(err, user.ErrInvalidLinkToken) {
 		t.Fatal("an expired token survived")
 	}
 }

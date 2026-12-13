@@ -9,15 +9,15 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// SessionServer implements SessionService.
+// SessionServer implements SessionService for the calling app's end users.
 type SessionServer struct {
 	sessionv1.UnimplementedSessionServiceServer
 	sessions sessionbus.CommandBus
-	limits   Limits
 }
 
-func NewSessionServer(sessions sessionbus.CommandBus, limits Limits) *SessionServer {
-	return &SessionServer{sessions: sessions, limits: limits}
+// NewSessionServer serves SessionService with the session commands.
+func NewSessionServer(sessions sessionbus.CommandBus) *SessionServer {
+	return &SessionServer{sessions: sessions}
 }
 
 func (s *SessionServer) Login(ctx context.Context, req *sessionv1.LoginRequest) (*sessionv1.Tokens, error) {
@@ -25,12 +25,9 @@ func (s *SessionServer) Login(ctx context.Context, req *sessionv1.LoginRequest) 
 	if err != nil {
 		return nil, err
 	}
-	if err := account(s.limits.Login, appID, req.GetEmail()); err != nil {
-		return nil, err
-	}
 	t, err := s.sessions.Login.Handle(ctx, command.LoginCommand{AppID: appID, Email: req.GetEmail(), Password: req.GetPassword()})
 	if err != nil {
-		return nil, toPublic(err)
+		return nil, err
 	}
 	return tokensToProto(t), nil
 }
@@ -42,7 +39,7 @@ func (s *SessionServer) Refresh(ctx context.Context, req *sessionv1.RefreshReque
 	}
 	t, err := s.sessions.Refresh.Handle(ctx, command.RefreshCommand{AppID: appID, RefreshToken: req.GetRefreshToken()})
 	if err != nil {
-		return nil, toPublic(err)
+		return nil, err
 	}
 	return tokensToProto(t), nil
 }
@@ -52,8 +49,8 @@ func (s *SessionServer) Logout(ctx context.Context, req *sessionv1.LogoutRequest
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.sessions.Logout.Handle(ctx, command.LogoutCommand{AppID: appID, RefreshToken: req.GetRefreshToken()}); err != nil {
-		return nil, toPublic(err)
+	if err := s.sessions.Logout.Handle(ctx, command.LogoutCommand{AppID: appID, RefreshToken: req.GetRefreshToken()}); err != nil {
+		return nil, err
 	}
 	return &sessionv1.LogoutResponse{}, nil
 }

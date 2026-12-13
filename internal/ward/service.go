@@ -1,0 +1,142 @@
+package ward
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/luminyra/cask"
+	"github.com/luminyra/dove/outbox"
+	"github.com/luminyra/dove/smtp"
+	"github.com/luminyra/ioc"
+	"github.com/luminyra/obs/oteldove"
+	"github.com/luminyra/obs/oteltrans"
+	"github.com/luminyra/obs/telemetry"
+	"github.com/luminyra/resil"
+	"github.com/luminyra/seal"
+	"github.com/luminyra/sl"
+	"github.com/luminyra/srv"
+	"github.com/luminyra/tick"
+	"github.com/luminyra/trans/rest"
+	"github.com/luminyra/ward/internal/adapter/persistence"
+	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
+	appbus "github.com/luminyra/ward/internal/application/app"
+	sessionbus "github.com/luminyra/ward/internal/application/session"
+	userbus "github.com/luminyra/ward/internal/application/user"
+	"github.com/luminyra/ward/internal/port/gateway"
+	"github.com/luminyra/ward/internal/port/rpc"
+	"github.com/luminyra/ward/pkg/clock"
+)
+
+// Service is the assembled ward process. srv runs it: migrations first,
+// then the mail relay, housekeeping and the server, with readiness tied to
+// the database. The container closes the resources after Run returns.
+type Service struct {
+	lifecycle *srv.App
+	server    *rest.Server
+}
+
+// Run serves until ctx ends, then shuts down gracefully.
+func (s *Service) Run(ctx context.Context) error { return s.lifecycle.Run(ctx) }
+
+// GRPCAddr returns the bound gRPC address once the service has started.
+func (s *Service) GRPCAddr() net.Addr { return s.server.GRPCAddr() }
+
+// HTTPAddr returns the bound HTTP address once the service has started.
+func (s *Service) HTTPAddr() net.Addr { return s.server.HTTPAddr() }
+
+func registerService(c *ioc.Container) {
+	c.Provide(func(c *ioc.Container) (*Service, error) {
+		logger, db := c.Need[*slog.Logger](), c.Need[*cask.DB]()
+		lifecycle := srv.New(srv.Config{Logger: logger})
+		server, err := newServer(c, lifecycle)
+		if err != nil {
+			return nil, err
+		}
+		relay, err := newRelay(c)
+		if err != nil {
+			return nil, err
+		}
+		lifecycle.Check("postgres", db.Ping)
+		lifecycle.Add(
+			srv.Hook("migrations", func(ctx context.Context) error { return db.Migrate(ctx, migrations.FS) }, nil),
+			srv.Serve("mail-relay", relay),
+			srv.Serve("housekeeping", newHousekeeping(c)),
+			srv.Serve("server", server),
+		)
+		return &Service{lifecycle: lifecycle, server: server}, nil
+	})
+}
+
+// newServer serves ward's RPCs over gRPC and HTTP/JSON. Browsers reach the
+// gateway through the apps' cross-origin policy, with refresh tokens in
+// cookies. Behind trusted proxies, the client is the address they report.
+// Requests are logged at Info, and at Error only when ward fails: a 4xx is
+// ward refusing a bad request, not a warning.
+func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
+	cfg, logger, apps := c.Need[Config](), c.Need[*slog.Logger](), c.Need[appbus.QueryBus]()
+	limits, err := newLimits(cfg.RateLimits)
+	if err != nil {
+		return nil, err
+	}
+	cors := gateway.CORS(apps.CheckOrigin, logger)
+	server := rest.NewServer(rest.ServerOptions{
+		GRPCAddr: cfg.GRPC.Addr, HTTPAddr: cfg.HTTP.Addr, Logger: logger,
+		Middleware: rpc.Middleware(rpc.NewAuth(apps, cfg.AdminToken), limits, logger),
+		// The cross-origin policy is the apps' own, enforced by cors.
+		Gateway:         rest.Options{ForwardHeaders: []string{rpc.AppHeader, rpc.ClientIPHeader}, AllowCrossOrigin: true},
+		WrapGateway:     func(h http.Handler) http.Handler { return cors(gateway.SessionCookies(h)) },
+		Handlers:        map[string]http.Handler{"GET /.well-known/jwks.json": c.Need[*seal.KeyRing]().Handler(5 * time.Minute)},
+		Ready:           lifecycle.ReadyHandler(),
+		HTTPMiddleware:  []func(http.Handler) http.Handler{sl.HTTPMiddleware(logger, sl.HTTPConfig{Level: sl.ServerErrorLevel})},
+		Instrumentation: oteltrans.Instrumentation(c.Need[*telemetry.Instruments]()),
+		TrustedProxies:  cfg.HTTP.TrustedProxies,
+	})
+	return server, rpc.RegisterServices(server.Gateway(), rpc.Servers{
+		User:    rpc.NewUserServer(c.Need[userbus.CommandBus]()),
+		Session: rpc.NewSessionServer(c.Need[sessionbus.CommandBus]()),
+		App:     rpc.NewAppServer(c.Need[appbus.CommandBus](), apps),
+	})
+}
+
+// newLimits builds the rate limiters the configuration describes.
+func newLimits(cfg RateLimitConfig) (rpc.Limits, error) {
+	clientIP, ipErr := resil.NewKeyedLimiter(cfg.ClientIP, cfg.MaxKeys)
+	login, loginErr := resil.NewKeyedLimiter(cfg.Login, cfg.MaxKeys)
+	mailed, mailErr := resil.NewKeyedLimiter(cfg.Mail, cfg.MaxKeys)
+	if err := errors.Join(ipErr, loginErr, mailErr); err != nil {
+		return rpc.Limits{}, err
+	}
+	return rpc.Limits{ClientIP: clientIP, Login: login, Mail: mailed}, nil
+}
+
+// newRelay sends committed mail. Sent rows are kept briefly: they hold
+// links with live tokens.
+func newRelay(c *ioc.Container) (*outbox.Relay, error) {
+	cfg, logger := c.Need[Config](), c.Need[*slog.Logger]()
+	sender, err := smtp.New(cfg.SMTP, logger, oteldove.Middleware(c.Need[*telemetry.Instruments]()))
+	if err != nil {
+		return nil, err
+	}
+	box := c.Need[*outbox.Outbox]()
+	return box.Relay(sender, outbox.RelayConfig{Interval: time.Second, Retention: time.Hour, Logger: logger}), nil
+}
+
+// newHousekeeping deletes expired sessions and one-time tokens hourly.
+func newHousekeeping(c *ioc.Container) *tick.Scheduler {
+	sessions, tokens := c.Need[*persistence.SessionRepository](), c.Need[*persistence.LinkTokenRepository]()
+	clk := c.Need[clock.Clock]()
+	s := &tick.Scheduler{Logger: c.Need[*slog.Logger]()}
+	s.Add(tick.Job{
+		Name: "delete-expired", Schedule: tick.Every(time.Hour), Timeout: time.Minute,
+		Run: func(ctx context.Context) error {
+			_, sessionErr := sessions.DeleteExpired(ctx, clk.Now())
+			_, tokenErr := tokens.DeleteExpired(ctx, clk.Now())
+			return errors.Join(sessionErr, tokenErr)
+		},
+	})
+	return s
+}

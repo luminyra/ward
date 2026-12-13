@@ -12,23 +12,22 @@ import (
 	"uuid"
 
 	"github.com/luminyra/ward/internal/application/user/command"
-	"github.com/luminyra/ward/internal/application/user/port"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/user"
-	"github.com/luminyra/ward/internal/pkg/clock"
-	"github.com/luminyra/ward/internal/pkg/token"
+	"github.com/luminyra/ward/pkg/clock"
+	"github.com/luminyra/ward/pkg/token"
 )
 
 var now = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
 // world keeps users, tokens and mail in memory. Its transactions roll back:
-// a failed InTx restores what it found.
+// a failed Tx restores what it found.
 type world struct {
 	t      *testing.T
 	app    *app.App
 	users  map[uuid.UUID]*user.User
-	tokens map[token.Digest]*user.Token
-	mail   []port.Mail
+	tokens map[token.Digest]*user.LinkToken
+	mail   []command.Mail
 	ended  []uuid.UUID
 	hashes int
 	// fail makes the named operation return its error.
@@ -39,14 +38,17 @@ func newWorld(t *testing.T) *world {
 	a := app.Restore(uuid.NewV7(), "Shop", nil, app.EmailLinks{
 		VerifyEmail: "https://shop.example.com/verify", ResetPassword: "https://shop.example.com/reset?lang=en",
 	}, now)
-	return &world{t: t, app: a, users: map[uuid.UUID]*user.User{}, tokens: map[token.Digest]*user.Token{}, fail: map[string]error{}}
+	return &world{t: t, app: a, users: map[uuid.UUID]*user.User{}, tokens: map[token.Digest]*user.LinkToken{}, fail: map[string]error{}}
 }
 
-func (w *world) mailing() command.Mailing {
-	return command.Mailing{Apps: apps{w}, Tokens: tokens{w}, Mailer: mailer{w}, Tx: w, Clock: clock.Fixed(now)}
+func (w *world) mailing() command.Mailing { return w.mailingAt(now) }
+
+// mailingAt is mailing with the clock stopped at t.
+func (w *world) mailingAt(t time.Time) command.Mailing {
+	return command.NewMailing(apps{w}, tokens{w}, mailer{w}, w, clock.Fixed(t))
 }
 
-func (w *world) InTx(ctx context.Context, fn func(context.Context) error) error {
+func (w *world) Tx(ctx context.Context, fn func(context.Context) error) error {
 	users, toks, mail := maps.Clone(w.users), maps.Clone(w.tokens), slices.Clone(w.mail)
 	if err := fn(ctx); err != nil {
 		w.users, w.tokens, w.mail = users, toks, mail
@@ -68,7 +70,7 @@ func (w *world) register(address string, status user.Status, verified bool) *use
 
 // lastLinkToken returns the token in the last mail's link, and checks the
 // mail went to the address with the template.
-func (w *world) lastLinkToken(to string, template port.Template) string {
+func (w *world) lastLinkToken(to string, template command.Template) string {
 	w.t.Helper()
 	if len(w.mail) == 0 {
 		w.t.Fatal("no mail was sent")
@@ -132,7 +134,7 @@ func (r users) Update(ctx context.Context, id uuid.UUID, fn func(*user.User) err
 
 type tokens struct{ *world }
 
-func (r tokens) Replace(_ context.Context, t *user.Token) error {
+func (r tokens) Replace(_ context.Context, t *user.LinkToken) error {
 	for d, other := range r.tokens {
 		if other.UserID() == t.UserID() && other.Purpose() == t.Purpose() {
 			delete(r.tokens, d)
@@ -142,10 +144,10 @@ func (r tokens) Replace(_ context.Context, t *user.Token) error {
 	return nil
 }
 
-func (r tokens) Take(_ context.Context, digest token.Digest, purpose user.Purpose) (*user.Token, error) {
+func (r tokens) Take(_ context.Context, digest token.Digest, purpose user.Purpose) (*user.LinkToken, error) {
 	t, ok := r.tokens[digest]
 	if !ok || t.Purpose() != purpose {
-		return nil, user.ErrInvalidToken
+		return nil, user.ErrInvalidLinkToken
 	}
 	delete(r.tokens, digest)
 	return t, nil
@@ -171,7 +173,7 @@ func (r apps) Update(context.Context, uuid.UUID, func(*app.App) error) error {
 
 type mailer struct{ *world }
 
-func (m mailer) Send(_ context.Context, mail port.Mail) error {
+func (m mailer) Send(_ context.Context, mail command.Mail) error {
 	if err := m.fail["mail"]; err != nil {
 		return err
 	}

@@ -3,9 +3,10 @@ package rpc
 import (
 	"context"
 	"strings"
-	"uuid"
 
 	"github.com/luminyra/trans/rpc/mw"
+	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
+	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
 	"google.golang.org/grpc"
 )
 
@@ -26,27 +27,38 @@ type Limits struct {
 	Mail Limiter
 }
 
-// Middleware limits calls by client address. It runs after Auth's
-// middleware, which finds the address.
+// Middleware limits calls by client address, then the methods that act on
+// an account by the address in the request. It runs after Auth's
+// middleware, which finds the caller and the client address.
 func (l Limits) Middleware() mw.Server {
-	return mw.Server{Unary: func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
-		if c, ok := ctx.Value(callerKey{}).(caller); ok && c.kind == operator {
+	perAccount := map[string]Limiter{
+		sessionv1.SessionService_Login_FullMethodName:             l.Login,
+		userv1.UserService_Register_FullMethodName:                l.Mail,
+		userv1.UserService_ResendVerificationEmail_FullMethodName: l.Mail,
+		userv1.UserService_RequestPasswordReset_FullMethodName:    l.Mail,
+	}
+	return mw.Server{Unary: func(ctx context.Context, req any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
+		c, _ := ctx.Value(callerKey{}).(caller)
+		if c.kind == operator {
 			return next(ctx, req)
 		}
 		if ip := ClientIP(ctx); ip.IsValid() && !allow(l.ClientIP, ip.String()) {
 			return nil, errRateLimited
 		}
+		// A call without an app fails in the handler, unlimited.
+		if limiter, ok := perAccount[info.FullMethod]; ok && c.kind != 0 {
+			if r, ok := req.(interface{ GetEmail() string }); ok && !allow(limiter, accountKey(c, r.GetEmail())) {
+				return nil, errRateLimited
+			}
+		}
 		return next(ctx, req)
 	}}
 }
 
-// account checks an app's limit for an email address. Addresses differ
+// accountKey names an app's account by its address. Addresses that differ
 // only by case or spaces count as one.
-func account(l Limiter, appID uuid.UUID, email string) error {
-	if !allow(l, appID.String()+"/"+strings.ToLower(strings.TrimSpace(email))) {
-		return errRateLimited
-	}
-	return nil
+func accountKey(c caller, email string) string {
+	return c.appID.String() + "/" + strings.ToLower(strings.TrimSpace(email))
 }
 
 func allow(l Limiter, key string) bool { return l == nil || l.Allow(key) }

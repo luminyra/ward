@@ -5,10 +5,11 @@ package gateway
 import (
 	"log/slog"
 	"net/http"
+	"uuid"
 
 	"github.com/luminyra/ward/internal/application/app/query"
-	"github.com/luminyra/ward/internal/pkg/usecase"
 	"github.com/luminyra/ward/internal/port/rpc"
+	"github.com/luminyra/ward/pkg/usecase"
 )
 
 // CORS admits browser requests from the origins an app allows and rejects
@@ -29,13 +30,15 @@ func CORS(checkOrigin usecase.Query[query.CheckOriginQuery, bool], logger *slog.
 			}
 			w.Header().Add("Vary", "Origin")
 			preflight := r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != ""
-			appID := ""
+			var appID uuid.UUID
 			if !preflight {
 				// A browser request must name its app.
-				if appID = r.Header.Get(rpc.AppHeader); appID == "" {
+				id, err := uuid.Parse(r.Header.Get(rpc.AppHeader))
+				if err != nil {
 					http.Error(w, "origin not allowed", http.StatusForbidden)
 					return
 				}
+				appID = id
 			}
 			ok, err := checkOrigin.Handle(r.Context(), query.CheckOriginQuery{AppID: appID, Origin: origin})
 			if err != nil {

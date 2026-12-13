@@ -1,3 +1,5 @@
+// Package rpc implements ward's gRPC services. The same handlers serve
+// native gRPC and the HTTP/JSON gateway.
 package rpc
 
 import (
@@ -11,21 +13,17 @@ import (
 
 // Servers are ward's service implementations.
 type Servers struct {
-	Registration      *RegistrationServer
-	EmailVerification *EmailVerificationServer
-	PasswordReset     *PasswordResetServer
-	Session           *SessionServer
-	AppAdmin          *AppAdminServer
+	User    *UserServer
+	Session *SessionServer
+	App     *AppServer
 }
 
 // RegisterServices serves every ward service through the gateway, which
 // also registers them on its gRPC endpoint.
 func RegisterServices(gateway *rest.Gateway, s Servers) error {
 	return errors.Join(
-		userv1.RegisterRegistrationServiceTrans(gateway, s.Registration),
-		userv1.RegisterEmailVerificationServiceTrans(gateway, s.EmailVerification),
-		userv1.RegisterPasswordResetServiceTrans(gateway, s.PasswordReset),
+		userv1.RegisterUserServiceTrans(gateway, s.User),
 		sessionv1.RegisterSessionServiceTrans(gateway, s.Session),
-		appv1.RegisterAppAdminServiceTrans(gateway, s.AppAdmin),
+		appv1.RegisterAppServiceTrans(gateway, s.App),
 	)
 }

@@ -5,37 +5,37 @@ import (
 	"uuid"
 
 	"github.com/luminyra/ward/internal/domain/app"
-	"github.com/luminyra/ward/internal/pkg/clock"
+	"github.com/luminyra/ward/pkg/clock"
 )
 
 // RevokeSecretKeyCommand stops one of an app's keys from authenticating.
 // Revoking twice is not an error.
 type RevokeSecretKeyCommand struct {
-	AppID string
-	KeyID string
+	AppID uuid.UUID
+	KeyID uuid.UUID
 }
 
+// RevokeSecretKeyHandler runs RevokeSecretKeyCommand.
 type RevokeSecretKeyHandler struct {
 	apps  app.Repository
 	keys  app.SecretKeyRepository
 	clock clock.Clock
 }
 
+// NewRevokeSecretKeyHandler returns a RevokeSecretKeyHandler.
 func NewRevokeSecretKeyHandler(apps app.Repository, keys app.SecretKeyRepository, clock clock.Clock) *RevokeSecretKeyHandler {
 	return &RevokeSecretKeyHandler{apps: apps, keys: keys, clock: clock}
 }
 
+// Handle fails with app.ErrNotFound for an unknown app, and with
+// app.ErrSecretKeyNotFound for a key the app does not have.
 func (h *RevokeSecretKeyHandler) Handle(ctx context.Context, cmd RevokeSecretKeyCommand) (*app.SecretKey, error) {
-	keyID, err := uuid.Parse(cmd.KeyID)
-	if err != nil {
-		return nil, app.ErrSecretKeyNotFound
-	}
-	a, err := getApp(ctx, h.apps, cmd.AppID)
+	a, err := h.apps.Get(ctx, cmd.AppID)
 	if err != nil {
 		return nil, err
 	}
 	var revoked *app.SecretKey
-	err = h.keys.Update(ctx, a.ID(), keyID, func(k *app.SecretKey) error {
+	err = h.keys.Update(ctx, a.ID(), cmd.KeyID, func(k *app.SecretKey) error {
 		k.Revoke(h.clock.Now())
 		revoked = k
 		return nil

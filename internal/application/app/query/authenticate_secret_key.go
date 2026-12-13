@@ -11,8 +11,10 @@ type AuthenticateSecretKeyQuery struct {
 	Secret string
 }
 
+// AuthenticateSecretKeyHandler answers AuthenticateSecretKeyQuery.
 type AuthenticateSecretKeyHandler struct{ apps ReadModel }
 
+// NewAuthenticateSecretKeyHandler returns a AuthenticateSecretKeyHandler.
 func NewAuthenticateSecretKeyHandler(apps ReadModel) *AuthenticateSecretKeyHandler {
 	return &AuthenticateSecretKeyHandler{apps: apps}
 }

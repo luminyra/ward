@@ -8,6 +8,6 @@ var (
 	ErrEmailTaken = errors.New("user: email address already registered")
 	// ErrNotFound reports that no user matches.
 	ErrNotFound = errors.New("user: not found")
-	// ErrInvalidToken reports an unknown, used or expired one-time token.
-	ErrInvalidToken = errors.New("user: invalid or expired token")
+	// ErrInvalidLinkToken reports an unknown, used or expired one-time token.
+	ErrInvalidLinkToken = errors.New("user: invalid or expired token")
 )

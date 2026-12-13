@@ -8,7 +8,7 @@ import (
 
 	"github.com/luminyra/cask"
 	"github.com/luminyra/ward/internal/domain/session"
-	"github.com/luminyra/ward/internal/pkg/token"
+	"github.com/luminyra/ward/pkg/token"
 )
 
 type sessionPO struct {
@@ -47,6 +47,7 @@ type SessionRepository struct {
 	tokens   *cask.Table[sessionTokenPO]
 }
 
+// NewSessionRepository keeps sessions in db.
 func NewSessionRepository(db *cask.DB) *SessionRepository {
 	return &SessionRepository{db: db, sessions: db.Table[sessionPO]("sessions"), tokens: db.Table[sessionTokenPO]("session_tokens")}
 }

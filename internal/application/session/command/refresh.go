@@ -5,11 +5,10 @@ import (
 	"errors"
 	"uuid"
 
-	"github.com/luminyra/ward/internal/application/session/port"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
-	"github.com/luminyra/ward/internal/pkg/clock"
-	"github.com/luminyra/ward/internal/pkg/token"
+	"github.com/luminyra/ward/pkg/clock"
+	"github.com/luminyra/ward/pkg/token"
 )
 
 // RefreshCommand exchanges an app's refresh token for new tokens.
@@ -18,15 +17,17 @@ type RefreshCommand struct {
 	RefreshToken string
 }
 
+// RefreshHandler runs RefreshCommand.
 type RefreshHandler struct {
 	users    user.Repository
 	sessions session.Repository
-	issuer   port.AccessTokenIssuer
+	issuer   AccessTokenIssuer
 	policy   session.Policy
 	clock    clock.Clock
 }
 
-func NewRefreshHandler(users user.Repository, sessions session.Repository, issuer port.AccessTokenIssuer,
+// NewRefreshHandler returns a RefreshHandler.
+func NewRefreshHandler(users user.Repository, sessions session.Repository, issuer AccessTokenIssuer,
 	policy session.Policy, clock clock.Clock) *RefreshHandler {
 	return &RefreshHandler{users: users, sessions: sessions, issuer: issuer, policy: policy, clock: clock}
 }

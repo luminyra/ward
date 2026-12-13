@@ -5,16 +5,17 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
+	"log/slog"
 	"net/netip"
 	"strings"
 	"uuid"
 
-	"github.com/luminyra/trans/rest"
+	"github.com/luminyra/seal"
+	"github.com/luminyra/sl"
 	"github.com/luminyra/trans/rpc/mw"
 	appbus "github.com/luminyra/ward/internal/application/app"
 	"github.com/luminyra/ward/internal/application/app/query"
 	"github.com/luminyra/ward/internal/domain/app"
-	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
 )
@@ -23,7 +24,7 @@ import (
 //
 //   - Authorization: Bearer sk_... from an app's backend, which acts for
 //     that app.
-//   - Authorization: Bearer <WARD_ADMIN_TOKEN> from the operator, who
+//   - Authorization: Bearer <admin_token> from the operator, who
 //     manages apps.
 //   - X-Ward-App: <app ID> from a browser, which names an app but proves
 //     nothing. Only public methods accept it.
@@ -36,11 +37,6 @@ const AppHeader = "x-ward-app"
 // backend, which ward would otherwise see as the client. Ward trusts it
 // only with a secret key.
 const ClientIPHeader = "x-ward-client-ip"
-
-// PeerHeader carries the address of the HTTP client. The gateway sets it on
-// every request, replacing any value the client sent; ward reads it only
-// on calls that came through the gateway.
-const PeerHeader = "x-ward-peer"
 
 // ScopeAdmin is required by the operator's management methods.
 const ScopeAdmin = "ward.admin"
@@ -80,34 +76,43 @@ func NewAuth(apps appbus.QueryBus, adminToken string) *Auth {
 	return &Auth{apps: apps, admin: sha256.Sum256([]byte(adminToken)), adminEnabled: adminToken != ""}
 }
 
-// Middleware returns identification followed by scope checks, in the
-// order the server must run them.
-func (a *Auth) Middleware() []mw.Server {
-	return []mw.Server{{Unary: a.identify}, mw.Authorize(a.authorize)}
+// Middleware returns ward's RPC middleware in the order the server must
+// run it: identify the caller, on public methods too, which need the
+// caller's app and address; log the call, with the caller known; check
+// access; apply the limits; and turn domain errors into ward's public ones,
+// so the servers return them as they are.
+func Middleware(auth *Auth, limits Limits, logger *slog.Logger) []mw.Server {
+	return []mw.Server{
+		mw.Identify(auth.identify),
+		mw.Log(logger, mw.LogConfig{}),
+		mw.Authorize(auth.authorize),
+		limits.Middleware(),
+		mw.MapErrors(toPublic),
+	}
 }
 
 // identify stores the caller in the context. A request without credentials
 // passes through anonymous; a bad credential fails even on a public method.
-func (a *Auth) identify(ctx context.Context, req any, _ *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
-	c, err := a.caller(ctx)
+func (a *Auth) identify(ctx context.Context, authorization string) (context.Context, error) {
+	c, err := a.caller(ctx, authorization)
 	if err != nil {
 		return nil, err
 	}
 	if c != nil {
 		ctx = context.WithValue(ctx, callerKey{}, *c)
+		// A call through the HTTP gateway names its app in the access log
+		// too, which is written outside the call.
+		sl.AddRequestAttrs(ctx, LogAttrs(ctx)...)
 	}
 	if ip := clientIP(ctx, c); ip.IsValid() {
 		ctx = context.WithValue(ctx, clientIPKey{}, ip)
 	}
-	return next(ctx, req)
+	return ctx, nil
 }
 
-func (a *Auth) caller(ctx context.Context) (*caller, error) {
-	if values := metadata.ValueFromIncomingContext(ctx, "authorization"); len(values) > 0 {
-		if len(values) > 1 {
-			return nil, errCredentials
-		}
-		scheme, token, ok := strings.Cut(values[0], " ")
+func (a *Auth) caller(ctx context.Context, authorization string) (*caller, error) {
+	if authorization != "" {
+		scheme, token, ok := strings.Cut(authorization, " ")
 		if !ok || !strings.EqualFold(scheme, "bearer") || token == "" {
 			return nil, errCredentials
 		}
@@ -134,7 +139,11 @@ func (a *Auth) caller(ctx context.Context) (*caller, error) {
 	if len(values) > 1 {
 		return nil, errUnknownApp
 	}
-	found, err := a.apps.GetApp.Handle(ctx, query.GetAppQuery{AppID: values[0]})
+	id, err := app.ParseID(values[0])
+	if err != nil {
+		return nil, errUnknownApp
+	}
+	found, err := a.apps.GetApp.Handle(ctx, query.GetAppQuery{AppID: id})
 	if errors.Is(err, app.ErrNotFound) {
 		return nil, errUnknownApp
 	}
@@ -145,8 +154,10 @@ func (a *Auth) caller(ctx context.Context) (*caller, error) {
 }
 
 // clientIP finds the end user's address: the one a backend reports, or
-// else the address the request came from. A backend that reports none
-// has no client address, since its own would stand for all its users.
+// else the address the request came from, which for a call through the
+// gateway is the browser's, behind any trusted proxies. A backend that
+// reports none has no client address, since its own would stand for all
+// its users.
 func clientIP(ctx context.Context, c *caller) netip.Addr {
 	if c != nil && c.kind == backend {
 		return singleIP(ctx, ClientIPHeader)
@@ -154,9 +165,6 @@ func clientIP(ctx context.Context, c *caller) netip.Addr {
 	p, ok := peer.FromContext(ctx)
 	if !ok {
 		return netip.Addr{}
-	}
-	if _, viaGateway := p.Addr.(rest.LocalAddr); viaGateway {
-		return singleIP(ctx, PeerHeader)
 	}
 	addr, err := netip.ParseAddrPort(p.Addr.String())
 	if err != nil {
@@ -184,7 +192,9 @@ func ClientIP(ctx context.Context) netip.Addr {
 	return ip
 }
 
-// authorize admits only the operator to ScopeAdmin.
+// authorize admits backends and the operator to methods that are not
+// public, and only the operator to ScopeAdmin. A browser proves nothing,
+// so it counts as anonymous.
 func (a *Auth) authorize(ctx context.Context, scopes ...string) error {
 	c, ok := ctx.Value(callerKey{}).(caller)
 	if !ok || c.kind == browser {
@@ -192,8 +202,18 @@ func (a *Auth) authorize(ctx context.Context, scopes ...string) error {
 	}
 	for _, s := range scopes {
 		if s != ScopeAdmin || c.kind != operator {
-			return errForbidden
+			// mw.Authorize answers PermissionDenied for this error.
+			return seal.ErrForbidden
 		}
+	}
+	return nil
+}
+
+// LogAttrs returns the calling app's ID as app.id for log records, or nil
+// for the operator and anonymous callers.
+func LogAttrs(ctx context.Context) []slog.Attr {
+	if c, ok := ctx.Value(callerKey{}).(caller); ok && c.kind != operator {
+		return []slog.Attr{slog.String("app.id", c.appID.String())}
 	}
 	return nil
 }

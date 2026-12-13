@@ -47,3 +47,13 @@ func TestSecretKeys(t *testing.T) {
 		t.Fatal("Restore did not keep its inputs")
 	}
 }
+
+func TestParseSecretKeyID(t *testing.T) {
+	id := uuid.NewV7()
+	if got, err := ParseSecretKeyID(id.String()); err != nil || got != id {
+		t.Fatalf("ParseSecretKeyID(%v) = %v, %v", id, got, err)
+	}
+	if _, err := ParseSecretKeyID("nope"); !errors.Is(err, ErrSecretKeyNotFound) {
+		t.Fatal("a malformed key ID was accepted")
+	}
+}

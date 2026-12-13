@@ -9,9 +9,9 @@ import (
 	"uuid"
 
 	"github.com/luminyra/ward/internal/adapter/persistence"
+	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
 	"github.com/luminyra/ward/internal/domain/session"
-	"github.com/luminyra/ward/internal/infrastructure/database/dbtest"
-	"github.com/luminyra/ward/internal/pkg/token"
+	"github.com/luminyra/ward/pkg/token"
 )
 
 func TestSessionRepository(t *testing.T) {

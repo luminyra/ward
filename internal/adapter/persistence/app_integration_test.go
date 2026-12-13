@@ -12,11 +12,11 @@ import (
 
 	"github.com/luminyra/cask"
 	"github.com/luminyra/ward/internal/adapter/persistence"
+	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
-	"github.com/luminyra/ward/internal/infrastructure/database/dbtest"
-	"github.com/luminyra/ward/internal/pkg/token"
+	"github.com/luminyra/ward/pkg/token"
 )
 
 func newApp(t *testing.T, db *cask.DB, origins ...string) *app.App {
@@ -126,7 +126,7 @@ func TestReadsFailWithTheDatabase(t *testing.T) {
 	}
 	users := persistence.NewUserRepository(db)
 	email, _ := user.ParseEmail("ada@example.test")
-	tokens := persistence.NewUserTokenRepository(db)
+	tokens := persistence.NewLinkTokenRepository(db)
 	sessions := persistence.NewSessionRepository(db)
 	for name, err := range map[string]error{
 		"user get":        second(users.Get(ctx, uuid.NewV7())),
@@ -137,9 +137,8 @@ func TestReadsFailWithTheDatabase(t *testing.T) {
 		"session update":  sessions.UpdateByToken(ctx, token.Hash("x"), func(*session.Session) error { return nil }),
 		"session end":     sessions.EndAllOfUser(ctx, uuid.NewV7(), time.Now()),
 		"session cleanup": second(sessions.DeleteExpired(ctx, time.Now())),
-		"transaction":     persistence.NewTransactor(db).InTx(ctx, func(context.Context) error { return nil }),
 	} {
-		if err == nil || errors.Is(err, user.ErrNotFound) || errors.Is(err, user.ErrInvalidToken) || errors.Is(err, session.ErrInvalidToken) {
+		if err == nil || errors.Is(err, user.ErrNotFound) || errors.Is(err, user.ErrInvalidLinkToken) || errors.Is(err, session.ErrInvalidToken) {
 			t.Errorf("%s: a database failure was hidden or misread: %v", name, err)
 		}
 	}

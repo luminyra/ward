@@ -82,6 +82,7 @@ func (t appTables) writeOrigins(ctx context.Context, a *app.App) error {
 // AppRepository implements app.Repository.
 type AppRepository struct{ appTables }
 
+// NewAppRepository keeps apps and their origins in db.
 func NewAppRepository(db *cask.DB) *AppRepository {
 	return &AppRepository{newAppTables(db)}
 }
@@ -131,6 +132,7 @@ type AppReadModel struct {
 	keys *cask.Table[secretKeyPO]
 }
 
+// NewAppReadModel reads apps, origins and keys from db.
 func NewAppReadModel(db *cask.DB) *AppReadModel {
 	return &AppReadModel{appTables: newAppTables(db), keys: db.Table[secretKeyPO]("secret_keys")}
 }

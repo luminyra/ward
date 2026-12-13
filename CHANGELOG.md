@@ -1,13 +1,30 @@
 # Changelog
 
+All notable changes to this project are documented in this file. The format
+is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
+project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
 ## [Unreleased]
 
-Planned release v0.1.0.
+The first release. It replaces the unreleased design built around tenants,
+roles, OAuth client credentials and NATS with a service that signs in the end
+users of apps.
 
-- Define and validate the ward configuration and embed the initial PostgreSQL schema.
-- Add Argon2id password protection, opaque credential digests, and AES-256-GCM encryption for signing keys.
-- Add a disposable PostgreSQL and NATS JetStream integration environment and the ward illustrations.
-- Define access policies for the native gRPC services and their REST bindings.
-- Add user sign-in, password changes, refresh replay detection, logout, and OAuth client credentials.
-- Add signing-key rotation, tenant-scoped access checks, and transactional audit records.
-- Add a non-root distroless image build and Kubernetes deployment templates.
+### Added
+
+- Apps, each with its own pool of end users, managed by the operator through an admin API authenticated with the configured `admin_token`. App IDs are UUIDs.
+- Two ways to call ward: from a browser that names its app in `X-Ward-App` and is held to the app's allowed origins, or from a backend that authenticates with one of the app's `sk_` secret keys and reports the end user's address in `X-Ward-Client-IP`.
+- Sign-up that answers the same way for registered addresses and mails their owner a notice instead.
+- Email verification and self-service password reset through one-time links to pages the app chooses. A reset ends every session of the user.
+- Login, refresh and logout. Refresh tokens rotate on every use, and replaying a used one ends the session. Browsers keep the refresh token in an `HttpOnly`, `SameSite=Strict` `__Host-` cookie.
+- RFC 9068 access tokens signed with ES256, EdDSA or RS256, with the app ID as audience and the user ID as subject, and their keys at `/.well-known/jwks.json`. Several keys may be configured for rotation.
+- Mail staged in a transactional outbox and delivered over SMTP with STARTTLS, implicit TLS or, for local relays, neither.
+- Rate limits per client address, per account for sign-in, and per address for mail, each configurable. Client addresses from trusted reverse proxies are read from `X-Forwarded-For`.
+- Argon2id password hashing, upgraded on login when its parameters change, and SHA-256 digests for every stored token and key.
+- gRPC services with HTTP/JSON bindings, health endpoints, and errors as `application/problem+json`.
+- Hourly deletion of expired sessions and link tokens, and database migrations at startup.
+- Configuration, secrets included, from one YAML file named by `-config`, with no environment variables. The startup log shows it under the file's keys with the secrets masked. Unknown keys, invalid values and missing settings stop ward at startup, all reported at once by key, and `ward -h` lists every setting.
+- JSON or text logs with a record per HTTP request, per RPC call and per delivered email, each carrying its request's `trace_id` and calling `app.id`, and secrets masked by key. Request records log the client's address behind trusted proxies, durations are written as text, and only 5xx responses log above `info`.
+- OpenTelemetry traces and metrics over OTLP/gRPC. A trace follows a request from HTTP through the RPC and its SQL statements to the delivery of the email it sends.
+- A deadline on every call, 10 seconds unless the caller asks for less.
+- A distroless, non-root image, Docker Compose deployment with an optional Mailpit and `make dev`, which writes fresh local secrets, for development, and end-to-end tests over HTTP and gRPC.

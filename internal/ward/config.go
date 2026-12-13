@@ -1,0 +1,123 @@
+package ward
+
+import (
+	"log/slog"
+	"net/netip"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/luminyra/cask"
+	"github.com/luminyra/codec/yaml"
+	"github.com/luminyra/conf"
+	"github.com/luminyra/dove/smtp"
+	"github.com/luminyra/obs/telemetry"
+	"github.com/luminyra/resil"
+	"github.com/luminyra/sl"
+	"github.com/luminyra/veto"
+)
+
+// Config is ward's configuration, secrets included, read from the YAML
+// file that -config names and nothing else: the environment plays no part.
+// deploy/ward.yaml documents every setting, and ward -h lists them.
+type Config struct {
+	// Issuer is ward's public URL, such as https://auth.example.com: the
+	// iss of access tokens, whose keys are at <issuer>/.well-known/jwks.json.
+	Issuer string `yaml:"issuer" required:"true" usage:"ward's public URL, the iss of access tokens"`
+	// AdminToken is the operator's bearer token for the admin API. Empty
+	// turns the admin API off.
+	AdminToken string `yaml:"admin_token" secret:"true" usage:"operator bearer token; empty turns the admin API off"`
+
+	Database   cask.PoolConfig  `yaml:"database"`
+	HTTP       HTTPConfig       `yaml:"http"`
+	GRPC       GRPCConfig       `yaml:"grpc"`
+	Tokens     TokenConfig      `yaml:"tokens"`
+	SMTP       smtp.Config      `yaml:"smtp"`
+	RateLimits RateLimitConfig  `yaml:"rate_limits"`
+	Log        sl.Config        `yaml:"log"`
+	Telemetry  telemetry.Config `yaml:"telemetry"`
+}
+
+// HTTPConfig sets up the HTTP/JSON listener.
+type HTTPConfig struct {
+	Addr string `yaml:"addr" default:":8080" usage:"HTTP listen address"`
+	// TrustedProxies lists the networks of reverse proxies whose
+	// X-Forwarded-For ward believes.
+	TrustedProxies []netip.Prefix `yaml:"trusted_proxies" usage:"CIDRs of reverse proxies whose X-Forwarded-For is believed"`
+}
+
+// GRPCConfig sets up the gRPC listener.
+type GRPCConfig struct {
+	Addr string `yaml:"addr" default:":9090" usage:"gRPC listen address"`
+}
+
+// TokenConfig sets up access tokens and sessions.
+type TokenConfig struct {
+	// SigningKeys holds PEM PKCS #8 private keys; the first signs.
+	SigningKeys string        `yaml:"signing_keys" required:"true" secret:"true" usage:"PEM PKCS #8 private keys; the first signs"`
+	AccessTTL   time.Duration `yaml:"access_ttl" default:"15m" usage:"access token lifetime"`
+	RefreshTTL  time.Duration `yaml:"refresh_ttl" default:"720h" usage:"how long an unused session stays signed in"`
+	SessionTTL  time.Duration `yaml:"session_ttl" default:"2160h" usage:"longest session lifetime"`
+}
+
+// RateLimitConfig limits end users, each written "rate/period burst=n".
+// Each ward instance keeps its own counts, for up to MaxKeys keys per
+// limit.
+type RateLimitConfig struct {
+	ClientIP resil.LimiterConfig `yaml:"client_ip" default:"60/1m burst=30" usage:"calls per end-user address"`
+	Login    resil.LimiterConfig `yaml:"login" default:"10/1h burst=10" usage:"sign-in attempts per account"`
+	Mail     resil.LimiterConfig `yaml:"mail" default:"5/1h burst=3" usage:"emails per address"`
+	MaxKeys  int                 `yaml:"max_keys" default:"100000" usage:"keys remembered per limit"`
+}
+
+// LoadConfig reads the configuration of the ward command run with args.
+// It reports every problem at once, and returns an error wrapping
+// flag.ErrHelp after -h printed the help.
+func LoadConfig(args []string) (Config, error) {
+	return program.Load[Config](args)
+}
+
+var program = conf.Program{Name: "ward", Decode: yaml.Unmarshal, Keys: "yaml"}
+
+// LogValue logs the configuration under the keys of the file, with the
+// secrets hidden.
+func (cfg Config) LogValue() slog.Value { return program.Redact(cfg) }
+
+// Validate checks what the sections do not check themselves. Fields are
+// named by their place in the YAML file.
+func (cfg Config) Validate() error {
+	positive := veto.Min(time.Second)
+	return veto.All(
+		veto.Field("issuer", cfg.Issuer, issuer),
+		veto.Field("admin_token", cfg.AdminToken, adminToken),
+		veto.Field("tokens.access_ttl", cfg.Tokens.AccessTTL, positive, veto.Max(24*time.Hour)),
+		veto.Field("tokens.refresh_ttl", cfg.Tokens.RefreshTTL, positive),
+		veto.Field("tokens.session_ttl", cfg.Tokens.SessionTTL, veto.Min(cfg.Tokens.RefreshTTL)),
+		veto.Field("rate_limits.max_keys", cfg.RateLimits.MaxKeys, veto.Min(1)),
+	)
+}
+
+// adminToken accepts an empty token, which disables the admin API, or a
+// long one that cannot be mistaken for an app's secret key.
+func adminToken(token string) error {
+	if token == "" {
+		return nil
+	}
+	if strings.HasPrefix(token, "sk_") {
+		return veto.Fail("RESERVED_PREFIX", "must not start with sk_")
+	}
+	return veto.MinRunes(32)(token)
+}
+
+// issuer accepts an absolute http(s) URL without a query or fragment. An
+// empty issuer is left to the required tag.
+func issuer(s string) error {
+	if s == "" {
+		return nil
+	}
+	u, err := url.Parse(s)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
+		return veto.Fail("INVALID_ISSUER", "must be a URL such as https://auth.example.com")
+	}
+	return nil
+}

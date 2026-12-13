@@ -44,6 +44,7 @@ type UserRepository struct {
 	users *cask.Table[userPO]
 }
 
+// NewUserRepository keeps users in db.
 func NewUserRepository(db *cask.DB) *UserRepository {
 	return &UserRepository{db: db, users: db.Table[userPO]("users")}
 }

@@ -128,3 +128,15 @@ func TestMoveTokenToCookieKeepsOddBodies(t *testing.T) {
 		t.Fatal("the first status was not kept")
 	}
 }
+
+func TestSessionPaths(t *testing.T) {
+	if loginPath != "/v1/sessions:login" || refreshPath != "/v1/sessions:refresh" || logoutPath != "/v1/sessions:logout" {
+		t.Fatalf("paths %q %q %q", loginPath, refreshPath, logoutPath)
+	}
+	defer func() {
+		if r := recover(); r != "gateway: session.proto has no POST binding for Missing" {
+			t.Fatal("a method without a binding has a path")
+		}
+	}()
+	sessionPath("Missing")
+}

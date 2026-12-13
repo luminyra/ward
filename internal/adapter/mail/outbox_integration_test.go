@@ -3,18 +3,21 @@
 package mail_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/luminyra/dove/outbox"
+	"github.com/luminyra/dove/smtp"
+	"github.com/luminyra/dove/smtp/smtptest"
 	"github.com/luminyra/ward/internal/adapter/mail"
-	"github.com/luminyra/ward/internal/adapter/mail/mailtest"
-	"github.com/luminyra/ward/internal/application/user/port"
-	"github.com/luminyra/ward/internal/infrastructure/database/dbtest"
+	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/ward/internal/application/user/command"
 )
 
 // Mail staged in a transaction leaves only if it commits, and the relay
@@ -25,13 +28,13 @@ func TestOutboxDeliversCommittedMail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mailer := mail.NewOutbox(db, box)
+	mailer := mail.NewOutbox(db, box.TxPublisher(db.TxOf))
 	ctx := t.Context()
-	welcome := port.Mail{Template: port.VerifyEmailMail, To: "ada@example.test", AppName: "Shop", Link: "https://shop.example.test/v?token=t"}
+	welcome := command.Mail{Template: command.VerifyEmailMail, To: "ada@example.test", AppName: "Shop", Link: "https://shop.example.test/v?token=t"}
 
 	rolledBack := errors.New("roll back")
 	if err := db.Tx(ctx, func(ctx context.Context) error {
-		if err := mailer.Send(ctx, port.Mail{Template: port.VerifyEmailMail, To: "lost@example.test", AppName: "Shop"}); err != nil {
+		if err := mailer.Send(ctx, command.Mail{Template: command.VerifyEmailMail, To: "lost@example.test", AppName: "Shop"}); err != nil {
 			return err
 		}
 		return rolledBack
@@ -41,16 +44,17 @@ func TestOutboxDeliversCommittedMail(t *testing.T) {
 	if err := mailer.Send(ctx, welcome); err != nil {
 		t.Fatal(err)
 	}
-	if err := mailer.Send(ctx, port.Mail{Template: "nope"}); err == nil {
+	if err := mailer.Send(ctx, command.Mail{Template: "nope"}); err == nil {
 		t.Fatal("an unknown template was staged")
 	}
 
-	server := mailtest.Start(t)
-	smtp, err := mail.NewSMTP(mail.SMTPConfig{Addr: server.Addr, From: "no-reply@example.test", Security: mail.Plaintext}, slog.New(slog.DiscardHandler))
+	server := smtptest.Start(t)
+	logs := &syncBuffer{}
+	sender, err := smtp.New(smtp.Config{Addr: server.Addr, From: "no-reply@example.test", Security: smtp.Plaintext}, slog.New(slog.NewTextHandler(logs, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	relay := box.Relay(smtp, outbox.RelayConfig{Interval: 50 * time.Millisecond})
+	relay := box.Relay(sender, outbox.RelayConfig{Interval: 50 * time.Millisecond})
 	if err := relay.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -65,4 +69,26 @@ func TestOutboxDeliversCommittedMail(t *testing.T) {
 	if len(got) != 1 || got[0].To[0] != "ada@example.test" || !strings.Contains(got[0].Text, welcome.Link) {
 		t.Fatalf("got %+v", got)
 	}
+	// The delivery is logged, without the recipient's address.
+	if out := logs.String(); !strings.Contains(out, `msg="mail sent"`) || strings.Contains(out, "ada@") {
+		t.Fatalf("log: %s", out)
+	}
+}
+
+// syncBuffer is a bytes.Buffer that the relay may write while the test reads.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }

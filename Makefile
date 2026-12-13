@@ -8,7 +8,7 @@ WORKSPACE := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../go.work)
 export GOWORK ?= $(if $(wildcard $(WORKSPACE)),$(WORKSPACE),off)
 
 .DEFAULT_GOAL := help
-.PHONY: help generate fmt fmt-check vet caskvet test cover check integration run image
+.PHONY: help generate fmt fmt-check vet caskvet test cover check integration dev run image
 
 help: ## List the available targets
 	@awk 'BEGIN { FS = ":.*## " } /^[a-z-]+:.*## / { printf "  %-12s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -42,8 +42,12 @@ check: fmt-check vet caskvet test cover ## Run lint, tests, and coverage
 integration: ## Run integration tests in a disposable Compose project
 	./deploy/integration.sh "$(GO)"
 
-run: ## Run ward with configuration from the environment
-	$(GO) run ./cmd/ward
+dev: ## Run ward, PostgreSQL and Mailpit with Compose, with local secrets from deploy/dev.sh
+	./deploy/dev.sh
+	docker compose --file deploy/compose.yaml --profile dev up --build --wait
+
+run: ## Run ward with the configuration file CONFIG, deploy/ward.local.yaml by default
+	$(GO) run ./cmd/ward -config $(or $(CONFIG),deploy/ward.local.yaml)
 
 image: ## Build the ward image from the workspace root, using go.work
 	docker build --build-arg GOPROXY="$$($(GO) env GOPROXY)" -f Dockerfile -t ward:dev ..

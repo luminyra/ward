@@ -4,13 +4,14 @@ package user
 
 import (
 	"github.com/luminyra/ward/internal/application/user/command"
-	"github.com/luminyra/ward/internal/pkg/usecase"
+	"github.com/luminyra/ward/pkg/usecase"
 )
 
+// CommandBus holds the user commands, which an app calls for its end users.
 type CommandBus struct {
-	Register                usecase.Command[command.RegisterCommand, struct{}]
-	VerifyEmail             usecase.Command[command.VerifyEmailCommand, struct{}]
-	ResendVerificationEmail usecase.Command[command.ResendVerificationEmailCommand, struct{}]
-	RequestPasswordReset    usecase.Command[command.RequestPasswordResetCommand, struct{}]
-	ResetPassword           usecase.Command[command.ResetPasswordCommand, struct{}]
+	Register                usecase.Command[command.RegisterCommand]
+	VerifyEmail             usecase.Command[command.VerifyEmailCommand]
+	ResendVerificationEmail usecase.Command[command.ResendVerificationEmailCommand]
+	RequestPasswordReset    usecase.Command[command.RequestPasswordResetCommand]
+	ResetPassword           usecase.Command[command.ResetPasswordCommand]
 }

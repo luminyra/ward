@@ -1,0 +1,104 @@
+syntax = "proto3";
+
+package ward.user.v1;
+
+import "google/api/annotations.proto";
+import "trans/v1/access.proto";
+
+option go_package = "github.com/luminyra/ward/api/gen/go/ward/user/v1;userv1";
+
+// UserService lets the end users of an app sign up, confirm their email
+// address and reset a forgotten password. A browser names the app in the
+// X-Ward-App header; the app's backend sends Authorization: Bearer <secret
+// key> instead.
+//
+// Ward mails links to pages the app chooses with SetEmailLinks. The page
+// sends the token from its link to VerifyEmail or ResetPassword. Methods
+// that take an address answer the same way whether or not it has an
+// account, so responses never reveal which addresses are registered.
+service UserService {
+  // Register creates an account with an unverified email address. It
+  // succeeds the same way when the address is already registered, so the
+  // response never reveals whether an address has an account.
+  rpc Register(RegisterRequest) returns (RegisterResponse) {
+    option (google.api.http) = {
+      post: "/v1/users:register"
+      body: "*"
+    };
+    option (trans.v1.access) = {public: true};
+  }
+
+  // VerifyEmail marks the address of the token's user as verified. A token
+  // works once and expires after a day.
+  rpc VerifyEmail(VerifyEmailRequest) returns (VerifyEmailResponse) {
+    option (google.api.http) = {
+      post: "/v1/users:verifyEmail"
+      body: "*"
+    };
+    option (trans.v1.access) = {public: true};
+  }
+
+  // ResendVerificationEmail mails a new link to an unverified address. It
+  // succeeds the same way for every address.
+  rpc ResendVerificationEmail(ResendVerificationEmailRequest) returns (ResendVerificationEmailResponse) {
+    option (google.api.http) = {
+      post: "/v1/users:resendVerificationEmail"
+      body: "*"
+    };
+    option (trans.v1.access) = {public: true};
+  }
+
+  // RequestPasswordReset mails a reset link. It succeeds the same way for
+  // every address.
+  rpc RequestPasswordReset(RequestPasswordResetRequest) returns (RequestPasswordResetResponse) {
+    option (google.api.http) = {
+      post: "/v1/users:requestPasswordReset"
+      body: "*"
+    };
+    option (trans.v1.access) = {public: true};
+  }
+
+  // ResetPassword sets a new password and ends every session of the user.
+  // A token works once and expires after an hour. Completing a reset also
+  // verifies the address, since the link reached its inbox.
+  rpc ResetPassword(ResetPasswordRequest) returns (ResetPasswordResponse) {
+    option (google.api.http) = {
+      post: "/v1/users:resetPassword"
+      body: "*"
+    };
+    option (trans.v1.access) = {public: true};
+  }
+}
+
+message RegisterRequest {
+  string email = 1;
+  string password = 2;
+  string display_name = 3;
+}
+
+message RegisterResponse {}
+
+message VerifyEmailRequest {
+  string token = 1;
+}
+
+message VerifyEmailResponse {}
+
+message ResendVerificationEmailRequest {
+  string email = 1;
+}
+
+message ResendVerificationEmailResponse {}
+
+message RequestPasswordResetRequest {
+  string email = 1;
+}
+
+message RequestPasswordResetResponse {}
+
+message ResetPasswordRequest {
+  string token = 1;
+  string password = 2;
+}
+
+message ResetPasswordResponse {}

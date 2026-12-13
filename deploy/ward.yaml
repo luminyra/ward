@@ -1,0 +1,72 @@
+# ward's configuration. ward reads this file, named by -config, and
+# nothing else: no environment variable configures it.
+#
+# This copy is a template, with its secrets left empty. deploy/dev.sh fills
+# them in for local development and writes the result to ward.local.yaml,
+# which Compose mounts. For production, copy this file to ward.local.yaml,
+# fill in the secrets, and make it readable by ward's user alone, uid 65532
+# in the image:
+#   sudo chown 65532 ward.local.yaml && chmod 400 ward.local.yaml
+#
+# Run ward -h for every setting.
+
+# ward's public URL: the iss of access tokens, whose public keys are at
+# <issuer>/.well-known/jwks.json. In production, https://auth.example.com.
+issuer: http://localhost:8080
+
+# The operator's bearer token for the admin API, 32 characters or more,
+# such as the output of openssl rand -hex 32. Empty turns the admin API off.
+admin_token: ""
+
+database:
+  url: postgres://ward@postgres:5432/ward?sslmode=disable
+  password: ""
+  max_open_conns: 20
+  max_idle_conns: 10
+  conn_max_lifetime: 30m
+
+http:
+  addr: ":8080"
+  # CIDRs of the reverse proxies whose X-Forwarded-For ward believes, such
+  # as [10.0.0.0/8]. Without them, rate limits see the proxy's address.
+  trusted_proxies: []
+
+grpc:
+  addr: ":9090"
+
+tokens:
+  # PEM PKCS #8 private keys, P-256, Ed25519 or RSA of 2048 bits or more,
+  # as a block; the first signs. Create one with
+  #   openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256
+  signing_keys: ""
+  access_ttl: 15m    # at most 24h
+  refresh_ttl: 720h  # an unused session signs out after 30 days...
+  session_ttl: 2160h # ...and every session after 90 days
+
+smtp:
+  addr: mailpit:1025
+  security: none     # starttls (port 587), tls (port 465), or none for a local relay only
+  username: ""       # empty sends without a login
+  password: ""
+  from: Ward <no-reply@example.test>
+  timeout: 30s       # time allowed for one delivery
+
+# Limits per end user, written rate/period burst=n. Each ward instance
+# counts on its own, remembering up to max_keys keys per limit.
+rate_limits:
+  client_ip: 60/1m burst=30 # calls per end-user address
+  login: 10/1h burst=10     # sign-in attempts per account
+  mail: 5/1h burst=3        # emails per address
+  max_keys: 100000
+
+log:
+  level: info  # debug, info, warn or error
+  format: json # json or text
+
+# OpenTelemetry. Requests are always traced, so the records each one logs
+# share a trace_id; set otlp_endpoint to export traces and metrics.
+telemetry:
+  otlp_endpoint: ""    # an OTLP/gRPC collector, such as otel-collector:4317
+  otlp_insecure: false # true sends without TLS, inside a private network only
+  trace_sample_ratio: 1
+  metric_interval: 30s

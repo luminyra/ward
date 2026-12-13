@@ -6,17 +6,21 @@ import (
 	"github.com/luminyra/ward/internal/application/app/command"
 	"github.com/luminyra/ward/internal/application/app/query"
 	"github.com/luminyra/ward/internal/domain/app"
-	"github.com/luminyra/ward/internal/pkg/usecase"
+	"github.com/luminyra/ward/pkg/usecase"
 )
 
+// CommandBus holds the app commands, which the operator calls to manage
+// apps.
 type CommandBus struct {
-	CreateApp         usecase.Command[command.CreateAppCommand, *app.App]
-	SetAllowedOrigins usecase.Command[command.SetAllowedOriginsCommand, *app.App]
-	SetEmailLinks     usecase.Command[command.SetEmailLinksCommand, *app.App]
-	CreateSecretKey   usecase.Command[command.CreateSecretKeyCommand, command.CreatedSecretKey]
-	RevokeSecretKey   usecase.Command[command.RevokeSecretKeyCommand, *app.SecretKey]
+	CreateApp         usecase.CommandWithResult[command.CreateAppCommand, *app.App]
+	SetAllowedOrigins usecase.CommandWithResult[command.SetAllowedOriginsCommand, *app.App]
+	SetEmailLinks     usecase.CommandWithResult[command.SetEmailLinksCommand, *app.App]
+	CreateSecretKey   usecase.CommandWithResult[command.CreateSecretKeyCommand, command.CreatedSecretKey]
+	RevokeSecretKey   usecase.CommandWithResult[command.RevokeSecretKeyCommand, *app.SecretKey]
 }
 
+// QueryBus holds the app queries: the operator's reads, and the lookups
+// that identify callers and check browser origins.
 type QueryBus struct {
 	GetApp                usecase.Query[query.GetAppQuery, *app.App]
 	ListApps              usecase.Query[query.ListAppsQuery, []*app.App]

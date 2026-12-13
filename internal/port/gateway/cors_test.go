@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"uuid"
 
 	"github.com/luminyra/ward/internal/application/app/query"
 )
@@ -18,12 +19,14 @@ func (f checkOrigin) Handle(ctx context.Context, q query.CheckOriginQuery) (bool
 }
 
 func TestCORS(t *testing.T) {
-	const shop, site, evil = "shop", "https://shop.example.com", "https://evil.example.com"
+	const site, evil = "https://shop.example.com", "https://evil.example.com"
+	shopID := uuid.NewV7()
+	shop := shopID.String()
 	policy := checkOrigin(func(_ context.Context, q query.CheckOriginQuery) (bool, error) {
 		if q.Origin == "https://broken.example.com" {
 			return false, errors.New("database down")
 		}
-		return q.Origin == site && (q.AppID == "" || q.AppID == shop), nil
+		return q.Origin == site && (q.AppID == uuid.UUID{} || q.AppID == shopID), nil
 	})
 	reached := 0
 	h := CORS(policy, slog.New(slog.DiscardHandler))(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -67,7 +70,8 @@ func TestCORS(t *testing.T) {
 	}{
 		"preflight from unknown origin": {http.MethodOptions, evil, "", http.MethodPost, http.StatusForbidden},
 		"request from unknown origin":   {http.MethodPost, evil, shop, "", http.StatusForbidden},
-		"origin of another app":         {http.MethodPost, site, "blog", "", http.StatusForbidden},
+		"origin of another app":         {http.MethodPost, site, uuid.NewV7().String(), "", http.StatusForbidden},
+		"malformed app":                 {http.MethodPost, site, "shop", "", http.StatusForbidden},
 		"request without an app":        {http.MethodPost, site, "", "", http.StatusForbidden},
 		"lookup failure":                {http.MethodPost, "https://broken.example.com", shop, "", http.StatusServiceUnavailable},
 	} {
