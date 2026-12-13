@@ -6,6 +6,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-14
+
 The first release. It replaces the unreleased design built around tenants,
 roles, OAuth client credentials and NATS with a service that signs in the end
 users of apps.
