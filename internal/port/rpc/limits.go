@@ -38,7 +38,7 @@ func (l Limits) Middleware() mw.Server {
 		userv1.UserService_RequestPasswordReset_FullMethodName:    l.Mail,
 	}
 	return mw.Server{Unary: func(ctx context.Context, req any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
-		c, _ := ctx.Value(callerKey{}).(caller)
+		c := callerOf(ctx)
 		if c.kind == operator {
 			return next(ctx, req)
 		}
@@ -46,7 +46,7 @@ func (l Limits) Middleware() mw.Server {
 			return nil, errRateLimited
 		}
 		// A call without an app fails in the handler, unlimited.
-		if limiter, ok := perAccount[info.FullMethod]; ok && c.kind != 0 {
+		if limiter, ok := perAccount[info.FullMethod]; ok && c.kind != anonymous {
 			if r, ok := req.(interface{ GetEmail() string }); ok && !allow(limiter, accountKey(c, r.GetEmail())) {
 				return nil, errRateLimited
 			}

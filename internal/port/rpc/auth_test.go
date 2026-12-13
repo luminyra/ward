@@ -30,7 +30,7 @@ var (
 	shop       = app.Restore(uuid.NewV7(), "Shop", nil, app.EmailLinks{}, time.Now())
 	backendApp = app.Restore(uuid.NewV7(), "Backend", nil, app.EmailLinks{}, time.Now())
 	brokenApp  = uuid.NewV7()
-	broken     = errors.New("database down")
+	errBroken  = errors.New("database down")
 )
 
 type queryFunc[Q, R any] func(context.Context, Q) (R, error)
@@ -44,7 +44,7 @@ func testAuth(token string) *Auth {
 			case shop.ID():
 				return shop, nil
 			case brokenApp:
-				return nil, broken
+				return nil, errBroken
 			}
 			return nil, app.ErrNotFound
 		}),
@@ -53,7 +53,7 @@ func testAuth(token string) *Auth {
 			case "sk_backend":
 				return backendApp, nil
 			case "sk_broken":
-				return nil, broken
+				return nil, errBroken
 			}
 			return nil, app.ErrNotFound
 		}),
@@ -140,10 +140,10 @@ func TestBadCredentialsFailEverywhere(t *testing.T) {
 		"basic scheme":    metadata.Pairs("authorization", "Basic "+testAdminToken),
 		"no scheme":       metadata.Pairs("authorization", testAdminToken),
 		"empty bearer":    metadata.Pairs("authorization", "Bearer "),
-		"two credentials": metadata.MD{"authorization": {"Bearer sk_backend", "Bearer sk_backend"}},
+		"two credentials": {"authorization": {"Bearer sk_backend", "Bearer sk_backend"}},
 		"unknown app":     metadata.Pairs(AppHeader, uuid.NewV7().String()),
 		"malformed app":   metadata.Pairs(AppHeader, "other"),
-		"repeated app":    metadata.MD{AppHeader: {shop.ID().String(), shop.ID().String()}},
+		"repeated app":    {AppHeader: {shop.ID().String(), shop.ID().String()}},
 	} {
 		if _, err := call(t, a, registerMethod, md); err == nil {
 			t.Errorf("%s: a public method accepted a bad credential", name)
@@ -153,7 +153,7 @@ func TestBadCredentialsFailEverywhere(t *testing.T) {
 		"key lookup": metadata.Pairs("authorization", "Bearer sk_broken"),
 		"app lookup": metadata.Pairs(AppHeader, brokenApp.String()),
 	} {
-		if _, err := call(t, a, registerMethod, md); !errors.Is(err, broken) {
+		if _, err := call(t, a, registerMethod, md); !errors.Is(err, errBroken) {
 			t.Errorf("%s: a lookup failure was hidden: %v", name, err)
 		}
 	}

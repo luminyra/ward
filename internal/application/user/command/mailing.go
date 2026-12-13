@@ -3,6 +3,7 @@ package command
 import (
 	"context"
 	"errors"
+	"time"
 	"uuid"
 
 	"github.com/luminyra/ward/internal/domain/app"
@@ -33,6 +34,8 @@ type Mail struct {
 	AppName  string
 	// Link is the full URL with its token, for the templates that have one.
 	Link string
+	// LinkLifetime is how long Link works.
+	LinkLifetime time.Duration
 }
 
 // Mailer queues mail. Inside a Transactor's transaction the mail is sent
@@ -86,7 +89,8 @@ func (m Mailing) sendToken(ctx context.Context, a *app.App, u *user.User, purpos
 		return err
 	}
 	return m.mailer.Send(ctx, Mail{
-		Template: tokenMail[purpose], To: u.Email().String(), AppName: a.Name(), Link: page.With(plain),
+		Template: tokenMail[purpose], To: u.Email().String(), AppName: a.Name(),
+		Link: page.With(plain), LinkLifetime: purpose.Lifetime(),
 	})
 }
 

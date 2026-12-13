@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"uuid"
 
+	"github.com/luminyra/trans"
 	"github.com/luminyra/ward/internal/application/app/query"
 	"github.com/luminyra/ward/internal/port/rpc"
 	"github.com/luminyra/ward/pkg/usecase"
@@ -35,7 +36,7 @@ func CORS(checkOrigin usecase.Query[query.CheckOriginQuery, bool], logger *slog.
 				// A browser request must name its app.
 				id, err := uuid.Parse(r.Header.Get(rpc.AppHeader))
 				if err != nil {
-					http.Error(w, "origin not allowed", http.StatusForbidden)
+					trans.WriteError(w, r, errOriginNotAllowed)
 					return
 				}
 				appID = id
@@ -43,11 +44,11 @@ func CORS(checkOrigin usecase.Query[query.CheckOriginQuery, bool], logger *slog.
 			ok, err := checkOrigin.Handle(r.Context(), query.CheckOriginQuery{AppID: appID, Origin: origin})
 			if err != nil {
 				logger.ErrorContext(r.Context(), "origin check failed", slog.Any("error", err))
-				http.Error(w, "origin check failed", http.StatusServiceUnavailable)
+				trans.WriteError(w, r, errOriginCheck)
 				return
 			}
 			if !ok {
-				http.Error(w, "origin not allowed", http.StatusForbidden)
+				trans.WriteError(w, r, errOriginNotAllowed)
 				return
 			}
 			h := w.Header()

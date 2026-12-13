@@ -69,8 +69,9 @@ func (w *world) register(address string, status user.Status, verified bool) *use
 }
 
 // lastLinkToken returns the token in the last mail's link, and checks the
-// mail went to the address with the template.
-func (w *world) lastLinkToken(to string, template command.Template) string {
+// mail went to ada@example.test with the template.
+func (w *world) lastLinkToken(template command.Template) string {
+	const to = "ada@example.test"
 	w.t.Helper()
 	if len(w.mail) == 0 {
 		w.t.Fatal("no mail was sent")
@@ -78,6 +79,10 @@ func (w *world) lastLinkToken(to string, template command.Template) string {
 	m := w.mail[len(w.mail)-1]
 	if m.To != to || m.Template != template || m.AppName != "Shop" {
 		w.t.Fatalf("got %+v, want %s to %s", m, template, to)
+	}
+	lifetimes := map[command.Template]time.Duration{command.VerifyEmailMail: 24 * time.Hour, command.ResetPasswordMail: time.Hour}
+	if m.LinkLifetime != lifetimes[template] {
+		w.t.Fatalf("%s link lasts %v, want %v", template, m.LinkLifetime, lifetimes[template])
 	}
 	u, err := url.Parse(m.Link)
 	if err != nil || u.Query().Get("token") == "" {
@@ -88,11 +93,11 @@ func (w *world) lastLinkToken(to string, template command.Template) string {
 
 type users struct{ *world }
 
-func (r users) Add(_ context.Context, u *user.User) error {
+func (r users) Add(ctx context.Context, u *user.User) error {
 	if err := r.fail["users.add"]; err != nil {
 		return err
 	}
-	if _, err := r.FindByEmail(context.Background(), u.AppID(), u.Email()); err == nil {
+	if _, err := r.FindByEmail(ctx, u.AppID(), u.Email()); err == nil {
 		return user.ErrEmailTaken
 	}
 	r.users[u.ID()] = u

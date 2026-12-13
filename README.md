@@ -279,6 +279,7 @@ make dev          # Run ward, PostgreSQL and Mailpit with Compose
 make run          # Run ward from source with deploy/ward.local.yaml, or CONFIG=<file>
 make check        # Formatting, vet, unit tests and integration coverage, at least 90%
 make integration  # Integration and end-to-end tests against PostgreSQL in Docker
+make lint         # golangci-lint with .golangci.yml; needs golangci-lint v2, and is not part of check
 make generate     # Regenerate the Go code under api/gen from api/proto
 make image        # Build the ward:dev image
 make help         # Every target

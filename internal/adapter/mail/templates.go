@@ -7,28 +7,28 @@ import (
 	"fmt"
 	"strings"
 	"text/template"
+	"time"
 
 	"github.com/luminyra/dove/smtp"
 	"github.com/luminyra/ward/internal/application/user/command"
 )
 
 type layout struct {
-	subject string
-	body    *template.Template
+	subject, body *template.Template
 }
 
 var layouts = map[command.Template]layout{
-	command.VerifyEmailMail: {"Confirm your email address for {{.AppName}}", body(`
+	command.VerifyEmailMail: parse("Confirm your email address for {{.AppName}}", `
 Hello,
 
 Please confirm your email address for {{.AppName}} by opening this link:
 
 {{.Link}}
 
-The link works once and expires in 24 hours. If you did not sign up, you
-can ignore this email.
-`)},
-	command.AccountExistsMail: {"Sign-up attempt for {{.AppName}}", body(`
+The link works once and expires in {{lifetime .LinkLifetime}}. If you did
+not sign up, you can ignore this email.
+`),
+	command.AccountExistsMail: parse("Sign-up attempt for {{.AppName}}", `
 Hello,
 
 Someone tried to sign up for {{.AppName}} with this email address, which
@@ -36,29 +36,45 @@ already has an account.
 
 If it was you, sign in instead, or reset your password if you forgot it.
 If it was not you, you can ignore this email: your account is unchanged.
-`)},
-	command.ResetPasswordMail: {"Reset your {{.AppName}} password", body(`
+`),
+	command.ResetPasswordMail: parse("Reset your {{.AppName}} password", `
 Hello,
 
 Open this link to choose a new password for {{.AppName}}:
 
 {{.Link}}
 
-The link works once and expires in 1 hour. If you did not ask for it, you
-can ignore this email: your password is unchanged.
-`)},
-	command.PasswordChangedMail: {"Your {{.AppName}} password was changed", body(`
+The link works once and expires in {{lifetime .LinkLifetime}}. If you did
+not ask for it, you can ignore this email: your password is unchanged.
+`),
+	command.PasswordChangedMail: parse("Your {{.AppName}} password was changed", `
 Hello,
 
 The password of your {{.AppName}} account was just reset, and every device
 was signed out.
 
 If you did not do this, reset your password again right away.
-`)},
+`),
 }
 
-func body(text string) *template.Template {
-	return template.Must(template.New("").Parse(strings.TrimPrefix(text, "\n")))
+func parse(subject, body string) layout {
+	funcs := template.FuncMap{"lifetime": lifetime}
+	return layout{
+		subject: template.Must(template.New("subject").Parse(subject)),
+		body:    template.Must(template.New("body").Funcs(funcs).Parse(strings.TrimPrefix(body, "\n"))),
+	}
+}
+
+// lifetime writes d as a reader would, such as "24 hours" or "30 minutes".
+func lifetime(d time.Duration) string {
+	n, unit := int64(d/time.Minute), "minute"
+	if d%time.Hour == 0 {
+		n, unit = int64(d/time.Hour), "hour"
+	}
+	if n != 1 {
+		unit += "s"
+	}
+	return fmt.Sprintf("%d %s", n, unit)
 }
 
 // render fills the template of m. Subjects drop line breaks, which an app
@@ -69,7 +85,7 @@ func render(m command.Mail) (smtp.Mail, error) {
 		return smtp.Mail{}, fmt.Errorf("mail: unknown template %q", m.Template)
 	}
 	var subject, text bytes.Buffer
-	if err := template.Must(template.New("").Parse(l.subject)).Execute(&subject, m); err != nil {
+	if err := l.subject.Execute(&subject, m); err != nil {
 		return smtp.Mail{}, err
 	}
 	if err := l.body.Execute(&text, m); err != nil {

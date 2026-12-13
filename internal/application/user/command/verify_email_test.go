@@ -17,11 +17,11 @@ func TestVerifyEmail(t *testing.T) {
 	if err := resend.Handle(t.Context(), command.ResendVerificationEmailCommand{AppID: w.app.ID(), Email: "Ada@Example.test"}); err != nil {
 		t.Fatal(err)
 	}
-	stale := w.lastLinkToken("ada@example.test", command.VerifyEmailMail)
+	stale := w.lastLinkToken(command.VerifyEmailMail)
 	if err := resend.Handle(t.Context(), command.ResendVerificationEmailCommand{AppID: w.app.ID(), Email: "ada@example.test"}); err != nil {
 		t.Fatal(err)
 	}
-	plain := w.lastLinkToken("ada@example.test", command.VerifyEmailMail)
+	plain := w.lastLinkToken(command.VerifyEmailMail)
 
 	verify := command.NewVerifyEmailHandler(users{w}, w.mailing())
 	for name, cmd := range map[string]command.VerifyEmailCommand{
@@ -70,7 +70,7 @@ func TestVerifyEmailTokenExpires(t *testing.T) {
 		command.ResendVerificationEmailCommand{AppID: w.app.ID(), Email: "ada@example.test"}); err != nil {
 		t.Fatal(err)
 	}
-	plain := w.lastLinkToken("ada@example.test", command.VerifyEmailMail)
+	plain := w.lastLinkToken(command.VerifyEmailMail)
 	if err := command.NewVerifyEmailHandler(users{w}, w.mailingAt(now.Add(25*time.Hour))).Handle(t.Context(),
 		command.VerifyEmailCommand{AppID: w.app.ID(), Token: plain}); !errors.Is(err, user.ErrInvalidLinkToken) {
 		t.Fatalf("got %v, want an expired token refused", err)

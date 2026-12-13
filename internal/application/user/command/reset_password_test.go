@@ -18,7 +18,7 @@ func TestPasswordReset(t *testing.T) {
 	if err := request.Handle(t.Context(), command.RequestPasswordResetCommand{AppID: w.app.ID(), Email: "ada@example.test"}); err != nil {
 		t.Fatal(err)
 	}
-	plain := w.lastLinkToken("ada@example.test", command.ResetPasswordMail)
+	plain := w.lastLinkToken(command.ResetPasswordMail)
 	if m := w.mail[len(w.mail)-1]; m.Link[:len("https://shop.example.com/reset?lang=en&token=")] != "https://shop.example.com/reset?lang=en&token=" {
 		t.Fatalf("the link %q lost the page's own query", m.Link)
 	}
@@ -26,8 +26,7 @@ func TestPasswordReset(t *testing.T) {
 	reset := command.NewResetPasswordHandler(users{w}, hasher{w}, sessions{w}, w.mailing())
 	// A weak password fails and leaves the token usable.
 	err := reset.Handle(t.Context(), command.ResetPasswordCommand{AppID: w.app.ID(), Token: plain, Password: "ada@example.test"})
-	var ve *veto.Error
-	if !errors.As(err, &ve) {
+	if _, ok := errors.AsType[*veto.Error](err); !ok {
 		t.Fatalf("got %v, want a validation error", err)
 	}
 	sent := len(w.mail)
@@ -70,7 +69,7 @@ func TestResetPasswordFailuresRollBack(t *testing.T) {
 				command.RequestPasswordResetCommand{AppID: w.app.ID(), Email: "ada@example.test"}); err != nil {
 				t.Fatal(err)
 			}
-			plain := w.lastLinkToken("ada@example.test", command.ResetPasswordMail)
+			plain := w.lastLinkToken(command.ResetPasswordMail)
 			boom := errors.New(fail + " down")
 			w.fail[fail] = boom
 			err := command.NewResetPasswordHandler(users{w}, hasher{w}, sessions{w}, w.mailing()).Handle(t.Context(),

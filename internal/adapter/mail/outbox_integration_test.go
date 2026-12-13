@@ -58,7 +58,11 @@ func TestOutboxDeliversCommittedMail(t *testing.T) {
 	if err := relay.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	defer relay.Shutdown(context.Background())
+	defer func() {
+		if err := relay.Shutdown(context.WithoutCancel(ctx)); err != nil {
+			t.Error(err)
+		}
+	}()
 	select {
 	case <-server.Arrived():
 	case <-time.After(10 * time.Second):

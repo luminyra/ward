@@ -90,7 +90,7 @@ func (c client) do(method, path string, header map[string]string, body string) r
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	raw, _ := io.ReadAll(resp.Body)
 	out := response{status: resp.StatusCode, header: resp.Header}
 	_ = json.Unmarshal(raw, &out.body)
@@ -168,7 +168,11 @@ log:
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { h.conn.Close() })
+	t.Cleanup(func() {
+		if err := h.conn.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	return h
 }
 
@@ -220,8 +224,12 @@ func waitReady(t *testing.T, p *ward.Service, done <-chan error) string {
 		}
 		if addr := p.HTTPAddr(); addr != nil {
 			base := "http://" + addr.String()
-			if resp, err := http.Get(base + "/readyz"); err == nil {
-				resp.Body.Close()
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, base+"/readyz", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if resp, err := http.DefaultClient.Do(req); err == nil {
+				_ = resp.Body.Close()
 				if resp.StatusCode == http.StatusOK {
 					return base
 				}

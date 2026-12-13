@@ -9,6 +9,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/trans"
 	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
 	"github.com/luminyra/ward/internal/port/rpc"
 	"google.golang.org/genproto/googleapis/api/annotations"
@@ -63,8 +64,8 @@ func SessionCookies(next http.Handler) http.Handler {
 		}
 		name := CookieName(appID)
 		if r.URL.Path != loginPath {
-			if err := fillRefreshToken(r, name); err != nil {
-				http.Error(w, "request body too large or not JSON", http.StatusBadRequest)
+			if err := fillRefreshToken(w, r, name); err != nil {
+				trans.WriteError(w, r, errSessionBody)
 				return
 			}
 		}
@@ -89,8 +90,8 @@ func SessionCookies(next http.Handler) http.Handler {
 
 // fillRefreshToken puts the cookie's token into a request body that lacks
 // one. The body may be empty, as a browser's refresh often is.
-func fillRefreshToken(r *http.Request, cookieName string) error {
-	data, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, maxSessionBody))
+func fillRefreshToken(w http.ResponseWriter, r *http.Request, cookieName string) error {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxSessionBody))
 	if err != nil {
 		return err
 	}
@@ -105,7 +106,9 @@ func fillRefreshToken(r *http.Request, cookieName string) error {
 			fields["refreshToken"] = c.Value
 		}
 	}
-	data, _ = json.Marshal(fields)
+	if data, err = json.Marshal(fields); err != nil {
+		return err
+	}
 	r.Body = io.NopCloser(bytes.NewReader(data))
 	r.ContentLength = int64(len(data))
 	r.Header.Set("Content-Length", strconv.Itoa(len(data)))

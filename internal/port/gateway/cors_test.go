@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"uuid"
 
@@ -35,7 +36,7 @@ func TestCORS(t *testing.T) {
 	}))
 
 	serve := func(method, origin, app, preflight string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(method, "/v1/users:register", nil)
+		r := httptest.NewRequestWithContext(t.Context(), method, "/v1/users:register", nil)
 		if origin != "" {
 			r.Header.Set("Origin", origin)
 		}
@@ -67,20 +68,29 @@ func TestCORS(t *testing.T) {
 	for name, tc := range map[string]struct {
 		method, origin, app, preflight string
 		code                           int
+		reason                         string
 	}{
-		"preflight from unknown origin": {http.MethodOptions, evil, "", http.MethodPost, http.StatusForbidden},
-		"request from unknown origin":   {http.MethodPost, evil, shop, "", http.StatusForbidden},
-		"origin of another app":         {http.MethodPost, site, uuid.NewV7().String(), "", http.StatusForbidden},
-		"malformed app":                 {http.MethodPost, site, "shop", "", http.StatusForbidden},
-		"request without an app":        {http.MethodPost, site, "", "", http.StatusForbidden},
-		"lookup failure":                {http.MethodPost, "https://broken.example.com", shop, "", http.StatusServiceUnavailable},
+		"preflight from unknown origin": {http.MethodOptions, evil, "", http.MethodPost, http.StatusForbidden, "ORIGIN_NOT_ALLOWED"},
+		"request from unknown origin":   {http.MethodPost, evil, shop, "", http.StatusForbidden, "ORIGIN_NOT_ALLOWED"},
+		"origin of another app":         {http.MethodPost, site, uuid.NewV7().String(), "", http.StatusForbidden, "ORIGIN_NOT_ALLOWED"},
+		"malformed app":                 {http.MethodPost, site, "shop", "", http.StatusForbidden, "ORIGIN_NOT_ALLOWED"},
+		"request without an app":        {http.MethodPost, site, "", "", http.StatusForbidden, "ORIGIN_NOT_ALLOWED"},
+		"lookup failure":                {http.MethodPost, "https://broken.example.com", shop, "", http.StatusServiceUnavailable, "ORIGIN_CHECK_FAILED"},
 	} {
 		w := serve(tc.method, tc.origin, tc.app, tc.preflight)
 		if w.Code != tc.code || w.Header().Get("Access-Control-Allow-Origin") != "" {
 			t.Errorf("%s: got %d %v", name, w.Code, w.Header())
 		}
+		if !isProblem(w, tc.reason) {
+			t.Errorf("%s: body %q is not a %s problem", name, w.Body.String(), tc.reason)
+		}
 	}
 	if reached != 2 {
 		t.Fatalf("the gateway saw %d requests, want 2", reached)
 	}
+}
+
+// isProblem reports whether w holds problem details with the reason.
+func isProblem(w *httptest.ResponseRecorder, reason string) bool {
+	return w.Header().Get("Content-Type") == "application/problem+json" && strings.Contains(w.Body.String(), `"`+reason+`"`)
 }

@@ -19,17 +19,19 @@ import (
 type echo struct{ body map[string]any }
 
 func (e *echo) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	data, _ := io.ReadAll(r.Body)
 	e.body = nil
-	json.Unmarshal(data, &e.body)
+	if err := json.NewDecoder(r.Body).Decode(&e.body); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	if e.body["refreshToken"] == "bad" {
 		w.WriteHeader(http.StatusUnauthorized)
-		io.WriteString(w, `{"code":"UNAUTHENTICATED"}`)
+		_, _ = io.WriteString(w, `{"code":"UNAUTHENTICATED"}`)
 		return
 	}
 	expires := time.Now().Add(time.Hour).UTC().Format(time.RFC3339Nano)
-	io.WriteString(w, `{"accessToken":"jwt","refreshToken":"rt-new","refreshTokenExpireTime":"`+expires+`"}`)
+	_, _ = io.WriteString(w, `{"accessToken":"jwt","refreshToken":"rt-new","refreshTokenExpireTime":"`+expires+`"}`)
 }
 
 func TestSessionCookies(t *testing.T) {
@@ -38,7 +40,7 @@ func TestSessionCookies(t *testing.T) {
 	next := &echo{}
 	handler := SessionCookies(next)
 	send := func(path, body string, headers map[string]string, cookie string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, strings.NewReader(body))
 		r.Header.Set(rpc.AppHeader, appID.String())
 		for k, v := range headers {
 			r.Header.Set(k, v)
@@ -67,7 +69,7 @@ func TestSessionCookies(t *testing.T) {
 		t.Fatalf("login cookie: %+v", c)
 	}
 	var body map[string]any
-	if json.Unmarshal(w.Body.Bytes(), &body); body["refreshToken"] != nil || body["accessToken"] != "jwt" {
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || body["refreshToken"] != nil || body["accessToken"] != "jwt" {
 		t.Fatalf("login body: %s", w.Body)
 	}
 	if w.Header().Get("Content-Length") != strconv.Itoa(w.Body.Len()) {
@@ -92,8 +94,8 @@ func TestSessionCookies(t *testing.T) {
 			t.Errorf("%s did not clear the cookie: %+v", path, c)
 		}
 	}
-	if w := send(refreshPath, `[1]`, nil, ""); w.Code != http.StatusBadRequest {
-		t.Fatalf("a non-object body got %d", w.Code)
+	if w := send(refreshPath, `[1]`, nil, ""); w.Code != http.StatusBadRequest || !isProblem(w, "INVALID_BODY") {
+		t.Fatalf("a non-object body got %d %s", w.Code, w.Body.String())
 	}
 
 	// Backends, other paths and other methods pass through untouched.
@@ -105,7 +107,7 @@ func TestSessionCookies(t *testing.T) {
 			t.Errorf("%s was rewritten", name)
 		}
 	}
-	r := httptest.NewRequest(http.MethodPost, loginPath, strings.NewReader(`{}`))
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, loginPath, strings.NewReader(`{}`))
 	r.Header.Set(rpc.AppHeader, "not-a-uuid")
 	w = httptest.NewRecorder()
 	handler.ServeHTTP(w, r)

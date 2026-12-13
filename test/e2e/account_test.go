@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"maps"
 	"net/http"
 	"testing"
 	"uuid"
@@ -33,9 +34,7 @@ func TestAccountLifecycle(t *testing.T) {
 	browser := map[string]string{"Origin": appOrigin, rpc.AppHeader: appID}
 	with := func(extra map[string]string) map[string]string {
 		out := map[string]string{"Origin": appOrigin, rpc.AppHeader: appID}
-		for k, v := range extra {
-			out[k] = v
-		}
+		maps.Copy(out, extra)
 		return out
 	}
 

@@ -28,7 +28,7 @@ func NewCheckOriginHandler(apps ReadModel) *CheckOriginHandler {
 func (h *CheckOriginHandler) Handle(ctx context.Context, q CheckOriginQuery) (bool, error) {
 	origin, err := app.ParseOrigin(q.Origin)
 	if err != nil || string(origin) != q.Origin {
-		return false, nil
+		return false, nil //nolint:nilerr // a malformed origin is simply not allowed
 	}
 	return h.apps.OriginAllowed(ctx, q.AppID, origin)
 }

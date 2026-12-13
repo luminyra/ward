@@ -122,7 +122,7 @@ telemetry:
 		t.Fatalf("from the file: %+v", cfg)
 	}
 	for name, doc := range map[string]string{
-		"misspelled key":    "smtp:\n  adress: x\n",
+		"misspelled key":    "smtp:\n  adress: x\n", //nolint:misspell // the misspelling is the test
 		"bad duration":      "tokens:\n  access_ttl: soon\n",
 		"bad rate limit":    "rate_limits:\n  login: often\n",
 		"bad log level":     "log:\n  level: loud\n",

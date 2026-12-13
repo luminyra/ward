@@ -22,12 +22,16 @@ var (
 // NewPassword checks the policy: 12 to 128 printable characters that differ
 // from the email address, ignoring case.
 func NewPassword(plain string, email Email) (Password, error) {
-	return Password{plain: plain}, veto.Field("password", plain, minPassword, maxPassword, veto.Printable, func(value string) error {
+	err := veto.Field("password", plain, minPassword, maxPassword, veto.Printable, func(value string) error {
 		if subtle.ConstantTimeCompare([]byte(fold(value)), []byte(fold(email.address))) == 1 {
 			return veto.Fail("PASSWORD_EQUALS_EMAIL", "must differ from the email address")
 		}
 		return nil
 	})
+	if err != nil {
+		return Password{}, err
+	}
+	return Password{plain: plain}, nil
 }
 
 // Plain returns the password for hashing.

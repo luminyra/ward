@@ -280,27 +280,27 @@ func TestClientIP(t *testing.T) {
 
 func TestLimitsMiddleware(t *testing.T) {
 	limits := Limits{ClientIP: limiter{"203.0.113.7": true}}
-	run := func(ip string, c *caller) error {
+	run := func(ip string, c caller) error {
 		ctx := t.Context()
 		if ip != "" {
 			ctx = context.WithValue(ctx, clientIPKey{}, netip.MustParseAddr(ip))
 		}
-		if c != nil {
-			ctx = context.WithValue(ctx, callerKey{}, *c)
+		if c.kind != anonymous {
+			ctx = context.WithValue(ctx, callerKey{}, c)
 		}
 		_, err := limits.Middleware().Unary(ctx, nil, &grpc.UnaryServerInfo{}, func(context.Context, any) (any, error) { return nil, nil })
 		return err
 	}
-	if err := run("203.0.113.7", nil); err != nil {
+	if err := run("203.0.113.7", caller{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := run("198.51.100.1", nil); code(err) != codes.ResourceExhausted {
+	if err := run("198.51.100.1", caller{}); code(err) != codes.ResourceExhausted {
 		t.Fatalf("got %v, want ResourceExhausted", err)
 	}
-	if err := run("198.51.100.1", &caller{kind: operator}); err != nil {
+	if err := run("198.51.100.1", caller{kind: operator}); err != nil {
 		t.Fatal("the operator was limited")
 	}
-	if err := run("", nil); err != nil {
+	if err := run("", caller{}); err != nil {
 		t.Fatal("a call without an address was limited")
 	}
 	if !allow(nil, "anything") {

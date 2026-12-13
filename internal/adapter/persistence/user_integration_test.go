@@ -93,7 +93,7 @@ func TestUserLookupsAndUpdates(t *testing.T) {
 		t.Fatalf("Get after Update: %v", err)
 	}
 	boom := errors.New("refused")
-	if err := repo.Update(ctx, ada.ID(), func(u *user.User) error { u.ChangePassword("lost"); return boom }); !errors.Is(err, boom) {
+	if err := repo.Update(ctx, ada.ID(), func(u *user.User) error { return errors.Join(u.ChangePassword("lost"), boom) }); !errors.Is(err, boom) {
 		t.Fatal("fn's error was lost")
 	}
 	if got, _ := repo.Get(ctx, ada.ID()); got.PasswordHash() != "new hash" {

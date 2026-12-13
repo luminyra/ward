@@ -54,7 +54,9 @@ func TestRegisterReportsBadSettings(t *testing.T) {
 		if _, err := c.Resolve[*Service](); err == nil {
 			t.Errorf("%s: the service was built", name)
 		}
-		c.Close(t.Context())
+		if err := c.Close(t.Context()); err != nil {
+			t.Errorf("%s: close: %v", name, err)
+		}
 	}
 }
 

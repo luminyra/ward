@@ -47,14 +47,23 @@ const secretKeyPrefix = "sk_"
 type callerKind int
 
 const (
-	browser callerKind = iota + 1
+	// anonymous is the zero callerKind: a request without credentials.
+	anonymous callerKind = iota
+	browser
 	backend
 	operator
 )
 
+// caller is who sent a request. The zero caller is anonymous.
 type caller struct {
 	kind  callerKind
 	appID uuid.UUID
+}
+
+// callerOf returns the caller identify found, or the anonymous caller.
+func callerOf(ctx context.Context) caller {
+	c, _ := ctx.Value(callerKey{}).(caller)
+	return c
 }
 
 type (
@@ -98,8 +107,8 @@ func (a *Auth) identify(ctx context.Context, authorization string) (context.Cont
 	if err != nil {
 		return nil, err
 	}
-	if c != nil {
-		ctx = context.WithValue(ctx, callerKey{}, *c)
+	if c.kind != anonymous {
+		ctx = context.WithValue(ctx, callerKey{}, c)
 		// A call through the HTTP gateway names its app in the access log
 		// too, which is written outside the call.
 		sl.AddRequestAttrs(ctx, LogAttrs(ctx)...)
@@ -110,47 +119,47 @@ func (a *Auth) identify(ctx context.Context, authorization string) (context.Cont
 	return ctx, nil
 }
 
-func (a *Auth) caller(ctx context.Context, authorization string) (*caller, error) {
+func (a *Auth) caller(ctx context.Context, authorization string) (caller, error) {
 	if authorization != "" {
 		scheme, token, ok := strings.Cut(authorization, " ")
 		if !ok || !strings.EqualFold(scheme, "bearer") || token == "" {
-			return nil, errCredentials
+			return caller{}, errCredentials
 		}
 		if strings.HasPrefix(token, secretKeyPrefix) {
 			found, err := a.apps.AuthenticateSecretKey.Handle(ctx, query.AuthenticateSecretKeyQuery{Secret: token})
 			if errors.Is(err, app.ErrNotFound) {
-				return nil, errCredentials
+				return caller{}, errCredentials
 			}
 			if err != nil {
-				return nil, err
+				return caller{}, err
 			}
-			return &caller{kind: backend, appID: found.ID()}, nil
+			return caller{kind: backend, appID: found.ID()}, nil
 		}
 		given := sha256.Sum256([]byte(token))
 		if !a.adminEnabled || subtle.ConstantTimeCompare(given[:], a.admin[:]) != 1 {
-			return nil, errCredentials
+			return caller{}, errCredentials
 		}
-		return &caller{kind: operator}, nil
+		return caller{kind: operator}, nil
 	}
 	values := metadata.ValueFromIncomingContext(ctx, AppHeader)
 	if len(values) == 0 {
-		return nil, nil
+		return caller{}, nil
 	}
 	if len(values) > 1 {
-		return nil, errUnknownApp
+		return caller{}, errUnknownApp
 	}
 	id, err := app.ParseID(values[0])
 	if err != nil {
-		return nil, errUnknownApp
+		return caller{}, errUnknownApp
 	}
 	found, err := a.apps.GetApp.Handle(ctx, query.GetAppQuery{AppID: id})
 	if errors.Is(err, app.ErrNotFound) {
-		return nil, errUnknownApp
+		return caller{}, errUnknownApp
 	}
 	if err != nil {
-		return nil, err
+		return caller{}, err
 	}
-	return &caller{kind: browser, appID: found.ID()}, nil
+	return caller{kind: browser, appID: found.ID()}, nil
 }
 
 // clientIP finds the end user's address: the one a backend reports, or
@@ -158,8 +167,8 @@ func (a *Auth) caller(ctx context.Context, authorization string) (*caller, error
 // gateway is the browser's, behind any trusted proxies. A backend that
 // reports none has no client address, since its own would stand for all
 // its users.
-func clientIP(ctx context.Context, c *caller) netip.Addr {
-	if c != nil && c.kind == backend {
+func clientIP(ctx context.Context, c caller) netip.Addr {
+	if c.kind == backend {
 		return singleIP(ctx, ClientIPHeader)
 	}
 	p, ok := peer.FromContext(ctx)
@@ -196,8 +205,8 @@ func ClientIP(ctx context.Context) netip.Addr {
 // public, and only the operator to ScopeAdmin. A browser proves nothing,
 // so it counts as anonymous.
 func (a *Auth) authorize(ctx context.Context, scopes ...string) error {
-	c, ok := ctx.Value(callerKey{}).(caller)
-	if !ok || c.kind == browser {
+	c := callerOf(ctx)
+	if c.kind == anonymous || c.kind == browser {
 		return errCredentials
 	}
 	for _, s := range scopes {
@@ -212,7 +221,7 @@ func (a *Auth) authorize(ctx context.Context, scopes ...string) error {
 // LogAttrs returns the calling app's ID as app.id for log records, or nil
 // for the operator and anonymous callers.
 func LogAttrs(ctx context.Context) []slog.Attr {
-	if c, ok := ctx.Value(callerKey{}).(caller); ok && c.kind != operator {
+	if c := callerOf(ctx); c.kind == browser || c.kind == backend {
 		return []slog.Attr{slog.String("app.id", c.appID.String())}
 	}
 	return nil
@@ -221,7 +230,7 @@ func LogAttrs(ctx context.Context) []slog.Attr {
 // CallerApp returns the app a browser named or a backend key belongs to. It
 // fails for anonymous and operator callers.
 func CallerApp(ctx context.Context) (uuid.UUID, error) {
-	if c, ok := ctx.Value(callerKey{}).(caller); ok && c.kind != operator {
+	if c := callerOf(ctx); c.kind == browser || c.kind == backend {
 		return c.appID, nil
 	}
 	return uuid.UUID{}, errUnknownApp

@@ -31,7 +31,7 @@ func TestRegister(t *testing.T) {
 		!u.CreatedAt().Equal(now) || u.EmailVerified() {
 		t.Fatal("the stored user does not match the command")
 	}
-	plain := w.lastLinkToken("ada@example.test", command.VerifyEmailMail)
+	plain := w.lastLinkToken(command.VerifyEmailMail)
 	if tok, ok := w.tokens[token.Hash(plain)]; !ok || tok.UserID() != u.ID() || tok.Purpose() != user.VerifyEmail {
 		t.Fatal("the mailed link does not carry the stored token")
 	}

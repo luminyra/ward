@@ -101,7 +101,7 @@ func TestSetAllowedOrigins(t *testing.T) {
 func TestParseLink(t *testing.T) {
 	for in, want := range map[string]Link{
 		"":                                      "",
-		" https://app.example.com/verify ":      "https://app.example.com/verify",
+		" https://app.example.com/verify ":      "https://app.example.com/verify", //nolint:gocritic // the spaces are trimmed
 		"https://app.example.com/reset?lang=en": "https://app.example.com/reset?lang=en",
 		"http://localhost:3000/verify-email":    "http://localhost:3000/verify-email",
 		"https://app.example.com/a%20b?x=1&y=2": "https://app.example.com/a%20b?x=1&y=2",

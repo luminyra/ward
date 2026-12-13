@@ -15,7 +15,10 @@ type Email struct {
 // ParseEmail trims s and checks that it is an email address.
 func ParseEmail(s string) (Email, error) {
 	s = strings.TrimSpace(s)
-	return Email{address: s}, veto.Field("email", s, veto.Required, veto.Email)
+	if err := veto.Field("email", s, veto.Required, veto.Email); err != nil {
+		return Email{}, err
+	}
+	return Email{address: s}, nil
 }
 
 func (e Email) String() string { return e.address }
