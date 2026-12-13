@@ -20,7 +20,7 @@ users of apps.
 - Login, refresh and logout. Refresh tokens rotate on every use, and replaying a used one ends the session, unless it was replaced within `tokens.refresh_reuse_grace` (10 seconds; 0 turns it off), so that a retry after a lost response or tabs refreshing at once keep the session. Browsers keep the refresh token in an `HttpOnly`, `SameSite=Strict` `__Host-` cookie.
 - RFC 9068 access tokens signed with ES256, EdDSA or RS256, with the app ID as audience and the user ID as subject, and their keys at `/.well-known/jwks.json`. Several keys may be configured for rotation.
 - Mail staged in a transactional outbox and delivered over SMTP with STARTTLS, implicit TLS or, for local relays, neither. Mail, whose links carry live tokens, leaves the database as soon as it is sent: its outbox row is deleted then. Mail that can never be sent, such as a bounce from the server, is logged at `error` without its recipient or content and deleted too, and other delivery failures are retried until they pass.
-- Rate limits per client address, per account for sign-in, and per address for mail, each configurable. Client addresses from trusted reverse proxies are read from `X-Forwarded-For`.
+- Rate limits per client address, and per account for sign-in and for mail, each configurable. An account counts twice: per account and client address, which soon stops one source, and per account alone, which stops many sources together; a stopped source spends nothing of the account's budget, so its owner is not locked out by one attacker. Client addresses count one by one for IPv4 and by their /64 prefix for IPv6. Email addresses count as one whatever their case or surrounding spaces. A request its handler refuses before looking up the account, such as one with a malformed address or a sign-up password the policy rejects, counts against no account, so request size never sets the size of a limiter key; a failed sign-in counts. Client addresses from trusted reverse proxies are read from `X-Forwarded-For`.
 - Argon2id password hashing, upgraded on login when its parameters change, and SHA-256 digests for every stored token and key.
 - gRPC services with HTTP/JSON bindings, health endpoints, and errors as `application/problem+json`.
 - Hourly deletion of expired sessions and link tokens, and database migrations at startup.
@@ -29,3 +29,10 @@ users of apps.
 - OpenTelemetry traces and metrics over OTLP/gRPC. A trace follows a request from HTTP through the RPC and its SQL statements to the delivery of the email it sends.
 - A deadline on every call, 10 seconds unless the caller asks for less.
 - A distroless, non-root image, Docker Compose deployment with an optional Mailpit and `make dev`, which writes fresh local secrets, for development, and end-to-end tests over HTTP and gRPC.
+
+### Upgrading a development setup
+
+Configurations and databases made from earlier drafts of this release need these changes:
+
+- **Configuration.** `rate_limits.login` and `rate_limits.mail` each take two limits, `per_source` and `per_account`, instead of one; a single value now stops ward at startup with `rate_limits.login: want a table`. Move the old value to `per_source`. New settings: `tokens.refresh_reuse_grace`, `auth_cache.ttl`, `auth_cache.secret_key_ttl`, `auth_cache.capacity` and `smtp.local_name`. `deploy/ward.yaml` shows them all with their defaults.
+- **Database.** Migration `0005_outbox_leases` upgrades the dove outbox tables to the relay's leases, retries and indexes, and `0006_session_reuse_grace` records when each refresh token was replaced. ward applies them at startup.

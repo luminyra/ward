@@ -247,7 +247,9 @@ The file holds ward's secrets too, so make it readable by ward's user alone. war
 | `smtp.username`, `smtp.password` | Empty | SMTP login. The password is secret. |
 | `smtp.timeout` | `30s` | Time allowed for one delivery. |
 | `smtp.local_name` | The host name | The name ward gives in `EHLO`. In a container the host name is the container ID; set a name that resolves to the sending address if the server checks it. |
-| `rate_limits.client_ip`, `login`, `mail` | `60/1m burst=30`, `10/1h burst=10`, `5/1h burst=3` | Calls per end-user address, sign-in attempts per account, and emails per address, written `rate/period burst=n`. |
+| `rate_limits.client_ip` | `60/1m burst=30` | Calls per end-user address, an IPv6 address counting by its /64, written `rate/period burst=n`. |
+| `rate_limits.login.per_source`, `per_account` | `10/1h burst=10`, `50/1h burst=50` | Sign-in attempts per account from one client address, and from all of them. A source stopped by `per_source` spends nothing more of `per_account`, so the owner signing in from elsewhere is locked out only when several sources join in. Calls with no client address count against `per_account` alone. |
+| `rate_limits.mail.per_source`, `per_account` | `5/1h burst=3`, `10/1h burst=6` | Emails per address requested from one client address, and from all of them. |
 | `rate_limits.max_keys` | `100000` | Keys each limit remembers. |
 | `auth_cache.ttl`, `secret_key_ttl`, `capacity` | `30s`, `5s`, `10000` | How long apps and origin checks, and secret keys, are reused to identify callers, and how many entries each cache holds, unknown ones included. Changes made through one instance apply there at once and on the others after the TTL: a revoked key keeps working elsewhere for up to `secret_key_ttl`. |
 | `log.level`, `log.format` | `info`, `json` | `debug`, `info`, `warn` or `error`; `json` or `text`. |

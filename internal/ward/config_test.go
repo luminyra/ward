@@ -92,6 +92,8 @@ func TestLoadConfigDefaults(t *testing.T) {
 	if cfg.AdminToken != "" || cfg.Tokens.AccessTTL != 15*time.Minute || cfg.Tokens.RefreshTTL != 30*24*time.Hour ||
 		cfg.Tokens.SessionTTL != 90*24*time.Hour || cfg.SMTP.Timeout != 30*time.Second ||
 		cfg.RateLimits.ClientIP != (resil.LimiterConfig{Rate: 60, Per: time.Minute, Burst: 30}) || cfg.RateLimits.MaxKeys != 100_000 ||
+		cfg.RateLimits.Login != (LoginLimitConfig{PerSource: resil.LimiterConfig{Rate: 10, Per: time.Hour, Burst: 10}, PerAccount: resil.LimiterConfig{Rate: 50, Per: time.Hour, Burst: 50}}) ||
+		cfg.RateLimits.Mail != (MailLimitConfig{PerSource: resil.LimiterConfig{Rate: 5, Per: time.Hour, Burst: 3}, PerAccount: resil.LimiterConfig{Rate: 10, Per: time.Hour, Burst: 6}}) ||
 		cfg.Tokens.RefreshReuseGrace != 10*time.Second ||
 		cfg.AuthCache != (AuthCacheConfig{TTL: 30 * time.Second, SecretKeyTTL: 5 * time.Second, Capacity: 10_000}) ||
 		cfg.Log.Level != slog.LevelInfo || cfg.Log.Format != sl.JSON || cfg.Telemetry.Endpoint != "" || cfg.Telemetry.SampleRatio == nil || *cfg.Telemetry.SampleRatio != 1 ||
@@ -108,7 +110,8 @@ func TestLoadConfigFromFile(t *testing.T) {
 	cfg, err := load(t, doc+`
 admin_token: `+strings.Repeat("x", 32)+`
 rate_limits:
-  mail: 2/1h burst=2
+  mail:
+    per_source: 2/1h burst=2
 log:
   level: debug
   format: text
@@ -120,14 +123,15 @@ telemetry:
 		t.Fatal(err)
 	}
 	if cfg.AdminToken == "" || cfg.HTTP.Addr != ":8081" || len(cfg.HTTP.TrustedProxies) != 2 ||
-		cfg.RateLimits.Mail != (resil.LimiterConfig{Rate: 2, Per: time.Hour, Burst: 2}) || cfg.Log.Level != slog.LevelDebug ||
+		cfg.RateLimits.Mail.PerSource != (resil.LimiterConfig{Rate: 2, Per: time.Hour, Burst: 2}) || cfg.Log.Level != slog.LevelDebug ||
 		cfg.Log.Format != sl.Text || cfg.Telemetry.Endpoint != "collector:4317" || cfg.Telemetry.SampleRatio == nil || *cfg.Telemetry.SampleRatio != 0.25 {
 		t.Fatalf("from the file: %+v", cfg)
 	}
 	for name, doc := range map[string]string{
 		"misspelled key":    "smtp:\n  adress: x\n", //nolint:misspell // the misspelling is the test
 		"bad duration":      "tokens:\n  access_ttl: soon\n",
-		"bad rate limit":    "rate_limits:\n  login: often\n",
+		"bad rate limit":    "rate_limits:\n  login:\n    per_account: often\n",
+		"one login limit":   "rate_limits:\n  login: 10/1h burst=10\n",
 		"bad log level":     "log:\n  level: loud\n",
 		"bad trusted proxy": "http:\n  trusted_proxies: [nope]\n",
 		"missing every key": "",
@@ -223,8 +227,10 @@ log:
 telemetry:
   trace_sample_ratio: 2
 rate_limits:
-  mail: often
-  login: 0/1h
+  mail:
+    per_source: often
+  login:
+    per_account: 0/1h
 `
 	doc = strings.Replace(doc, "  url: postgres://ward@127.0.0.1:1/ward", "  url: postgres://ward@127.0.0.1:1/ward\n  max_idle_conns: 50", 1)
 	_, err := load(t, doc)
@@ -237,8 +243,8 @@ rate_limits:
 		"conf: smtp.security (validate): must be one of starttls, tls, none",
 		"log.format: invalid",
 		"conf: telemetry.trace_sample_ratio (validate): must be between 0 and 1",
-		"rate_limits.mail: invalid",
-		"conf: rate_limits.login (validate): rate must be positive",
+		"rate_limits.mail.per_source: invalid",
+		"conf: rate_limits.login.per_account (validate): rate must be positive",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("no problem says %q:\n%v", want, err)

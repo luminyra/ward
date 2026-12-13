@@ -169,7 +169,8 @@ func (a *Auth) caller(ctx context.Context, authorization string) (caller, error)
 // else the address the request came from, which for a call through the
 // gateway is the browser's, behind any trusted proxies. A backend that
 // reports none has no client address, since its own would stand for all
-// its users.
+// its users. Any zone is dropped: it names a network interface of the
+// sender, not the user, and a reported one is as long as the header.
 func clientIP(ctx context.Context, c caller) netip.Addr {
 	if c.kind == backend {
 		return singleIP(ctx, ClientIPHeader)
@@ -182,7 +183,7 @@ func clientIP(ctx context.Context, c caller) netip.Addr {
 	if err != nil {
 		return netip.Addr{}
 	}
-	return addr.Addr().Unmap()
+	return addr.Addr().Unmap().WithZone("")
 }
 
 func singleIP(ctx context.Context, key string) netip.Addr {
@@ -194,7 +195,7 @@ func singleIP(ctx context.Context, key string) netip.Addr {
 	if err != nil {
 		return netip.Addr{}
 	}
-	return ip.Unmap()
+	return ip.Unmap().WithZone("")
 }
 
 // ClientIP returns the end user's address, or the zero Addr when it is

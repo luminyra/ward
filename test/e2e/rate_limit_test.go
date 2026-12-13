@@ -18,15 +18,31 @@ func TestRateLimits(t *testing.T) {
 		t.Fatalf("register: %d", r.status)
 	}
 
-	// Guessing one account's password is limited whatever the address.
+	// One address guessing one account's password is stopped soon, while
+	// the owner, who calls from elsewhere, is still served.
 	wrong := `{"email":"bob@example.test","password":"wrong password!!"}`
+	guesser := map[string]string{rpc.AppHeader: appID, "X-Forwarded-For": "192.0.2.10"}
 	for i := range 10 {
-		if r := c.do("POST", "/v1/sessions:login", app, wrong); r.status != http.StatusUnauthorized {
+		if r := c.do("POST", "/v1/sessions:login", guesser, wrong); r.status != http.StatusUnauthorized {
 			t.Fatalf("attempt %d: %d", i+1, r.status)
 		}
 	}
-	if r := c.do("POST", "/v1/sessions:login", app, wrong); r.status != http.StatusTooManyRequests || reason(r) != "RATE_LIMITED" {
+	if r := c.do("POST", "/v1/sessions:login", guesser, wrong); r.status != http.StatusTooManyRequests || reason(r) != "RATE_LIMITED" {
 		t.Fatalf("attempt 11: %d %v", r.status, r.body)
+	}
+	if r := c.do("POST", "/v1/sessions:login", app, wrong); r.status != http.StatusUnauthorized {
+		t.Fatalf("another address after one was limited: %d %v", r.status, r.body)
+	}
+
+	// Many addresses are stopped together once the account's budget of 50
+	// is spent: 11 attempts above took from it.
+	for i := range 39 {
+		if r := c.do("POST", "/v1/sessions:login", app, wrong); r.status != http.StatusUnauthorized {
+			t.Fatalf("spread attempt %d: %d", i+1, r.status)
+		}
+	}
+	if r := c.do("POST", "/v1/sessions:login", app, wrong); r.status != http.StatusTooManyRequests || reason(r) != "RATE_LIMITED" {
+		t.Fatalf("over the account's budget: %d %v", r.status, r.body)
 	}
 
 	// One address is limited across accounts.

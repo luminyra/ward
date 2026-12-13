@@ -71,9 +71,29 @@ type TokenConfig struct {
 // limit.
 type RateLimitConfig struct {
 	ClientIP resil.LimiterConfig `yaml:"client_ip" default:"60/1m burst=30" usage:"calls per end-user address"`
-	Login    resil.LimiterConfig `yaml:"login" default:"10/1h burst=10" usage:"sign-in attempts per account"`
-	Mail     resil.LimiterConfig `yaml:"mail" default:"5/1h burst=3" usage:"emails per address"`
+	Login    LoginLimitConfig    `yaml:"login"`
+	Mail     MailLimitConfig     `yaml:"mail"`
 	MaxKeys  int                 `yaml:"max_keys" default:"100000" usage:"keys remembered per limit"`
+}
+
+// LoginLimitConfig limits sign-in attempts on an account. PerSource
+// counts the attempts from one client address, an IPv6 address by its /64,
+// and stops one source guessing a password; PerAccount counts them from
+// everywhere and stops many sources guessing together. A source that
+// PerSource stops spends nothing of PerAccount, so locking an account out
+// of every source takes PerAccount's burst divided by PerSource's in
+// sources. Calls with no client address, from a backend that reports
+// none, count against PerAccount alone.
+type LoginLimitConfig struct {
+	PerSource  resil.LimiterConfig `yaml:"per_source" default:"10/1h burst=10" usage:"sign-in attempts per account from one client address"`
+	PerAccount resil.LimiterConfig `yaml:"per_account" default:"50/1h burst=50" usage:"sign-in attempts per account from all addresses"`
+}
+
+// MailLimitConfig limits the mail sent to an address, as LoginLimitConfig
+// limits sign-in attempts.
+type MailLimitConfig struct {
+	PerSource  resil.LimiterConfig `yaml:"per_source" default:"5/1h burst=3" usage:"emails per address requested from one client address"`
+	PerAccount resil.LimiterConfig `yaml:"per_account" default:"10/1h burst=6" usage:"emails per address requested from all addresses"`
 }
 
 // AuthCacheConfig sets up the cache of the lookups that identify callers

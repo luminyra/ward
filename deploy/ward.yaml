@@ -57,11 +57,25 @@ smtp:
   local_name: ""     # host name sent in EHLO; empty uses the machine's, a container ID in Compose
 
 # Limits per end user, written rate/period burst=n. Each ward instance
-# counts on its own, remembering up to max_keys keys per limit.
+# counts on its own, remembering up to max_keys keys per limit. An IPv6
+# client address counts by its /64.
+#
+# Sign-in attempts and emails count per account twice: per_source from one
+# client address, which soon stops a single source, and per_account from
+# all of them, which stops many sources together. A source that per_source
+# stops spends nothing more of per_account, so shutting the owner out takes
+# per_account's burst over per_source's in sources: 5 for login, 2 for mail.
+# per_account caps what a distributed attack gets: 50 guesses an hour at one
+# password, 10 emails an hour to one inbox. Calls from a backend that
+# reports no client address count against per_account alone.
 rate_limits:
   client_ip: 60/1m burst=30 # calls per end-user address
-  login: 10/1h burst=10     # sign-in attempts per account
-  mail: 5/1h burst=3        # emails per address
+  login:
+    per_source: 10/1h burst=10  # sign-in attempts per account from one address
+    per_account: 50/1h burst=50 # sign-in attempts per account from all addresses
+  mail:
+    per_source: 5/1h burst=3    # emails per address requested from one address
+    per_account: 10/1h burst=6  # emails per address requested from all addresses
   max_keys: 100000
 
 # Apps, secret keys and origin checks are looked up once and reused, so a

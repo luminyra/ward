@@ -107,13 +107,21 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 
 // newLimits builds the rate limiters the configuration describes.
 func newLimits(cfg RateLimitConfig) (rpc.Limits, error) {
-	clientIP, ipErr := resil.NewKeyedLimiter(cfg.ClientIP, cfg.MaxKeys)
-	login, loginErr := resil.NewKeyedLimiter(cfg.Login, cfg.MaxKeys)
-	mailed, mailErr := resil.NewKeyedLimiter(cfg.Mail, cfg.MaxKeys)
-	if err := errors.Join(ipErr, loginErr, mailErr); err != nil {
+	var errs []error
+	limiter := func(c resil.LimiterConfig) rpc.Limiter {
+		l, err := resil.NewKeyedLimiter(c, cfg.MaxKeys)
+		errs = append(errs, err)
+		return l
+	}
+	limits := rpc.Limits{
+		ClientIP: limiter(cfg.ClientIP),
+		Login:    rpc.AccountLimit{PerSource: limiter(cfg.Login.PerSource), PerAccount: limiter(cfg.Login.PerAccount)},
+		Mail:     rpc.AccountLimit{PerSource: limiter(cfg.Mail.PerSource), PerAccount: limiter(cfg.Mail.PerAccount)},
+	}
+	if err := errors.Join(errs...); err != nil {
 		return rpc.Limits{}, err
 	}
-	return rpc.Limits{ClientIP: clientIP, Login: login, Mail: mailed}, nil
+	return limits, nil
 }
 
 // newRelay sends committed mail.
