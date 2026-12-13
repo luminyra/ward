@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -91,7 +92,7 @@ func TestLoadConfigDefaults(t *testing.T) {
 	if cfg.AdminToken != "" || cfg.Tokens.AccessTTL != 15*time.Minute || cfg.Tokens.RefreshTTL != 30*24*time.Hour ||
 		cfg.Tokens.SessionTTL != 90*24*time.Hour || cfg.SMTP.Timeout != 30*time.Second ||
 		cfg.RateLimits.ClientIP != (resil.LimiterConfig{Rate: 60, Per: time.Minute, Burst: 30}) || cfg.RateLimits.MaxKeys != 100_000 ||
-		cfg.Log.Level != slog.LevelInfo || cfg.Log.Format != sl.JSON || cfg.Telemetry.Endpoint != "" || cfg.Telemetry.SampleRatio != 1 ||
+		cfg.Log.Level != slog.LevelInfo || cfg.Log.Format != sl.JSON || cfg.Telemetry.Endpoint != "" || cfg.Telemetry.SampleRatio == nil || *cfg.Telemetry.SampleRatio != 1 ||
 		cfg.Database.MaxOpenConns != 20 || len(cfg.HTTP.TrustedProxies) != 0 {
 		t.Fatalf("defaults: %+v", cfg)
 	}
@@ -118,7 +119,7 @@ telemetry:
 	}
 	if cfg.AdminToken == "" || cfg.HTTP.Addr != ":8081" || len(cfg.HTTP.TrustedProxies) != 2 ||
 		cfg.RateLimits.Mail != (resil.LimiterConfig{Rate: 2, Per: time.Hour, Burst: 2}) || cfg.Log.Level != slog.LevelDebug ||
-		cfg.Log.Format != sl.Text || cfg.Telemetry.Endpoint != "collector:4317" || cfg.Telemetry.SampleRatio != 0.25 {
+		cfg.Log.Format != sl.Text || cfg.Telemetry.Endpoint != "collector:4317" || cfg.Telemetry.SampleRatio == nil || *cfg.Telemetry.SampleRatio != 0.25 {
 		t.Fatalf("from the file: %+v", cfg)
 	}
 	for name, doc := range map[string]string{
@@ -177,7 +178,7 @@ func TestShippedConfigLoads(t *testing.T) {
 	defaults := testConfig(t)
 	if cfg.Tokens.AccessTTL != defaults.Tokens.AccessTTL || cfg.RateLimits != defaults.RateLimits ||
 		cfg.Database != (cask.PoolConfig{URL: cfg.Database.URL, MaxOpenConns: 20, MaxIdleConns: 10, ConnMaxLifetime: 30 * time.Minute}) ||
-		cfg.SMTP.Timeout != defaults.SMTP.Timeout || cfg.Telemetry != defaults.Telemetry || cfg.Log != defaults.Log {
+		cfg.SMTP.Timeout != defaults.SMTP.Timeout || !reflect.DeepEqual(cfg.Telemetry, defaults.Telemetry) || cfg.Log != defaults.Log {
 		t.Fatalf("deploy/ward.yaml differs from the defaults: %+v", cfg)
 	}
 }

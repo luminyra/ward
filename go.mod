@@ -10,6 +10,7 @@ require (
 	github.com/luminyra/conf v0.1.1
 	github.com/luminyra/dove v0.2.0
 	github.com/luminyra/dove/outbox v0.1.0
+	github.com/luminyra/dove/smtp v0.1.0
 	github.com/luminyra/ioc v0.1.2
 	github.com/luminyra/obs/otelcask v0.1.0
 	github.com/luminyra/obs/oteldove v0.1.0
