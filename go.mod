@@ -25,7 +25,7 @@ require (
 	github.com/luminyra/tick v0.2.0
 	github.com/luminyra/trans v0.4.0
 	github.com/luminyra/trans/proto v0.3.0
-	github.com/luminyra/trans/rest v0.2.0
+	github.com/luminyra/trans/rest v0.2.1
 	github.com/luminyra/trans/rpc v0.3.0
 	github.com/luminyra/veto v0.2.0
 	golang.org/x/crypto v0.61.0
