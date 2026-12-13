@@ -38,10 +38,10 @@ type LoginHandler struct {
 	clock    clock.Clock
 
 	// decoy is a hash to verify against when the address is unknown, so
-	// that unknown addresses take as long as wrong passwords.
-	decoy     string
-	decoyErr  error
-	decoyOnce sync.Once
+	// that unknown addresses take as long as wrong passwords. It is made
+	// on first use; a failure, such as a request that gave up, is not kept.
+	decoy   string
+	decoyMu sync.Mutex
 }
 
 // NewLoginHandler returns a LoginHandler.
@@ -88,12 +88,26 @@ func (h *LoginHandler) Handle(ctx context.Context, cmd LoginCommand) (Tokens, er
 }
 
 func (h *LoginHandler) verifyDecoy(ctx context.Context, password string) error {
-	h.decoyOnce.Do(func() { h.decoy, h.decoyErr = h.hasher.Hash(ctx, "ward decoy password") })
-	if h.decoyErr != nil {
-		return h.decoyErr
+	decoy, err := h.decoyHash(ctx)
+	if err != nil {
+		return err
 	}
-	_, _, err := h.hasher.Verify(ctx, password, h.decoy)
+	_, _, err = h.hasher.Verify(ctx, password, decoy)
 	return err
+}
+
+// decoyHash returns the decoy, hashing it if no call has managed to yet.
+func (h *LoginHandler) decoyHash(ctx context.Context) (string, error) {
+	h.decoyMu.Lock()
+	defer h.decoyMu.Unlock()
+	if h.decoy == "" {
+		hash, err := h.hasher.Hash(ctx, "ward decoy password")
+		if err != nil {
+			return "", err
+		}
+		h.decoy = hash
+	}
+	return h.decoy, nil
 }
 
 // upgradeHash stores the password under the hasher's current parameters.

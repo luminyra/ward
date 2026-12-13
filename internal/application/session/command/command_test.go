@@ -85,7 +85,11 @@ func (r *sessions) EndAllOfUser(context.Context, uuid.UUID, time.Time) error { r
 // password.
 type hasher struct{ verified int }
 
-func (h *hasher) Hash(_ context.Context, password string) (string, error) {
+// Hash fails once ctx is done, as a hasher waiting for capacity does.
+func (h *hasher) Hash(ctx context.Context, password string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	return "hashed:" + password, nil
 }
 
@@ -252,5 +256,19 @@ func TestRefreshAndLogout(t *testing.T) {
 	}
 	if err := f.logout.Handle(t.Context(), command.LogoutCommand{AppID: appID, RefreshToken: bob.RefreshToken}); err != nil || s.EndedAt() == nil {
 		t.Fatal("logout did not end the session")
+	}
+}
+
+// A request that gives up while the decoy is made does not break the
+// unknown-address path for the requests after it.
+func TestLoginDecoySurvivesACancelledRequest(t *testing.T) {
+	f := setup(now)
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := f.login.Handle(gone, command.LoginCommand{AppID: appID, Email: "nobody@example.test", Password: "pw"}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled request: %v", err)
+	}
+	if _, err := f.login.Handle(t.Context(), command.LoginCommand{AppID: appID, Email: "nobody@example.test", Password: "pw"}); !errors.Is(err, session.ErrInvalidCredentials) {
+		t.Fatalf("got %v after a cancelled request, want ErrInvalidCredentials", err)
 	}
 }
