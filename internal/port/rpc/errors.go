@@ -6,9 +6,11 @@ import (
 	"github.com/luminyra/errs"
 	"github.com/luminyra/trans"
 	"github.com/luminyra/ward/internal/application/codes"
+	"github.com/luminyra/ward/internal/application/federation"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/challenge"
 	"github.com/luminyra/ward/internal/domain/factor"
+	"github.com/luminyra/ward/internal/domain/identity"
 	"github.com/luminyra/ward/internal/domain/org"
 	"github.com/luminyra/ward/internal/domain/passkey"
 	"github.com/luminyra/ward/internal/domain/session"
@@ -57,6 +59,12 @@ var (
 	errNoPasskey      = ErrorDomain.Error(trans.NotFound, "PASSKEY_NOT_FOUND", "Passkey not found.")
 	errPasskeyExists  = ErrorDomain.Error(trans.AlreadyExists, "PASSKEY_EXISTS", "The passkey is registered already.")
 	errTooManyKeys    = ErrorDomain.Error(trans.FailedPrecondition, "PASSKEY_LIMIT", "The account has as many passkeys as it may.")
+	errNoIdentity     = ErrorDomain.Error(trans.NotFound, "IDENTITY_NOT_FOUND", "Connected account not found.")
+	errIdentityTaken  = ErrorDomain.Error(trans.AlreadyExists, "IDENTITY_TAKEN", "That account is already connected to another user.")
+	errTooManyLinks   = ErrorDomain.Error(trans.FailedPrecondition, "IDENTITY_LIMIT", "The account has as many connected accounts as it may.")
+	errNoProvider     = ErrorDomain.Error(trans.NotFound, "IDENTITY_PROVIDER_NOT_FOUND", "The app does not sign in with this provider.")
+	errProviderDown   = ErrorDomain.Error(trans.Unavailable, "IDENTITY_PROVIDER_UNAVAILABLE", "The other sign-in service cannot be reached. Try again later.")
+	errProviderRefuse = ErrorDomain.Error(trans.InvalidArgument, "IDENTITY_REFUSED", "The other sign-in service did not confirm who you are. Try again.")
 )
 
 // toPublic translates domain errors for mw.MapErrors. Validation errors and unexpected
@@ -112,6 +120,19 @@ func toPublic(err error) error {
 		return errPasskeyExists
 	case errors.Is(err, passkey.ErrTooMany):
 		return errTooManyKeys
+	case errors.Is(err, identity.ErrNotFound):
+		return errNoIdentity
+	case errors.Is(err, identity.ErrTaken):
+		return errIdentityTaken
+	case errors.Is(err, identity.ErrTooMany):
+		return errTooManyLinks
+	case errors.Is(err, app.ErrUnknownProvider):
+		return errNoProvider
+	case errors.Is(err, federation.ErrUnavailable):
+		// The log keeps why, such as what the provider answered.
+		return errs.Wrap(errProviderDown, err.Error())
+	case errors.Is(err, federation.ErrRefused):
+		return errs.Wrap(errProviderRefuse, err.Error())
 	case errors.Is(err, factor.ErrUnavailable):
 		// The log keeps why, such as a key that is gone.
 		return errs.Wrap(errNoTwoFactor, err.Error())

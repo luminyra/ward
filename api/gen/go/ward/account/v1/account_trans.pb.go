@@ -36,6 +36,8 @@ func RegisterAccountServiceTrans(gw *rest.Gateway, impl AccountServiceServer) er
 			rest.Unary("POST /v1/me:beginPasskeyRegistration", client.BeginPasskeyRegistration, rest.Body("*")),
 			rest.Unary("POST /v1/me/passkeys", client.CreatePasskey, rest.Body("*")),
 			rest.Unary("POST /v1/me/passkeys/{passkey_id}:delete", client.DeletePasskey, rest.Body("*")),
+			rest.Unary("GET /v1/me/identities", client.ListIdentities),
+			rest.Unary("POST /v1/me/identities/{identity_id}:delete", client.DeleteIdentity, rest.Body("*")),
 			rest.Unary("GET /v1/me/sessions", client.ListSessions),
 			rest.Unary("POST /v1/me/sessions/{session_id}:revoke", client.RevokeSession, rest.Body("*")),
 			rest.Unary("GET /v1/me/events", client.ListEvents),

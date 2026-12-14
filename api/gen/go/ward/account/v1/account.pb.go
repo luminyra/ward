@@ -1293,6 +1293,253 @@ func (*DeletePasskeyResponse) Descriptor() ([]byte, []int) {
 	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{26}
 }
 
+type ListIdentitiesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListIdentitiesRequest) Reset() {
+	*x = ListIdentitiesRequest{}
+	mi := &file_ward_account_v1_account_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListIdentitiesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListIdentitiesRequest) ProtoMessage() {}
+
+func (x *ListIdentitiesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_account_v1_account_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListIdentitiesRequest.ProtoReflect.Descriptor instead.
+func (*ListIdentitiesRequest) Descriptor() ([]byte, []int) {
+	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{27}
+}
+
+type ListIdentitiesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Identities    []*Identity            `protobuf:"bytes,1,rep,name=identities,proto3" json:"identities,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListIdentitiesResponse) Reset() {
+	*x = ListIdentitiesResponse{}
+	mi := &file_ward_account_v1_account_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListIdentitiesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListIdentitiesResponse) ProtoMessage() {}
+
+func (x *ListIdentitiesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_account_v1_account_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListIdentitiesResponse.ProtoReflect.Descriptor instead.
+func (*ListIdentitiesResponse) Descriptor() ([]byte, []int) {
+	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *ListIdentitiesResponse) GetIdentities() []*Identity {
+	if x != nil {
+		return x.Identities
+	}
+	return nil
+}
+
+type Identity struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	IdentityId string                 `protobuf:"bytes,1,opt,name=identity_id,json=identityId,proto3" json:"identity_id,omitempty"`
+	// The ID of the provider in the app it was connected in.
+	Provider string `protobuf:"bytes,2,opt,name=provider,proto3" json:"provider,omitempty"`
+	Issuer   string `protobuf:"bytes,3,opt,name=issuer,proto3" json:"issuer,omitempty"`
+	// The address the provider gave then, to tell it apart. It may be empty.
+	Email         string                 `protobuf:"bytes,4,opt,name=email,proto3" json:"email,omitempty"`
+	CreateTime    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Identity) Reset() {
+	*x = Identity{}
+	mi := &file_ward_account_v1_account_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Identity) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Identity) ProtoMessage() {}
+
+func (x *Identity) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_account_v1_account_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Identity.ProtoReflect.Descriptor instead.
+func (*Identity) Descriptor() ([]byte, []int) {
+	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *Identity) GetIdentityId() string {
+	if x != nil {
+		return x.IdentityId
+	}
+	return ""
+}
+
+func (x *Identity) GetProvider() string {
+	if x != nil {
+		return x.Provider
+	}
+	return ""
+}
+
+func (x *Identity) GetIssuer() string {
+	if x != nil {
+		return x.Issuer
+	}
+	return ""
+}
+
+func (x *Identity) GetEmail() string {
+	if x != nil {
+		return x.Email
+	}
+	return ""
+}
+
+func (x *Identity) GetCreateTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreateTime
+	}
+	return nil
+}
+
+type DeleteIdentityRequest struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	IdentityId string                 `protobuf:"bytes,1,opt,name=identity_id,json=identityId,proto3" json:"identity_id,omitempty"`
+	// Leave it empty for an account without a password.
+	Password      string `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteIdentityRequest) Reset() {
+	*x = DeleteIdentityRequest{}
+	mi := &file_ward_account_v1_account_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteIdentityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteIdentityRequest) ProtoMessage() {}
+
+func (x *DeleteIdentityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_account_v1_account_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteIdentityRequest.ProtoReflect.Descriptor instead.
+func (*DeleteIdentityRequest) Descriptor() ([]byte, []int) {
+	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *DeleteIdentityRequest) GetIdentityId() string {
+	if x != nil {
+		return x.IdentityId
+	}
+	return ""
+}
+
+func (x *DeleteIdentityRequest) GetPassword() string {
+	if x != nil {
+		return x.Password
+	}
+	return ""
+}
+
+type DeleteIdentityResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteIdentityResponse) Reset() {
+	*x = DeleteIdentityResponse{}
+	mi := &file_ward_account_v1_account_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteIdentityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteIdentityResponse) ProtoMessage() {}
+
+func (x *DeleteIdentityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_account_v1_account_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteIdentityResponse.ProtoReflect.Descriptor instead.
+func (*DeleteIdentityResponse) Descriptor() ([]byte, []int) {
+	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{31}
+}
+
 type Session struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	SessionId  string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
@@ -1323,7 +1570,7 @@ type Session struct {
 
 func (x *Session) Reset() {
 	*x = Session{}
-	mi := &file_ward_account_v1_account_proto_msgTypes[27]
+	mi := &file_ward_account_v1_account_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1335,7 +1582,7 @@ func (x *Session) String() string {
 func (*Session) ProtoMessage() {}
 
 func (x *Session) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_account_v1_account_proto_msgTypes[27]
+	mi := &file_ward_account_v1_account_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1348,7 +1595,7 @@ func (x *Session) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Session.ProtoReflect.Descriptor instead.
 func (*Session) Descriptor() ([]byte, []int) {
-	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{27}
+	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *Session) GetSessionId() string {
@@ -1440,7 +1687,7 @@ type ListEventsRequest struct {
 
 func (x *ListEventsRequest) Reset() {
 	*x = ListEventsRequest{}
-	mi := &file_ward_account_v1_account_proto_msgTypes[28]
+	mi := &file_ward_account_v1_account_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1452,7 +1699,7 @@ func (x *ListEventsRequest) String() string {
 func (*ListEventsRequest) ProtoMessage() {}
 
 func (x *ListEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_account_v1_account_proto_msgTypes[28]
+	mi := &file_ward_account_v1_account_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1465,7 +1712,7 @@ func (x *ListEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEventsRequest.ProtoReflect.Descriptor instead.
 func (*ListEventsRequest) Descriptor() ([]byte, []int) {
-	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{28}
+	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ListEventsRequest) GetPageSize() int32 {
@@ -1493,7 +1740,7 @@ type ListEventsResponse struct {
 
 func (x *ListEventsResponse) Reset() {
 	*x = ListEventsResponse{}
-	mi := &file_ward_account_v1_account_proto_msgTypes[29]
+	mi := &file_ward_account_v1_account_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1505,7 +1752,7 @@ func (x *ListEventsResponse) String() string {
 func (*ListEventsResponse) ProtoMessage() {}
 
 func (x *ListEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_account_v1_account_proto_msgTypes[29]
+	mi := &file_ward_account_v1_account_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1518,7 +1765,7 @@ func (x *ListEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEventsResponse.ProtoReflect.Descriptor instead.
 func (*ListEventsResponse) Descriptor() ([]byte, []int) {
-	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{29}
+	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ListEventsResponse) GetEvents() []*v11.SecurityEvent {
@@ -1543,7 +1790,7 @@ type ListSessionsRequest struct {
 
 func (x *ListSessionsRequest) Reset() {
 	*x = ListSessionsRequest{}
-	mi := &file_ward_account_v1_account_proto_msgTypes[30]
+	mi := &file_ward_account_v1_account_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1555,7 +1802,7 @@ func (x *ListSessionsRequest) String() string {
 func (*ListSessionsRequest) ProtoMessage() {}
 
 func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_account_v1_account_proto_msgTypes[30]
+	mi := &file_ward_account_v1_account_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1568,7 +1815,7 @@ func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionsRequest.ProtoReflect.Descriptor instead.
 func (*ListSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{30}
+	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{35}
 }
 
 type ListSessionsResponse struct {
@@ -1580,7 +1827,7 @@ type ListSessionsResponse struct {
 
 func (x *ListSessionsResponse) Reset() {
 	*x = ListSessionsResponse{}
-	mi := &file_ward_account_v1_account_proto_msgTypes[31]
+	mi := &file_ward_account_v1_account_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1592,7 +1839,7 @@ func (x *ListSessionsResponse) String() string {
 func (*ListSessionsResponse) ProtoMessage() {}
 
 func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_account_v1_account_proto_msgTypes[31]
+	mi := &file_ward_account_v1_account_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1605,7 +1852,7 @@ func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionsResponse.ProtoReflect.Descriptor instead.
 func (*ListSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{31}
+	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ListSessionsResponse) GetSessions() []*Session {
@@ -1624,7 +1871,7 @@ type RevokeSessionRequest struct {
 
 func (x *RevokeSessionRequest) Reset() {
 	*x = RevokeSessionRequest{}
-	mi := &file_ward_account_v1_account_proto_msgTypes[32]
+	mi := &file_ward_account_v1_account_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1636,7 +1883,7 @@ func (x *RevokeSessionRequest) String() string {
 func (*RevokeSessionRequest) ProtoMessage() {}
 
 func (x *RevokeSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_account_v1_account_proto_msgTypes[32]
+	mi := &file_ward_account_v1_account_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1649,7 +1896,7 @@ func (x *RevokeSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeSessionRequest.ProtoReflect.Descriptor instead.
 func (*RevokeSessionRequest) Descriptor() ([]byte, []int) {
-	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{32}
+	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *RevokeSessionRequest) GetSessionId() string {
@@ -1667,7 +1914,7 @@ type RevokeSessionResponse struct {
 
 func (x *RevokeSessionResponse) Reset() {
 	*x = RevokeSessionResponse{}
-	mi := &file_ward_account_v1_account_proto_msgTypes[33]
+	mi := &file_ward_account_v1_account_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1679,7 +1926,7 @@ func (x *RevokeSessionResponse) String() string {
 func (*RevokeSessionResponse) ProtoMessage() {}
 
 func (x *RevokeSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_account_v1_account_proto_msgTypes[33]
+	mi := &file_ward_account_v1_account_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1692,7 +1939,7 @@ func (x *RevokeSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeSessionResponse.ProtoReflect.Descriptor instead.
 func (*RevokeSessionResponse) Descriptor() ([]byte, []int) {
-	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{33}
+	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{38}
 }
 
 type SetPushTokenRequest struct {
@@ -1710,7 +1957,7 @@ type SetPushTokenRequest struct {
 
 func (x *SetPushTokenRequest) Reset() {
 	*x = SetPushTokenRequest{}
-	mi := &file_ward_account_v1_account_proto_msgTypes[34]
+	mi := &file_ward_account_v1_account_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1722,7 +1969,7 @@ func (x *SetPushTokenRequest) String() string {
 func (*SetPushTokenRequest) ProtoMessage() {}
 
 func (x *SetPushTokenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_account_v1_account_proto_msgTypes[34]
+	mi := &file_ward_account_v1_account_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1735,7 +1982,7 @@ func (x *SetPushTokenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPushTokenRequest.ProtoReflect.Descriptor instead.
 func (*SetPushTokenRequest) Descriptor() ([]byte, []int) {
-	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{34}
+	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *SetPushTokenRequest) GetProvider() string {
@@ -1767,7 +2014,7 @@ type SetPushTokenResponse struct {
 
 func (x *SetPushTokenResponse) Reset() {
 	*x = SetPushTokenResponse{}
-	mi := &file_ward_account_v1_account_proto_msgTypes[35]
+	mi := &file_ward_account_v1_account_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1779,7 +2026,7 @@ func (x *SetPushTokenResponse) String() string {
 func (*SetPushTokenResponse) ProtoMessage() {}
 
 func (x *SetPushTokenResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_account_v1_account_proto_msgTypes[35]
+	mi := &file_ward_account_v1_account_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1792,7 +2039,7 @@ func (x *SetPushTokenResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPushTokenResponse.ProtoReflect.Descriptor instead.
 func (*SetPushTokenResponse) Descriptor() ([]byte, []int) {
-	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{35}
+	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{40}
 }
 
 type RevokeAllSessionsRequest struct {
@@ -1803,7 +2050,7 @@ type RevokeAllSessionsRequest struct {
 
 func (x *RevokeAllSessionsRequest) Reset() {
 	*x = RevokeAllSessionsRequest{}
-	mi := &file_ward_account_v1_account_proto_msgTypes[36]
+	mi := &file_ward_account_v1_account_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1815,7 +2062,7 @@ func (x *RevokeAllSessionsRequest) String() string {
 func (*RevokeAllSessionsRequest) ProtoMessage() {}
 
 func (x *RevokeAllSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_account_v1_account_proto_msgTypes[36]
+	mi := &file_ward_account_v1_account_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1828,7 +2075,7 @@ func (x *RevokeAllSessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeAllSessionsRequest.ProtoReflect.Descriptor instead.
 func (*RevokeAllSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{36}
+	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{41}
 }
 
 type RevokeAllSessionsResponse struct {
@@ -1839,7 +2086,7 @@ type RevokeAllSessionsResponse struct {
 
 func (x *RevokeAllSessionsResponse) Reset() {
 	*x = RevokeAllSessionsResponse{}
-	mi := &file_ward_account_v1_account_proto_msgTypes[37]
+	mi := &file_ward_account_v1_account_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1851,7 +2098,7 @@ func (x *RevokeAllSessionsResponse) String() string {
 func (*RevokeAllSessionsResponse) ProtoMessage() {}
 
 func (x *RevokeAllSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_account_v1_account_proto_msgTypes[37]
+	mi := &file_ward_account_v1_account_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1864,7 +2111,7 @@ func (x *RevokeAllSessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeAllSessionsResponse.ProtoReflect.Descriptor instead.
 func (*RevokeAllSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{37}
+	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{42}
 }
 
 var File_ward_account_v1_account_proto protoreflect.FileDescriptor
@@ -1937,7 +2184,25 @@ const file_ward_account_v1_account_proto_rawDesc = "" +
 	"\n" +
 	"passkey_id\x18\x01 \x01(\tR\tpasskeyId\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\"\x17\n" +
-	"\x15DeletePasskeyResponse\"\xd1\x03\n" +
+	"\x15DeletePasskeyResponse\"\x17\n" +
+	"\x15ListIdentitiesRequest\"S\n" +
+	"\x16ListIdentitiesResponse\x129\n" +
+	"\n" +
+	"identities\x18\x01 \x03(\v2\x19.ward.account.v1.IdentityR\n" +
+	"identities\"\xb2\x01\n" +
+	"\bIdentity\x12\x1f\n" +
+	"\videntity_id\x18\x01 \x01(\tR\n" +
+	"identityId\x12\x1a\n" +
+	"\bprovider\x18\x02 \x01(\tR\bprovider\x12\x16\n" +
+	"\x06issuer\x18\x03 \x01(\tR\x06issuer\x12\x14\n" +
+	"\x05email\x18\x04 \x01(\tR\x05email\x12;\n" +
+	"\vcreate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"createTime\"T\n" +
+	"\x15DeleteIdentityRequest\x12\x1f\n" +
+	"\videntity_id\x18\x01 \x01(\tR\n" +
+	"identityId\x12\x1a\n" +
+	"\bpassword\x18\x02 \x01(\tR\bpassword\"\x18\n" +
+	"\x16DeleteIdentityResponse\"\xd1\x03\n" +
 	"\aSession\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12;\n" +
@@ -1976,7 +2241,7 @@ const file_ward_account_v1_account_proto_rawDesc = "" +
 	"\venvironment\x18\x03 \x01(\tR\venvironment\"\x16\n" +
 	"\x14SetPushTokenResponse\"\x1a\n" +
 	"\x18RevokeAllSessionsRequest\"\x1b\n" +
-	"\x19RevokeAllSessionsResponse2\xd7\x17\n" +
+	"\x19RevokeAllSessionsResponse2\x8b\x1a\n" +
 	"\x0eAccountService\x12c\n" +
 	"\n" +
 	"GetProfile\x12\".ward.account.v1.GetProfileRequest\x1a\x12.ward.user.v1.User\"\x1d\x9a\xff\x1a\v\x12\tward.user\x82\xd3\xe4\x93\x02\b\x12\x06/v1/me\x12s\n" +
@@ -1997,7 +2262,9 @@ const file_ward_account_v1_account_proto_rawDesc = "" +
 	"\fListPasskeys\x12$.ward.account.v1.ListPasskeysRequest\x1a%.ward.account.v1.ListPasskeysResponse\"&\x9a\xff\x1a\v\x12\tward.user\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/me/passkeys\x12\xa8\x01\n" +
 	"\x18BeginPasskeyRegistration\x120.ward.account.v1.BeginPasskeyRegistrationRequest\x1a\x1f.ward.session.v1.PasskeyRequest\"9\x9a\xff\x1a\v\x12\tward.user\x82\xd3\xe4\x93\x02$:\x01*\"\x1f/v1/me:beginPasskeyRegistration\x12{\n" +
 	"\rCreatePasskey\x12%.ward.account.v1.CreatePasskeyRequest\x1a\x18.ward.account.v1.Passkey\")\x9a\xff\x1a\v\x12\tward.user\x82\xd3\xe4\x93\x02\x14:\x01*\"\x0f/v1/me/passkeys\x12\x9d\x01\n" +
-	"\rDeletePasskey\x12%.ward.account.v1.DeletePasskeyRequest\x1a&.ward.account.v1.DeletePasskeyResponse\"=\x9a\xff\x1a\v\x12\tward.user\x82\xd3\xe4\x93\x02(:\x01*\"#/v1/me/passkeys/{passkey_id}:delete\x12\x83\x01\n" +
+	"\rDeletePasskey\x12%.ward.account.v1.DeletePasskeyRequest\x1a&.ward.account.v1.DeletePasskeyResponse\"=\x9a\xff\x1a\v\x12\tward.user\x82\xd3\xe4\x93\x02(:\x01*\"#/v1/me/passkeys/{passkey_id}:delete\x12\x8b\x01\n" +
+	"\x0eListIdentities\x12&.ward.account.v1.ListIdentitiesRequest\x1a'.ward.account.v1.ListIdentitiesResponse\"(\x9a\xff\x1a\v\x12\tward.user\x82\xd3\xe4\x93\x02\x13\x12\x11/v1/me/identities\x12\xa3\x01\n" +
+	"\x0eDeleteIdentity\x12&.ward.account.v1.DeleteIdentityRequest\x1a'.ward.account.v1.DeleteIdentityResponse\"@\x9a\xff\x1a\v\x12\tward.user\x82\xd3\xe4\x93\x02+:\x01*\"&/v1/me/identities/{identity_id}:delete\x12\x83\x01\n" +
 	"\fListSessions\x12$.ward.account.v1.ListSessionsRequest\x1a%.ward.account.v1.ListSessionsResponse\"&\x9a\xff\x1a\v\x12\tward.user\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/me/sessions\x12\x9d\x01\n" +
 	"\rRevokeSession\x12%.ward.account.v1.RevokeSessionRequest\x1a&.ward.account.v1.RevokeSessionResponse\"=\x9a\xff\x1a\v\x12\tward.user\x82\xd3\xe4\x93\x02(:\x01*\"#/v1/me/sessions/{session_id}:revoke\x12{\n" +
 	"\n" +
@@ -2017,7 +2284,7 @@ func file_ward_account_v1_account_proto_rawDescGZIP() []byte {
 	return file_ward_account_v1_account_proto_rawDescData
 }
 
-var file_ward_account_v1_account_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
+var file_ward_account_v1_account_proto_msgTypes = make([]protoimpl.MessageInfo, 43)
 var file_ward_account_v1_account_proto_goTypes = []any{
 	(*GetProfileRequest)(nil),               // 0: ward.account.v1.GetProfileRequest
 	(*UpdateProfileRequest)(nil),            // 1: ward.account.v1.UpdateProfileRequest
@@ -2046,85 +2313,96 @@ var file_ward_account_v1_account_proto_goTypes = []any{
 	(*CreatePasskeyRequest)(nil),            // 24: ward.account.v1.CreatePasskeyRequest
 	(*DeletePasskeyRequest)(nil),            // 25: ward.account.v1.DeletePasskeyRequest
 	(*DeletePasskeyResponse)(nil),           // 26: ward.account.v1.DeletePasskeyResponse
-	(*Session)(nil),                         // 27: ward.account.v1.Session
-	(*ListEventsRequest)(nil),               // 28: ward.account.v1.ListEventsRequest
-	(*ListEventsResponse)(nil),              // 29: ward.account.v1.ListEventsResponse
-	(*ListSessionsRequest)(nil),             // 30: ward.account.v1.ListSessionsRequest
-	(*ListSessionsResponse)(nil),            // 31: ward.account.v1.ListSessionsResponse
-	(*RevokeSessionRequest)(nil),            // 32: ward.account.v1.RevokeSessionRequest
-	(*RevokeSessionResponse)(nil),           // 33: ward.account.v1.RevokeSessionResponse
-	(*SetPushTokenRequest)(nil),             // 34: ward.account.v1.SetPushTokenRequest
-	(*SetPushTokenResponse)(nil),            // 35: ward.account.v1.SetPushTokenResponse
-	(*RevokeAllSessionsRequest)(nil),        // 36: ward.account.v1.RevokeAllSessionsRequest
-	(*RevokeAllSessionsResponse)(nil),       // 37: ward.account.v1.RevokeAllSessionsResponse
-	(*timestamppb.Timestamp)(nil),           // 38: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),                 // 39: google.protobuf.Struct
-	(*v1.Device)(nil),                       // 40: ward.session.v1.Device
-	(*v11.SecurityEvent)(nil),               // 41: ward.user.v1.SecurityEvent
-	(*v11.User)(nil),                        // 42: ward.user.v1.User
-	(*v1.SentCode)(nil),                     // 43: ward.session.v1.SentCode
-	(*v1.PasskeyRequest)(nil),               // 44: ward.session.v1.PasskeyRequest
+	(*ListIdentitiesRequest)(nil),           // 27: ward.account.v1.ListIdentitiesRequest
+	(*ListIdentitiesResponse)(nil),          // 28: ward.account.v1.ListIdentitiesResponse
+	(*Identity)(nil),                        // 29: ward.account.v1.Identity
+	(*DeleteIdentityRequest)(nil),           // 30: ward.account.v1.DeleteIdentityRequest
+	(*DeleteIdentityResponse)(nil),          // 31: ward.account.v1.DeleteIdentityResponse
+	(*Session)(nil),                         // 32: ward.account.v1.Session
+	(*ListEventsRequest)(nil),               // 33: ward.account.v1.ListEventsRequest
+	(*ListEventsResponse)(nil),              // 34: ward.account.v1.ListEventsResponse
+	(*ListSessionsRequest)(nil),             // 35: ward.account.v1.ListSessionsRequest
+	(*ListSessionsResponse)(nil),            // 36: ward.account.v1.ListSessionsResponse
+	(*RevokeSessionRequest)(nil),            // 37: ward.account.v1.RevokeSessionRequest
+	(*RevokeSessionResponse)(nil),           // 38: ward.account.v1.RevokeSessionResponse
+	(*SetPushTokenRequest)(nil),             // 39: ward.account.v1.SetPushTokenRequest
+	(*SetPushTokenResponse)(nil),            // 40: ward.account.v1.SetPushTokenResponse
+	(*RevokeAllSessionsRequest)(nil),        // 41: ward.account.v1.RevokeAllSessionsRequest
+	(*RevokeAllSessionsResponse)(nil),       // 42: ward.account.v1.RevokeAllSessionsResponse
+	(*timestamppb.Timestamp)(nil),           // 43: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),                 // 44: google.protobuf.Struct
+	(*v1.Device)(nil),                       // 45: ward.session.v1.Device
+	(*v11.SecurityEvent)(nil),               // 46: ward.user.v1.SecurityEvent
+	(*v11.User)(nil),                        // 47: ward.user.v1.User
+	(*v1.SentCode)(nil),                     // 48: ward.session.v1.SentCode
+	(*v1.PasskeyRequest)(nil),               // 49: ward.session.v1.PasskeyRequest
 }
 var file_ward_account_v1_account_proto_depIdxs = []int32{
 	22, // 0: ward.account.v1.ListPasskeysResponse.passkeys:type_name -> ward.account.v1.Passkey
-	38, // 1: ward.account.v1.Passkey.create_time:type_name -> google.protobuf.Timestamp
-	38, // 2: ward.account.v1.Passkey.last_used_time:type_name -> google.protobuf.Timestamp
-	39, // 3: ward.account.v1.CreatePasskeyRequest.credential:type_name -> google.protobuf.Struct
-	38, // 4: ward.account.v1.Session.create_time:type_name -> google.protobuf.Timestamp
-	38, // 5: ward.account.v1.Session.expire_time:type_name -> google.protobuf.Timestamp
-	38, // 6: ward.account.v1.Session.last_used_time:type_name -> google.protobuf.Timestamp
-	40, // 7: ward.account.v1.Session.device:type_name -> ward.session.v1.Device
-	41, // 8: ward.account.v1.ListEventsResponse.events:type_name -> ward.user.v1.SecurityEvent
-	27, // 9: ward.account.v1.ListSessionsResponse.sessions:type_name -> ward.account.v1.Session
-	0,  // 10: ward.account.v1.AccountService.GetProfile:input_type -> ward.account.v1.GetProfileRequest
-	1,  // 11: ward.account.v1.AccountService.UpdateProfile:input_type -> ward.account.v1.UpdateProfileRequest
-	2,  // 12: ward.account.v1.AccountService.SetUsername:input_type -> ward.account.v1.SetUsernameRequest
-	3,  // 13: ward.account.v1.AccountService.ChangePhone:input_type -> ward.account.v1.ChangePhoneRequest
-	4,  // 14: ward.account.v1.AccountService.ConfirmPhoneChange:input_type -> ward.account.v1.ConfirmPhoneChangeRequest
-	5,  // 15: ward.account.v1.AccountService.ChangePassword:input_type -> ward.account.v1.ChangePasswordRequest
-	7,  // 16: ward.account.v1.AccountService.ChangeEmail:input_type -> ward.account.v1.ChangeEmailRequest
-	9,  // 17: ward.account.v1.AccountService.DeleteAccount:input_type -> ward.account.v1.DeleteAccountRequest
-	11, // 18: ward.account.v1.AccountService.GetFactors:input_type -> ward.account.v1.GetFactorsRequest
-	13, // 19: ward.account.v1.AccountService.EnrollTotp:input_type -> ward.account.v1.EnrollTotpRequest
-	15, // 20: ward.account.v1.AccountService.ConfirmTotp:input_type -> ward.account.v1.ConfirmTotpRequest
-	17, // 21: ward.account.v1.AccountService.DisableTotp:input_type -> ward.account.v1.DisableTotpRequest
-	19, // 22: ward.account.v1.AccountService.RegenerateRecoveryCodes:input_type -> ward.account.v1.RegenerateRecoveryCodesRequest
-	20, // 23: ward.account.v1.AccountService.ListPasskeys:input_type -> ward.account.v1.ListPasskeysRequest
-	23, // 24: ward.account.v1.AccountService.BeginPasskeyRegistration:input_type -> ward.account.v1.BeginPasskeyRegistrationRequest
-	24, // 25: ward.account.v1.AccountService.CreatePasskey:input_type -> ward.account.v1.CreatePasskeyRequest
-	25, // 26: ward.account.v1.AccountService.DeletePasskey:input_type -> ward.account.v1.DeletePasskeyRequest
-	30, // 27: ward.account.v1.AccountService.ListSessions:input_type -> ward.account.v1.ListSessionsRequest
-	32, // 28: ward.account.v1.AccountService.RevokeSession:input_type -> ward.account.v1.RevokeSessionRequest
-	28, // 29: ward.account.v1.AccountService.ListEvents:input_type -> ward.account.v1.ListEventsRequest
-	34, // 30: ward.account.v1.AccountService.SetPushToken:input_type -> ward.account.v1.SetPushTokenRequest
-	36, // 31: ward.account.v1.AccountService.RevokeAllSessions:input_type -> ward.account.v1.RevokeAllSessionsRequest
-	42, // 32: ward.account.v1.AccountService.GetProfile:output_type -> ward.user.v1.User
-	42, // 33: ward.account.v1.AccountService.UpdateProfile:output_type -> ward.user.v1.User
-	42, // 34: ward.account.v1.AccountService.SetUsername:output_type -> ward.user.v1.User
-	43, // 35: ward.account.v1.AccountService.ChangePhone:output_type -> ward.session.v1.SentCode
-	42, // 36: ward.account.v1.AccountService.ConfirmPhoneChange:output_type -> ward.user.v1.User
-	6,  // 37: ward.account.v1.AccountService.ChangePassword:output_type -> ward.account.v1.ChangePasswordResponse
-	8,  // 38: ward.account.v1.AccountService.ChangeEmail:output_type -> ward.account.v1.ChangeEmailResponse
-	10, // 39: ward.account.v1.AccountService.DeleteAccount:output_type -> ward.account.v1.DeleteAccountResponse
-	12, // 40: ward.account.v1.AccountService.GetFactors:output_type -> ward.account.v1.Factors
-	14, // 41: ward.account.v1.AccountService.EnrollTotp:output_type -> ward.account.v1.TotpEnrollment
-	16, // 42: ward.account.v1.AccountService.ConfirmTotp:output_type -> ward.account.v1.RecoveryCodes
-	18, // 43: ward.account.v1.AccountService.DisableTotp:output_type -> ward.account.v1.DisableTotpResponse
-	16, // 44: ward.account.v1.AccountService.RegenerateRecoveryCodes:output_type -> ward.account.v1.RecoveryCodes
-	21, // 45: ward.account.v1.AccountService.ListPasskeys:output_type -> ward.account.v1.ListPasskeysResponse
-	44, // 46: ward.account.v1.AccountService.BeginPasskeyRegistration:output_type -> ward.session.v1.PasskeyRequest
-	22, // 47: ward.account.v1.AccountService.CreatePasskey:output_type -> ward.account.v1.Passkey
-	26, // 48: ward.account.v1.AccountService.DeletePasskey:output_type -> ward.account.v1.DeletePasskeyResponse
-	31, // 49: ward.account.v1.AccountService.ListSessions:output_type -> ward.account.v1.ListSessionsResponse
-	33, // 50: ward.account.v1.AccountService.RevokeSession:output_type -> ward.account.v1.RevokeSessionResponse
-	29, // 51: ward.account.v1.AccountService.ListEvents:output_type -> ward.account.v1.ListEventsResponse
-	35, // 52: ward.account.v1.AccountService.SetPushToken:output_type -> ward.account.v1.SetPushTokenResponse
-	37, // 53: ward.account.v1.AccountService.RevokeAllSessions:output_type -> ward.account.v1.RevokeAllSessionsResponse
-	32, // [32:54] is the sub-list for method output_type
-	10, // [10:32] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	43, // 1: ward.account.v1.Passkey.create_time:type_name -> google.protobuf.Timestamp
+	43, // 2: ward.account.v1.Passkey.last_used_time:type_name -> google.protobuf.Timestamp
+	44, // 3: ward.account.v1.CreatePasskeyRequest.credential:type_name -> google.protobuf.Struct
+	29, // 4: ward.account.v1.ListIdentitiesResponse.identities:type_name -> ward.account.v1.Identity
+	43, // 5: ward.account.v1.Identity.create_time:type_name -> google.protobuf.Timestamp
+	43, // 6: ward.account.v1.Session.create_time:type_name -> google.protobuf.Timestamp
+	43, // 7: ward.account.v1.Session.expire_time:type_name -> google.protobuf.Timestamp
+	43, // 8: ward.account.v1.Session.last_used_time:type_name -> google.protobuf.Timestamp
+	45, // 9: ward.account.v1.Session.device:type_name -> ward.session.v1.Device
+	46, // 10: ward.account.v1.ListEventsResponse.events:type_name -> ward.user.v1.SecurityEvent
+	32, // 11: ward.account.v1.ListSessionsResponse.sessions:type_name -> ward.account.v1.Session
+	0,  // 12: ward.account.v1.AccountService.GetProfile:input_type -> ward.account.v1.GetProfileRequest
+	1,  // 13: ward.account.v1.AccountService.UpdateProfile:input_type -> ward.account.v1.UpdateProfileRequest
+	2,  // 14: ward.account.v1.AccountService.SetUsername:input_type -> ward.account.v1.SetUsernameRequest
+	3,  // 15: ward.account.v1.AccountService.ChangePhone:input_type -> ward.account.v1.ChangePhoneRequest
+	4,  // 16: ward.account.v1.AccountService.ConfirmPhoneChange:input_type -> ward.account.v1.ConfirmPhoneChangeRequest
+	5,  // 17: ward.account.v1.AccountService.ChangePassword:input_type -> ward.account.v1.ChangePasswordRequest
+	7,  // 18: ward.account.v1.AccountService.ChangeEmail:input_type -> ward.account.v1.ChangeEmailRequest
+	9,  // 19: ward.account.v1.AccountService.DeleteAccount:input_type -> ward.account.v1.DeleteAccountRequest
+	11, // 20: ward.account.v1.AccountService.GetFactors:input_type -> ward.account.v1.GetFactorsRequest
+	13, // 21: ward.account.v1.AccountService.EnrollTotp:input_type -> ward.account.v1.EnrollTotpRequest
+	15, // 22: ward.account.v1.AccountService.ConfirmTotp:input_type -> ward.account.v1.ConfirmTotpRequest
+	17, // 23: ward.account.v1.AccountService.DisableTotp:input_type -> ward.account.v1.DisableTotpRequest
+	19, // 24: ward.account.v1.AccountService.RegenerateRecoveryCodes:input_type -> ward.account.v1.RegenerateRecoveryCodesRequest
+	20, // 25: ward.account.v1.AccountService.ListPasskeys:input_type -> ward.account.v1.ListPasskeysRequest
+	23, // 26: ward.account.v1.AccountService.BeginPasskeyRegistration:input_type -> ward.account.v1.BeginPasskeyRegistrationRequest
+	24, // 27: ward.account.v1.AccountService.CreatePasskey:input_type -> ward.account.v1.CreatePasskeyRequest
+	25, // 28: ward.account.v1.AccountService.DeletePasskey:input_type -> ward.account.v1.DeletePasskeyRequest
+	27, // 29: ward.account.v1.AccountService.ListIdentities:input_type -> ward.account.v1.ListIdentitiesRequest
+	30, // 30: ward.account.v1.AccountService.DeleteIdentity:input_type -> ward.account.v1.DeleteIdentityRequest
+	35, // 31: ward.account.v1.AccountService.ListSessions:input_type -> ward.account.v1.ListSessionsRequest
+	37, // 32: ward.account.v1.AccountService.RevokeSession:input_type -> ward.account.v1.RevokeSessionRequest
+	33, // 33: ward.account.v1.AccountService.ListEvents:input_type -> ward.account.v1.ListEventsRequest
+	39, // 34: ward.account.v1.AccountService.SetPushToken:input_type -> ward.account.v1.SetPushTokenRequest
+	41, // 35: ward.account.v1.AccountService.RevokeAllSessions:input_type -> ward.account.v1.RevokeAllSessionsRequest
+	47, // 36: ward.account.v1.AccountService.GetProfile:output_type -> ward.user.v1.User
+	47, // 37: ward.account.v1.AccountService.UpdateProfile:output_type -> ward.user.v1.User
+	47, // 38: ward.account.v1.AccountService.SetUsername:output_type -> ward.user.v1.User
+	48, // 39: ward.account.v1.AccountService.ChangePhone:output_type -> ward.session.v1.SentCode
+	47, // 40: ward.account.v1.AccountService.ConfirmPhoneChange:output_type -> ward.user.v1.User
+	6,  // 41: ward.account.v1.AccountService.ChangePassword:output_type -> ward.account.v1.ChangePasswordResponse
+	8,  // 42: ward.account.v1.AccountService.ChangeEmail:output_type -> ward.account.v1.ChangeEmailResponse
+	10, // 43: ward.account.v1.AccountService.DeleteAccount:output_type -> ward.account.v1.DeleteAccountResponse
+	12, // 44: ward.account.v1.AccountService.GetFactors:output_type -> ward.account.v1.Factors
+	14, // 45: ward.account.v1.AccountService.EnrollTotp:output_type -> ward.account.v1.TotpEnrollment
+	16, // 46: ward.account.v1.AccountService.ConfirmTotp:output_type -> ward.account.v1.RecoveryCodes
+	18, // 47: ward.account.v1.AccountService.DisableTotp:output_type -> ward.account.v1.DisableTotpResponse
+	16, // 48: ward.account.v1.AccountService.RegenerateRecoveryCodes:output_type -> ward.account.v1.RecoveryCodes
+	21, // 49: ward.account.v1.AccountService.ListPasskeys:output_type -> ward.account.v1.ListPasskeysResponse
+	49, // 50: ward.account.v1.AccountService.BeginPasskeyRegistration:output_type -> ward.session.v1.PasskeyRequest
+	22, // 51: ward.account.v1.AccountService.CreatePasskey:output_type -> ward.account.v1.Passkey
+	26, // 52: ward.account.v1.AccountService.DeletePasskey:output_type -> ward.account.v1.DeletePasskeyResponse
+	28, // 53: ward.account.v1.AccountService.ListIdentities:output_type -> ward.account.v1.ListIdentitiesResponse
+	31, // 54: ward.account.v1.AccountService.DeleteIdentity:output_type -> ward.account.v1.DeleteIdentityResponse
+	36, // 55: ward.account.v1.AccountService.ListSessions:output_type -> ward.account.v1.ListSessionsResponse
+	38, // 56: ward.account.v1.AccountService.RevokeSession:output_type -> ward.account.v1.RevokeSessionResponse
+	34, // 57: ward.account.v1.AccountService.ListEvents:output_type -> ward.account.v1.ListEventsResponse
+	40, // 58: ward.account.v1.AccountService.SetPushToken:output_type -> ward.account.v1.SetPushTokenResponse
+	42, // 59: ward.account.v1.AccountService.RevokeAllSessions:output_type -> ward.account.v1.RevokeAllSessionsResponse
+	36, // [36:60] is the sub-list for method output_type
+	12, // [12:36] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_ward_account_v1_account_proto_init() }
@@ -2138,7 +2416,7 @@ func file_ward_account_v1_account_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ward_account_v1_account_proto_rawDesc), len(file_ward_account_v1_account_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   38,
+			NumMessages:   43,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

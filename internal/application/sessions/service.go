@@ -12,6 +12,7 @@ import (
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/challenge"
 	"github.com/luminyra/ward/internal/domain/factor"
+	"github.com/luminyra/ward/internal/domain/identity"
 	"github.com/luminyra/ward/internal/domain/oauth"
 	"github.com/luminyra/ward/internal/domain/passkey"
 	"github.com/luminyra/ward/internal/domain/session"
@@ -51,10 +52,12 @@ type Service struct {
 	// are asked to sign.
 	Passkeys          passkey.Repository
 	PasskeyChallenges passkey.ChallengeRepository
-	Throttle          Throttle
-	Tx                Transactor
-	Policy            session.Policy
-	Clock             clock.Clock
+	// Identities link users to the providers they sign in with.
+	Identities identity.Repository
+	Throttle   Throttle
+	Tx         Transactor
+	Policy     session.Policy
+	Clock      clock.Clock
 
 	// decoy is a hash to verify against when the address is unknown, so
 	// that unknown addresses take as long as wrong passwords. It is made

@@ -47,6 +47,10 @@ const (
 	TwoFactorDisabledMail Template = "two_factor_disabled"
 	PasskeyAddedMail      Template = "passkey_added"
 	PasskeyRemovedMail    Template = "passkey_removed"
+	// IdentityLinkedMail and IdentityRemovedMail tell the address that the
+	// account gained or lost a provider that signs in to it.
+	IdentityLinkedMail  Template = "identity_linked"
+	IdentityRemovedMail Template = "identity_removed"
 )
 
 // languageKey is the context key of WithLanguage.

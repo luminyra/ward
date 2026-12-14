@@ -1,4 +1,6 @@
 {{define "identify"}}
+{{if .Provider.Name}}<p>{{.L.T "page/sign_in_to_connect" "name" .Provider.Name}}</p>{{end}}
+{{template "linking" .}}
 {{if or .Password .Code}}
 <form method="post" action="{{.Action}}">
   <label>{{.L.T "page/identifier"}}
@@ -51,12 +53,51 @@
   }
 </script>
 {{end}}
+{{if .Providers}}
+<form method="post" action="{{.Action}}">
+  <input type="hidden" name="action" value="provider">
+  {{range .Providers}}
+  <button class="quiet" name="provider" value="{{.ID}}">{{$.L.T "page/continue_with" "name" .Name}}</button>
+  {{end}}
+</form>
+{{end}}
+{{if .Linking}}
+<form method="post" action="{{.Action}}">
+  <button class="quiet" name="action" value="not_now">{{.L.T "page/not_now"}}</button>
+</form>
+{{end}}
 {{if or .SignUpURL .ForgotURL}}
 <nav>
   {{if .SignUpURL}}<a href="{{.SignUpURL}}">{{.L.T "page/sign_up"}}</a>{{end}}
   {{if .ForgotURL}}<a href="{{.ForgotURL}}">{{.L.T "page/forgot"}}</a>{{end}}
 </nav>
 {{end}}
+{{end}}
+
+{{define "linking"}}
+{{- with .Linking}}
+<p>{{if .Email}}{{$.L.T "page/link_email" "name" .Name "email" .Email}}{{else}}{{$.L.T "page/link" "name" .Name}}{{end}}</p>
+{{- end}}
+{{- end}}
+
+{{define "connect"}}
+<p>{{with .Held}}
+{{- if .Verified}}{{$.L.T "page/connect_confirm_email" "name" $.Provider.Name "email" .Email "identifier" $.Identifier}}
+{{- else if .Email}}{{$.L.T "page/connect_confirm_unverified" "name" $.Provider.Name "email" .Email "identifier" $.Identifier}}
+{{- else if .Name}}{{$.L.T "page/connect_confirm_named" "name" $.Provider.Name "person" .Name "identifier" $.Identifier}}
+{{- else}}{{$.L.T "page/connect_confirm_unnamed" "name" $.Provider.Name "identifier" $.Identifier}}{{end}}
+{{- else}}{{.L.T "page/connect_confirm" "name" .Provider.Name "identifier" .Identifier}}{{end}}</p>
+<form method="post" action="{{.Action}}">
+  <input type="hidden" name="user" value="{{.UserID}}">
+  <input type="hidden" name="provider" value="{{.Provider.ID}}">
+  {{if .Held}}
+  <input type="hidden" name="held" value="{{.Held.Mark}}">
+  <button name="action" value="link_held">{{.L.T "page/connect"}}</button>
+  <button class="quiet" name="action" value="skip_link">{{.L.T "page/not_now"}}</button>
+  {{else}}
+  <button name="action" value="connect">{{.L.T "page/continue_with" "name" .Provider.Name}}</button>
+  {{end}}
+</form>
 {{end}}
 
 {{define "code"}}
@@ -92,6 +133,7 @@
 {{end}}
 
 {{define "signup"}}
+{{template "linking" .}}
 <form method="post" action="{{.Action}}">
   <label>{{.L.T .IdentifierLabel}}
     <input name="identifier" value="{{.Identifier}}" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>

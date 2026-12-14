@@ -23,7 +23,13 @@ type CodeCredentials struct {
 	ChallengeID string
 	Code        string
 	Device      session.Device
+	// ExistingOnly makes no account: the person is signing in to theirs.
+	ExistingOnly bool
 }
+
+// ErrNoAccount reports that no account has the address or number that a code
+// proved, and that none was made, as ExistingOnly asks.
+var ErrNoAccount = errors.New("sessions: no account has the identifier")
 
 var deliverable = veto.NewRule("UNDELIVERABLE", "must be an email address or a phone number",
 	func(kind user.Kind) bool { return kind != user.UsernameKind })
@@ -82,7 +88,8 @@ func (s *Service) sendCode(ctx context.Context, a *app.App, id user.Identifier) 
 // them up. Entering the code proves the address or number: if it was not
 // proven before, whatever password the account had goes, with its sessions,
 // since someone else may have set it. It fails with challenge.ErrInvalidCode,
-// also for a disabled account, and as Login does when the policy refuses.
+// also for a disabled account, with ErrNoAccount, and as Login does when the
+// policy refuses.
 func (s *Service) SignInWithCode(ctx context.Context, c CodeCredentials) (Tokens, error) {
 	if err := veto.All(
 		veto.Field("challenge_id", c.ChallengeID, veto.Required),
@@ -102,7 +109,7 @@ func (s *Service) SignInWithCode(ctx context.Context, c CodeCredentials) (Tokens
 	if err != nil {
 		return Tokens{}, err
 	}
-	u, err := s.account(ctx, a, used.To())
+	u, err := s.account(ctx, a, used.To(), c.ExistingOnly)
 	if err != nil {
 		return Tokens{}, err
 	}
@@ -139,10 +146,13 @@ func (s *Service) codeApp(ctx context.Context, appID uuid.UUID) (*app.App, error
 
 // account returns the pool's account with the identifier, making one if the
 // app signs its kind up.
-func (s *Service) account(ctx context.Context, a *app.App, id user.Identifier) (*user.User, error) {
+func (s *Service) account(ctx context.Context, a *app.App, id user.Identifier, existingOnly bool) (*user.User, error) {
 	u, err := s.Users.Find(ctx, a.PoolID(), id)
 	if !errors.Is(err, user.ErrNotFound) {
 		return u, err
+	}
+	if existingOnly {
+		return nil, ErrNoAccount
 	}
 	if !a.SignsUp(id.Kind()) {
 		return nil, challenge.ErrInvalidCode
@@ -200,6 +210,12 @@ func (s *Service) prove(ctx context.Context, u *user.User, id user.Identifier) (
 		return nil, err
 	case n > 0:
 		happened = append(happened, activity.PasskeyRemoved)
+	}
+	switch n, err := s.Identities.DeleteAllOfUser(ctx, u.ID()); {
+	case err != nil:
+		return nil, err
+	case n > 0:
+		happened = append(happened, activity.IdentityRemoved)
 	}
 	if id.Kind() == user.EmailKind {
 		happened = append(happened, activity.EmailVerified)

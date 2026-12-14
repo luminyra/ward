@@ -116,6 +116,18 @@ you did not do this, remove it, change your password and contact support.
 A passkey was removed from your {{.AppName}} account and no longer signs in to
 it. If you did not do this, change your password and contact support.
 `},
+	accounts.IdentityLinkedMail: {Subject: "Another sign-in was connected to your {{.AppName}} account", Text: `Hello,
+
+An account at another service was connected to your {{.AppName}} account, and it
+now signs in to it. If you did not do this, disconnect it, change your password
+and contact support.
+`},
+	accounts.IdentityRemovedMail: {Subject: "A sign-in was disconnected from your {{.AppName}} account", Text: `Hello,
+
+An account at another service was disconnected from your {{.AppName}} account
+and no longer signs in to it. If you did not do this, change your password and
+contact support.
+`},
 	accounts.AccountDeletedMail: {Subject: "Your {{.AppName}} account was deleted", Text: `Hello,
 
 Your {{.AppName}} account was deleted at your request.

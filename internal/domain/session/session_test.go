@@ -135,3 +135,16 @@ func TestSignOn(t *testing.T) {
 		t.Errorf("visiting past the lifetime: %v", err)
 	}
 }
+
+// A session started on an earlier sign-on was authenticated then.
+func TestAuthenticatedAt(t *testing.T) {
+	now := time.Now()
+	s, _ := Start(uuid.New(), uuid.New(), uuid.New(), now, Policy{Idle: time.Hour, Lifetime: time.Hour})
+	if !s.AuthenticatedAt().Equal(now) {
+		t.Errorf("a new session: %v", s.AuthenticatedAt())
+	}
+	s.AuthenticatedOn(now.Add(-time.Hour))
+	if !s.AuthenticatedAt().Equal(now.Add(-time.Hour)) {
+		t.Errorf("on an earlier sign-on: %v", s.AuthenticatedAt())
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/challenge"
 	"github.com/luminyra/ward/internal/domain/factor"
+	"github.com/luminyra/ward/internal/domain/identity"
 	"github.com/luminyra/ward/internal/domain/passkey"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -45,8 +46,10 @@ type Service struct {
 	// are asked to sign.
 	Passkeys          passkey.Repository
 	PasskeyChallenges passkey.ChallengeRepository
-	Events            activity.Repository
-	Breaches          Breaches
+	// Identities link users to the providers they sign in with.
+	Identities identity.Repository
+	Events     activity.Repository
+	Breaches   Breaches
 	// Throttle limits the mail sent to an address, and Guesses how often a
 	// signed-in user's password may be tried, together with sign-ins.
 	Throttle Throttle

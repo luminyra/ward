@@ -25,6 +25,7 @@ func TestSessionRepository(t *testing.T) {
 	policy := session.Policy{Idle: time.Hour, Lifetime: 2 * time.Hour}
 
 	s, first := session.Start(uuid.NewV7(), shop.ID(), ada.ID(), now, policy)
+	s.AuthenticatedOn(now.Add(-time.Hour))
 	if err := repo.Add(ctx, s); err != nil {
 		t.Fatal(err)
 	}
@@ -32,6 +33,9 @@ func TestSessionRepository(t *testing.T) {
 	if err := repo.UpdateByToken(ctx, seal.HashOpaqueToken(first), func(_ context.Context, found *session.Session, presented session.Presented) error {
 		if found.ID() != s.ID() || found.UserID() != ada.ID() || !found.ExpiresAt().Equal(s.ExpiresAt()) {
 			t.Fatal("the stored session does not match")
+		}
+		if !found.AuthenticatedAt().Equal(now.Add(-time.Hour)) {
+			t.Fatal("when the user signed in was lost:", found.AuthenticatedAt())
 		}
 		var err error
 		second, err = found.Refresh(shop.ID(), presented, now, policy)
@@ -121,6 +125,7 @@ func TestSessionRepositoryRecordsReplacedTokens(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	policy := session.Policy{Idle: time.Hour, Lifetime: 2 * time.Hour, ReuseGrace: 10 * time.Second}
 	s, first := session.Start(uuid.NewV7(), shop.ID(), ada.ID(), now, policy)
+	s.AuthenticatedOn(now.Add(-time.Hour))
 	if err := repo.Add(ctx, s); err != nil {
 		t.Fatal(err)
 	}

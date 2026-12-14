@@ -46,7 +46,9 @@
 {{- else if eq .Step "verify"}}{{template "verify" .}}
 {{- else if eq .Step "resend"}}{{template "resend" .}}
 {{- else if eq .Step "confirm_email"}}{{template "confirm_email" .}}
+{{- else if eq .Step "connect"}}{{template "connect" .}}
 {{- end}}
+{{- if .ContinueURL}}<a class="back" href="{{.ContinueURL}}">{{if eq .Step "connect"}}{{.L.T "page/cancel"}}{{else}}{{.L.T "page/continue"}}{{end}}</a>{{end}}
 {{- if .BackURL}}<a class="back" href="{{.BackURL}}">{{.L.T "page/to_sign_in"}}</a>{{end}}
 </main>
 </body>

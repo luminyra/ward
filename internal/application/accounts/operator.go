@@ -10,6 +10,7 @@ import (
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/factor"
+	"github.com/luminyra/ward/internal/domain/identity"
 	"github.com/luminyra/ward/internal/domain/passkey"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -28,11 +29,13 @@ type Operator struct {
 	Events   activity.Repository
 	Factors  factor.Repository
 	Passkeys passkey.Repository
-	Pending  PendingSignIns
-	Mailer   Mailer
-	Hashes   Hashes
-	Tx       Transactor
-	Clock    clock.Clock
+	// Identities link users to the providers they sign in with.
+	Identities identity.Repository
+	Pending    PendingSignIns
+	Mailer     Mailer
+	Hashes     Hashes
+	Tx         Transactor
+	Clock      clock.Clock
 }
 
 // Hashes tells which password hashes made elsewhere ward can check.
@@ -191,10 +194,10 @@ func (o *Operator) Enable(ctx context.Context, appID, userID uuid.UUID) (*user.U
 	})
 }
 
-// ResetFactors turns the user's second factor off and removes their
-// passkeys, as for one who lost their devices or recovery codes, and mails
-// them of it. Their sessions stay, and an account with neither is left as it
-// is.
+// ResetFactors turns the user's second factor off, removes their passkeys and
+// disconnects their providers, as for one who lost their devices or recovery
+// codes, or whose account another may have used, and mails them of it. Their
+// sessions stay, and an account with none of these is left as it is.
 func (o *Operator) ResetFactors(ctx context.Context, appID, userID uuid.UUID) (*user.User, error) {
 	a, err := o.Apps.Get(ctx, appID)
 	if err != nil {
@@ -214,6 +217,13 @@ func (o *Operator) ResetFactors(ctx context.Context, appID, userID uuid.UUID) (*
 		}
 		if n > 0 {
 			removed = append(removed, PasskeyRemovedMail)
+		}
+		linked, err := o.Identities.DeleteAllOfUser(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if linked > 0 {
+			removed = append(removed, IdentityRemovedMail)
 		}
 		if len(removed) == 0 {
 			return nil

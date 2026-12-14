@@ -1,6 +1,7 @@
 package oidc
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -37,7 +38,7 @@ func (p *Provider) loginRequest(w http.ResponseWriter, r *http.Request) *request
 }
 
 // newView is the login page of a request at its first step.
-func (p *Provider) newView(req *request) view {
+func (p *Provider) newView(r *http.Request, req *request) view {
 	v := view{
 		Step: stepIdentify, App: req.app.Name(), Action: p.issuer + loginPath + "?" + req.query.Encode(),
 		Identifier: req.query.Get("login_hint"),
@@ -45,9 +46,10 @@ func (p *Provider) newView(req *request) view {
 		// The browser uses passkeys only of the page's own domain.
 		Passkey: slices.Contains(req.app.PasskeyOriginsWith(p.origin), p.origin),
 	}
+	p.offer(r, req, &v)
 	if v.Password {
 		v.ForgotURL = p.issuer + forgotPath + "?" + req.query.Encode()
-		if signsUp(req.app) {
+		if signsUp(req.app) && !req.query.Has("link") {
 			v.SignUpURL = p.issuer + signUpPath + "?" + req.query.Encode()
 		}
 	}
@@ -56,7 +58,7 @@ func (p *Provider) newView(req *request) view {
 
 func (p *Provider) loginPage(w http.ResponseWriter, r *http.Request) {
 	if req := p.loginRequest(w, r); req != nil {
-		p.render(w, r, http.StatusOK, p.newView(req))
+		p.render(w, r, http.StatusOK, p.newView(r, req))
 	}
 }
 
@@ -72,7 +74,7 @@ func (p *Provider) login(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := sessions.ForSignOn(r.Context())
 	form := r.PostForm
-	v := p.newView(req)
+	v := p.newView(r, req)
 	v.Identifier = strings.TrimSpace(form.Get("identifier"))
 	v.ChallengeID = form.Get("challenge_id")
 
@@ -94,9 +96,15 @@ func (p *Provider) login(w http.ResponseWriter, r *http.Request) {
 		return
 	case "code":
 		v.Step = stepCode
+		// A sign-in in order to connect a provider makes no account.
 		tokens, err = p.SignIns.SignInWithCode(ctx, sessions.CodeCredentials{
 			AppID: req.app.ID(), ChallengeID: v.ChallengeID, Code: strings.TrimSpace(form.Get("code")),
+			ExistingOnly: req.query.Has("link"),
 		})
+		if errors.Is(err, sessions.ErrNoAccount) {
+			p.turnAway(w, r, v, "page/no_account_for", "identifier", v.Identifier)
+			return
+		}
 	case "factor":
 		v.Step = stepFactor
 		tokens, err = p.SignIns.VerifyFactor(ctx, sessions.FactorCredentials{
@@ -109,11 +117,28 @@ func (p *Provider) login(w http.ResponseWriter, r *http.Request) {
 		tokens, err = p.SignIns.SignInWithPasskey(ctx, sessions.PasskeyCredentials{
 			AppID: req.app.ID(), ChallengeID: v.ChallengeID, Credential: []byte(form.Get("credential")),
 		})
+	case "provider":
+		p.leave(w, r, req, form.Get("provider"), uuid.UUID{})
+		return
+	case "connect":
+		p.connect(w, r, req, form.Get("provider"), form.Get("user"))
+		return
+	case "link_held", "skip_link":
+		p.answerHeld(w, r, req, action == "link_held", form.Get("user"), form.Get("held"))
+		return
+	case "not_now":
+		p.decline(w, r, req)
+		return
 	default:
 		p.errorPage(w, r, http.StatusBadRequest, "page/invalid_request")
 		return
 	}
+	p.finish(w, r, req, v, tokens, err)
+}
 
+// finish answers a sign-in that was tried from the page v: with why it
+// failed, with the second step it needs, or signed on.
+func (p *Provider) finish(w http.ResponseWriter, r *http.Request, req *request, v view, tokens sessions.Tokens, err error) {
 	switch {
 	case err != nil:
 		p.renderError(w, r, v, err)
@@ -136,7 +161,21 @@ func (p *Provider) signedOn(w http.ResponseWriter, r *http.Request, req *request
 		return
 	}
 	p.keep(w, req.app, tokens.RefreshToken, signOn.ExpiresAt())
+	// Whoever signed in is asked before an identity that waits in this browser
+	// becomes theirs: it may not be.
+	if f, token := p.held(r, req.app); f != nil && req.expects(signOn.UserID()) {
+		p.askToLink(w, r, req, signOn.UserID(), f, token)
+		return
+	}
 	seeOther(w, p.signedIn(req))
+}
+
+// turnAway goes back to the first step of the login page, saying by the key of
+// a message why the account asked for is not here.
+func (p *Provider) turnAway(w http.ResponseWriter, r *http.Request, v view, key string, args ...any) {
+	v.Step = stepIdentify
+	v.Error = p.Messages.For(r.Header.Get("Accept-Language")).T(key, args...)
+	p.render(w, r, http.StatusBadRequest, v)
 }
 
 // renderError shows the page again with why its form failed, back at the

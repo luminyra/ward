@@ -10,6 +10,7 @@ import (
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/domain/activity"
+	"github.com/luminyra/ward/internal/domain/identity"
 	"github.com/luminyra/ward/internal/domain/passkey"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -36,6 +37,8 @@ type OwnAccount interface {
 	BeginPasskey(ctx context.Context, who session.Identity, password string) (passkey.Request, error)
 	CreatePasskey(ctx context.Context, who session.Identity, n accounts.NewPasskey) (*passkey.Passkey, error)
 	DeletePasskey(ctx context.Context, who session.Identity, passkeyID, password string) error
+	ListIdentities(ctx context.Context, who session.Identity) ([]*identity.Identity, error)
+	RemoveIdentity(ctx context.Context, who session.Identity, identityID, password string) error
 	History(ctx context.Context, who session.Identity, before uuid.UUID, size int) ([]*activity.Event, uuid.UUID, error)
 }
 
@@ -273,6 +276,36 @@ func (s *AccountServer) DeletePasskey(ctx context.Context, req *accountv1.Delete
 		return nil, err
 	}
 	return &accountv1.DeletePasskeyResponse{}, nil
+}
+
+func (s *AccountServer) ListIdentities(ctx context.Context, _ *accountv1.ListIdentitiesRequest) (*accountv1.ListIdentitiesResponse, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	all, err := s.account.ListIdentities(ctx, who)
+	if err != nil {
+		return nil, err
+	}
+	resp := &accountv1.ListIdentitiesResponse{Identities: make([]*accountv1.Identity, len(all))}
+	for i, linked := range all {
+		resp.Identities[i] = &accountv1.Identity{
+			IdentityId: linked.ID.String(), Provider: linked.Provider, Issuer: linked.Issuer, Email: linked.Email,
+			CreateTime: timestamppb.New(linked.CreatedAt),
+		}
+	}
+	return resp, nil
+}
+
+func (s *AccountServer) DeleteIdentity(ctx context.Context, req *accountv1.DeleteIdentityRequest) (*accountv1.DeleteIdentityResponse, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.account.RemoveIdentity(ctx, who, req.GetIdentityId(), req.GetPassword()); err != nil {
+		return nil, err
+	}
+	return &accountv1.DeleteIdentityResponse{}, nil
 }
 
 func (s *AccountServer) ListSessions(ctx context.Context, _ *accountv1.ListSessionsRequest) (*accountv1.ListSessionsResponse, error) {

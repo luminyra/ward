@@ -38,6 +38,8 @@ const (
 	AccountService_BeginPasskeyRegistration_FullMethodName = "/ward.account.v1.AccountService/BeginPasskeyRegistration"
 	AccountService_CreatePasskey_FullMethodName            = "/ward.account.v1.AccountService/CreatePasskey"
 	AccountService_DeletePasskey_FullMethodName            = "/ward.account.v1.AccountService/DeletePasskey"
+	AccountService_ListIdentities_FullMethodName           = "/ward.account.v1.AccountService/ListIdentities"
+	AccountService_DeleteIdentity_FullMethodName           = "/ward.account.v1.AccountService/DeleteIdentity"
 	AccountService_ListSessions_FullMethodName             = "/ward.account.v1.AccountService/ListSessions"
 	AccountService_RevokeSession_FullMethodName            = "/ward.account.v1.AccountService/RevokeSession"
 	AccountService_ListEvents_FullMethodName               = "/ward.account.v1.AccountService/ListEvents"
@@ -128,6 +130,14 @@ type AccountServiceClient interface {
 	// SetUsername is, and mails a notice. It fails with PASSKEY_NOT_FOUND.
 	// Sessions it opened stay.
 	DeletePasskey(ctx context.Context, in *DeletePasskeyRequest, opts ...grpc.CallOption) (*DeletePasskeyResponse, error)
+	// ListIdentities lists the accounts at providers, such as Google, that sign
+	// in to this one, oldest first. To connect another, send the browser to the
+	// authorization endpoint with link set to the provider's ID.
+	ListIdentities(ctx context.Context, in *ListIdentitiesRequest, opts ...grpc.CallOption) (*ListIdentitiesResponse, error)
+	// DeleteIdentity disconnects a provider's account, so that it signs in no
+	// more, confirmed as SetUsername is, and mails a notice. It fails with
+	// IDENTITY_NOT_FOUND. Sessions it opened stay.
+	DeleteIdentity(ctx context.Context, in *DeleteIdentityRequest, opts ...grpc.CallOption) (*DeleteIdentityResponse, error)
 	// ListSessions returns the open sessions, oldest first.
 	ListSessions(ctx context.Context, in *ListSessionsRequest, opts ...grpc.CallOption) (*ListSessionsResponse, error)
 	// RevokeSession signs one session out.
@@ -323,6 +333,26 @@ func (c *accountServiceClient) DeletePasskey(ctx context.Context, in *DeletePass
 	return out, nil
 }
 
+func (c *accountServiceClient) ListIdentities(ctx context.Context, in *ListIdentitiesRequest, opts ...grpc.CallOption) (*ListIdentitiesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListIdentitiesResponse)
+	err := c.cc.Invoke(ctx, AccountService_ListIdentities_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accountServiceClient) DeleteIdentity(ctx context.Context, in *DeleteIdentityRequest, opts ...grpc.CallOption) (*DeleteIdentityResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteIdentityResponse)
+	err := c.cc.Invoke(ctx, AccountService_DeleteIdentity_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *accountServiceClient) ListSessions(ctx context.Context, in *ListSessionsRequest, opts ...grpc.CallOption) (*ListSessionsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListSessionsResponse)
@@ -456,6 +486,14 @@ type AccountServiceServer interface {
 	// SetUsername is, and mails a notice. It fails with PASSKEY_NOT_FOUND.
 	// Sessions it opened stay.
 	DeletePasskey(context.Context, *DeletePasskeyRequest) (*DeletePasskeyResponse, error)
+	// ListIdentities lists the accounts at providers, such as Google, that sign
+	// in to this one, oldest first. To connect another, send the browser to the
+	// authorization endpoint with link set to the provider's ID.
+	ListIdentities(context.Context, *ListIdentitiesRequest) (*ListIdentitiesResponse, error)
+	// DeleteIdentity disconnects a provider's account, so that it signs in no
+	// more, confirmed as SetUsername is, and mails a notice. It fails with
+	// IDENTITY_NOT_FOUND. Sessions it opened stay.
+	DeleteIdentity(context.Context, *DeleteIdentityRequest) (*DeleteIdentityResponse, error)
 	// ListSessions returns the open sessions, oldest first.
 	ListSessions(context.Context, *ListSessionsRequest) (*ListSessionsResponse, error)
 	// RevokeSession signs one session out.
@@ -531,6 +569,12 @@ func (UnimplementedAccountServiceServer) CreatePasskey(context.Context, *CreateP
 }
 func (UnimplementedAccountServiceServer) DeletePasskey(context.Context, *DeletePasskeyRequest) (*DeletePasskeyResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeletePasskey not implemented")
+}
+func (UnimplementedAccountServiceServer) ListIdentities(context.Context, *ListIdentitiesRequest) (*ListIdentitiesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListIdentities not implemented")
+}
+func (UnimplementedAccountServiceServer) DeleteIdentity(context.Context, *DeleteIdentityRequest) (*DeleteIdentityResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteIdentity not implemented")
 }
 func (UnimplementedAccountServiceServer) ListSessions(context.Context, *ListSessionsRequest) (*ListSessionsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListSessions not implemented")
@@ -874,6 +918,42 @@ func _AccountService_DeletePasskey_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AccountService_ListIdentities_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListIdentitiesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountServiceServer).ListIdentities(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountService_ListIdentities_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountServiceServer).ListIdentities(ctx, req.(*ListIdentitiesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccountService_DeleteIdentity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteIdentityRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountServiceServer).DeleteIdentity(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountService_DeleteIdentity_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountServiceServer).DeleteIdentity(ctx, req.(*DeleteIdentityRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AccountService_ListSessions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListSessionsRequest)
 	if err := dec(in); err != nil {
@@ -1038,6 +1118,14 @@ var AccountService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeletePasskey",
 			Handler:    _AccountService_DeletePasskey_Handler,
+		},
+		{
+			MethodName: "ListIdentities",
+			Handler:    _AccountService_ListIdentities_Handler,
+		},
+		{
+			MethodName: "DeleteIdentity",
+			Handler:    _AccountService_DeleteIdentity_Handler,
 		},
 		{
 			MethodName: "ListSessions",

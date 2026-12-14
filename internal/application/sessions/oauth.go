@@ -145,6 +145,7 @@ func (s *Service) Exchange(ctx context.Context, c CodeExchange) (Granted, error)
 		}, func(of *session.Session) {
 			started = of
 			of.StartFrom(signOn.ID())
+			of.AuthenticatedOn(code.AuthTime)
 			if c.Authenticated {
 				of.MakeConfidential()
 			}

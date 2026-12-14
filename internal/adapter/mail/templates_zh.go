@@ -85,6 +85,14 @@ var translated = map[string]map[accounts.Template]app.MailTemplate{
 
 你的 {{.AppName}} 账号删除了一个通行密钥，它不能再用来登录。如果不是你本人操作，请修改密码并联系客服。
 `},
+		accounts.IdentityLinkedMail: {Subject: "你的 {{.AppName}} 账号连接了新的登录方式", Text: `你好，
+
+一个第三方账号已连接到你的 {{.AppName}} 账号，之后可以用它直接登录。如果不是你本人操作，请解除连接、修改密码并联系客服。
+`},
+		accounts.IdentityRemovedMail: {Subject: "你的 {{.AppName}} 账号解除了一个登录方式", Text: `你好，
+
+一个第三方账号与你的 {{.AppName}} 账号解除了连接，它不能再用来登录。如果不是你本人操作，请修改密码并联系客服。
+`},
 		accounts.AccountDeletedMail: {Subject: "你的 {{.AppName}} 账号已删除", Text: `你好，
 
 按照你的请求，你的 {{.AppName}} 账号已删除。

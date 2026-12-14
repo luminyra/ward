@@ -67,6 +67,9 @@ type Session struct {
 	// signOnID is the sign-on a session of an app was started from, or zero.
 	signOn   bool
 	signOnID uuid.UUID
+	// authenticatedAt is when the user signed in, for a session started later
+	// from a sign-on, or zero.
+	authenticatedAt time.Time
 }
 
 // EndReason says why a session ended.
@@ -219,6 +222,19 @@ func (s *Session) IsSignOn() bool { return s.signOn }
 // StartFrom records the sign-on that the session, new or restored, was
 // started from.
 func (s *Session) StartFrom(signOnID uuid.UUID) { s.signOnID = signOnID }
+
+// AuthenticatedOn records that the user signed in at t, before the session,
+// new or restored, started: at the sign-on it was started from.
+func (s *Session) AuthenticatedOn(t time.Time) { s.authenticatedAt = t }
+
+// AuthenticatedAt is when the user signed in: when the session started,
+// unless a sign-on of earlier gave it without asking them.
+func (s *Session) AuthenticatedAt() time.Time {
+	if s.authenticatedAt.IsZero() {
+		return s.createdAt
+	}
+	return s.authenticatedAt
+}
 
 // SignOnID is the sign-on the session was started from, or zero.
 func (s *Session) SignOnID() uuid.UUID { return s.signOnID }

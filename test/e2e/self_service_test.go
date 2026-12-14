@@ -258,7 +258,7 @@ func TestOperatorManagesUsersAndApps(t *testing.T) {
 
 	// The app words an email itself.
 	templates := "/v1/apps/" + appID + "/mailTemplates"
-	if r := c.do("GET", templates, admin(), ""); r.status != http.StatusOK || len(r.body["templates"].([]any)) != 14 {
+	if r := c.do("GET", templates, admin(), ""); r.status != http.StatusOK || len(r.body["templates"].([]any)) != 16 {
 		t.Fatalf("templates: %d %v", r.status, r.body)
 	}
 	if r := c.do("POST", templates+"/verify_email:set", admin(), `{"subject":"欢迎","text":"没有链接"}`); r.status != http.StatusBadRequest {

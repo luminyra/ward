@@ -93,6 +93,10 @@ const (
 	FactorsReset   Kind = "factors_reset"
 	PasskeyAdded   Kind = "passkey_added"
 	PasskeyRemoved Kind = "passkey_removed"
+	// IdentityLinked and IdentityRemoved are of the providers that sign in to
+	// the account.
+	IdentityLinked  Kind = "identity_linked"
+	IdentityRemoved Kind = "identity_removed"
 )
 
 // Event is one thing that happened to a user's account. It goes when the

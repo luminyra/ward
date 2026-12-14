@@ -18,8 +18,10 @@ import (
 	"github.com/luminyra/glot"
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/application/codes"
+	"github.com/luminyra/ward/internal/application/federation"
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/identity"
 	"github.com/luminyra/ward/internal/domain/oauth"
 	"github.com/luminyra/ward/internal/domain/passkey"
 	"github.com/luminyra/ward/internal/domain/session"
@@ -43,6 +45,7 @@ const (
 	resetPath     = "/oauth2/reset-password"
 	verifyPath    = "/oauth2/verify-email"
 	confirmPath   = "/oauth2/confirm-email"
+	callbackPath  = "/oauth2/callback"
 )
 
 // maxForm bounds the body of a form post.
@@ -75,6 +78,17 @@ type SignIns interface {
 	Refresh(ctx context.Context, appID uuid.UUID, refreshToken string, options ...sessions.RefreshOption) (sessions.Tokens, error)
 	Logout(ctx context.Context, appID uuid.UUID, refreshToken string) error
 	UserOf(ctx context.Context, accessToken string) (*user.User, uuid.UUID, error)
+	SignInWithIdentity(ctx context.Context, c sessions.IdentityCredentials) (sessions.Tokens, error)
+}
+
+// Federation runs the sign-ins with other providers; see federation.Service.
+type Federation interface {
+	Begin(ctx context.Context, start federation.Start) (location, token string, err error)
+	Return(ctx context.Context, token string) (*identity.Flow, error)
+	Identify(ctx context.Context, f *identity.Flow, token string, a federation.Answer) (identity.External, error)
+	Hold(ctx context.Context, f *identity.Flow, e identity.External) (string, error)
+	Held(ctx context.Context, token string) (*identity.Flow, error)
+	Release(ctx context.Context, token string) (*identity.Flow, error)
 }
 
 // Accounts are the use cases of the account pages; see accounts.Service.
@@ -85,6 +99,8 @@ type Accounts interface {
 	VerifyEmail(ctx context.Context, appID uuid.UUID, token string) error
 	ResendVerificationEmail(ctx context.Context, appID uuid.UUID, email string) error
 	ConfirmEmailChange(ctx context.Context, appID uuid.UUID, token string) error
+	LinkIdentity(ctx context.Context, appID, userID uuid.UUID, e identity.External) error
+	Handle(ctx context.Context, userID uuid.UUID) (string, error)
 }
 
 // Hints reads the ID tokens apps send back to say whom they mean.
@@ -101,7 +117,9 @@ type Config struct {
 	Apps     Apps
 	SignIns  SignIns
 	Accounts Accounts
-	Hints    Hints
+	// Federation signs users in with the providers of apps.
+	Federation Federation
+	Hints      Hints
 	// PublicKeys is the JWK Set of every key ward signs with.
 	PublicKeys []byte
 	// Lifetime is how long sessions last at most.
@@ -128,6 +146,10 @@ func New(c Config) (*Provider, error) {
 	}
 	return &Provider{Config: c, issuer: strings.TrimSuffix(c.Issuer, "/"), origin: origin}, nil
 }
+
+// RedirectURI is where providers send browsers back to, which is what an
+// operator registers at each of them.
+func RedirectURI(issuer string) string { return strings.TrimSuffix(issuer, "/") + callbackPath }
 
 // Origin returns the origin of ward's public URL as browsers write it, which
 // is where its login page is.
@@ -166,6 +188,8 @@ func (p *Provider) Handlers() map[string]http.Handler {
 		"POST " + verifyPath:    p.verify,
 		"GET " + confirmPath:    p.linked(confirmPath, confirmView),
 		"POST " + confirmPath:   p.confirmEmail,
+		"GET " + callbackPath:   p.callback,
+		"POST " + callbackPath:  p.postedBack,
 	}
 	apps := map[string]http.HandlerFunc{
 		"POST " + tokenPath:    p.token,

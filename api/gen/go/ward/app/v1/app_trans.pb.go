@@ -30,6 +30,8 @@ func RegisterAppServiceTrans(gw *rest.Gateway, impl AppServiceServer) error {
 			rest.Unary("POST /v1/apps/{app_id}:setPasskeys", client.SetPasskeys, rest.Body("*")),
 			rest.Unary("POST /v1/apps/{app_id}:setRedirectURIs", client.SetRedirectURIs, rest.Body("*")),
 			rest.Unary("POST /v1/apps/{app_id}:setSignIn", client.SetSignIn, rest.Body("*")),
+			rest.Unary("POST /v1/apps/{app_id}:setIdentityProvider", client.SetIdentityProvider, rest.Body("*")),
+			rest.Unary("POST /v1/apps/{app_id}:removeIdentityProvider", client.RemoveIdentityProvider, rest.Body("*")),
 			rest.Unary("POST /v1/apps/{app_id}:rename", client.RenameApp, rest.Body("*")),
 			rest.Unary("POST /v1/apps/{app_id}:delete", client.DeleteApp, rest.Body("*")),
 			rest.Unary("GET /v1/apps/{app_id}/mailTemplates", client.ListMailTemplates),

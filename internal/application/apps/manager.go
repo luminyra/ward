@@ -166,6 +166,18 @@ func (m *Manager) SetPasskeys(ctx context.Context, id uuid.UUID, rpID string, or
 	return m.update(ctx, id, func(a *app.App) error { return a.SetPasskeys(rpID, origins) })
 }
 
+// SetIdentityProvider adds a provider that the app's users may sign in with,
+// or replaces the one of its ID; see app.App.SetProvider.
+func (m *Manager) SetIdentityProvider(ctx context.Context, id uuid.UUID, p app.Provider) (*app.App, error) {
+	return m.update(ctx, id, func(a *app.App) error { return a.SetProvider(p) })
+}
+
+// RemoveIdentityProvider takes a provider away. It fails with
+// app.ErrUnknownProvider.
+func (m *Manager) RemoveIdentityProvider(ctx context.Context, id uuid.UUID, providerID string) (*app.App, error) {
+	return m.update(ctx, id, func(a *app.App) error { return a.RemoveProvider(providerID) })
+}
+
 // SetRedirects sets where ward's login page may send the app's users back; see
 // app.App.SetRedirects. It fails with app.ErrNotFound for an unknown app.
 func (m *Manager) SetRedirects(ctx context.Context, id uuid.UUID, r app.Redirects) (*app.App, error) {

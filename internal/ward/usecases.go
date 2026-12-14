@@ -11,6 +11,7 @@ import (
 	"github.com/luminyra/ward/internal/adapter/breach"
 	"github.com/luminyra/ward/internal/adapter/jwt"
 	"github.com/luminyra/ward/internal/adapter/mail"
+	"github.com/luminyra/ward/internal/adapter/openid"
 	"github.com/luminyra/ward/internal/adapter/password"
 	"github.com/luminyra/ward/internal/adapter/persistence"
 	"github.com/luminyra/ward/internal/adapter/webhook"
@@ -18,6 +19,7 @@ import (
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/application/apps"
 	"github.com/luminyra/ward/internal/application/codes"
+	"github.com/luminyra/ward/internal/application/federation"
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/port/oidc"
@@ -51,6 +53,7 @@ func registerUseCases(c *ioc.Container) {
 
 			Passkeys:          c.Need[*persistence.PasskeyRepository](),
 			PasskeyChallenges: c.Need[*persistence.PasskeyChallengeRepository](),
+			Identities:        c.Need[*persistence.IdentityRepository](),
 
 			Breaches: breaches(c.Need[Config]().Passwords, c.Need[*slog.Logger]()),
 			Pages:    oidc.Pages(c.Need[Config]().Issuer),
@@ -63,18 +66,19 @@ func registerUseCases(c *ioc.Container) {
 	})
 	c.Provide(func(c *ioc.Container) (*accounts.Operator, error) {
 		return &accounts.Operator{
-			Users:    c.Need[*webhook.Users](),
-			Apps:     c.Need[*persistence.AppRepository](),
-			Sessions: c.Need[*webhook.Sessions](),
-			Tokens:   c.Need[*persistence.LinkTokenRepository](),
-			Events:   c.Need[*persistence.EventRepository](),
-			Factors:  c.Need[*persistence.FactorRepository](),
-			Pending:  c.Need[*persistence.PendingRepository](),
-			Passkeys: c.Need[*persistence.PasskeyRepository](),
-			Mailer:   c.Need[*mail.Outbox](),
-			Hashes:   c.Need[*password.Argon2Hasher](),
-			Tx:       c.Need[*cask.DB](),
-			Clock:    c.Need[clock.Clock](),
+			Users:      c.Need[*webhook.Users](),
+			Apps:       c.Need[*persistence.AppRepository](),
+			Sessions:   c.Need[*webhook.Sessions](),
+			Tokens:     c.Need[*persistence.LinkTokenRepository](),
+			Events:     c.Need[*persistence.EventRepository](),
+			Factors:    c.Need[*persistence.FactorRepository](),
+			Pending:    c.Need[*persistence.PendingRepository](),
+			Passkeys:   c.Need[*persistence.PasskeyRepository](),
+			Identities: c.Need[*persistence.IdentityRepository](),
+			Mailer:     c.Need[*mail.Outbox](),
+			Hashes:     c.Need[*password.Argon2Hasher](),
+			Tx:         c.Need[*cask.DB](),
+			Clock:      c.Need[clock.Clock](),
 		}, nil
 	})
 	c.Provide(func(c *ioc.Container) (*sessions.Service, error) {
@@ -109,10 +113,21 @@ func registerUseCases(c *ioc.Container) {
 
 			Passkeys:          c.Need[*persistence.PasskeyRepository](),
 			PasskeyChallenges: c.Need[*persistence.PasskeyChallengeRepository](),
+			Identities:        c.Need[*persistence.IdentityRepository](),
 
 			Tx:     c.Need[*cask.DB](),
 			Policy: session.Policy{Idle: cfg.Tokens.RefreshTTL, Lifetime: cfg.Tokens.SessionTTL, ReuseGrace: cfg.Tokens.RefreshReuseGrace},
 			Clock:  clk,
+		}, nil
+	})
+	c.Provide(func(c *ioc.Container) (*federation.Service, error) {
+		clk := c.Need[clock.Clock]()
+		return &federation.Service{
+			Apps:        c.Need[*persistence.AppRepository](),
+			Flows:       c.Need[*persistence.FlowRepository](),
+			Upstream:    openid.New(clk),
+			RedirectURI: oidc.RedirectURI(c.Need[Config]().Issuer),
+			Clock:       clk,
 		}, nil
 	})
 	c.Provide(func(c *ioc.Container) (*access.Service, error) {

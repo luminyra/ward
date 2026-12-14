@@ -19,25 +19,27 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AppService_CreateApp_FullMethodName         = "/ward.app.v1.AppService/CreateApp"
-	AppService_ListApps_FullMethodName          = "/ward.app.v1.AppService/ListApps"
-	AppService_GetApp_FullMethodName            = "/ward.app.v1.AppService/GetApp"
-	AppService_SetAllowedOrigins_FullMethodName = "/ward.app.v1.AppService/SetAllowedOrigins"
-	AppService_SetEmailLinks_FullMethodName     = "/ward.app.v1.AppService/SetEmailLinks"
-	AppService_SetWebhook_FullMethodName        = "/ward.app.v1.AppService/SetWebhook"
-	AppService_SetLoginPolicy_FullMethodName    = "/ward.app.v1.AppService/SetLoginPolicy"
-	AppService_SetSignUp_FullMethodName         = "/ward.app.v1.AppService/SetSignUp"
-	AppService_SetPasskeys_FullMethodName       = "/ward.app.v1.AppService/SetPasskeys"
-	AppService_SetRedirectURIs_FullMethodName   = "/ward.app.v1.AppService/SetRedirectURIs"
-	AppService_SetSignIn_FullMethodName         = "/ward.app.v1.AppService/SetSignIn"
-	AppService_RenameApp_FullMethodName         = "/ward.app.v1.AppService/RenameApp"
-	AppService_DeleteApp_FullMethodName         = "/ward.app.v1.AppService/DeleteApp"
-	AppService_ListMailTemplates_FullMethodName = "/ward.app.v1.AppService/ListMailTemplates"
-	AppService_SetMailTemplate_FullMethodName   = "/ward.app.v1.AppService/SetMailTemplate"
-	AppService_ResetMailTemplate_FullMethodName = "/ward.app.v1.AppService/ResetMailTemplate"
-	AppService_CreateSecretKey_FullMethodName   = "/ward.app.v1.AppService/CreateSecretKey"
-	AppService_ListSecretKeys_FullMethodName    = "/ward.app.v1.AppService/ListSecretKeys"
-	AppService_RevokeSecretKey_FullMethodName   = "/ward.app.v1.AppService/RevokeSecretKey"
+	AppService_CreateApp_FullMethodName              = "/ward.app.v1.AppService/CreateApp"
+	AppService_ListApps_FullMethodName               = "/ward.app.v1.AppService/ListApps"
+	AppService_GetApp_FullMethodName                 = "/ward.app.v1.AppService/GetApp"
+	AppService_SetAllowedOrigins_FullMethodName      = "/ward.app.v1.AppService/SetAllowedOrigins"
+	AppService_SetEmailLinks_FullMethodName          = "/ward.app.v1.AppService/SetEmailLinks"
+	AppService_SetWebhook_FullMethodName             = "/ward.app.v1.AppService/SetWebhook"
+	AppService_SetLoginPolicy_FullMethodName         = "/ward.app.v1.AppService/SetLoginPolicy"
+	AppService_SetSignUp_FullMethodName              = "/ward.app.v1.AppService/SetSignUp"
+	AppService_SetPasskeys_FullMethodName            = "/ward.app.v1.AppService/SetPasskeys"
+	AppService_SetRedirectURIs_FullMethodName        = "/ward.app.v1.AppService/SetRedirectURIs"
+	AppService_SetSignIn_FullMethodName              = "/ward.app.v1.AppService/SetSignIn"
+	AppService_SetIdentityProvider_FullMethodName    = "/ward.app.v1.AppService/SetIdentityProvider"
+	AppService_RemoveIdentityProvider_FullMethodName = "/ward.app.v1.AppService/RemoveIdentityProvider"
+	AppService_RenameApp_FullMethodName              = "/ward.app.v1.AppService/RenameApp"
+	AppService_DeleteApp_FullMethodName              = "/ward.app.v1.AppService/DeleteApp"
+	AppService_ListMailTemplates_FullMethodName      = "/ward.app.v1.AppService/ListMailTemplates"
+	AppService_SetMailTemplate_FullMethodName        = "/ward.app.v1.AppService/SetMailTemplate"
+	AppService_ResetMailTemplate_FullMethodName      = "/ward.app.v1.AppService/ResetMailTemplate"
+	AppService_CreateSecretKey_FullMethodName        = "/ward.app.v1.AppService/CreateSecretKey"
+	AppService_ListSecretKeys_FullMethodName         = "/ward.app.v1.AppService/ListSecretKeys"
+	AppService_RevokeSecretKey_FullMethodName        = "/ward.app.v1.AppService/RevokeSecretKey"
 )
 
 // AppServiceClient is the client API for AppService service.
@@ -104,6 +106,15 @@ type AppServiceClient interface {
 	// alone by default. Turning code on also makes accounts for new addresses
 	// and numbers of the kinds the app signs up.
 	SetSignIn(ctx context.Context, in *SetSignInRequest, opts ...grpc.CallOption) (*App, error)
+	// SetIdentityProvider lets users sign in to the app at its login page with
+	// an OpenID Provider, such as Google or Apple, or replaces the one of the
+	// same ID. Register <issuer>/oauth2/callback, of ward's issuer, as the
+	// redirect URI at the provider.
+	SetIdentityProvider(ctx context.Context, in *SetIdentityProviderRequest, opts ...grpc.CallOption) (*App, error)
+	// RemoveIdentityProvider stops users signing in with a provider. The
+	// accounts stay, and so do their connections, which work again if the
+	// provider is added back. It fails with IDENTITY_PROVIDER_NOT_FOUND.
+	RemoveIdentityProvider(ctx context.Context, in *RemoveIdentityProviderRequest, opts ...grpc.CallOption) (*App, error)
 	// RenameApp changes the name that emails show.
 	RenameApp(ctx context.Context, in *RenameAppRequest, opts ...grpc.CallOption) (*App, error)
 	// DeleteApp removes the app with its sessions and keys for good, and with
@@ -240,6 +251,26 @@ func (c *appServiceClient) SetSignIn(ctx context.Context, in *SetSignInRequest, 
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(App)
 	err := c.cc.Invoke(ctx, AppService_SetSignIn_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *appServiceClient) SetIdentityProvider(ctx context.Context, in *SetIdentityProviderRequest, opts ...grpc.CallOption) (*App, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(App)
+	err := c.cc.Invoke(ctx, AppService_SetIdentityProvider_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *appServiceClient) RemoveIdentityProvider(ctx context.Context, in *RemoveIdentityProviderRequest, opts ...grpc.CallOption) (*App, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(App)
+	err := c.cc.Invoke(ctx, AppService_RemoveIdentityProvider_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -390,6 +421,15 @@ type AppServiceServer interface {
 	// alone by default. Turning code on also makes accounts for new addresses
 	// and numbers of the kinds the app signs up.
 	SetSignIn(context.Context, *SetSignInRequest) (*App, error)
+	// SetIdentityProvider lets users sign in to the app at its login page with
+	// an OpenID Provider, such as Google or Apple, or replaces the one of the
+	// same ID. Register <issuer>/oauth2/callback, of ward's issuer, as the
+	// redirect URI at the provider.
+	SetIdentityProvider(context.Context, *SetIdentityProviderRequest) (*App, error)
+	// RemoveIdentityProvider stops users signing in with a provider. The
+	// accounts stay, and so do their connections, which work again if the
+	// provider is added back. It fails with IDENTITY_PROVIDER_NOT_FOUND.
+	RemoveIdentityProvider(context.Context, *RemoveIdentityProviderRequest) (*App, error)
 	// RenameApp changes the name that emails show.
 	RenameApp(context.Context, *RenameAppRequest) (*App, error)
 	// DeleteApp removes the app with its sessions and keys for good, and with
@@ -454,6 +494,12 @@ func (UnimplementedAppServiceServer) SetRedirectURIs(context.Context, *SetRedire
 }
 func (UnimplementedAppServiceServer) SetSignIn(context.Context, *SetSignInRequest) (*App, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetSignIn not implemented")
+}
+func (UnimplementedAppServiceServer) SetIdentityProvider(context.Context, *SetIdentityProviderRequest) (*App, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetIdentityProvider not implemented")
+}
+func (UnimplementedAppServiceServer) RemoveIdentityProvider(context.Context, *RemoveIdentityProviderRequest) (*App, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RemoveIdentityProvider not implemented")
 }
 func (UnimplementedAppServiceServer) RenameApp(context.Context, *RenameAppRequest) (*App, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RenameApp not implemented")
@@ -698,6 +744,42 @@ func _AppService_SetSignIn_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AppService_SetIdentityProvider_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetIdentityProviderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AppServiceServer).SetIdentityProvider(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AppService_SetIdentityProvider_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AppServiceServer).SetIdentityProvider(ctx, req.(*SetIdentityProviderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AppService_RemoveIdentityProvider_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RemoveIdentityProviderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AppServiceServer).RemoveIdentityProvider(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AppService_RemoveIdentityProvider_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AppServiceServer).RemoveIdentityProvider(ctx, req.(*RemoveIdentityProviderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AppService_RenameApp_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RenameAppRequest)
 	if err := dec(in); err != nil {
@@ -892,6 +974,14 @@ var AppService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetSignIn",
 			Handler:    _AppService_SetSignIn_Handler,
+		},
+		{
+			MethodName: "SetIdentityProvider",
+			Handler:    _AppService_SetIdentityProvider_Handler,
+		},
+		{
+			MethodName: "RemoveIdentityProvider",
+			Handler:    _AppService_RemoveIdentityProvider_Handler,
 		},
 		{
 			MethodName: "RenameApp",

@@ -78,6 +78,11 @@ func (p *Provider) parse(ctx context.Context, q url.Values) (*request, *refusal,
 	case len(r.prompt) > 1 && slices.Contains(r.prompt, "none"):
 		return r, &refusal{"invalid_request", "prompt=none must be alone."}, nil
 	}
+	if q.Has("link") {
+		if _, ok := a.Provider(q.Get("link")); !ok || slices.Contains(r.prompt, "none") {
+			return r, &refusal{"invalid_request", "link must name an identity provider of the app, without prompt=none."}, nil
+		}
+	}
 	if q.Has("max_age") {
 		seconds, err := strconv.ParseUint(q.Get("max_age"), 10, 31)
 		if err != nil {
@@ -96,6 +101,12 @@ func (p *Provider) parse(ctx context.Context, q url.Values) (*request, *refusal,
 		r.subject = who.UserID
 	}
 	return r, nil, nil
+}
+
+// expects reports whether the request may connect a provider to the user: one
+// with a hint connects to that account alone.
+func (r *request) expects(userID uuid.UUID) bool {
+	return !r.query.Has("link") || r.subject == (uuid.UUID{}) || r.subject == userID
 }
 
 // plain reports whether s is short enough, and text that can be stored.
@@ -161,12 +172,15 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case signOn == nil || slices.Contains(req.prompt, "login") || slices.Contains(req.prompt, "select_account") ||
 		req.maxAge >= 0 && p.Clock.Now().Sub(signOn.CreatedAt()) > req.maxAge ||
-		req.subject != (uuid.UUID{}) && req.subject != signOn.UserID():
+		req.subject != (uuid.UUID{}) && req.subject != signOn.UserID() ||
+		req.query.Has("link") && !p.recent(signOn):
 		if slices.Contains(req.prompt, "none") {
 			p.refuse(w, req, refusal{"login_required", "The user is not signed in."})
 			return
 		}
 		seeOther(w, p.issuer+loginPath+"?"+req.query.Encode())
+	case req.query.Has("link"):
+		p.askToConnect(w, r, req, signOn.UserID())
 	default:
 		code, err := p.SignIns.Authorize(r.Context(), signOn, sessions.Authorization{
 			AppID: req.app.ID(), RedirectURI: req.redirectURI, Challenge: req.challenge, Nonce: req.nonce, Scopes: req.scopes,
@@ -181,11 +195,12 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 
 // signedIn returns the authorization request to make again once the browser
 // has signed on, which has then done what prompt, max_age and a hint of
-// another user ask.
+// another user ask. A hint stays with link, which connects to that account
+// alone.
 func (p *Provider) signedIn(req *request) string {
 	q := url.Values{}
 	for key, values := range req.query {
-		if key != "prompt" && key != "max_age" && key != "id_token_hint" {
+		if key != "prompt" && key != "max_age" && (key != "id_token_hint" || req.query.Has("link")) {
 			q[key] = values
 		}
 	}

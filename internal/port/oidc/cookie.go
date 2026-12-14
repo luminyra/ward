@@ -12,7 +12,12 @@ import (
 // token of its session. Lax keeps it out of other sites' posts and frames,
 // and __Host- keeps a subdomain from setting it.
 func (p *Provider) cookie(a *app.App, value string, maxAge int) *http.Cookie {
-	name, secure := "ward_sso_"+a.PoolID().String(), strings.HasPrefix(p.origin, "https://")
+	return p.named("ward_sso_"+a.PoolID().String(), value, maxAge)
+}
+
+// named is a cookie of ward's own pages, which no script reads.
+func (p *Provider) named(name, value string, maxAge int) *http.Cookie {
+	secure := strings.HasPrefix(p.origin, "https://")
 	if secure {
 		name = "__Host-" + name
 	}

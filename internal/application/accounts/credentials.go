@@ -56,9 +56,10 @@ func (s *Service) ChangePassword(ctx context.Context, who session.Identity, c Pa
 	})
 }
 
-// recentSignIn is how lately a user without a password must have signed in to
-// do what otherwise takes the password.
-const recentSignIn = 10 * time.Minute
+// RecentSignIn is how lately a user without a password must have signed in to
+// do what otherwise takes the password, and any user to connect a provider on
+// ward's pages.
+const RecentSignIn = 10 * time.Minute
 
 // passwordGiven reports the field a user with a password left empty.
 func passwordGiven(u *user.User, field, password string) error {
@@ -82,7 +83,7 @@ func (s *Service) confirm(ctx context.Context, who session.Identity, u *user.Use
 	if err != nil {
 		return err
 	}
-	if s.Clock.Now().Sub(signedIn.CreatedAt()) > recentSignIn {
+	if s.Clock.Now().Sub(signedIn.AuthenticatedAt()) > RecentSignIn {
 		return session.ErrReauthenticate
 	}
 	return nil

@@ -12,6 +12,7 @@ An app builds its own screens and calls ward over gRPC or HTTP/JSON, from the br
 - **Two-factor authentication.** Users turn on an authenticator app, and sign-ins then ask for its code, or one of the recovery codes that stand in for it.
 - **Passkeys.** Users sign in with their device's fingerprint, face or PIN, with no password to type or to steal.
 - **Single sign-on.** ward is an OpenID Provider: apps send users to its login page with the authorization code flow and PKCE, and a user signed in once is signed in to every app of the pool.
+- **Google, Apple and others.** ward's login page also signs users in with any OpenID Provider an app names.
 - **Organizations and roles.** Your backend says which roles a user has in an app and in organizations such as your customers, and access tokens carry them. What a role allows stays your business.
 - **Browser or backend.** A browser names its app in a header and is held to the app's allowed origins. A backend authenticates with the app's secret key.
 - **Refresh tokens that rotate.** Each refresh issues a new token. Replaying a used one ends the session, unless it was replaced within the last `tokens.refresh_reuse_grace`, 10 seconds by default, as when a response was lost or two tabs refreshed at once. Browsers keep the token in an `HttpOnly` cookie that page scripts cannot read.
@@ -39,7 +40,7 @@ An app builds its own screens and calls ward over gRPC or HTTP/JSON, from the br
 
 ward suits a handful of apps run by one owner that need user accounts without each app storing passwords or sending codes. Apps whose pages call ward's API must be served from subdomains of one site, such as `app.example.com` and `shop.example.com` next to ward at `auth.example.com`, because browsers send the cookie that keeps them signed in only to same-site requests. Apps that [sign users in at ward](#signing-in-at-ward) may be anywhere.
 
-ward does not provide social login or consent screens for third-party apps, and it records who has which role without deciding what a role allows. If you need those, use a full identity provider such as Keycloak, Zitadel or Ory.
+ward does not show consent screens for third-party apps, and it records who has which role without deciding what a role allows. If you need those, use a full identity provider such as Keycloak, Zitadel or Ory.
 
 ## Quick start
 
@@ -89,7 +90,7 @@ The **operator** holds the `admin_token` and manages apps and their users throug
 - the browser origins allowed to call ward for it
 - the pages that ward's emails link to: one to verify an address, one to reset a password and one to confirm a new address. for a page that is not set, an app that [signs its users in at ward](#signing-in-at-ward) gets ward's own, and any other sends no such link and, without the last one, cannot change addresses
 - optionally a webhook, where its backend hears of changes to its users and of ended sessions
-- optionally redirect URIs, which let it sign users in at [ward's login page](#signing-in-at-ward)
+- optionally redirect URIs, which let it sign users in at [ward's login page](#signing-in-at-ward), and the [providers](#google-apple-and-other-providers) offered there
 - a login policy, which says what a sign-in on another device does to the user's other sessions
 - any number of secret keys for its backend
 
@@ -203,7 +204,7 @@ if (tokens.secondFactor) { // { challengeId, methods: ["totp", "recovery_code"],
 - **The device and the login policy** are those of the first call; the policy applies when the sign-in finishes, and a sign-in it refuses costs no code.
 - **It stays on** through a password change or reset, so a mailbox alone does not open the account. One exception: the first one-time code entered for an account on which nothing was ever proven removes it with the password, as [whoever set them](#signing-in-with-codes) may not own the address; an account like that cannot turn it on in the first place.
 - **Managing it.** `GET /v1/me/factors` says whether it is on and how many recovery codes are left, `POST /v1/me:regenerateRecoveryCodes` replaces them, and `POST /v1/me:disableTotp` turns it off. The last two, and `enrollTotp`, take the password. Turning it on and off, the operator's reset included, is mailed to the account's address, if it has one.
-- **Lost both.** The operator turns it off with `POST /v1/apps/{app_id}/users/{user_id}:resetFactors`, after checking by other means who is asking.
+- **Lost both.** The operator turns it off with `POST /v1/apps/{app_id}/users/{user_id}:resetFactors`, after checking by other means who is asking. It also removes the account's passkeys and disconnects its [providers](#google-apple-and-other-providers), so that nothing another added stays.
 - **Shared pools** share the second factor, as they share the password.
 
 ## Passkeys
@@ -242,7 +243,7 @@ Android apps hand `options` to Credential Manager as JSON, and send back the JSO
 - **Keys** are ES256, EdDSA or RS256 of 2048 to 4096 bits.
 - **Each challenge** takes one answer within five minutes. What fails says `INVALID_PASSKEY`; ward's log says why, such as an origin that is not one of the app's.
 - **The domain** is what a passkey belongs to. Apps that share a pool and a domain take each other's. Passkeys of a domain that you change away from stay, unused until you set it again.
-- **Lost devices.** `:resetFactors` removes an account's passkeys along with its second factor.
+- **Lost devices.** `:resetFactors` removes an account's passkeys, along with its second factor and connected providers.
 
 ## Signing in at ward
 
@@ -271,6 +272,36 @@ Then give any OpenID Connect library the `issuer`, the `client_id` and one of th
 - **Limits.** A token request with a right secret key is not limited by address; others, and the pages, count against the address as `rate_limits.client_ip` says.
 - **Signing out.** Revoking or `sessions:logout` ends one app's session and keeps the browser signed on, so its next request is granted without asking. `/oauth2/logout` ends the sign-on and every session started from it, in every app, which hear of it by webhook; the same user signing in again in the browser keeps the earlier sessions in that group, and another user signing in there signs them out. With an `id_token_hint`, the sessions that came with that ID token end even after the sign-on has lapsed. ward asks the user first unless the app sends the ID token of the signed-in user. A password change or reset, a disabled account or revoking the sign-on among the user's sessions end it too.
 - **Tokens.** The ID token is for the app to read. It has `sub`, `sid`, `nonce`, `auth_time`, the user's `roles` in the app and, as the scopes `email`, `profile` and `phone` ask, the user's identifiers and name. It is signed with keys of its own, derived from `tokens.signing_keys` and published at `/oauth2/jwks.json` with those of access tokens, so that it never passes for an access token at ward or with the keys of `/.well-known/jwks.json`. The scopes do not limit the access token or `userinfo`, which answer as `/v1/me` does: register only apps you trust with their users' accounts.
+
+### Google, Apple and other providers
+
+The login page can also sign users in with other OpenID Providers, at most 8 for an app. Register a client with the provider, with `<issuer>/oauth2/callback`, of ward's issuer, as its redirect URI, and tell ward:
+
+```sh
+curl -s "${admin[@]}" "$base/v1/apps/${app}:setIdentityProvider" -d '{
+  "provider": {"id": "google", "name": "Google", "issuer": "https://accounts.google.com", "clientId": "…"},
+  "clientSecret": "…"
+}'
+```
+
+Sign in with Apple takes a secret that ward signs itself, so give the key Apple made in place of one:
+
+```sh
+curl -s "${admin[@]}" "$base/v1/apps/${app}:setIdentityProvider" -d '{
+  "provider": {"id": "apple", "name": "Apple", "issuer": "https://appleid.apple.com", "clientId": "com.example.web"},
+  "teamId": "…", "keyId": "…", "privateKey": "-----BEGIN PRIVATE KEY-----\n…"
+}'
+```
+
+Setting a provider again with the same `id` replaces it, and `:removeIdentityProvider` with a `providerId` takes it away, keeping what users connected for when it is set again. ward reaches each provider over HTTPS, finds its endpoints and keys through discovery, and keeps its secret or key as it is, since it must use it. Providers that speak no OpenID Connect, such as GitHub and WeChat, are not supported.
+
+- **Who signs in.** ward knows a person by the provider's issuer and subject, within a pool. It asks a user with [two-factor authentication](#two-factor-authentication) for the code, as after a password.
+- **New users** get an account with their verified email address and name, without a password, in an app that signs up email addresses. A provider whose ID tokens do not say `email_verified` makes none.
+- **An address with an account** is not joined to it on the provider's word. The page asks the user to sign in to it as before, once, then asks whether to connect, naming both. It asks the same when the provider vouches for no address, or the app signs up none. Nothing is connected without that yes.
+- **Connecting from settings.** Send a signed-in user to the authorization endpoint with `link=google`, and ward asks whether to connect, then returns them to the app. It asks for a sign-in first if theirs is more than 10 minutes old, and makes no account on the way, by code or with a provider. Any of the app's ways to sign in serves, the one being connected included for those who have it already. With an `id_token_hint`, only the account it names is asked. The redirect back does not say what the user chose: list the account's connections to see.
+- **At the provider**, ward asks it to have the user pick an account (`prompt=select_account`), and when connecting to sign them in again (`prompt=login`) if its discovery document lists that. Most providers do not say, and may answer from the session their user has there, so the 10 minutes above are about ward's sign-in, not theirs.
+- **Accounts that may not be their maker's** connect nothing, as with [an authenticator](#two-factor-authentication): an unverified address must be verified first.
+- **Managing them.** `GET /v1/me/identities` lists what is connected, at most 10, and `POST /v1/me/identities/{identity_id}:delete` disconnects one. Both changes are mailed to the account's address, if it has one. Like passkeys, connections stay through a password change or reset. An account that another may have used is cleared of them by the operator's [`:resetFactors`](#two-factor-authentication).
 
 ## Calling ward from a browser
 
@@ -386,7 +417,7 @@ Unlike your API, which verifies a token on its own, ward also checks that the to
 
 A wrong password on any of these counts against the same per-account limit as a failed sign-in.
 
-**Security events.** `GET /v1/me/events` lists what happened to the account, newest first, with the time, address and User-Agent: `registered`, `email_verified`, `signed_in`, `sign_in_failed`, `sign_in_rejected`, `signed_out`, `token_reused`, `password_rejected`, `password_changed`, `password_reset`, `email_change_requested`, `email_changed`, `username_changed`, `phone_changed`, `password_removed`, `session_revoked`, `sessions_revoked`, `totp_enabled`, `totp_disabled`, `recovery_codes_regenerated`, `recovery_code_used`, `factor_rejected`, `passkey_added`, `passkey_removed`, `factors_reset`, `created`, `disabled` and `enabled`. The last four are the operator's doing and carry no address or User-Agent. The operator reads the same list at `GET /v1/apps/{app_id}/users/{user_id}/events`. Events are kept for `events.retention`, 90 days by default, and go with the account.
+**Security events.** `GET /v1/me/events` lists what happened to the account, newest first, with the time, address and User-Agent: `registered`, `email_verified`, `signed_in`, `sign_in_failed`, `sign_in_rejected`, `signed_out`, `token_reused`, `password_rejected`, `password_changed`, `password_reset`, `email_change_requested`, `email_changed`, `username_changed`, `phone_changed`, `password_removed`, `session_revoked`, `sessions_revoked`, `totp_enabled`, `totp_disabled`, `recovery_codes_regenerated`, `recovery_code_used`, `factor_rejected`, `passkey_added`, `passkey_removed`, `identity_linked`, `identity_removed`, `factors_reset`, `created`, `disabled` and `enabled`. The last four are the operator's doing and carry no address or User-Agent. The operator reads the same list at `GET /v1/apps/{app_id}/users/{user_id}/events`. Events are kept for `events.retention`, 90 days by default, and go with the account.
 
 The address and User-Agent are what was reported, and are not proof of anything. For a backend that calls with its secret key they come from `X-Ward-Client-IP` and `X-Ward-Client-User-Agent`; send both. A backend that calls `/v1/me` with a user's access token is recorded as itself: ward ignores those headers there.
 
@@ -590,7 +621,7 @@ curl -s "${admin[@]}" -d '{"subject":"欢迎加入 {{.AppName}}","text":"请打�
   "$base/v1/apps/${app}/mailTemplates/verify_email:set"
 ```
 
-The list gives each email as the app sends it now, with `custom` set on the replaced ones, so ward's own wording is there to start from. `:reset` returns to it. The emails are `verify_email`, `account_exists`, `reset_password`, `password_changed`, `change_email`, `email_change_requested`, `email_changed`, `account_deleted`, `verification_code`, `phone_changed`, `two_factor_enabled`, `two_factor_disabled`, `passkey_added` and `passkey_removed`.
+The list gives each email as the app sends it now, with `custom` set on the replaced ones, so ward's own wording is there to start from. `:reset` returns to it. The emails are `verify_email`, `account_exists`, `reset_password`, `password_changed`, `change_email`, `email_change_requested`, `email_changed`, `account_deleted`, `verification_code`, `phone_changed`, `two_factor_enabled`, `two_factor_disabled`, `passkey_added`, `passkey_removed`, `identity_linked` and `identity_removed`.
 
 A subject, of at most 200 characters, and a text, of at most 10,000, are plain text with these placeholders:
 
@@ -651,6 +682,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/me:regenerateRecoveryCodes` | Signed-in user | Replace the recovery codes. |
 | `POST /v1/me:beginPasskeyRegistration`, `POST /v1/me/passkeys` | Signed-in user | Add a passkey. |
 | `GET /v1/me/passkeys`, `POST /v1/me/passkeys/{passkey_id}:delete` | Signed-in user | List and remove passkeys. |
+| `GET /v1/me/identities`, `POST /v1/me/identities/{identity_id}:delete` | Signed-in user | List and disconnect [providers](#google-apple-and-other-providers). |
 | `POST /v1/me:delete` | Signed-in user | Delete their account. |
 | `GET /v1/me/organizations` | Signed-in user | List the organizations they belong to. |
 | `GET /v1/me/sessions` | Signed-in user | List their open sessions. |
@@ -662,12 +694,13 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/apps/{app_id}/users` | Operator | Create a user, such as one moved from another system. |
 | `GET /v1/apps/{app_id}/users`, `GET /v1/apps/{app_id}/users/{user_id}` | Operator | List and read an app's users. |
 | `POST /v1/apps/{app_id}/users/{user_id}:disable`, `:enable`, `:delete` | Operator | Disable, enable or delete a user. |
-| `POST /v1/apps/{app_id}/users/{user_id}:resetFactors` | Operator | Turn off a user's two-factor authentication and remove their passkeys. |
+| `POST /v1/apps/{app_id}/users/{user_id}:resetFactors` | Operator | Turn off a user's two-factor authentication, remove their passkeys and disconnect their providers. |
 | `GET /v1/apps/{app_id}/users/{user_id}/events` | Operator | List a user's security events. |
 | `POST /v1/apps/{app_id}:setSignUp` | Operator | Set which identifiers new users sign up with. |
 | `POST /v1/apps/{app_id}:setSignIn` | Operator | Set whether users sign in by password, code or either. |
 | `POST /v1/apps/{app_id}:setPasskeys` | Operator | Set the domain of an app's passkeys, or turn them off. |
 | `POST /v1/apps/{app_id}:setRedirectURIs` | Operator | Set where ward's login page may send the app's users back. |
+| `POST /v1/apps/{app_id}:setIdentityProvider`, `:removeIdentityProvider` | Operator | Offer a provider such as Google on the login page, or stop. |
 | `POST /v1/apps/{app_id}:setAllowedOrigins` | Operator | Set the browser origins of an app. |
 | `POST /v1/apps/{app_id}:setEmailLinks` | Operator | Set the pages that emails link to. |
 | `POST /v1/apps/{app_id}:setWebhook` | Operator | Set where changes to the app's users and ended sessions are posted. |
@@ -696,6 +729,8 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 400 | `NOT_A_MEMBER` | The user is not in the organization. |
 | 400 | `INVALID_PASSKEY` | The device's answer came too late or twice, does not fit what was asked, names a passkey that ward does not know, or the account may not be used. |
 | 400 | `PASSKEY_LIMIT` | The account has as many passkeys as it may. |
+| 400 | `IDENTITY_LIMIT` | The account has as many connected providers as it may. |
+| 400 | `IDENTITY_REFUSED` | A provider did not confirm who signed in; ward's log says why. |
 | 400 | `TEXTS_UNAVAILABLE` | ward has no SMS endpoint to text a code with. |
 | 400 | `REAUTHENTICATION_REQUIRED` | An account without a password must have signed in within 10 minutes to make this change. |
 | 401 | `INVALID_LOGIN` | Wrong identifier or password, or a disabled account. |
@@ -705,12 +740,14 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 401 | `INVALID_ACCESS_TOKEN` | The access token is not ward's or has expired, its session ended, or the account may not be used. |
 | 401 | `INVALID_CREDENTIALS` | A method needs a credential that is missing, or the bearer token is not a valid secret key or admin token. |
 | 403 | `ORIGIN_NOT_ALLOWED`, `CREDENTIAL_NOT_ALLOWED`, or none | A browser's origin is not one of the app's, it sent a credential that is not a user's access token, or the caller may not use the method. |
-| 404 | `APP_NOT_FOUND`, `SECRET_KEY_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND`, `PASSKEY_NOT_FOUND`, `MAIL_TEMPLATE_NOT_FOUND`, `ORGANIZATION_NOT_FOUND` | The request names something that does not exist, or is not the caller's. |
+| 404 | `APP_NOT_FOUND`, `SECRET_KEY_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND`, `PASSKEY_NOT_FOUND`, `MAIL_TEMPLATE_NOT_FOUND`, `ORGANIZATION_NOT_FOUND`, `IDENTITY_NOT_FOUND`, `IDENTITY_PROVIDER_NOT_FOUND` | The request names something that does not exist, or is not the caller's. |
 | 409 | `USERNAME_TAKEN` | The username of a sign-up, a new name or a created user has an account. |
 | 409 | `EMAIL_TAKEN`, `PHONE_TAKEN` | The operator created a user whose address or number has an account. |
 | 409 | `PASSKEY_EXISTS` | The device's passkey is registered already. |
+| 409 | `IDENTITY_TAKEN` | The provider's account is connected to another user. |
 | 409 | `ALREADY_SIGNED_IN` | The app's login policy refuses a second device of the platform. |
 | 429 | `RATE_LIMITED` | Too many requests. Try again later. |
+| 503 | `IDENTITY_PROVIDER_UNAVAILABLE` | A provider cannot be reached, or its discovery document cannot be used. |
 
 ward limits each client address to 60 requests a minute after a burst of 30, or each user instead for calls to `/v1/me`; sign-in attempts to 10 an hour per account, mail and codes to 3 in 36 minutes per address or number, entries of codes to 10 a day per address or number, and of second factors to 20 a day per account. [Texts](#signing-in-with-codes) have limits of their own. The limits per account are counted in the database, so they hold however many instances run; each instance counts client addresses on its own.
 

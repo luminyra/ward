@@ -31,8 +31,22 @@ type view struct {
 	// SignUpURL and ForgotURL lead to the pages of those, and BackURL to the
 	// login page; each is "" when there is none to offer.
 	SignUpURL, ForgotURL, BackURL string
+	// ContinueURL leads on to the app.
+	ContinueURL string
 	// IdentifierLabel is the key of what to sign up with.
 	IdentifierLabel string
+	// Providers are those the app signs in with, and Linking is who waits to be
+	// linked to the account signed in to, if anyone.
+	Providers []choice
+	Linking   *linking
+	// Provider names the one a page asks about, or the one the user signs in in
+	// order to connect.
+	Provider choice
+	// UserID is the account that a question about connecting names, and Held
+	// the identity that waits which it asks about, or nil when the user is yet
+	// to choose one.
+	UserID string
+	Held   *heldIdentity
 	// Token is that of an email's link.
 	Token string
 	// Message says something, and Error that something went wrong.
@@ -42,6 +56,21 @@ type view struct {
 	// script; render sets both.
 	L     *glot.Localizer
 	Nonce string
+}
+
+// choice is a provider to sign in with.
+type choice struct{ ID, Name string }
+
+// linking is an identity that waits for its account: whose, and the address
+// its provider gave.
+type linking struct{ ID, Name, Email string }
+
+// heldIdentity is what a question says of the identity that waits, and the
+// mark its answer comes back with.
+type heldIdentity struct {
+	Mark, Email, Name string
+	// Verified reports that the provider vouches for Email.
+	Verified bool
 }
 
 // The other pages, besides the steps of signing in.
@@ -54,6 +83,7 @@ const (
 	stepVerify  = "verify"
 	stepResend  = "resend"
 	stepConfirm = "confirm_email"
+	stepConnect = "connect"
 )
 
 // render writes a page that nothing but itself may script, style, frame or

@@ -60,7 +60,7 @@ func (p *Provider) signUpView(w http.ResponseWriter, r *http.Request) (*request,
 	if req == nil {
 		return nil, view{}
 	}
-	if !signsUp(req.app) {
+	if !signsUp(req.app) || req.query.Has("link") {
 		p.errorPage(w, r, http.StatusBadRequest, "page/invalid_request")
 		return nil, view{}
 	}
@@ -72,10 +72,13 @@ func (p *Provider) signUpView(w http.ResponseWriter, r *http.Request) (*request,
 		label = "page/username"
 	}
 	query := "?" + req.query.Encode()
-	return req, view{
+	v := view{
 		Step: stepSignUp, Title: "page/sign_up_title", App: req.app.Name(), IdentifierLabel: label,
 		Action: p.issuer + signUpPath + query, BackURL: p.issuer + loginPath + query,
 	}
+	// Signing up signs on as signing in does, which links who waits.
+	v.Linking = p.waiting(r, req.app)
+	return req, v
 }
 
 func (p *Provider) signUpPage(w http.ResponseWriter, r *http.Request) {
@@ -121,7 +124,7 @@ func (p *Provider) signUp(w http.ResponseWriter, r *http.Request) {
 		AppID: req.app.ID(), Identifier: v.Identifier, Password: password,
 	})
 	if err != nil {
-		login := p.newView(req)
+		login := p.newView(r, req)
 		login.Identifier = v.Identifier
 		p.renderError(w, r, login, err)
 		return

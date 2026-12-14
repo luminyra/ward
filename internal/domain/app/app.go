@@ -26,6 +26,7 @@ type App struct {
 	loginPolicy    session.LoginPolicy
 	passkeys       Passkeys
 	redirects      Redirects
+	providers      []Provider
 	createdAt      time.Time
 }
 

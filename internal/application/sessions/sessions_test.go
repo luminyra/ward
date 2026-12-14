@@ -16,6 +16,7 @@ import (
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/factor/factortest"
+	"github.com/luminyra/ward/internal/domain/identity/identitytest"
 	"github.com/luminyra/ward/internal/domain/org"
 	"github.com/luminyra/ward/internal/domain/passkey/passkeytest"
 	"github.com/luminyra/ward/internal/domain/session"
@@ -35,6 +36,11 @@ var (
 type users map[uuid.UUID]*user.User
 
 func (r users) Add(_ context.Context, u *user.User) error {
+	for _, have := range r {
+		if have.PoolID() == u.PoolID() && !u.Email().IsZero() && have.Email() == u.Email() {
+			return user.ErrEmailTaken
+		}
+	}
 	r[u.ID()] = u
 	return nil
 }
@@ -387,13 +393,14 @@ type fixture struct {
 	history  *history
 	factors  *factortest.Memory
 	passkeys *passkeytest.Memory
+	links    *identitytest.Memory
 	grants   *grants
 	issued   *sessions.AccessToken
 	service  *sessions.Service
 }
 
 func setup(at time.Time) *fixture {
-	f := &fixture{users: users{}, sessions: &repo{byToken: map[[sha256.Size]byte]*session.Session{}, replaced: map[[sha256.Size]byte]time.Time{}}, hasher: &hasher{}, history: &history{}, factors: factortest.New(), passkeys: passkeytest.NewMemory(),
+	f := &fixture{users: users{}, sessions: &repo{byToken: map[[sha256.Size]byte]*session.Session{}, replaced: map[[sha256.Size]byte]time.Time{}}, hasher: &hasher{}, history: &history{}, factors: factortest.New(), passkeys: passkeytest.NewMemory(), links: identitytest.NewMemory(),
 		grants: &grants{app: map[uuid.UUID][]string{}, members: map[[2]uuid.UUID][]string{}}, issued: &sessions.AccessToken{}}
 	f.service = f.serviceWith(policy, clock.Fixed(at))
 	return f
@@ -403,7 +410,7 @@ func setup(at time.Time) *fixture {
 func (f *fixture) serviceWith(p session.Policy, c clock.Clock) *sessions.Service {
 	return &sessions.Service{
 		Users: f.users, Apps: apps{&f.policy}, Sessions: f.sessions, Pushes: &pushes{sessions: f.sessions}, Hasher: f.hasher, Issuer: issuer{last: f.issued}, Roles: f.grants,
-		Events: f.history, Throttle: open{}, Factors: f.factors, Pending: f.factors.Pending(), Guesses: &budgets{}, Passkeys: f.passkeys, PasskeyChallenges: f.passkeys.Challenges(), Tx: f.users, Policy: p, Clock: c,
+		Events: f.history, Throttle: open{}, Factors: f.factors, Pending: f.factors.Pending(), Guesses: &budgets{}, Passkeys: f.passkeys, PasskeyChallenges: f.passkeys.Challenges(), Identities: f.links, Tx: f.users, Policy: p, Clock: c,
 	}
 }
 

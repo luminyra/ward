@@ -22,6 +22,8 @@ type Apps interface {
 	SetLoginPolicy(ctx context.Context, id uuid.UUID, p session.LoginPolicy) (*app.App, error)
 	SetPasskeys(ctx context.Context, id uuid.UUID, rpID string, origins []string) (*app.App, error)
 	SetRedirects(ctx context.Context, id uuid.UUID, r app.Redirects) (*app.App, error)
+	SetIdentityProvider(ctx context.Context, id uuid.UUID, p app.Provider) (*app.App, error)
+	RemoveIdentityProvider(ctx context.Context, id uuid.UUID, providerID string) (*app.App, error)
 	Rename(ctx context.Context, id uuid.UUID, name string) (*app.App, error)
 	SetSignUp(ctx context.Context, id uuid.UUID, kinds []user.Kind) (*app.App, error)
 	SetSignIn(ctx context.Context, id uuid.UUID, methods []app.Method) (*app.App, error)
@@ -174,6 +176,34 @@ func (s *AppServer) SetRedirectURIs(ctx context.Context, req *appv1.SetRedirectU
 		return nil, err
 	}
 	a, err := s.apps.SetRedirects(ctx, id, app.Redirects{URIs: req.GetRedirectUris(), PostLogoutURIs: req.GetPostLogoutRedirectUris()})
+	if err != nil {
+		return nil, err
+	}
+	return appToProto(a), nil
+}
+
+func (s *AppServer) SetIdentityProvider(ctx context.Context, req *appv1.SetIdentityProviderRequest) (*appv1.App, error) {
+	id, err := app.ParseID(req.GetAppId())
+	if err != nil {
+		return nil, err
+	}
+	a, err := s.apps.SetIdentityProvider(ctx, id, app.Provider{
+		ID: req.GetProvider().GetId(), Name: req.GetProvider().GetName(), Issuer: req.GetProvider().GetIssuer(),
+		ClientID: req.GetProvider().GetClientId(), ClientSecret: req.GetClientSecret(),
+		TeamID: req.GetTeamId(), KeyID: req.GetKeyId(), PrivateKey: req.GetPrivateKey(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return appToProto(a), nil
+}
+
+func (s *AppServer) RemoveIdentityProvider(ctx context.Context, req *appv1.RemoveIdentityProviderRequest) (*appv1.App, error) {
+	id, err := app.ParseID(req.GetAppId())
+	if err != nil {
+		return nil, err
+	}
+	a, err := s.apps.RemoveIdentityProvider(ctx, id, req.GetProviderId())
 	if err != nil {
 		return nil, err
 	}

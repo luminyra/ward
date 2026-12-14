@@ -37,9 +37,19 @@ func appToProto(a *app.App) *appv1.App {
 		VerifyEmailUrl: string(links.VerifyEmail), ResetPasswordUrl: string(links.ResetPassword),
 		ChangeEmailUrl: string(links.ChangeEmail), WebhookUrl: a.Webhook().URL,
 		PasskeyRpId: a.Passkeys().RPID, PasskeyOrigins: a.Passkeys().Origins,
-		RedirectUris: a.Redirects().URIs, PostLogoutRedirectUris: a.Redirects().PostLogoutURIs,
+		IdentityProviders: providersToProto(a.Providers()),
+		RedirectUris:      a.Redirects().URIs, PostLogoutRedirectUris: a.Redirects().PostLogoutURIs,
 		LoginPolicy: &appv1.LoginPolicy{PlatformRules: rules, MaxSessions: int32(policy.MaxSessions)}, //nolint:gosec // At most session.MaxSessionsLimit.
 	}
+}
+
+// providersToProto leaves the secrets out.
+func providersToProto(all []app.Provider) []*appv1.IdentityProvider {
+	out := make([]*appv1.IdentityProvider, len(all))
+	for i, p := range all {
+		out[i] = &appv1.IdentityProvider{Id: p.ID, Name: p.Name, Issuer: p.Issuer, ClientId: p.ClientID}
+	}
+	return out
 }
 
 func passkeyToProto(p *passkey.Passkey) *accountv1.Passkey {
