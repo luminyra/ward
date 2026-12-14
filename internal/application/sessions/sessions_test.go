@@ -6,7 +6,6 @@ import (
 	"errors"
 	"maps"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 	"uuid"
@@ -25,6 +24,9 @@ var (
 	now    = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	policy = session.Policy{Idle: 24 * time.Hour, Lifetime: 72 * time.Hour}
 	appID  = uuid.NewV7()
+	// sharedID shares appID's users, and otherID has users of its own.
+	sharedID = uuid.NewV7()
+	otherID  = uuid.NewV7()
 )
 
 type users map[uuid.UUID]*user.User
@@ -38,12 +40,13 @@ func (r users) Get(_ context.Context, id uuid.UUID) (*user.User, error) {
 	return nil, user.ErrNotFound
 }
 
-func (r users) FindByEmail(_ context.Context, appID uuid.UUID, email user.Email) (*user.User, error) {
-	if email.String() == "broken@example.test" {
+func (r users) Find(_ context.Context, poolID uuid.UUID, id user.Identifier) (*user.User, error) {
+	if id.String() == "broken@example.test" {
 		return nil, errors.New("database down")
 	}
 	for _, u := range r {
-		if u.AppID() == appID && strings.EqualFold(u.Email().String(), email.String()) {
+		match := func(c user.Claim) bool { return c.Kind() == id.Kind() && c.Key() == id.Key() }
+		if u.PoolID() == poolID && slices.ContainsFunc(u.Claims(), match) {
 			return u, nil
 		}
 	}
@@ -70,7 +73,8 @@ func (r users) Delete(context.Context, uuid.UUID) error { return errors.New("not
 func (r users) Tx(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
 
 func (r users) add(address, hash string, status user.Status) *user.User {
-	u := user.Restore(uuid.NewV7(), appID, user.RestoreEmail(address), "", hash, status, nil, now)
+	claims := []user.Claim{{Identifier: user.RestoreEmail(address).Identifier()}}
+	u := user.Restore(uuid.NewV7(), appID, claims, "", hash, status, now)
 	r[u.ID()] = u
 	return u
 }
@@ -234,14 +238,17 @@ func (r *repo) EndAllOfDeleted(ctx context.Context, userID uuid.UUID, now time.T
 	return r.EndAllOfUser(ctx, userID, uuid.UUID{}, now, session.UserDeleted)
 }
 
-// apps knows the app of appID, with the login policy.
+// apps knows the three apps, each with the login policy.
 type apps struct{ policy *session.LoginPolicy }
 
 func (a apps) Get(_ context.Context, id uuid.UUID) (*app.App, error) {
-	if id != appID {
+	if id != appID && id != sharedID && id != otherID {
 		return nil, app.ErrNotFound
 	}
-	found := app.Restore(appID, "Shop", nil, app.EmailLinks{}, app.Webhook{}, now)
+	found := app.Restore(id, "Shop", nil, app.EmailLinks{}, app.Webhook{}, now)
+	if id == sharedID {
+		found.JoinPool(appID)
+	}
 	if a.policy != nil {
 		if err := found.SetLoginPolicy(*a.policy); err != nil {
 			return nil, err
@@ -312,7 +319,7 @@ func (h *history) kinds() []activity.Kind {
 // open lets every call through.
 type open struct{}
 
-func (open) Allow(context.Context, uuid.UUID, user.Email) error { return nil }
+func (open) Allow(context.Context, uuid.UUID, user.Identifier) error { return nil }
 
 // presented is a refresh token as an app presents it.
 type presented struct {
@@ -346,7 +353,7 @@ func (f *fixture) serviceWith(p session.Policy, c clock.Clock) *sessions.Service
 func TestLogin(t *testing.T) {
 	f := setup(now)
 	ada := f.users.add("ada@example.test", "hashed:correct horse battery", user.Active)
-	tokens, err := f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Email: "ADA@example.test", Password: "correct horse battery"})
+	tokens, err := f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Identifier: "ADA@example.test", Password: "correct horse battery"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -360,10 +367,10 @@ func TestLogin(t *testing.T) {
 
 	f.users.add("off@example.test", "hashed:correct horse battery", user.Disabled)
 	for name, cmd := range map[string]sessions.Credentials{
-		"wrong password":   {AppID: appID, Email: "ada@example.test", Password: "wrong horse battery"},
-		"unknown address":  {AppID: appID, Email: "nobody@example.test", Password: "correct horse battery"},
-		"other app":        {AppID: uuid.NewV7(), Email: "ada@example.test", Password: "correct horse battery"},
-		"disabled account": {AppID: appID, Email: "off@example.test", Password: "correct horse battery"},
+		"wrong password":   {AppID: appID, Identifier: "ada@example.test", Password: "wrong horse battery"},
+		"unknown address":  {AppID: appID, Identifier: "nobody@example.test", Password: "correct horse battery"},
+		"other app":        {AppID: otherID, Identifier: "ada@example.test", Password: "correct horse battery"},
+		"disabled account": {AppID: appID, Identifier: "off@example.test", Password: "correct horse battery"},
 	} {
 		before := f.hasher.verified
 		if _, err := f.service.Login(t.Context(), cmd); !errors.Is(err, session.ErrInvalidCredentials) {
@@ -374,17 +381,17 @@ func TestLogin(t *testing.T) {
 		}
 	}
 
-	_, err = f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Email: "nope"})
+	_, err = f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Identifier: "n"})
 	var ve *veto.Error
 	if !errors.As(err, &ve) || len(ve.Violations) != 2 {
-		t.Fatalf("got %v, want violations for email and password", err)
+		t.Fatalf("got %v, want violations for identifier and password", err)
 	}
 }
 
 func TestLoginUpgradesOldHashes(t *testing.T) {
 	f := setup(now)
 	ada := f.users.add("ada@example.test", "old:correct horse battery", user.Active)
-	if _, err := f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Email: "ada@example.test", Password: "correct horse battery"}); err != nil {
+	if _, err := f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Identifier: "ada@example.test", Password: "correct horse battery"}); err != nil {
 		t.Fatal(err)
 	}
 	if ada.PasswordHash() != "hashed:correct horse battery" {
@@ -396,7 +403,7 @@ func TestLoginFailures(t *testing.T) {
 	f := setup(now)
 	f.users.add("garbled@example.test", "garbled", user.Active)
 	for _, address := range []string{"broken@example.test", "garbled@example.test"} {
-		_, err := f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Email: address, Password: "x"})
+		_, err := f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Identifier: address, Password: "x"})
 		if err == nil || errors.Is(err, session.ErrInvalidCredentials) {
 			t.Errorf("%s: got %v, want the failure", address, err)
 		}
@@ -404,7 +411,7 @@ func TestLoginFailures(t *testing.T) {
 	f.users.add("ada@example.test", "hashed:pw", user.Active)
 	failing := f.serviceWith(policy, clock.Fixed(now))
 	failing.Issuer = issuer{fail: true}
-	if _, err := failing.Login(t.Context(), sessions.Credentials{AppID: appID, Email: "ada@example.test", Password: "pw"}); err == nil {
+	if _, err := failing.Login(t.Context(), sessions.Credentials{AppID: appID, Identifier: "ada@example.test", Password: "pw"}); err == nil {
 		t.Fatal("a signer failure was hidden")
 	}
 }
@@ -412,7 +419,7 @@ func TestLoginFailures(t *testing.T) {
 func TestRefreshAndLogout(t *testing.T) {
 	f := setup(now)
 	ada := f.users.add("ada@example.test", "hashed:pw", user.Active)
-	first, err := f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Email: "ada@example.test", Password: "pw"})
+	first, err := f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Identifier: "ada@example.test", Password: "pw"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -439,8 +446,8 @@ func TestRefreshAndLogout(t *testing.T) {
 	}
 
 	// A disabled user loses the session at the next refresh.
-	third, _ := f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Email: "ada@example.test", Password: "pw"})
-	f.users[ada.ID()] = user.Restore(ada.ID(), appID, ada.Email(), "", "hashed:pw", user.Disabled, nil, now)
+	third, _ := f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Identifier: "ada@example.test", Password: "pw"})
+	f.users[ada.ID()] = user.Restore(ada.ID(), appID, ada.Claims(), "", "hashed:pw", user.Disabled, now)
 	if _, err := refresh.Refresh(t.Context(), appID, third.RefreshToken); !errors.Is(err, session.ErrInvalidToken) {
 		t.Fatal("a disabled user refreshed a session")
 	}
@@ -451,7 +458,7 @@ func TestRefreshAndLogout(t *testing.T) {
 	// Logout ends only the app's own session and never fails on a token.
 	delete(f.users, ada.ID())
 	f.users.add("bob@example.test", "hashed:pw", user.Active)
-	bob, _ := f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Email: "bob@example.test", Password: "pw"})
+	bob, _ := f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Identifier: "bob@example.test", Password: "pw"})
 	for _, cmd := range []presented{
 		{AppID: appID},
 		{AppID: appID, RefreshToken: "nope"},
@@ -487,7 +494,7 @@ func (r pooledUsers) Get(ctx context.Context, id uuid.UUID) (*user.User, error) 
 func TestRefreshReadsTheUserInTheSessionUpdate(t *testing.T) {
 	f := setup(now)
 	f.users.add("ada@example.test", "hashed:pw", user.Active)
-	first, err := f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Email: "ada@example.test", Password: "pw"})
+	first, err := f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Identifier: "ada@example.test", Password: "pw"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -504,10 +511,10 @@ func TestLoginDecoySurvivesACancelledRequest(t *testing.T) {
 	f := setup(now)
 	gone, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := f.service.Login(gone, sessions.Credentials{AppID: appID, Email: "nobody@example.test", Password: "pw"}); !errors.Is(err, context.Canceled) {
+	if _, err := f.service.Login(gone, sessions.Credentials{AppID: appID, Identifier: "nobody@example.test", Password: "pw"}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled request: %v", err)
 	}
-	if _, err := f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Email: "nobody@example.test", Password: "pw"}); !errors.Is(err, session.ErrInvalidCredentials) {
+	if _, err := f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Identifier: "nobody@example.test", Password: "pw"}); !errors.Is(err, session.ErrInvalidCredentials) {
 		t.Fatalf("got %v after a cancelled request, want ErrInvalidCredentials", err)
 	}
 }
@@ -525,7 +532,7 @@ func TestRefreshReuseGrace(t *testing.T) {
 		f.users.add("ada@example.test", "hashed:pw", user.Active)
 		clk := &manual{now: now}
 		login := f.serviceWith(grace, clk)
-		first, err := login.Login(t.Context(), sessions.Credentials{AppID: appID, Email: "ada@example.test", Password: "pw"})
+		first, err := login.Login(t.Context(), sessions.Credentials{AppID: appID, Identifier: "ada@example.test", Password: "pw"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -630,7 +637,7 @@ func TestRefreshReuseGrace(t *testing.T) {
 	t.Run("a zero grace keeps the strict behaviour", func(t *testing.T) {
 		f := setup(now)
 		f.users.add("ada@example.test", "hashed:pw", user.Active)
-		first, _ := f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Email: "ada@example.test", Password: "pw"})
+		first, _ := f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Identifier: "ada@example.test", Password: "pw"})
 		if _, err := f.service.Refresh(t.Context(), appID, first.RefreshToken); err != nil {
 			t.Fatal(err)
 		}
@@ -643,8 +650,8 @@ func TestRefreshReuseGrace(t *testing.T) {
 // stored returns copies of users, as a database does.
 type stored struct{ users }
 
-func (r stored) FindByEmail(ctx context.Context, appID uuid.UUID, email user.Email) (*user.User, error) {
-	u, err := r.users.FindByEmail(ctx, appID, email)
+func (r stored) Find(ctx context.Context, poolID uuid.UUID, id user.Identifier) (*user.User, error) {
+	u, err := r.users.Find(ctx, poolID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -688,7 +695,7 @@ func TestLoginLosesToAChangeMadeWhileItChecks(t *testing.T) {
 		{
 			name: "disabling the account", hash: "hashed:pw", want: "hashed:pw",
 			change: func(r users, id uuid.UUID) {
-				r[id] = user.Restore(id, appID, r[id].Email(), "", "hashed:pw", user.Disabled, nil, now)
+				r[id] = user.Restore(id, appID, r[id].Claims(), "", "hashed:pw", user.Disabled, now)
 			},
 		},
 		{
@@ -709,7 +716,7 @@ func TestLoginLosesToAChangeMadeWhileItChecks(t *testing.T) {
 			}}
 			login := f.serviceWith(policy, clock.Fixed(now))
 			login.Users, login.Hasher = stored{f.users}, h
-			_, err := login.Login(t.Context(), sessions.Credentials{AppID: appID, Email: "ada@example.test", Password: "pw"})
+			_, err := login.Login(t.Context(), sessions.Credentials{AppID: appID, Identifier: "ada@example.test", Password: "pw"})
 			if tc.signsIn && (err != nil || len(f.sessions.byToken) != 1) {
 				t.Fatalf("got %v, want a session", err)
 			}

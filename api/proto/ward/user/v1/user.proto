@@ -19,9 +19,10 @@ option go_package = "github.com/luminyra/ward/api/gen/go/ward/user/v1;userv1";
 // that take an address answer the same way whether or not it has an
 // account, so responses never reveal which addresses are registered.
 service UserService {
-  // Register creates an account with an unverified email address. It
-  // succeeds the same way when the address is already registered, so the
-  // response never reveals whether an address has an account.
+  // Register creates an account with an unverified email address, or with a
+  // username, as the app's sign_up allows. It succeeds the same way when the
+  // address is already registered, so the response never reveals whether an
+  // address has an account. A taken username fails with USERNAME_TAKEN.
   rpc Register(RegisterRequest) returns (RegisterResponse) {
     option (google.api.http) = {
       post: "/v1/users:register"
@@ -113,8 +114,8 @@ service UserService {
 // takes Authorization: Bearer <admin_token>.
 service UserAdminService {
   // CreateUser creates an account and sends no mail, such as to move users
-  // from another system. An address that has an account is refused with
-  // EMAIL_TAKEN.
+  // from another system. An identifier that has an account is refused with
+  // EMAIL_TAKEN, USERNAME_TAKEN or PHONE_TAKEN.
   rpc CreateUser(CreateUserRequest) returns (User) {
     option (google.api.http) = {
       post: "/v1/apps/{app_id}/users"
@@ -168,10 +169,15 @@ service UserAdminService {
 }
 
 
+// RegisterRequest signs up with an email address or a username, one of the
+// two, as the app's sign_up allows.
 message RegisterRequest {
   string email = 1;
   string password = 2;
   string display_name = 3;
+  // 3 to 32 letters, digits, dots, hyphens or underscores, starting with a
+  // letter, and unique ignoring case.
+  string username = 4;
 }
 
 message RegisterResponse {}
@@ -210,6 +216,11 @@ message User {
   google.protobuf.Timestamp create_time = 5;
   // A disabled user cannot sign in.
   bool disabled = 6;
+  // What the user signs in with besides email. Each of email, username and
+  // phone is empty when the user has none.
+  string username = 7;
+  string phone = 8;
+  bool phone_verified = 9;
 }
 
 // SecurityEvent is one thing that happened to a user's account.
@@ -217,7 +228,7 @@ message SecurityEvent {
   // registered, created, email_verified, signed_in, sign_in_failed,
   // sign_in_rejected, signed_out,
   // token_reused, password_rejected, password_changed, password_reset,
-  // email_change_requested, email_changed, session_revoked,
+  // email_change_requested, email_changed, username_changed, session_revoked,
   // sessions_revoked, disabled or enabled. More may be added.
   string type = 1;
   google.protobuf.Timestamp time = 2;
@@ -292,15 +303,23 @@ message CreateUserRequest {
   // A hash of the user's password, as the system they come from stored it:
   // an Argon2id PHC string with m up to 131072 and t and p up to 16, or a
   // bcrypt hash of cost 4 to 14. It is replaced
-  // by ward's own at the first sign-in. Empty for a user who is to set a
-  // password with RequestPasswordReset.
+  // by ward's own at the first sign-in. Empty for a user with an email
+  // address who is to set a password with RequestPasswordReset; required
+  // without an address, since such a user could not set one.
   string password_hash = 5;
+  // At least one of email, username and phone is required.
+  string username = 6;
+  // With its country code, such as +8613800138000.
+  string phone = 7;
+  // Whether the number is already known to be the user's.
+  bool phone_verified = 8;
 }
 
 message ListUsersRequest {
   string app_id = 1;
-  // Only the user with this address, compared ignoring case.
-  string email = 2;
+  // Only the user with this email address, username or phone number,
+  // compared ignoring case.
+  string identifier = 2;
   // At most this many users; 50 when zero, and never more than 200.
   int32 page_size = 3;
   // The next_page_token of the previous page.

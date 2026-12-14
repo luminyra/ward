@@ -22,6 +22,7 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	AccountService_GetProfile_FullMethodName        = "/ward.account.v1.AccountService/GetProfile"
 	AccountService_UpdateProfile_FullMethodName     = "/ward.account.v1.AccountService/UpdateProfile"
+	AccountService_SetUsername_FullMethodName       = "/ward.account.v1.AccountService/SetUsername"
 	AccountService_ChangePassword_FullMethodName    = "/ward.account.v1.AccountService/ChangePassword"
 	AccountService_ChangeEmail_FullMethodName       = "/ward.account.v1.AccountService/ChangeEmail"
 	AccountService_DeleteAccount_FullMethodName     = "/ward.account.v1.AccountService/DeleteAccount"
@@ -47,6 +48,10 @@ type AccountServiceClient interface {
 	// GetProfile returns the signed-in user.
 	GetProfile(ctx context.Context, in *GetProfileRequest, opts ...grpc.CallOption) (*v1.User, error)
 	UpdateProfile(ctx context.Context, in *UpdateProfileRequest, opts ...grpc.CallOption) (*v1.User, error)
+	// SetUsername sets the username the caller signs in with besides any
+	// email address. A username that another account of the pool has fails with
+	// USERNAME_TAKEN.
+	SetUsername(ctx context.Context, in *SetUsernameRequest, opts ...grpc.CallOption) (*v1.User, error)
 	// ChangePassword replaces the password and ends every other session. It
 	// mails a notice.
 	ChangePassword(ctx context.Context, in *ChangePasswordRequest, opts ...grpc.CallOption) (*ChangePasswordResponse, error)
@@ -96,6 +101,16 @@ func (c *accountServiceClient) UpdateProfile(ctx context.Context, in *UpdateProf
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(v1.User)
 	err := c.cc.Invoke(ctx, AccountService_UpdateProfile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accountServiceClient) SetUsername(ctx context.Context, in *SetUsernameRequest, opts ...grpc.CallOption) (*v1.User, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(v1.User)
+	err := c.cc.Invoke(ctx, AccountService_SetUsername_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -197,6 +212,10 @@ type AccountServiceServer interface {
 	// GetProfile returns the signed-in user.
 	GetProfile(context.Context, *GetProfileRequest) (*v1.User, error)
 	UpdateProfile(context.Context, *UpdateProfileRequest) (*v1.User, error)
+	// SetUsername sets the username the caller signs in with besides any
+	// email address. A username that another account of the pool has fails with
+	// USERNAME_TAKEN.
+	SetUsername(context.Context, *SetUsernameRequest) (*v1.User, error)
 	// ChangePassword replaces the password and ends every other session. It
 	// mails a notice.
 	ChangePassword(context.Context, *ChangePasswordRequest) (*ChangePasswordResponse, error)
@@ -237,6 +256,9 @@ func (UnimplementedAccountServiceServer) GetProfile(context.Context, *GetProfile
 }
 func (UnimplementedAccountServiceServer) UpdateProfile(context.Context, *UpdateProfileRequest) (*v1.User, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UpdateProfile not implemented")
+}
+func (UnimplementedAccountServiceServer) SetUsername(context.Context, *SetUsernameRequest) (*v1.User, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetUsername not implemented")
 }
 func (UnimplementedAccountServiceServer) ChangePassword(context.Context, *ChangePasswordRequest) (*ChangePasswordResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ChangePassword not implemented")
@@ -315,6 +337,24 @@ func _AccountService_UpdateProfile_Handler(srv interface{}, ctx context.Context,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AccountServiceServer).UpdateProfile(ctx, req.(*UpdateProfileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccountService_SetUsername_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetUsernameRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountServiceServer).SetUsername(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountService_SetUsername_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountServiceServer).SetUsername(ctx, req.(*SetUsernameRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -477,6 +517,10 @@ var AccountService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateProfile",
 			Handler:    _AccountService_UpdateProfile_Handler,
+		},
+		{
+			MethodName: "SetUsername",
+			Handler:    _AccountService_SetUsername_Handler,
 		},
 		{
 			MethodName: "ChangePassword",

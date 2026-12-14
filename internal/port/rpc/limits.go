@@ -73,10 +73,10 @@ type AccountLimit struct {
 	PerAccount Counter
 }
 
-// Allow counts a call on the app's account with the address, from the
-// client address of ctx. Addresses differing only by case are one account.
-func (a AccountLimit) Allow(ctx context.Context, appID uuid.UUID, email user.Email) error {
-	account := appID.String() + "/" + strings.ToLower(email.String())
+// Allow counts a call on the pool's account with the identifier, from the
+// client address of ctx. Identifiers differing only by case are one account.
+func (a AccountLimit) Allow(ctx context.Context, poolID uuid.UUID, id user.Identifier) error {
+	account := poolID.String() + "/" + id.Key()
 	if ip := ClientIP(ctx); ip.IsValid() {
 		if err := take(ctx, a.PerSource, account+"|"+ipKey(ip)); err != nil {
 			return err

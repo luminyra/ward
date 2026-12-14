@@ -65,7 +65,7 @@ func TestMailTemplates(t *testing.T) {
 	held := templates{byName: map[string]app.MailTemplate{}}
 	manager := &apps.Manager{Apps: s, Templates: held, Layouts: layouts{}, Cache: &cache{}, Clock: clock.Fixed(now)}
 	ctx := t.Context()
-	a, _ := manager.Create(ctx, "Shop")
+	a, _ := manager.Create(ctx, apps.NewApp{Name: "Shop"})
 	ours := app.MailTemplate{Name: "b", Subject: "乙", Text: "b2"}
 
 	if got, err := manager.SetMailTemplate(ctx, a.ID(), ours); err != nil || !got.Custom || got.MailTemplate != ours {

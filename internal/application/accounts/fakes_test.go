@@ -25,8 +25,10 @@ var now = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 // world keeps users, tokens and mail in memory. Its transactions roll back:
 // a failed Tx restores what it found.
 type world struct {
-	t      *testing.T
-	app    *app.App
+	t   *testing.T
+	app *app.App
+	// other is an app with a pool of its own.
+	other  *app.App
 	users  map[uuid.UUID]*user.User
 	tokens map[[sha256.Size]byte]*user.LinkToken
 	mail   []accounts.Mail
@@ -57,7 +59,8 @@ func newWorld(t *testing.T) *world {
 		VerifyEmail: "https://shop.example.com/verify", ResetPassword: "https://shop.example.com/reset?lang=en",
 		ChangeEmail: "https://shop.example.com/email",
 	}, app.Webhook{}, now)
-	return &world{t: t, app: a, users: map[uuid.UUID]*user.User{}, open: map[uuid.UUID]*session.Session{}, tokens: map[[sha256.Size]byte]*user.LinkToken{}, fail: map[string]error{}}
+	other := app.Restore(uuid.NewV7(), "Blog", nil, app.EmailLinks{}, app.Webhook{}, now)
+	return &world{t: t, app: a, other: other, users: map[uuid.UUID]*user.User{}, open: map[uuid.UUID]*session.Session{}, tokens: map[[sha256.Size]byte]*user.LinkToken{}, fail: map[string]error{}}
 }
 
 func (w *world) service() *accounts.Service { return w.serviceAt(now) }
@@ -99,7 +102,8 @@ func (w *world) register(address string, status user.Status, verified bool) *use
 	if verified {
 		at = &now
 	}
-	u := user.Restore(uuid.NewV7(), w.app.ID(), user.RestoreEmail(address), "", "hashed:old password", status, at, now)
+	claims := []user.Claim{{Identifier: user.RestoreEmail(address).Identifier(), VerifiedAt: at}}
+	u := user.Restore(uuid.NewV7(), w.app.PoolID(), claims, "", "hashed:old password", status, now)
 	w.users[u.ID()] = u
 	return u
 }
@@ -133,8 +137,8 @@ func (r users) Add(ctx context.Context, u *user.User) error {
 	if err := r.fail["users.add"]; err != nil {
 		return err
 	}
-	if _, err := r.FindByEmail(ctx, u.AppID(), u.Email()); err == nil {
-		return user.ErrEmailTaken
+	if err := taken(r.users, u); err != nil {
+		return err
 	}
 	r.users[u.ID()] = u
 	return nil
@@ -147,12 +151,29 @@ func (r users) Get(_ context.Context, id uuid.UUID) (*user.User, error) {
 	return nil, user.ErrNotFound
 }
 
-func (r users) FindByEmail(_ context.Context, appID uuid.UUID, email user.Email) (*user.User, error) {
+// taken reports an identifier of u that another user of its pool has.
+func taken(all map[uuid.UUID]*user.User, u *user.User) error {
+	errs := map[user.Kind]error{user.EmailKind: user.ErrEmailTaken, user.UsernameKind: user.ErrUsernameTaken, user.PhoneKind: user.ErrPhoneTaken}
+	for _, c := range u.Claims() {
+		for id, o := range all {
+			if id != u.ID() && o.PoolID() == u.PoolID() && has(o, c.Identifier) {
+				return errs[c.Kind()]
+			}
+		}
+	}
+	return nil
+}
+
+func has(u *user.User, id user.Identifier) bool {
+	return slices.ContainsFunc(u.Claims(), func(c user.Claim) bool { return c.Kind() == id.Kind() && c.Key() == id.Key() })
+}
+
+func (r users) Find(_ context.Context, poolID uuid.UUID, id user.Identifier) (*user.User, error) {
 	if err := r.fail["users.find"]; err != nil {
 		return nil, err
 	}
 	for _, u := range r.users {
-		if u.AppID() == appID && strings.EqualFold(u.Email().String(), email.String()) {
+		if u.PoolID() == poolID && has(u, id) {
 			return u, nil
 		}
 	}
@@ -176,24 +197,22 @@ func (r users) Update(ctx context.Context, id uuid.UUID, fn func(*user.User) err
 	if err := fn(&c); err != nil {
 		return err
 	}
-	for other, o := range r.users {
-		if other != id && o.AppID() == c.AppID() && strings.EqualFold(o.Email().String(), c.Email().String()) {
-			return user.ErrEmailTaken
-		}
+	if err := taken(r.users, &c); err != nil {
+		return err
 	}
 	r.users[id] = &c
 	return nil
 }
 
 // List returns users by ID, which is by age for UUIDv7.
-func (r users) List(_ context.Context, appID uuid.UUID, page user.Page) ([]*user.User, error) {
+func (r users) List(_ context.Context, poolID uuid.UUID, page user.Page) ([]*user.User, error) {
 	if err := r.fail["users.list"]; err != nil {
 		return nil, err
 	}
 	var found []*user.User
 	for _, u := range r.users {
-		if u.AppID() == appID && u.ID().Compare(page.After) > 0 &&
-			(page.Email == "" || strings.EqualFold(u.Email().String(), page.Email)) {
+		if u.PoolID() == poolID && u.ID().Compare(page.After) > 0 &&
+			(page.Identifier.IsZero() || has(u, page.Identifier)) {
 			found = append(found, u)
 		}
 	}
@@ -254,10 +273,13 @@ func (r apps) Get(_ context.Context, id uuid.UUID) (*app.App, error) {
 	if err := r.fail["apps.get"]; err != nil {
 		return nil, err
 	}
-	if id != r.app.ID() {
-		return nil, app.ErrNotFound
+	switch id {
+	case r.app.ID():
+		return r.app, nil
+	case r.other.ID():
+		return r.other, nil
 	}
-	return r.app, nil
+	return nil, app.ErrNotFound
 }
 
 func (r apps) Update(context.Context, uuid.UUID, func(*app.App) error) error {
@@ -333,16 +355,16 @@ func (s sessions) Get(_ context.Context, id uuid.UUID) (*session.Session, error)
 // guesses allows every try, unless "guesses" is to fail.
 type guesses struct{ *world }
 
-func (l guesses) Allow(_ context.Context, _ uuid.UUID, email user.Email) error {
-	l.guessed = append(l.guessed, email.String())
+func (l guesses) Allow(_ context.Context, _ uuid.UUID, id user.Identifier) error {
+	l.guessed = append(l.guessed, id.String())
 	return l.fail["guesses"]
 }
 
 // throttle allows every call, unless "throttle" is to fail.
 type throttle struct{ *world }
 
-func (l throttle) Allow(_ context.Context, _ uuid.UUID, email user.Email) error {
-	l.throttled = append(l.throttled, email.String())
+func (l throttle) Allow(_ context.Context, _ uuid.UUID, id user.Identifier) error {
+	l.throttled = append(l.throttled, id.String())
 	return l.fail["throttle"]
 }
 

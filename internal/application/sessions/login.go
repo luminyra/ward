@@ -3,12 +3,14 @@ package sessions
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 	"uuid"
 
 	"github.com/luminyra/seal"
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/domain/activity"
+	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 )
@@ -20,10 +22,11 @@ var errPasswordChanged = errors.New("password changed during sign-in")
 // Credentials sign a user in to an app, from the device, which may be the
 // zero Device.
 type Credentials struct {
-	AppID    uuid.UUID
-	Email    string
-	Password string
-	Device   session.Device
+	AppID uuid.UUID
+	// Identifier is an email address, a username or a phone number.
+	Identifier string
+	Password   string
+	Device     session.Device
 }
 
 // failureFloor is the least time a failed sign-in takes. A wrong password
@@ -32,26 +35,36 @@ type Credentials struct {
 const failureFloor = 250 * time.Millisecond
 
 // Login starts a session on the device, ending such open sessions of the
-// user as the app's login policy says; see session.LoginPolicy.Admit. It
-// fails with session.ErrInvalidCredentials for an unknown address, a wrong
+// user in the app as its login policy says; see session.LoginPolicy.Admit. It
+// fails with session.ErrInvalidCredentials for an unknown identifier, a wrong
 // password and a disabled account alike, after the same time, and with
 // session.ErrSignInRejected, once the password matched, when the policy
-// refuses the sign-in. A malformed address or device is a validation error,
+// refuses the sign-in. A malformed identifier or device is a validation error,
 // which reveals nothing about accounts.
 func (s *Service) Login(ctx context.Context, c Credentials) (Tokens, error) {
-	email, emailErr := user.ParseEmail(c.Email)
+	id, idErr := user.ParseIdentifier(c.Identifier)
 	if err := veto.All(
-		emailErr,
+		idErr,
 		veto.Field("password", c.Password, veto.Required),
 		veto.Field("device", c.Device, session.Device.Validate),
 	); err != nil {
 		return Tokens{}, err
 	}
-	if err := s.Throttle.Allow(ctx, c.AppID, email); err != nil {
+	a, err := s.Apps.Get(ctx, c.AppID)
+	if err != nil {
 		return Tokens{}, err
 	}
 	wait := seal.TimingFloor(failureFloor)
-	t, err := s.signInRetrying(ctx, c, email)
+	// Tries count against the account rather than what was typed, so that
+	// each of its identifiers does not bring tries of its own.
+	handle, err := s.handle(ctx, a.PoolID(), id)
+	if err != nil {
+		return Tokens{}, err
+	}
+	if err := s.Throttle.Allow(ctx, a.PoolID(), handle); err != nil {
+		return Tokens{}, err
+	}
+	t, err := s.signInRetrying(ctx, c, a, id)
 	if errors.Is(err, session.ErrInvalidCredentials) {
 		if cut := wait(ctx); cut != nil {
 			return Tokens{}, cut
@@ -60,13 +73,26 @@ func (s *Service) Login(ctx context.Context, c Credentials) (Tokens, error) {
 	return t, err
 }
 
+// handle returns the handle of the pool's account that id names, or id when
+// there is none.
+func (s *Service) handle(ctx context.Context, poolID uuid.UUID, id user.Identifier) (user.Identifier, error) {
+	u, err := s.Users.Find(ctx, poolID, id)
+	if errors.Is(err, user.ErrNotFound) {
+		return id, nil
+	}
+	if err != nil {
+		return user.Identifier{}, err
+	}
+	return u.Handle(), nil
+}
+
 // signInRetrying is signIn, once more if the password changed meanwhile.
-func (s *Service) signInRetrying(ctx context.Context, c Credentials, email user.Email) (Tokens, error) {
+func (s *Service) signInRetrying(ctx context.Context, c Credentials, a *app.App, id user.Identifier) (Tokens, error) {
 	// A hash that changes under the check is either another sign-in
 	// upgrading it, after which the password still matches, or a new
 	// password, after which it does not: checking once more tells.
 	for range 2 {
-		t, err := s.signIn(ctx, c, email)
+		t, err := s.signIn(ctx, c, a, id)
 		if !errors.Is(err, errPasswordChanged) {
 			return t, err
 		}
@@ -76,8 +102,8 @@ func (s *Service) signInRetrying(ctx context.Context, c Credentials, email user.
 
 // signIn checks the password and, if it is still the user's when the
 // session is stored, returns the session's tokens.
-func (s *Service) signIn(ctx context.Context, c Credentials, email user.Email) (Tokens, error) {
-	u, err := s.Users.FindByEmail(ctx, c.AppID, email)
+func (s *Service) signIn(ctx context.Context, c Credentials, a *app.App, id user.Identifier) (Tokens, error) {
+	u, err := s.Users.Find(ctx, a.PoolID(), id)
 	if errors.Is(err, user.ErrNotFound) {
 		if err := s.verifyDecoy(ctx, c.Password); err != nil {
 			return Tokens{}, err
@@ -105,10 +131,6 @@ func (s *Service) signIn(ctx context.Context, c Credentials, email user.Email) (
 			return Tokens{}, err
 		}
 	}
-	a, err := s.Apps.Get(ctx, c.AppID)
-	if err != nil {
-		return Tokens{}, err
-	}
 	now := s.Clock.Now()
 	started, refresh := session.Start(uuid.NewV7(), c.AppID, u.ID(), now, s.Policy)
 	started.SetDevice(c.Device)
@@ -128,7 +150,7 @@ func (s *Service) signIn(ctx context.Context, c Credentials, email user.Email) (
 
 // store adds the session, and the upgraded hash if there is one, provided
 // the user may still sign in with the password that matched verified, and
-// ends the open sessions that the policy says the new one ends. It locks
+// ends the app's open sessions that the policy says the new one ends. It locks
 // the user, so that a password reset either comes first and is seen here,
 // or comes after and ends the session, and so that sign-ins of one user
 // apply their policy one after another.
@@ -164,15 +186,15 @@ func (s *Service) store(ctx context.Context, started *session.Session, policy se
 	return current, err
 }
 
-// admit ends the user's open sessions that the policy says the started one
-// ends, or fails with session.ErrSignInRejected.
+// admit ends the open sessions of the user in the app that its policy says the
+// started one ends, or fails with session.ErrSignInRejected.
 func (s *Service) admit(ctx context.Context, started *session.Session, policy session.LoginPolicy) error {
 	now := started.CreatedAt()
 	open, err := s.Sessions.OpenOfUser(ctx, started.UserID(), now)
 	if err != nil {
 		return err
 	}
-	endings, err := policy.Admit(open, started.Device())
+	endings, err := policy.Admit(of(started.AppID(), open), started.Device())
 	if err != nil {
 		return err
 	}
@@ -183,6 +205,12 @@ func (s *Service) admit(ctx context.Context, started *session.Session, policy se
 		}
 	}
 	return nil
+}
+
+// of keeps the sessions that are of the app. The sessions of a user run in
+// every app of their pool.
+func of(appID uuid.UUID, sessions []*session.Session) []*session.Session {
+	return slices.DeleteFunc(sessions, func(s *session.Session) bool { return s.AppID() != appID })
 }
 
 func (s *Service) verifyDecoy(ctx context.Context, password string) error {

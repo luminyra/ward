@@ -20,8 +20,10 @@ import (
 // them. Its updates save even when fn reports session.ErrInvalidToken.
 type sessionStore struct {
 	session.Repository
-	held    map[uuid.UUID]*session.Session
-	staged  []dove.Message
+	held   map[uuid.UUID]*session.Session
+	staged []dove.Message
+	// calls counts the publications, each of which locks its queues apart.
+	calls   int
 	fail    error
 	publish error
 }
@@ -32,6 +34,7 @@ func (s *sessionStore) Publish(_ context.Context, msgs ...dove.Message) error {
 	if s.publish != nil {
 		return s.publish
 	}
+	s.calls++
 	s.staged = append(s.staged, msgs...)
 	return nil
 }
@@ -174,6 +177,19 @@ func TestSessionsTellOfEveryEnd(t *testing.T) {
 	later := now.Add(3 * time.Hour)
 	if gone, err := sessions.EndExpired(ctx, later, 10); err != nil || !slices.Contains(gone, expired) || !reasonIs(t, s.staged[len(s.staged)-1], "expired") {
 		t.Fatalf("expired: %v, %v", gone, err)
+	}
+}
+
+// Ends told in one publication take the queue locks in one order.
+func TestSessionsTellOfABatchAtOnce(t *testing.T) {
+	s := &sessionStore{held: map[uuid.UUID]*session.Session{}}
+	sessions := webhook.NewSessions(s, s, s, clock.Fixed(now))
+	ada := uuid.NewV7()
+	s.add(ada, session.Device{})
+	s.add(ada, session.Device{})
+	ended, err := sessions.EndAllOfUser(t.Context(), ada, uuid.UUID{}, now, session.Revoked)
+	if err != nil || len(ended) != 2 || len(s.staged) != 2 || s.calls != 1 {
+		t.Fatalf("%d told in %d publications, %v", len(s.staged), s.calls, err)
 	}
 }
 

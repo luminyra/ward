@@ -32,6 +32,17 @@ service AccountService {
     option (trans.v1.access) = {scopes: ["ward.user"]};
   }
 
+  // SetUsername sets the username the caller signs in with besides any
+  // email address. A username that another account of the pool has fails with
+  // USERNAME_TAKEN.
+  rpc SetUsername(SetUsernameRequest) returns (ward.user.v1.User) {
+    option (google.api.http) = {
+      post: "/v1/me:setUsername"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
   // ChangePassword replaces the password and ends every other session. It
   // mails a notice.
   rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse) {
@@ -114,6 +125,11 @@ message UpdateProfileRequest {
   string display_name = 1;
 }
 
+message SetUsernameRequest {
+  string username = 1;
+  string password = 2;
+}
+
 message ChangePasswordRequest {
   string current_password = 1;
   string new_password = 2;
@@ -152,6 +168,8 @@ message Session {
   ward.session.v1.Device device = 8;
   // The providers it has a push token of, such as apns and apns_voip.
   repeated string push_providers = 9;
+  // The app it was started in.
+  string app_id = 10;
 }
 
 message ListEventsRequest {

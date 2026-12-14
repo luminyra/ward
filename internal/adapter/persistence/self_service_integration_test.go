@@ -48,8 +48,8 @@ func TestUsersListChangeAddressAndDelete(t *testing.T) {
 		"all":             {user.Page{Limit: 10}, []uuid.UUID{ada.ID(), bob.ID()}},
 		"first":           {user.Page{Limit: 1}, []uuid.UUID{ada.ID()}},
 		"after the first": {user.Page{Limit: 10, After: ada.ID()}, []uuid.UUID{bob.ID()}},
-		"by address":      {user.Page{Limit: 10, Email: "BOB@example.test"}, []uuid.UUID{bob.ID()}},
-		"another app's":   {user.Page{Limit: 10, Email: "cat@example.test"}, nil},
+		"by address":      {user.Page{Limit: 10, Identifier: user.RestoreEmail("BOB@example.test").Identifier()}, []uuid.UUID{bob.ID()}},
+		"another app's":   {user.Page{Limit: 10, Identifier: user.RestoreEmail("cat@example.test").Identifier()}, nil},
 	} {
 		if got := ids(tc.page); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: got %v, want %v", name, got, tc.want)

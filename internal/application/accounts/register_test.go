@@ -25,7 +25,7 @@ func TestRegister(t *testing.T) {
 	var u *user.User
 	for _, u = range w.users {
 	}
-	if u.AppID() != cmd.AppID || u.Email().String() != "ada@example.test" || u.PasswordHash() != "hashed:correct horse battery" ||
+	if u.PoolID() != w.app.PoolID() || u.Email().String() != "ada@example.test" || u.PasswordHash() != "hashed:correct horse battery" ||
 		!u.CreatedAt().Equal(now) || u.EmailVerified() {
 		t.Fatal("the stored user does not match the command")
 	}

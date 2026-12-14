@@ -6,6 +6,27 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+Upgrading from 0.3 needs every instance stopped before the new one starts: the migration drops the columns that 0.3 reads users from.
+
+### Added
+
+- User pools: apps that share a pool share its accounts. `CreateApp` takes `share_users_with`, the ID of an app whose pool the new one joins, and apps have a `pool_id`.
+- Usernames and phone numbers next to email addresses. Users have `username`, `phone` and `phone_verified`; `AccountService.SetUsername` (`POST /v1/me:setUsername`) sets the caller's username; `UserAdminService.CreateUser` takes any of the three; `RegisterRequest` takes a `username` instead of an `email`.
+- `AppService.SetSignUp` (`POST /v1/apps/{app_id}:setSignUp`) sets whether new users of an app sign up with an email address, a username or either. Apps have a `sign_up`, `email` by default.
+- Access tokens carry `preferred_username`, `phone_number` and `phone_number_verified`, and webhooks `username`, `phone` and `phoneVerified`.
+- `Session` has the `app_id` it was started in.
+- The `username_changed` security event, and the errors `USERNAME_TAKEN` and `PHONE_TAKEN`.
+- `CreateUser` needs a `password_hash` for a user without an email address, who would have no way to set one.
+- A new username or email address that equals the password is refused with `EQUALS_PASSWORD`, and the limit on sign-in attempts counts per account, whichever of its identifiers is typed.
+
+### Changed
+
+- **Breaking:** `LoginRequest` takes `identifier`, an email address, username or phone number, instead of `email`, and `ListUsersRequest` filters by `identifier` instead of `email`.
+- Access tokens of an account without an address have no `email` or `email_verified` claim.
+- Users belong to a pool rather than an app. `GET /v1/me/sessions` lists the sessions of every app of the pool, ending all sessions ends them all, and each app's webhook hears of every change to the pool's users. Login policies and push targets remain per app.
+- Deleting an app keeps its users while another app shares them.
+- A sign-in that fails says "Wrong account or password." and the password rule `PASSWORD_EQUALS_EMAIL` is now `PASSWORD_EQUALS_IDENTIFIER`.
+
 ## [0.3.0] - 2026-12-14
 
 Released as `v0.3.0`.

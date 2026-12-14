@@ -42,7 +42,7 @@ func TestLanguages(t *testing.T) {
 
 	// A business error, a validation error with a field label, and an error
 	// of the gateway's own.
-	detail(c.do("POST", "/v1/sessions:login", browser, `{"email":"ada@example.test","password":"wrong password!!"}`), "邮箱或密码错误。")
+	detail(c.do("POST", "/v1/sessions:login", browser, `{"identifier":"ada@example.test","password":"wrong password!!"}`), "账号或密码错误。")
 	detail(c.do("POST", "/v1/users:register", browser, `{"email":"nope","password":"`+password+`"}`), "邮箱必须是有效的邮箱地址")
 	elsewhere := maps.Clone(browser)
 	elsewhere["Origin"] = "https://evil.example.net"
@@ -51,8 +51,8 @@ func TestLanguages(t *testing.T) {
 	// Native gRPC, by the accept-language metadata.
 	key := c.do("POST", "/v1/apps/"+appID+"/secretKeys", admin(), `{}`).body["secret"].(string)
 	ctx := metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer "+key, "accept-language", "zh-CN")
-	_, err := sessionv1.NewSessionServiceClient(h.conn).Login(ctx, &sessionv1.LoginRequest{Email: "ada@example.test", Password: "wrong password!!"})
-	if got := status.Convert(err).Message(); got != "邮箱或密码错误。" {
+	_, err := sessionv1.NewSessionServiceClient(h.conn).Login(ctx, &sessionv1.LoginRequest{Identifier: "ada@example.test", Password: "wrong password!!"})
+	if got := status.Convert(err).Message(); got != "账号或密码错误。" {
 		t.Errorf("gRPC: %q", got)
 	}
 

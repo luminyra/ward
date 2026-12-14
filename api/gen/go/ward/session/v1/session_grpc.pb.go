@@ -37,7 +37,7 @@ const (
 // cookie: responses leave refresh_token empty, and Refresh and Logout read
 // the cookie when the request omits the token.
 type SessionServiceClient interface {
-	// Login checks an email address and password. Unknown addresses, wrong
+	// Login checks an identifier and password. Unknown identifiers, wrong
 	// passwords and disabled accounts fail the same way.
 	//
 	// A native client should describe its device. A sign-in ends any open
@@ -105,7 +105,7 @@ func (c *sessionServiceClient) Logout(ctx context.Context, in *LogoutRequest, op
 // cookie: responses leave refresh_token empty, and Refresh and Logout read
 // the cookie when the request omits the token.
 type SessionServiceServer interface {
-	// Login checks an email address and password. Unknown addresses, wrong
+	// Login checks an identifier and password. Unknown identifiers, wrong
 	// passwords and disabled accounts fail the same way.
 	//
 	// A native client should describe its device. A sign-in ends any open

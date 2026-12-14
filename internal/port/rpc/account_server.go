@@ -18,6 +18,7 @@ import (
 type OwnAccount interface {
 	Profile(ctx context.Context, who session.Identity) (*user.User, error)
 	Rename(ctx context.Context, who session.Identity, displayName string) (*user.User, error)
+	SetUsername(ctx context.Context, who session.Identity, username, password string) (*user.User, error)
 	ChangePassword(ctx context.Context, who session.Identity, c accounts.PasswordChange) error
 	ChangeEmail(ctx context.Context, who session.Identity, c accounts.EmailChange) error
 	Delete(ctx context.Context, who session.Identity, password string) error
@@ -65,6 +66,18 @@ func (s *AccountServer) UpdateProfile(ctx context.Context, req *accountv1.Update
 		return nil, err
 	}
 	u, err := s.account.Rename(ctx, who, req.GetDisplayName())
+	if err != nil {
+		return nil, err
+	}
+	return userToProto(u), nil
+}
+
+func (s *AccountServer) SetUsername(ctx context.Context, req *accountv1.SetUsernameRequest) (*userv1.User, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	u, err := s.account.SetUsername(ctx, who, req.GetUsername(), req.GetPassword())
 	if err != nil {
 		return nil, err
 	}
@@ -137,6 +150,7 @@ func (s *AccountServer) ListSessions(ctx context.Context, _ *accountv1.ListSessi
 			UserAgent:     o.Client().UserAgent,
 			Device:        deviceToProto(o.Device()),
 			PushProviders: providers[o.ID()],
+			AppId:         o.AppID().String(),
 		}
 	}
 	return resp, nil

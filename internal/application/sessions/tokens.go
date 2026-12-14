@@ -11,11 +11,16 @@ import (
 
 // AccessToken lists the claims of an access token.
 type AccessToken struct {
-	AppID         uuid.UUID
-	UserID        uuid.UUID
-	SessionID     uuid.UUID
+	AppID     uuid.UUID
+	UserID    uuid.UUID
+	SessionID uuid.UUID
+	// Email, Username and Phone are the user's identifiers, any of them
+	// empty when the user has none of the kind.
 	Email         string
 	EmailVerified bool
+	Username      string
+	Phone         string
+	PhoneVerified bool
 	// DeviceID and Platform are the session's, either of them empty when
 	// the client did not tell.
 	DeviceID string
@@ -41,6 +46,7 @@ type Tokens struct {
 func (s *Service) tokens(ctx context.Context, of *session.Session, u *user.User, refresh string) (Tokens, error) {
 	access, expiresAt, err := s.Issuer.Issue(ctx, AccessToken{
 		AppID: of.AppID(), UserID: u.ID(), SessionID: of.ID(), Email: u.Email().String(), EmailVerified: u.EmailVerified(),
+		Username: u.Username(), Phone: u.Phone(), PhoneVerified: u.PhoneVerified(),
 		DeviceID: of.Device().ID, Platform: of.Device().Platform,
 	})
 	if err != nil {

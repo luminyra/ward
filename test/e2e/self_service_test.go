@@ -46,7 +46,7 @@ func shopWithAda(t *testing.T, h *harness) (string, map[string]string) {
 func signIn(t *testing.T, h *harness, appID, email, secret string) (map[string]string, string) {
 	t.Helper()
 	r := h.c.do("POST", "/v1/sessions:login", map[string]string{"Origin": appOrigin, rpc.AppHeader: appID},
-		`{"email":"`+email+`","password":"`+secret+`"}`)
+		`{"identifier":"`+email+`","password":"`+secret+`"}`)
 	name := gateway.CookieName(uuid.MustParse(appID))
 	set := cookie(r, name)
 	access, _ := r.body["accessToken"].(string)
@@ -151,7 +151,7 @@ func TestSelfService(t *testing.T) {
 	if r := c.do("GET", "/v1/me", laptop, ""); r.body["email"] != "countess@example.test" {
 		t.Fatalf("profile after the move: %v", r.body)
 	}
-	if r := c.do("POST", "/v1/sessions:login", browser, `{"email":"ada@example.test","password":"`+newPassword+`"}`); r.status != http.StatusUnauthorized {
+	if r := c.do("POST", "/v1/sessions:login", browser, `{"identifier":"ada@example.test","password":"`+newPassword+`"}`); r.status != http.StatusUnauthorized {
 		t.Fatalf("the former address still signs in: %d", r.status)
 	}
 
@@ -189,7 +189,7 @@ func TestSelfService(t *testing.T) {
 	if r := c.do("GET", "/v1/me", last, ""); r.status != http.StatusUnauthorized {
 		t.Fatalf("a deleted account's token works: %d", r.status)
 	}
-	if r := c.do("POST", "/v1/sessions:login", browser, `{"email":"countess@example.test","password":"`+newPassword+`"}`); r.status != http.StatusUnauthorized {
+	if r := c.do("POST", "/v1/sessions:login", browser, `{"identifier":"countess@example.test","password":"`+newPassword+`"}`); r.status != http.StatusUnauthorized {
 		t.Fatalf("a deleted account signs in: %d", r.status)
 	}
 
@@ -241,7 +241,7 @@ func TestOperatorManagesUsersAndApps(t *testing.T) {
 	if r := c.do("GET", "/v1/me", ada, ""); r.status != http.StatusUnauthorized {
 		t.Fatalf("a disabled user's session works: %d", r.status)
 	}
-	login := `{"email":"ada@example.test","password":"` + password + `"}`
+	login := `{"identifier":"ada@example.test","password":"` + password + `"}`
 	if r := c.do("POST", "/v1/sessions:login", browser, login); r.status != http.StatusUnauthorized {
 		t.Fatalf("a disabled user signed in: %d", r.status)
 	}

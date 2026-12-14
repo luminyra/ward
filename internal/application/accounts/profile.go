@@ -4,6 +4,7 @@ import (
 	"context"
 	"uuid"
 
+	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -25,6 +26,43 @@ func (s *Service) Rename(ctx context.Context, who session.Identity, displayName 
 		return nil, err
 	}
 	return renamed, nil
+}
+
+// SetUsername sets what the user signs in with besides any address, once they
+// confirm it with their password. It fails with user.ErrWrongPassword, with
+// user.ErrUsernameTaken, and reports a malformed username as a validation
+// error.
+func (s *Service) SetUsername(ctx context.Context, who session.Identity, username, password string) (*user.User, error) {
+	id, idErr := user.ParseUsername(username)
+	if err := veto.All(
+		idErr,
+		veto.Field("username", id.String(), user.NotPassword(password)),
+		veto.Field("password", password, veto.Required),
+	); err != nil {
+		return nil, err
+	}
+	u, err := s.Users.Get(ctx, who.UserID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.checkPassword(ctx, u, password); err != nil {
+		return nil, err
+	}
+	var named *user.User
+	err = s.confirmed(ctx, who, u, func(ctx context.Context, current *user.User) error {
+		err := s.Users.Update(ctx, current.ID(), func(u *user.User) error {
+			named = u
+			return u.SetUsername(id)
+		})
+		if err != nil {
+			return err
+		}
+		return s.record(ctx, current.ID(), activity.UsernameChanged)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return named, nil
 }
 
 // History returns a page of what happened to the account, newest first, and

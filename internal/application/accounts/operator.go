@@ -2,6 +2,7 @@ package accounts
 
 import (
 	"context"
+	"time"
 	"uuid"
 
 	"github.com/luminyra/veto"
@@ -14,7 +15,7 @@ import (
 )
 
 // Operator is what the operator, and an app's backend reading, do with the
-// accounts of an app's users. A user of another app is not found. All
+// accounts of an app's users. A user of another pool is not found. All
 // fields are required.
 type Operator struct {
 	Users    user.Repository
@@ -33,34 +34,73 @@ type Hashes interface {
 }
 
 // NewUser is an account the operator creates, such as one moved from
-// another system.
+// another system. It has at least one identifier.
 type NewUser struct {
 	AppID         uuid.UUID
 	Email         string
+	Username      string
+	Phone         string
 	DisplayName   string
 	EmailVerified bool
+	PhoneVerified bool
 	// PasswordHash, unless empty, is a hash of the user's password that
 	// Hashes supports. A user without one sets a password by resetting it.
 	PasswordHash string
 }
 
-// Create stores a NewUser and mails nothing. It fails with app.ErrNotFound
-// for an unknown app, user.ErrEmailTaken when the address has an account,
-// and reports invalid fields as a validation error.
+// claims reads the identifiers of n, verified at now where n says they are.
+func (n NewUser) claims(now time.Time) ([]user.Claim, error) {
+	var (
+		claims []user.Claim
+		errs   []error
+	)
+	add := func(id user.Identifier, verified bool, err error) {
+		c := user.Claim{Identifier: id}
+		if verified {
+			c.VerifiedAt = &now
+		}
+		claims, errs = append(claims, c), append(errs, err)
+	}
+	// An account with no identifier is asked for an address.
+	if n.Email != "" || n.Username == "" && n.Phone == "" {
+		email, err := user.ParseEmail(n.Email)
+		add(email.Identifier(), n.EmailVerified, err)
+	}
+	if n.Username != "" {
+		id, err := user.ParseUsername(n.Username)
+		add(id, false, err)
+	}
+	if n.Phone != "" {
+		id, err := user.ParsePhone(n.Phone)
+		add(id, n.PhoneVerified, err)
+	}
+	return claims, veto.All(errs...)
+}
+
+// Create stores a NewUser in the app's pool and mails nothing. It fails with
+// app.ErrNotFound for an unknown app, the errors of user.Repository.Add for an
+// identifier that has an account, and reports invalid fields as a validation
+// error.
 func (o *Operator) Create(ctx context.Context, n NewUser) (*user.User, error) {
-	email, emailErr := user.ParseEmail(n.Email)
+	now := o.Clock.Now()
+	claims, claimsErr := n.claims(now)
 	var hashErr error
-	if n.PasswordHash != "" {
+	switch {
+	case n.PasswordHash == "" && n.Email == "" && (n.Username != "" || n.Phone != ""):
+		// With no address to reset it by, such a user could never sign in.
+		hashErr = veto.Field("password_hash", n.PasswordHash, veto.Required)
+	case n.PasswordHash != "":
 		hashErr = veto.Field("password_hash", n.PasswordHash, veto.NewRule("UNSUPPORTED_HASH",
 			"must be an Argon2id hash with m up to 131072 and t and p up to 16, or a bcrypt hash of cost 4 to 14", o.Hashes.Supported))
 	}
-	if err := veto.All(emailErr, hashErr); err != nil {
+	if err := veto.All(claimsErr, hashErr); err != nil {
 		return nil, err
 	}
-	if _, err := o.Apps.Get(ctx, n.AppID); err != nil {
+	a, err := o.Apps.Get(ctx, n.AppID)
+	if err != nil {
 		return nil, err
 	}
-	u, err := user.Import(uuid.NewV7(), n.AppID, email, n.DisplayName, n.PasswordHash, n.EmailVerified, o.Clock.Now())
+	u, err := user.Import(uuid.NewV7(), a.PoolID(), claims, n.DisplayName, n.PasswordHash, now)
 	if err != nil {
 		return nil, err
 	}
@@ -79,33 +119,45 @@ func (o *Operator) Create(ctx context.Context, n NewUser) (*user.User, error) {
 // UserQuery selects a page of an app's users.
 type UserQuery struct {
 	AppID uuid.UUID
-	// Email, unless empty, selects the user with the address.
-	Email string
+	// Identifier, unless empty, selects the user with it.
+	Identifier string
 	// Size is at most how many users, 50 when zero and never more than 200.
 	Size int
 	// After is the last user of the previous page, or zero.
 	After uuid.UUID
 }
 
-// List returns a page of the app's users, oldest first, and the After of the
-// next page, which is zero on the last. It fails with app.ErrNotFound for an
-// unknown app.
+// List returns a page of the users of the app's pool, oldest first, and the
+// After of the next page, which is zero on the last. It fails with
+// app.ErrNotFound for an unknown app.
 func (o *Operator) List(ctx context.Context, q UserQuery) ([]*user.User, uuid.UUID, error) {
-	if _, err := o.Apps.Get(ctx, q.AppID); err != nil {
+	var id user.Identifier
+	if q.Identifier != "" {
+		var err error
+		if id, err = user.ParseIdentifier(q.Identifier); err != nil {
+			return nil, uuid.UUID{}, err
+		}
+	}
+	a, err := o.Apps.Get(ctx, q.AppID)
+	if err != nil {
 		return nil, uuid.UUID{}, err
 	}
 	return page.Fetch(q.Size, (*user.User).ID, func(limit int) ([]*user.User, error) {
-		return o.Users.List(ctx, q.AppID, user.Page{After: q.After, Email: q.Email, Limit: limit})
+		return o.Users.List(ctx, a.PoolID(), user.Page{After: q.After, Identifier: id, Limit: limit})
 	})
 }
 
-// Get returns the app's user, or user.ErrNotFound.
+// Get returns the user of the app's pool, or user.ErrNotFound.
 func (o *Operator) Get(ctx context.Context, appID, userID uuid.UUID) (*user.User, error) {
+	a, err := o.Apps.Get(ctx, appID)
+	if err != nil {
+		return nil, err
+	}
 	u, err := o.Users.Get(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	if u.AppID() != appID {
+	if u.PoolID() != a.PoolID() {
 		return nil, user.ErrNotFound
 	}
 	return u, nil
@@ -133,10 +185,14 @@ func (o *Operator) Enable(ctx context.Context, appID, userID uuid.UUID) (*user.U
 
 // change applies fn to the app's user in one transaction.
 func (o *Operator) change(ctx context.Context, appID, userID uuid.UUID, fn func(context.Context, *user.User) error) (*user.User, error) {
+	a, err := o.Apps.Get(ctx, appID)
+	if err != nil {
+		return nil, err
+	}
 	var changed *user.User
-	err := o.Tx.Tx(ctx, func(ctx context.Context) error {
+	err = o.Tx.Tx(ctx, func(ctx context.Context) error {
 		return o.Users.Update(ctx, userID, func(u *user.User) error {
-			if u.AppID() != appID {
+			if u.PoolID() != a.PoolID() {
 				return user.ErrNotFound
 			}
 			changed = u
@@ -149,7 +205,8 @@ func (o *Operator) change(ctx context.Context, appID, userID uuid.UUID, fn func(
 	return changed, nil
 }
 
-// Delete removes the app's user with their sessions for good.
+// Delete removes the app's user with their sessions for good, from every app
+// of the pool.
 func (o *Operator) Delete(ctx context.Context, appID, userID uuid.UUID) error {
 	if _, err := o.Get(ctx, appID, userID); err != nil {
 		return err

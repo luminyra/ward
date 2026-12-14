@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"slices"
 	"time"
 	"uuid"
 
@@ -138,16 +137,7 @@ func (r *Sessions) endMany(ctx context.Context, end func(context.Context) ([]*se
 		if ended, err = end(ctx); err != nil {
 			return err
 		}
-		// Staging locks each user's queue until the transaction ends. Taking
-		// them in one order keeps two instances from deadlocking.
-		ordered := slices.Clone(ended)
-		slices.SortStableFunc(ordered, func(a, b *session.Session) int { return a.UserID().Compare(b.UserID()) })
-		for _, s := range ordered {
-			if err := r.stage(ctx, s); err != nil {
-				return err
-			}
-		}
-		return nil
+		return r.stage(ctx, ended...)
 	})
 	if err != nil {
 		return nil, err
@@ -155,17 +145,25 @@ func (r *Sessions) endMany(ctx context.Context, end func(context.Context) ([]*se
 	return ended, nil
 }
 
-func (r *Sessions) stage(ctx context.Context, s *session.Session) error {
-	d := s.Device()
-	body, err := json.Marshal(endedSession{Type: sessionEnded, Timestamp: r.clock.Now().UTC(), Data: endedData{
-		AppID: s.AppID(), UserID: s.UserID(), SessionID: s.ID(), Reason: string(s.EndReason()), EndTime: s.EndedAt().UTC(),
-		Device: device{DeviceID: d.ID, Platform: string(d.Platform), Name: d.Name, Model: d.Model, AppVersion: d.AppVersion},
-	}})
-	if err != nil {
-		return err
+// stage publishes the news of the ended sessions in one call: publishing
+// locks the queue of each user at each app until the transaction ends, and
+// one call takes those locks in one order, as the news of a user does, so
+// that two transactions do not deadlock.
+func (r *Sessions) stage(ctx context.Context, ended ...*session.Session) error {
+	msgs := make([]dove.Message, len(ended))
+	for i, s := range ended {
+		d := s.Device()
+		body, err := json.Marshal(endedSession{Type: sessionEnded, Timestamp: r.clock.Now().UTC(), Data: endedData{
+			AppID: s.AppID(), UserID: s.UserID(), SessionID: s.ID(), Reason: string(s.EndReason()), EndTime: s.EndedAt().UTC(),
+			Device: device{DeviceID: d.ID, Platform: string(d.Platform), Name: d.Name, Model: d.Model, AppVersion: d.AppVersion},
+		}})
+		if err != nil {
+			return err
+		}
+		msgs[i] = dove.Message{
+			Topic: Topic, Key: s.UserID().String(), Payload: body,
+			Headers: map[string]string{appHeader: s.AppID().String(), typeHeader: sessionEnded},
+		}
 	}
-	return r.publisher.Publish(ctx, dove.Message{
-		Topic: Topic, Key: s.UserID().String(), Payload: body,
-		Headers: map[string]string{appHeader: s.AppID().String(), typeHeader: sessionEnded},
-	})
+	return r.publisher.Publish(ctx, msgs...)
 }

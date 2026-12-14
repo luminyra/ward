@@ -34,7 +34,7 @@ func (s *SessionServer) Login(ctx context.Context, req *sessionv1.LoginRequest) 
 		return nil, err
 	}
 	t, err := s.sessions.Login(ctx, sessions.Credentials{
-		AppID: appID, Email: req.GetEmail(), Password: req.GetPassword(), Device: deviceFromProto(req.GetDevice()),
+		AppID: appID, Identifier: req.GetIdentifier(), Password: req.GetPassword(), Device: deviceFromProto(req.GetDevice()),
 	})
 	if err != nil {
 		return nil, err

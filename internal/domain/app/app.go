@@ -8,11 +8,16 @@ import (
 
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/domain/session"
+	"github.com/luminyra/ward/internal/domain/user"
 )
 
 // App is the aggregate root.
 type App struct {
-	id             uuid.UUID
+	id uuid.UUID
+	// poolID names the pool of users, which apps may share.
+	poolID uuid.UUID
+	// signUp is the kinds of identifier a new account may be made with.
+	signUp         []user.Kind
 	name           string
 	allowedOrigins []Origin
 	emailLinks     EmailLinks
@@ -31,10 +36,11 @@ func ParseID(s string) (uuid.UUID, error) {
 	return id, nil
 }
 
-// New creates an app with no allowed origins. Clients use the ID as the
-// public app ID, so the caller passes a fresh random one.
+// New creates an app with no allowed origins, a pool of users of its own,
+// and sign-up by email address. Clients use the ID as the public app ID, so
+// the caller passes a fresh random one.
 func New(id uuid.UUID, name string, now time.Time) (*App, error) {
-	a := &App{id: id, createdAt: now}
+	a := &App{id: id, poolID: id, signUp: []user.Kind{user.EmailKind}, createdAt: now}
 	if err := a.Rename(name); err != nil {
 		return nil, err
 	}
@@ -54,8 +60,28 @@ func (a *App) Rename(name string) error {
 // Restore rebuilds a stored app without validating it. Only repositories
 // call it.
 func Restore(id uuid.UUID, name string, allowedOrigins []Origin, emailLinks EmailLinks, webhook Webhook, createdAt time.Time) *App {
-	return &App{id: id, name: name, allowedOrigins: allowedOrigins, emailLinks: emailLinks, webhook: webhook, createdAt: createdAt}
+	return &App{
+		id: id, poolID: id, signUp: []user.Kind{user.EmailKind}, name: name, allowedOrigins: allowedOrigins,
+		emailLinks: emailLinks, webhook: webhook, createdAt: createdAt,
+	}
 }
+
+// JoinPool makes the app share the users of a pool. Call it on a new app, or
+// in repositories when restoring: an app does not move once it has users.
+func (a *App) JoinPool(poolID uuid.UUID) { a.poolID = poolID }
+
+// SetSignUp replaces the kinds of identifier a new account may be made with.
+// It does not stop anyone signing in with what they have.
+func (a *App) SetSignUp(kinds []user.Kind) error {
+	if err := user.ValidateKinds(kinds); err != nil {
+		return err
+	}
+	a.signUp = slices.Clone(kinds)
+	return nil
+}
+
+// SignsUp reports whether a new account may be made with the kind.
+func (a *App) SignsUp(kind user.Kind) bool { return slices.Contains(a.signUp, kind) }
 
 // SetAllowedOrigins replaces the browser origins that may call ward for this
 // app. Duplicates after normalization collapse into one.
@@ -105,6 +131,8 @@ func (a *App) SetLoginPolicy(p session.LoginPolicy) error {
 }
 
 func (a *App) ID() uuid.UUID            { return a.id }
+func (a *App) PoolID() uuid.UUID        { return a.poolID }
+func (a *App) SignUp() []user.Kind      { return slices.Clone(a.signUp) }
 func (a *App) Name() string             { return a.name }
 func (a *App) AllowedOrigins() []Origin { return slices.Clone(a.allowedOrigins) }
 func (a *App) EmailLinks() EmailLinks   { return a.emailLinks }

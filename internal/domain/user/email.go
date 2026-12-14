@@ -23,6 +23,17 @@ func ParseEmail(s string) (Email, error) {
 
 func (e Email) String() string { return e.address }
 
+// IsZero reports whether e is no address.
+func (e Email) IsZero() bool { return e == Email{} }
+
+// Identifier is the address as what names an account.
+func (e Email) Identifier() Identifier {
+	if e.IsZero() {
+		return Identifier{}
+	}
+	return Identifier{kind: EmailKind, value: e.address}
+}
+
 // RestoreEmail rebuilds a stored address without validating it. Only
 // repositories call it.
 func RestoreEmail(s string) Email { return Email{address: s} }

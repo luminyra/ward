@@ -3,9 +3,15 @@ package user
 import "errors"
 
 var (
-	// ErrEmailTaken reports that the app already has a user with the email
+	// ErrEmailTaken reports that the pool already has a user with the email
 	// address, compared case-insensitively.
 	ErrEmailTaken = errors.New("user: email address already registered")
+	// ErrUsernameTaken reports that the pool already has a user with the
+	// username, compared case-insensitively.
+	ErrUsernameTaken = errors.New("user: username already taken")
+	// ErrPhoneTaken reports that the pool already has a user with the phone
+	// number.
+	ErrPhoneTaken = errors.New("user: phone number already registered")
 	// ErrNotFound reports that no user matches.
 	ErrNotFound = errors.New("user: not found")
 	// ErrInvalidLinkToken reports an unknown, used or expired one-time token.

@@ -26,11 +26,15 @@ type PasswordReset struct {
 // hash holds no database connection or lock; the transaction then takes
 // the token, which a concurrent reset may have used meanwhile.
 func (s *Service) ResetPassword(ctx context.Context, r PasswordReset) error {
-	found, err := s.peek(ctx, r.AppID, r.Token, user.ResetPassword)
+	a, err := s.Apps.Get(ctx, r.AppID)
 	if err != nil {
 		return err
 	}
-	password, err := s.newPassword(ctx, "password", r.Password, found.Email())
+	found, err := s.peek(ctx, a, r.Token, user.ResetPassword)
+	if err != nil {
+		return err
+	}
+	password, err := s.newPassword(ctx, "password", r.Password, identifiers(found)...)
 	if err != nil {
 		return err
 	}
@@ -38,12 +42,8 @@ func (s *Service) ResetPassword(ctx context.Context, r PasswordReset) error {
 	if err != nil {
 		return err
 	}
-	a, err := s.Apps.Get(ctx, r.AppID)
-	if err != nil {
-		return err
-	}
 	return s.Tx.Tx(ctx, func(ctx context.Context) error {
-		found, _, err := s.redeem(ctx, r.AppID, r.Token, user.ResetPassword)
+		found, _, err := s.redeem(ctx, a, r.Token, user.ResetPassword)
 		if err != nil {
 			return err
 		}
@@ -64,6 +64,6 @@ func (s *Service) ResetPassword(ctx context.Context, r PasswordReset) error {
 		if err := s.record(ctx, id, activity.PasswordReset); err != nil {
 			return err
 		}
-		return s.Mailer.Send(ctx, notice(a, PasswordChangedMail, found.Email()))
+		return s.notify(ctx, a, PasswordChangedMail, found.Email())
 	})
 }

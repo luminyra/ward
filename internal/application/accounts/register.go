@@ -7,41 +7,47 @@ import (
 
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/domain/activity"
+	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/user"
 )
 
-// Registration signs up an end user in an app.
+// Registration signs up an end user in an app, with an email address or a
+// username.
 type Registration struct {
 	AppID       uuid.UUID
 	Email       string
+	Username    string
 	Password    string
 	DisplayName string
 }
 
-// Register signs a user up. It reports every invalid field at once, then hashes the password,
-// stores the user and mails a verification link. A duplicate address
-// succeeds the same way after the same hashing work, and its owner gets a
-// notice instead, so that neither the response nor its timing reveals
-// which addresses are registered.
+// Register signs a user up to the app's pool. It reports every invalid field
+// at once, then hashes the password and stores the user, mailing a
+// verification link to an address.
+//
+// A duplicate address succeeds the same way after the same hashing work, and
+// its owner gets a notice instead, so that neither the response nor its
+// timing reveals which addresses are registered. A username is chosen to be
+// seen, and a taken one fails with user.ErrUsernameTaken.
 func (s *Service) Register(ctx context.Context, r Registration) error {
-	email, emailErr := user.ParseEmail(r.Email)
-	password, passwordErr := s.newPassword(ctx, "password", r.Password, email)
-	if err := veto.All(emailErr, passwordErr); err != nil {
+	a, err := s.Apps.Get(ctx, r.AppID)
+	if err != nil {
 		return err
 	}
-	if err := s.Throttle.Allow(ctx, r.AppID, email); err != nil {
+	id, idErr := signUpIdentifier(a, r.Email, r.Username)
+	password, passwordErr := s.newPassword(ctx, "password", r.Password, id)
+	if err := veto.All(idErr, passwordErr); err != nil {
+		return err
+	}
+	if err := s.Throttle.Allow(ctx, a.PoolID(), id); err != nil {
 		return err
 	}
 	hash, err := s.Hasher.Hash(ctx, password.Plain())
 	if err != nil {
 		return err
 	}
-	a, err := s.Apps.Get(ctx, r.AppID)
-	if err != nil {
-		return err
-	}
 	err = s.Tx.Tx(ctx, func(ctx context.Context) error {
-		u, err := user.Register(uuid.NewV7(), r.AppID, email, r.DisplayName, hash, s.Clock.Now())
+		u, err := user.Register(uuid.NewV7(), a.PoolID(), id, r.DisplayName, hash, s.Clock.Now())
 		if err != nil {
 			return err
 		}
@@ -54,7 +60,32 @@ func (s *Service) Register(ctx context.Context, r Registration) error {
 		return s.sendToken(ctx, a, u, user.VerifyEmail)
 	})
 	if errors.Is(err, user.ErrEmailTaken) {
-		err = s.Mailer.Send(ctx, notice(a, AccountExistsMail, email))
+		err = s.notify(ctx, a, AccountExistsMail, emailOf(id))
 	}
 	return err
+}
+
+// signUpIdentifier reads the one identifier of a registration, of a kind that
+// the app signs accounts up with.
+func signUpIdentifier(a *app.App, email, username string) (user.Identifier, error) {
+	if email != "" && username != "" {
+		return user.Identifier{}, veto.Field("username", username, veto.NewRule("ONE_IDENTIFIER",
+			"cannot come with an email address; an account signs up with one of them", func(string) bool { return false }))
+	}
+	var (
+		id  user.Identifier
+		err error
+	)
+	if username != "" {
+		id, err = user.ParseUsername(username)
+	} else {
+		var address user.Email
+		address, err = user.ParseEmail(email)
+		id = address.Identifier()
+	}
+	if err != nil {
+		return user.Identifier{}, err
+	}
+	return id, veto.Field(string(id.Kind()), id.Kind(), veto.NewRule("SIGN_UP_CLOSED",
+		"is not what this app signs accounts up with", a.SignsUp))
 }

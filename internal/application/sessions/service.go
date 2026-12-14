@@ -44,7 +44,7 @@ type PasswordHasher interface {
 	Verify(ctx context.Context, password, encoded string) (matched, rehash bool, err error)
 }
 
-// Apps finds the app whose login policy a sign-in follows.
+// Apps finds the app a sign-in is to, for its pool and login policy.
 type Apps interface {
 	// Get fails with app.ErrNotFound for an unknown app.
 	Get(ctx context.Context, id uuid.UUID) (*app.App, error)
@@ -52,7 +52,7 @@ type Apps interface {
 
 // Throttle refuses a call when its account has had too many.
 type Throttle interface {
-	Allow(ctx context.Context, appID uuid.UUID, email user.Email) error
+	Allow(ctx context.Context, poolID uuid.UUID, id user.Identifier) error
 }
 
 // Transactor runs fn in one transaction, which the repositories join through

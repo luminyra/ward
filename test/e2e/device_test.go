@@ -55,7 +55,7 @@ func TestDevicesPolicyPushAndSessionEnds(t *testing.T) {
 	signInOn := func(device string) (map[string]string, map[string]any, response) {
 		t.Helper()
 		r := c.do("POST", "/v1/sessions:login", browser,
-			`{"email":"ada@example.test","password":"`+password+`","device":`+device+`}`)
+			`{"identifier":"ada@example.test","password":"`+password+`","device":`+device+`}`)
 		access, _ := r.body["accessToken"].(string)
 		if r.status != http.StatusOK {
 			return nil, nil, r

@@ -39,7 +39,7 @@ func (w *world) issue(t *testing.T, purpose user.Purpose) string {
 
 // ada returns the user with ada's address, or nil.
 func (w *world) ada() *user.User {
-	u, err := users{w}.FindByEmail(w.t.Context(), w.app.ID(), user.RestoreEmail("ada@example.test"))
+	u, err := users{w}.Find(w.t.Context(), w.app.PoolID(), user.RestoreEmail("ada@example.test").Identifier())
 	if err != nil {
 		return nil
 	}
@@ -368,7 +368,7 @@ func TestOperator(t *testing.T) {
 	if all, _, err := o.List(ctx, accounts.UserQuery{AppID: appID, Size: 1000}); err != nil || len(all) != 3 {
 		t.Fatalf("a large page: %v", err)
 	}
-	if found, _, err := o.List(ctx, accounts.UserQuery{AppID: appID, Email: "ADA@example.test"}); err != nil || len(found) != 1 || found[0].ID() != ada.ID() {
+	if found, _, err := o.List(ctx, accounts.UserQuery{AppID: appID, Identifier: "ADA@example.test"}); err != nil || len(found) != 1 || found[0].ID() != ada.ID() {
 		t.Fatalf("by address: %v", err)
 	}
 	if _, _, err := o.List(ctx, accounts.UserQuery{AppID: uuid.NewV7()}); !errors.Is(err, app.ErrNotFound) {
@@ -388,10 +388,10 @@ func TestOperator(t *testing.T) {
 	}
 
 	for name, call := range map[string]func() error{
-		"Get":     func() error { _, err := o.Get(ctx, uuid.NewV7(), ada.ID()); return err },
-		"Disable": func() error { _, err := o.Disable(ctx, uuid.NewV7(), ada.ID()); return err },
+		"Get":     func() error { _, err := o.Get(ctx, w.other.ID(), ada.ID()); return err },
+		"Disable": func() error { _, err := o.Disable(ctx, w.other.ID(), ada.ID()); return err },
 		"Enable":  func() error { _, err := o.Enable(ctx, appID, uuid.NewV7()); return err },
-		"Delete":  func() error { return o.Delete(ctx, uuid.NewV7(), ada.ID()) },
+		"Delete":  func() error { return o.Delete(ctx, w.other.ID(), ada.ID()) },
 	} {
 		if err := call(); !errors.Is(err, user.ErrNotFound) {
 			t.Errorf("%s of a user the app does not have: %v", name, err)
@@ -582,7 +582,7 @@ func TestAccountHistory(t *testing.T) {
 	if all, _, err := o.History(t.Context(), w.app.ID(), ada.ID(), uuid.UUID{}, 0); err != nil || len(all) != len(want) {
 		t.Fatalf("the operator's view: %v", err)
 	}
-	if _, _, err := o.History(t.Context(), uuid.NewV7(), ada.ID(), uuid.UUID{}, 0); !errors.Is(err, user.ErrNotFound) {
+	if _, _, err := o.History(t.Context(), w.other.ID(), ada.ID(), uuid.UUID{}, 0); !errors.Is(err, user.ErrNotFound) {
 		t.Fatalf("another app's user: %v", err)
 	}
 

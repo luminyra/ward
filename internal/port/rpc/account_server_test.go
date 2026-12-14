@@ -25,7 +25,8 @@ import (
 	"google.golang.org/grpc/metadata"
 )
 
-var ada = user.Restore(uuid.NewV7(), shop.ID(), user.RestoreEmail("ada@example.test"), "Ada", "hash", user.Active, nil, time.Now())
+var ada = user.Restore(uuid.NewV7(), shop.PoolID(),
+	[]user.Claim{{Identifier: user.RestoreEmail("ada@example.test").Identifier()}}, "Ada", "hash", user.Active, time.Now())
 
 // ownAccount implements OwnAccount, OwnSessions and UserAdmin over a spy.
 type ownAccount struct {
@@ -42,6 +43,10 @@ func (o ownAccount) Profile(_ context.Context, who session.Identity) (*user.User
 
 func (o ownAccount) Rename(_ context.Context, who session.Identity, name string) (*user.User, error) {
 	return ada, o.record("Rename", who, name)
+}
+
+func (o ownAccount) SetUsername(_ context.Context, who session.Identity, username, password string) (*user.User, error) {
+	return ada, o.record("SetUsername", who, username, password)
 }
 
 func (o ownAccount) ChangePassword(_ context.Context, who session.Identity, c accounts.PasswordChange) error {
@@ -160,6 +165,12 @@ func TestAccountServer(t *testing.T) {
 	}
 	_, err = serve(t, md, accountv1.AccountService_UpdateProfile_FullMethodName, s.UpdateProfile, &accountv1.UpdateProfileRequest{DisplayName: "A"})
 	expect(t, used, "Rename", err)
+	named, err := serve(t, md, accountv1.AccountService_SetUsername_FullMethodName, s.SetUsername,
+		&accountv1.SetUsernameRequest{Username: "countess", Password: "pw"})
+	expect(t, used, "SetUsername", err)
+	if named.GetUserId() != ada.ID().String() || !slices.Equal(used.args, []any{signedInAs, "countess", "pw"}) {
+		t.Fatalf("got %v from %v", named, used.args)
+	}
 	_, err = serve(t, md, accountv1.AccountService_ChangePassword_FullMethodName, s.ChangePassword,
 		&accountv1.ChangePasswordRequest{CurrentPassword: "old", NewPassword: "new"})
 	expect(t, used, "ChangePassword", err)
@@ -173,6 +184,9 @@ func TestAccountServer(t *testing.T) {
 	expect(t, used, "Delete", err)
 	listed, err := serve(t, md, accountv1.AccountService_ListSessions_FullMethodName, s.ListSessions, &accountv1.ListSessionsRequest{})
 	expect(t, used, "OpenSessions", err)
+	if got := listed.GetSessions()[0].GetAppId(); got != signedInAs.AppID.String() {
+		t.Fatalf("app_id %q", got)
+	}
 	// A session ends when its refresh token does, not at the end of its
 	// longest life.
 	if got := listed.GetSessions()[0].GetExpireTime().AsTime(); !got.Equal(current.TokenExpiresAt()) {
@@ -223,6 +237,7 @@ func TestAccountServer(t *testing.T) {
 	calls := map[string]func(context.Context) error{
 		"GetProfile":     func(ctx context.Context) error { _, err := s.GetProfile(ctx, nil); return err },
 		"UpdateProfile":  func(ctx context.Context) error { _, err := s.UpdateProfile(ctx, nil); return err },
+		"SetUsername":    func(ctx context.Context) error { _, err := s.SetUsername(ctx, nil); return err },
 		"ChangePassword": func(ctx context.Context) error { _, err := s.ChangePassword(ctx, nil); return err },
 		"ChangeEmail":    func(ctx context.Context) error { _, err := s.ChangeEmail(ctx, nil); return err },
 		"DeleteAccount":  func(ctx context.Context) error { _, err := s.DeleteAccount(ctx, nil); return err },
@@ -340,9 +355,9 @@ func TestUserAdminServer(t *testing.T) {
 	ctx := t.Context()
 	appID, userID := shop.ID().String(), ada.ID().String()
 
-	listed, err := s.ListUsers(ctx, &userv1.ListUsersRequest{AppId: appID, Email: "ada@example.test", PageSize: 10, PageToken: next.String()})
+	listed, err := s.ListUsers(ctx, &userv1.ListUsersRequest{AppId: appID, Identifier: "ada@example.test", PageSize: 10, PageToken: next.String()})
 	expect(t, used, "List", err)
-	want := accounts.UserQuery{AppID: shop.ID(), Email: "ada@example.test", Size: 10, After: next}
+	want := accounts.UserQuery{AppID: shop.ID(), Identifier: "ada@example.test", Size: 10, After: next}
 	if len(listed.GetUsers()) != 1 || listed.GetNextPageToken() != next.String() || used.args[0] != want {
 		t.Fatalf("got %v from %v", listed, used.args)
 	}

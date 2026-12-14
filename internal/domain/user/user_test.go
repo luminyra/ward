@@ -42,7 +42,7 @@ func TestPasswordPolicy(t *testing.T) {
 		strings.Repeat("界", 128),
 		"long password with spaces",
 	} {
-		p, err := NewPassword(value, email)
+		p, err := NewPassword(value, email.Identifier())
 		if err != nil || p.Plain() != value {
 			t.Fatalf("valid password %q was rejected", value)
 		}
@@ -55,9 +55,9 @@ func TestPasswordPolicy(t *testing.T) {
 		{strings.Repeat("界", 129), "TOO_LONG"},
 		{"long enough\nwith control", "PRINTABLE"},
 		{"long enough\xff", "PRINTABLE"},
-		{"perſon@Example.org", "PASSWORD_EQUALS_EMAIL"},
+		{"perſon@Example.org", "PASSWORD_EQUALS_IDENTIFIER"},
 	} {
-		_, err := NewPassword(tc.value, email)
+		_, err := NewPassword(tc.value, email.Identifier())
 		got := reasons(t, err)
 		if len(got) != 1 || got[0] != "password:"+tc.reason || strings.Contains(err.Error(), tc.value) {
 			t.Fatalf("%s: got %v", tc.reason, got)
@@ -68,18 +68,18 @@ func TestPasswordPolicy(t *testing.T) {
 func TestRegister(t *testing.T) {
 	email, _ := ParseEmail("ada@example.test")
 	id, appID, now := uuid.NewV7(), uuid.NewV7(), time.Now()
-	u, err := Register(id, appID, email, "  Ada  ", "hash", now)
+	u, err := Register(id, appID, email.Identifier(), "  Ada  ", "hash", now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u.ID() != id || u.AppID() != appID || u.Email() != email || u.DisplayName() != "Ada" ||
-		u.PasswordHash() != "hash" || u.Status() != Active || u.EmailVerifiedAt() != nil || !u.CreatedAt().Equal(now) {
+	if u.ID() != id || u.PoolID() != appID || u.Email() != email || u.DisplayName() != "Ada" ||
+		u.PasswordHash() != "hash" || u.Status() != Active || u.EmailVerified() || !u.CreatedAt().Equal(now) {
 		t.Fatal("Register did not keep its inputs")
 	}
-	if _, err := Register(id, appID, email, strings.Repeat("x", 101), "hash", now); err == nil {
+	if _, err := Register(id, appID, email.Identifier(), strings.Repeat("x", 101), "hash", now); err == nil {
 		t.Fatal("an overlong display name was accepted")
 	}
-	if _, err := Register(id, appID, email, "Ada", "", now); err == nil {
+	if _, err := Register(id, appID, email.Identifier(), "Ada", "", now); err == nil {
 		t.Fatal("a user without a password hash was created")
 	}
 }
@@ -87,7 +87,7 @@ func TestRegister(t *testing.T) {
 func TestUserLifecycle(t *testing.T) {
 	now := time.Now()
 	email, _ := ParseEmail("ada@example.com")
-	u, err := Register(uuid.NewV7(), uuid.NewV7(), email, "Ada", "hash", now)
+	u, err := Register(uuid.NewV7(), uuid.NewV7(), email.Identifier(), "Ada", "hash", now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ func TestUserLifecycle(t *testing.T) {
 	}
 	u.VerifyEmail(now)
 	u.VerifyEmail(now.Add(time.Hour))
-	if !u.EmailVerified() || !u.EmailVerifiedAt().Equal(now) {
+	if !u.EmailVerified() || !u.Claims()[0].VerifiedAt.Equal(now) {
 		t.Fatal("the first verification time was not kept")
 	}
 	if err := u.ChangePassword(""); err == nil || u.PasswordHash() != "hash" {
@@ -105,7 +105,8 @@ func TestUserLifecycle(t *testing.T) {
 	if err := u.ChangePassword("new"); err != nil || u.PasswordHash() != "new" {
 		t.Fatal("the password did not change")
 	}
-	disabled := Restore(u.ID(), u.AppID(), RestoreEmail("ada@example.com"), "Ada", "new", Disabled, nil, now)
+	claims := []Claim{{Identifier: RestoreEmail("ada@example.com").Identifier()}}
+	disabled := Restore(u.ID(), u.PoolID(), claims, "Ada", "new", Disabled, now)
 	if disabled.CanSignIn() || disabled.Email() != email || disabled.Status() != Disabled {
 		t.Fatal("Restore did not keep its inputs")
 	}

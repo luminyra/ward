@@ -20,7 +20,8 @@ type EmailChange struct {
 }
 
 // ChangeEmail mails a confirmation link to the new address and a notice to
-// the current one; ConfirmEmailChange then moves the account. It fails with
+// the current one; ConfirmEmailChange then moves the account. An account
+// without an address gets its first one so. It fails with
 // app.ErrNoEmailChange when the app has no page for the link, and with
 // user.ErrWrongPassword. A new address that has an account is answered the
 // same way, and its owner is told instead.
@@ -39,19 +40,20 @@ func (s *Service) ChangeEmail(ctx context.Context, who session.Identity, c Email
 	email, emailErr := user.ParseEmail(c.NewEmail)
 	if emailErr == nil {
 		emailErr = veto.Field("new_email", email.String(), veto.NewRule("UNCHANGED", "must differ from the current address",
-			func(address string) bool { return !strings.EqualFold(address, u.Email().String()) }))
+			func(address string) bool { return !strings.EqualFold(address, u.Email().String()) }),
+			user.NotPassword(c.Password))
 	}
 	if err := veto.All(under("new_email", emailErr), veto.Field("password", c.Password, veto.Required)); err != nil {
 		return err
 	}
-	if err := s.Throttle.Allow(ctx, who.AppID, email); err != nil {
+	if err := s.Throttle.Allow(ctx, a.PoolID(), email.Identifier()); err != nil {
 		return err
 	}
 	if err := s.checkPassword(ctx, u, c.Password); err != nil {
 		return err
 	}
 	return s.confirmed(ctx, who, u, func(ctx context.Context, current *user.User) error {
-		_, err := s.Users.FindByEmail(ctx, who.AppID, email)
+		_, err := s.Users.Find(ctx, a.PoolID(), email.Identifier())
 		taken := err == nil
 		if !taken && !errors.Is(err, user.ErrNotFound) {
 			return err
@@ -73,6 +75,9 @@ func (s *Service) ChangeEmail(ctx context.Context, who session.Identity, c Email
 		if err := s.record(ctx, current.ID(), activity.EmailChangeRequested); err != nil {
 			return err
 		}
+		if current.Email().IsZero() {
+			return nil
+		}
 		warning := notice(a, EmailChangeRequestedMail, current.Email())
 		warning.NewEmail = email.String()
 		return s.Mailer.Send(ctx, warning)
@@ -90,7 +95,7 @@ func (s *Service) ConfirmEmailChange(ctx context.Context, appID uuid.UUID, token
 		return err
 	}
 	err = s.Tx.Tx(ctx, func(ctx context.Context) error {
-		u, t, err := s.redeem(ctx, appID, token, user.ChangeEmail)
+		u, t, err := s.redeem(ctx, a, token, user.ChangeEmail)
 		if err != nil {
 			return err
 		}
@@ -110,6 +115,9 @@ func (s *Service) ConfirmEmailChange(ctx context.Context, appID uuid.UUID, token
 		}
 		if err := s.record(ctx, u.ID(), activity.EmailChanged); err != nil {
 			return err
+		}
+		if former.IsZero() {
+			return nil
 		}
 		moved := notice(a, EmailChangedMail, former)
 		moved.NewEmail = t.NewEmail().String()

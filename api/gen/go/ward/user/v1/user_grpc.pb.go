@@ -44,9 +44,10 @@ const (
 // that take an address answer the same way whether or not it has an
 // account, so responses never reveal which addresses are registered.
 type UserServiceClient interface {
-	// Register creates an account with an unverified email address. It
-	// succeeds the same way when the address is already registered, so the
-	// response never reveals whether an address has an account.
+	// Register creates an account with an unverified email address, or with a
+	// username, as the app's sign_up allows. It succeeds the same way when the
+	// address is already registered, so the response never reveals whether an
+	// address has an account. A taken username fails with USERNAME_TAKEN.
 	Register(ctx context.Context, in *RegisterRequest, opts ...grpc.CallOption) (*RegisterResponse, error)
 	// VerifyEmail marks the address of the token's user as verified. A token
 	// works once and expires after a day.
@@ -190,9 +191,10 @@ func (c *userServiceClient) UnregisterPushToken(ctx context.Context, in *Unregis
 // that take an address answer the same way whether or not it has an
 // account, so responses never reveal which addresses are registered.
 type UserServiceServer interface {
-	// Register creates an account with an unverified email address. It
-	// succeeds the same way when the address is already registered, so the
-	// response never reveals whether an address has an account.
+	// Register creates an account with an unverified email address, or with a
+	// username, as the app's sign_up allows. It succeeds the same way when the
+	// address is already registered, so the response never reveals whether an
+	// address has an account. A taken username fails with USERNAME_TAKEN.
 	Register(context.Context, *RegisterRequest) (*RegisterResponse, error)
 	// VerifyEmail marks the address of the token's user as verified. A token
 	// works once and expires after a day.
@@ -508,8 +510,8 @@ const (
 // takes Authorization: Bearer <admin_token>.
 type UserAdminServiceClient interface {
 	// CreateUser creates an account and sends no mail, such as to move users
-	// from another system. An address that has an account is refused with
-	// EMAIL_TAKEN.
+	// from another system. An identifier that has an account is refused with
+	// EMAIL_TAKEN, USERNAME_TAKEN or PHONE_TAKEN.
 	CreateUser(ctx context.Context, in *CreateUserRequest, opts ...grpc.CallOption) (*User, error)
 	// ListUsers returns a page of the app's users, oldest first.
 	ListUsers(ctx context.Context, in *ListUsersRequest, opts ...grpc.CallOption) (*ListUsersResponse, error)
@@ -609,8 +611,8 @@ func (c *userAdminServiceClient) ListUserEvents(ctx context.Context, in *ListUse
 // takes Authorization: Bearer <admin_token>.
 type UserAdminServiceServer interface {
 	// CreateUser creates an account and sends no mail, such as to move users
-	// from another system. An address that has an account is refused with
-	// EMAIL_TAKEN.
+	// from another system. An identifier that has an account is refused with
+	// EMAIL_TAKEN, USERNAME_TAKEN or PHONE_TAKEN.
 	CreateUser(context.Context, *CreateUserRequest) (*User, error)
 	// ListUsers returns a page of the app's users, oldest first.
 	ListUsers(context.Context, *ListUsersRequest) (*ListUsersResponse, error)

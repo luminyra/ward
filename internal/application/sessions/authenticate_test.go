@@ -36,7 +36,7 @@ func twoSessions(t *testing.T) (*fixture, *sessions.Service, session.Identity, u
 	ada := f.users.add("ada@example.test", "hashed:pw", user.Active)
 	var ids []uuid.UUID
 	for range 2 {
-		if _, err := f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Email: "ada@example.test", Password: "pw"}); err != nil {
+		if _, err := f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Identifier: "ada@example.test", Password: "pw"}); err != nil {
 			t.Fatal(err)
 		}
 		all := f.sessions.all()
@@ -84,7 +84,7 @@ func TestAuthenticate(t *testing.T) {
 	s.Users = f.users
 
 	enabled := f.users[who.UserID]
-	f.users[who.UserID] = user.Restore(who.UserID, appID, enabled.Email(), "", "hashed:pw", user.Disabled, nil, now)
+	f.users[who.UserID] = user.Restore(who.UserID, appID, enabled.Claims(), "", "hashed:pw", user.Disabled, now)
 	invalid("a disabled account")
 	delete(f.users, who.UserID)
 	invalid("a deleted account")
@@ -146,7 +146,7 @@ func TestSessionHistoryAndClient(t *testing.T) {
 			t.Fatalf("recorded %v, want %v", got, want)
 		}
 	}
-	login := sessions.Credentials{AppID: appID, Email: "ada@example.test", Password: "pw"}
+	login := sessions.Credentials{AppID: appID, Identifier: "ada@example.test", Password: "pw"}
 	first, err := f.service.Login(from("203.0.113.1"), login)
 	if err != nil {
 		t.Fatal(err)

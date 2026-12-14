@@ -30,7 +30,7 @@ func TestVerifyEmail(t *testing.T) {
 	}{
 		"empty token":      {AppID: w.app.ID()},
 		"replaced token":   {AppID: w.app.ID(), Token: stale},
-		"token of one app": {AppID: uuid.NewV7(), Token: plain},
+		"token of one app": {AppID: w.other.ID(), Token: plain},
 	} {
 		if err := verify.VerifyEmail(t.Context(), cmd.AppID, cmd.Token); !errors.Is(err, user.ErrInvalidLinkToken) {
 			t.Errorf("%s: got %v, want ErrInvalidToken", name, err)

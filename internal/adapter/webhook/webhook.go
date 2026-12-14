@@ -54,6 +54,9 @@ type subject struct {
 	UserID        uuid.UUID `json:"userId"`
 	Email         string    `json:"email"`
 	EmailVerified bool      `json:"emailVerified"`
+	Username      string    `json:"username"`
+	Phone         string    `json:"phone"`
+	PhoneVerified bool      `json:"phoneVerified"`
 	DisplayName   string    `json:"displayName"`
 	Disabled      bool      `json:"disabled"`
 }
@@ -61,16 +64,24 @@ type subject struct {
 func subjectOf(u *user.User) subject {
 	return subject{
 		UserID: u.ID(), Email: u.Email().String(), EmailVerified: u.EmailVerified(),
+		Username: u.Username(), Phone: u.Phone(), PhoneVerified: u.PhoneVerified(),
 		DisplayName: u.DisplayName(), Disabled: !u.CanSignIn(),
 	}
 }
 
+// Pools finds the apps that share a pool of users.
+type Pools interface {
+	AppsOfPool(ctx context.Context, poolID uuid.UUID) ([]uuid.UUID, error)
+}
+
 // Users is a user.Repository that stages a webhook for every change made
-// through it, in the transaction of the change. An app with no webhook then
-// is told nothing. The news of one user arrives in the order it happened.
-// Users removed with their app are not told of.
+// through it, to each app of the user's pool, in the transaction of the
+// change. An app with no webhook then is told nothing. The news of one user
+// arrives at an app in the order it happened. Users removed with their app
+// are not told of.
 type Users struct {
 	user.Repository
+	pools     Pools
 	tx        accounts.Transactor
 	publisher dove.Publisher
 	clock     clock.Clock
@@ -78,8 +89,8 @@ type Users struct {
 
 // NewUsers watches repo. tx runs the transactions repo joins, and publisher
 // must stage in the transaction of the publishing context.
-func NewUsers(repo user.Repository, tx accounts.Transactor, publisher dove.Publisher, clk clock.Clock) *Users {
-	return &Users{Repository: repo, tx: tx, publisher: publisher, clock: clk}
+func NewUsers(repo user.Repository, pools Pools, tx accounts.Transactor, publisher dove.Publisher, clk clock.Clock) *Users {
+	return &Users{Repository: repo, pools: pools, tx: tx, publisher: publisher, clock: clk}
 }
 
 func (r *Users) Add(ctx context.Context, u *user.User) error {
@@ -87,16 +98,16 @@ func (r *Users) Add(ctx context.Context, u *user.User) error {
 		if err := r.Repository.Add(ctx, u); err != nil {
 			return err
 		}
-		return r.stage(ctx, userCreated, u.AppID(), subjectOf(u))
+		return r.stage(ctx, userCreated, u.PoolID(), subjectOf(u))
 	})
 }
 
 func (r *Users) Update(ctx context.Context, id uuid.UUID, fn func(*user.User) error) error {
 	return r.tx.Tx(ctx, func(ctx context.Context) error {
-		var appID uuid.UUID
+		var poolID uuid.UUID
 		var before, after subject
 		err := r.Repository.Update(ctx, id, func(u *user.User) error {
-			appID, before = u.AppID(), subjectOf(u)
+			poolID, before = u.PoolID(), subjectOf(u)
 			if err := fn(u); err != nil {
 				return err
 			}
@@ -106,7 +117,7 @@ func (r *Users) Update(ctx context.Context, id uuid.UUID, fn func(*user.User) er
 		if err != nil || before == after {
 			return err
 		}
-		return r.stage(ctx, userUpdated, appID, after)
+		return r.stage(ctx, userUpdated, poolID, after)
 	})
 }
 
@@ -119,17 +130,26 @@ func (r *Users) Delete(ctx context.Context, id uuid.UUID) error {
 		if err := r.Repository.Delete(ctx, id); err != nil {
 			return err
 		}
-		return r.stage(ctx, userDeleted, u.AppID(), subjectOf(u))
+		return r.stage(ctx, userDeleted, u.PoolID(), subjectOf(u))
 	})
 }
 
-func (r *Users) stage(ctx context.Context, kind string, appID uuid.UUID, who subject) error {
-	body, err := json.Marshal(event{Type: kind, Timestamp: r.clock.Now().UTC(), Data: data{AppID: appID, User: who}})
+func (r *Users) stage(ctx context.Context, kind string, poolID uuid.UUID, who subject) error {
+	apps, err := r.pools.AppsOfPool(ctx, poolID)
 	if err != nil {
 		return err
 	}
-	return r.publisher.Publish(ctx, dove.Message{
-		Topic: Topic, Key: who.UserID.String(), Payload: body,
-		Headers: map[string]string{appHeader: appID.String(), typeHeader: kind},
-	})
+	now := r.clock.Now().UTC()
+	msgs := make([]dove.Message, len(apps))
+	for i, appID := range apps {
+		body, err := json.Marshal(event{Type: kind, Timestamp: now, Data: data{AppID: appID, User: who}})
+		if err != nil {
+			return err
+		}
+		msgs[i] = dove.Message{
+			Topic: Topic, Key: who.UserID.String(), Payload: body,
+			Headers: map[string]string{appHeader: appID.String(), typeHeader: kind},
+		}
+	}
+	return r.publisher.Publish(ctx, msgs...)
 }

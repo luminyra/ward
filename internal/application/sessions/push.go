@@ -58,15 +58,19 @@ func (s *Service) PushRegistrations(ctx context.Context, who session.Identity) (
 	return s.Pushes.OfUser(ctx, who.UserID, s.Clock.Now())
 }
 
-// PushTargets returns the push tokens of the open sessions of the app's user,
-// the oldest session first. It fails with user.ErrNotFound for a user the app
-// does not have.
+// PushTargets returns the push tokens of the user's open sessions in the app,
+// the oldest session first. It fails with user.ErrNotFound for a user whom the
+// app's pool does not have.
 func (s *Service) PushTargets(ctx context.Context, appID, userID uuid.UUID) ([]PushTarget, error) {
+	a, err := s.Apps.Get(ctx, appID)
+	if err != nil {
+		return nil, err
+	}
 	u, err := s.Users.Get(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	if u.AppID() != appID {
+	if u.PoolID() != a.PoolID() {
 		return nil, user.ErrNotFound
 	}
 	now := s.Clock.Now()
@@ -79,12 +83,13 @@ func (s *Service) PushTargets(ctx context.Context, appID, userID uuid.UUID) ([]P
 		return nil, err
 	}
 	byID := make(map[uuid.UUID]*session.Session, len(open))
-	for _, o := range open {
+	for _, o := range of(appID, open) {
 		byID[o.ID()] = o
 	}
 	targets := make([]PushTarget, 0, len(registrations))
 	for _, r := range registrations {
-		// A session that ended between the two reads is left out.
+		// The sessions of other apps, and one that ended between the two
+		// reads, are left out.
 		if o := byID[r.SessionID]; o != nil {
 			targets = append(targets, PushTarget{Session: o, PushRegistration: r})
 		}

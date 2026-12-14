@@ -8,11 +8,12 @@ import (
 	"github.com/luminyra/ward/internal/application/apps"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
+	"github.com/luminyra/ward/internal/domain/user"
 )
 
 // Apps are the operator's use cases; see apps.Manager.
 type Apps interface {
-	Create(ctx context.Context, name string) (*app.App, error)
+	Create(ctx context.Context, n apps.NewApp) (*app.App, error)
 	Get(ctx context.Context, id uuid.UUID) (*app.App, error)
 	List(ctx context.Context) ([]*app.App, error)
 	SetAllowedOrigins(ctx context.Context, id uuid.UUID, origins []string) (*app.App, error)
@@ -20,6 +21,7 @@ type Apps interface {
 	SetWebhook(ctx context.Context, id uuid.UUID, url string) (*app.App, error)
 	SetLoginPolicy(ctx context.Context, id uuid.UUID, p session.LoginPolicy) (*app.App, error)
 	Rename(ctx context.Context, id uuid.UUID, name string) (*app.App, error)
+	SetSignUp(ctx context.Context, id uuid.UUID, kinds []user.Kind) (*app.App, error)
 	Delete(ctx context.Context, id uuid.UUID, confirmName string) error
 	MailTemplates(ctx context.Context, appID uuid.UUID) ([]apps.MailTemplate, error)
 	SetMailTemplate(ctx context.Context, appID uuid.UUID, t app.MailTemplate) (apps.MailTemplate, error)
@@ -42,7 +44,7 @@ func NewAppServer(apps Apps) *AppServer {
 }
 
 func (s *AppServer) CreateApp(ctx context.Context, req *appv1.CreateAppRequest) (*appv1.App, error) {
-	a, err := s.apps.Create(ctx, req.GetName())
+	a, err := s.apps.Create(ctx, apps.NewApp{Name: req.GetName(), ShareUsersWith: req.GetShareUsersWith()})
 	if err != nil {
 		return nil, err
 	}
@@ -83,6 +85,22 @@ func (s *AppServer) SetEmailLinks(ctx context.Context, req *appv1.SetEmailLinksR
 		ResetPassword: req.GetResetPasswordUrl(),
 		ChangeEmail:   req.GetChangeEmailUrl(),
 	})
+	if err != nil {
+		return nil, err
+	}
+	return appToProto(a), nil
+}
+
+func (s *AppServer) SetSignUp(ctx context.Context, req *appv1.SetSignUpRequest) (*appv1.App, error) {
+	id, err := app.ParseID(req.GetAppId())
+	if err != nil {
+		return nil, err
+	}
+	kinds := make([]user.Kind, len(req.GetIdentifiers()))
+	for i, k := range req.GetIdentifiers() {
+		kinds[i] = user.Kind(k)
+	}
+	a, err := s.apps.SetSignUp(ctx, id, kinds)
 	if err != nil {
 		return nil, err
 	}

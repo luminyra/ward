@@ -1,7 +1,9 @@
 package user
 
 import (
+	"cmp"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"uuid"
@@ -17,16 +19,23 @@ const (
 	Disabled Status = "disabled"
 )
 
-// User is the aggregate root.
+// User is the aggregate root. A user belongs to a pool, whose apps share
+// its accounts.
 type User struct {
-	id              uuid.UUID
-	appID           uuid.UUID
-	email           Email
-	displayName     string
-	passwordHash    string
-	status          Status
-	emailVerifiedAt *time.Time
-	createdAt       time.Time
+	id           uuid.UUID
+	poolID       uuid.UUID
+	claims       []Claim
+	displayName  string
+	passwordHash string
+	status       Status
+	createdAt    time.Time
+}
+
+// Claim is an identifier a user holds.
+type Claim struct {
+	Identifier
+	// VerifiedAt is when the user proved the identifier theirs, or nil.
+	VerifiedAt *time.Time
 }
 
 // ParseID parses a user ID. A malformed one names no user.
@@ -38,38 +47,59 @@ func ParseID(s string) (uuid.UUID, error) {
 	return id, nil
 }
 
-// Register creates an active user whose email address is not yet verified.
-// passwordHash is the hasher's encoding of a valid Password.
-func Register(id, appID uuid.UUID, email Email, displayName, passwordHash string, now time.Time) (*User, error) {
-	displayName, err := parseDisplayName(displayName)
-	if err != nil {
-		return nil, err
-	}
+// Register creates an active user of the pool, named by id, which is not yet
+// verified. passwordHash is the hasher's encoding of a valid Password.
+func Register(userID, poolID uuid.UUID, id Identifier, displayName, passwordHash string, now time.Time) (*User, error) {
 	if passwordHash == "" {
 		return nil, errors.New("user: missing password hash")
 	}
-	return &User{
-		id: id, appID: appID, email: email, displayName: displayName,
-		passwordHash: passwordHash, status: Active, createdAt: now,
-	}, nil
+	return create(userID, poolID, []Claim{{Identifier: id}}, displayName, passwordHash, now)
 }
 
-// Import creates an active user brought from elsewhere. passwordHash is
-// empty for a user without a password, who sets one by resetting it, and
-// verified says the address is known to be the user's.
-func Import(id, appID uuid.UUID, email Email, displayName, passwordHash string, verified bool, now time.Time) (*User, error) {
+// Import creates an active user brought from elsewhere, with the identifiers
+// that claims holds. passwordHash is empty for a user without a password, who
+// sets one by resetting it.
+func Import(userID, poolID uuid.UUID, claims []Claim, displayName, passwordHash string, now time.Time) (*User, error) {
+	return create(userID, poolID, claims, displayName, passwordHash, now)
+}
+
+func create(userID, poolID uuid.UUID, claims []Claim, displayName, passwordHash string, now time.Time) (*User, error) {
 	displayName, err := parseDisplayName(displayName)
 	if err != nil {
 		return nil, err
 	}
-	u := &User{
-		id: id, appID: appID, email: email, displayName: displayName,
-		passwordHash: passwordHash, status: Active, createdAt: now,
+	u := &User{id: userID, poolID: poolID, displayName: displayName, passwordHash: passwordHash, status: Active, createdAt: now}
+	for _, c := range claims {
+		u.claim(c)
 	}
-	if verified {
-		u.VerifyEmail(now)
+	if len(u.claims) == 0 {
+		return nil, errors.New("user: missing identifier")
 	}
 	return u, nil
+}
+
+// claim sets the identifier of c's kind, keeping the claims in the order of
+// Kinds. A zero identifier is ignored.
+func (u *User) claim(c Claim) {
+	if c.IsZero() {
+		return
+	}
+	// A new slice, so that a copy taken before stays as it was.
+	claims := slices.DeleteFunc(slices.Clone(u.claims), func(held Claim) bool { return held.Kind() == c.Kind() })
+	claims = append(claims, c)
+	slices.SortFunc(claims, func(a, b Claim) int {
+		return cmp.Compare(slices.Index(Kinds, a.Kind()), slices.Index(Kinds, b.Kind()))
+	})
+	u.claims = claims
+}
+
+func (u *User) claimOf(kind Kind) Claim {
+	for _, c := range u.claims {
+		if c.Kind() == kind {
+			return c
+		}
+	}
+	return Claim{}
 }
 
 func parseDisplayName(s string) (string, error) {
@@ -79,24 +109,29 @@ func parseDisplayName(s string) (string, error) {
 
 // Restore rebuilds a stored user without validating it. Only repositories
 // call it.
-func Restore(id, appID uuid.UUID, email Email, displayName, passwordHash string, status Status, emailVerifiedAt *time.Time, createdAt time.Time) *User {
-	return &User{
-		id: id, appID: appID, email: email, displayName: displayName, passwordHash: passwordHash,
-		status: status, emailVerifiedAt: emailVerifiedAt, createdAt: createdAt,
+func Restore(userID, poolID uuid.UUID, claims []Claim, displayName, passwordHash string, status Status, createdAt time.Time) *User {
+	u := &User{id: userID, poolID: poolID, displayName: displayName, passwordHash: passwordHash, status: status, createdAt: createdAt}
+	for _, c := range claims {
+		u.claim(c)
 	}
+	return u
 }
 
 // CanSignIn reports whether the user may start a session.
 func (u *User) CanSignIn() bool { return u.status == Active }
 
 // EmailVerified reports whether the user proved they own the address.
-func (u *User) EmailVerified() bool { return u.emailVerifiedAt != nil }
+func (u *User) EmailVerified() bool { return u.claimOf(EmailKind).VerifiedAt != nil }
+
+// PhoneVerified reports whether the user proved they own the number.
+func (u *User) PhoneVerified() bool { return u.claimOf(PhoneKind).VerifiedAt != nil }
 
 // VerifyEmail records that the user proved they own the address. The first
 // verification time is kept.
 func (u *User) VerifyEmail(now time.Time) {
-	if u.emailVerifiedAt == nil {
-		u.emailVerifiedAt = &now
+	if c := u.claimOf(EmailKind); !c.IsZero() && c.VerifiedAt == nil {
+		c.VerifiedAt = &now
+		u.claim(c)
 	}
 }
 
@@ -120,9 +155,19 @@ func (u *User) Rename(displayName string) error {
 	return nil
 }
 
-// ChangeEmail moves the account to an address the user proved they own.
+// ChangeEmail moves the account to an address the user proved they own, or
+// gives it its first.
 func (u *User) ChangeEmail(email Email, now time.Time) {
-	u.email, u.emailVerifiedAt = email, &now
+	u.claim(Claim{Identifier: email.Identifier(), VerifiedAt: &now})
+}
+
+// SetUsername sets the username, which is a user's to choose.
+func (u *User) SetUsername(username Identifier) error {
+	if username.Kind() != UsernameKind {
+		return errors.New("user: not a username")
+	}
+	u.claim(Claim{Identifier: username})
+	return nil
 }
 
 // Disable stops the user signing in.
@@ -131,11 +176,28 @@ func (u *User) Disable() { u.status = Disabled }
 // Enable lets a disabled user sign in again.
 func (u *User) Enable() { u.status = Active }
 
-func (u *User) ID() uuid.UUID               { return u.id }
-func (u *User) AppID() uuid.UUID            { return u.appID }
-func (u *User) Email() Email                { return u.email }
-func (u *User) DisplayName() string         { return u.displayName }
-func (u *User) PasswordHash() string        { return u.passwordHash }
-func (u *User) Status() Status              { return u.status }
-func (u *User) EmailVerifiedAt() *time.Time { return u.emailVerifiedAt }
-func (u *User) CreatedAt() time.Time        { return u.createdAt }
+func (u *User) ID() uuid.UUID        { return u.id }
+func (u *User) PoolID() uuid.UUID    { return u.poolID }
+func (u *User) Claims() []Claim      { return slices.Clone(u.claims) }
+func (u *User) DisplayName() string  { return u.displayName }
+func (u *User) PasswordHash() string { return u.passwordHash }
+func (u *User) Status() Status       { return u.status }
+func (u *User) CreatedAt() time.Time { return u.createdAt }
+
+// Email is the user's address, zero for one who has none.
+func (u *User) Email() Email { return Email{address: u.claimOf(EmailKind).String()} }
+
+// Username is the name the user signs in with, or "".
+func (u *User) Username() string { return u.claimOf(UsernameKind).String() }
+
+// Phone is the user's number, or "".
+func (u *User) Phone() string { return u.claimOf(PhoneKind).String() }
+
+// Handle is the identifier the account is best known by: the first it holds
+// in the order of Kinds.
+func (u *User) Handle() Identifier {
+	if len(u.claims) == 0 {
+		return Identifier{}
+	}
+	return u.claims[0].Identifier
+}

@@ -10,10 +10,14 @@ import (
 
 // VerifyEmail confirms an address with the token from a verification link.
 // It fails with user.ErrInvalidLinkToken for an unknown, used or expired
-// token, or one from another app.
+// token, or one from an app of another pool.
 func (s *Service) VerifyEmail(ctx context.Context, appID uuid.UUID, token string) error {
+	a, err := s.Apps.Get(ctx, appID)
+	if err != nil {
+		return err
+	}
 	return s.Tx.Tx(ctx, func(ctx context.Context) error {
-		found, _, err := s.redeem(ctx, appID, token, user.VerifyEmail)
+		found, _, err := s.redeem(ctx, a, token, user.VerifyEmail)
 		if err != nil {
 			return err
 		}

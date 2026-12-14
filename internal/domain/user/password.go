@@ -20,11 +20,13 @@ var (
 )
 
 // NewPassword checks the policy: 12 to 128 printable characters that differ
-// from the email address, ignoring case.
-func NewPassword(plain string, email Email) (Password, error) {
+// from each of the account's identifiers, ignoring case.
+func NewPassword(plain string, identifiers ...Identifier) (Password, error) {
 	err := veto.Field("password", plain, minPassword, maxPassword, veto.Printable, func(value string) error {
-		if subtle.ConstantTimeCompare([]byte(fold(value)), []byte(fold(email.address))) == 1 {
-			return veto.Fail("PASSWORD_EQUALS_EMAIL", "must differ from the email address")
+		for _, id := range identifiers {
+			if !id.IsZero() && sameText(value, id.value) {
+				return veto.Fail("PASSWORD_EQUALS_IDENTIFIER", "must differ from what the account signs in with")
+			}
 		}
 		return nil
 	})
@@ -32,6 +34,19 @@ func NewPassword(plain string, email Email) (Password, error) {
 		return Password{}, err
 	}
 	return Password{plain: plain}, nil
+}
+
+// NotPassword rejects a new identifier that is the account's password,
+// ignoring case: identifiers are shown to others.
+func NotPassword(password string) veto.Rule[string] {
+	return veto.NewRule("EQUALS_PASSWORD", "must differ from the password", func(value string) bool {
+		return value == "" || !sameText(value, password)
+	})
+}
+
+// sameText compares ignoring case, in constant time for equal lengths.
+func sameText(a, b string) bool {
+	return subtle.ConstantTimeCompare([]byte(fold(a)), []byte(fold(b))) == 1
 }
 
 // Plain returns the password for hashing.

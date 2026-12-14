@@ -4,22 +4,27 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 	"uuid"
 
 	"github.com/luminyra/cask"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
+	"github.com/luminyra/ward/internal/domain/user"
 )
 
 type appPO struct {
-	ID               uuid.UUID `db:"id,pk"`
-	Name             string    `db:"name"`
-	VerifyEmailURL   string    `db:"verify_email_url"`
-	ResetPasswordURL string    `db:"reset_password_url"`
-	ChangeEmailURL   string    `db:"change_email_url"`
-	WebhookURL       string    `db:"webhook_url"`
-	WebhookSecret    string    `db:"webhook_secret"`
+	ID     uuid.UUID `db:"id,pk"`
+	PoolID uuid.UUID `db:"pool_id"`
+	// SignUp is the kinds a new account may be made with, comma-separated.
+	SignUp           string `db:"sign_up"`
+	Name             string `db:"name"`
+	VerifyEmailURL   string `db:"verify_email_url"`
+	ResetPasswordURL string `db:"reset_password_url"`
+	ChangeEmailURL   string `db:"change_email_url"`
+	WebhookURL       string `db:"webhook_url"`
+	WebhookSecret    string `db:"webhook_secret"`
 	// PlatformRules is a JSON object of each platform's conflict rule.
 	PlatformRules string    `db:"platform_rules"`
 	MaxSessions   int       `db:"max_sessions"`
@@ -36,8 +41,12 @@ func newAppPO(a *app.App) (appPO, error) {
 	if err != nil {
 		return appPO{}, err
 	}
+	signUp := make([]string, len(a.SignUp()))
+	for i, k := range a.SignUp() {
+		signUp[i] = string(k)
+	}
 	return appPO{
-		ID: a.ID(), Name: a.Name(), VerifyEmailURL: string(links.VerifyEmail),
+		ID: a.ID(), PoolID: a.PoolID(), SignUp: strings.Join(signUp, ","), Name: a.Name(), VerifyEmailURL: string(links.VerifyEmail),
 		ResetPasswordURL: string(links.ResetPassword), ChangeEmailURL: string(links.ChangeEmail), CreatedAt: a.CreatedAt(),
 		WebhookURL: a.Webhook().URL, WebhookSecret: a.Webhook().Secret,
 		PlatformRules: string(encoded), MaxSessions: policy.MaxSessions,
@@ -86,6 +95,14 @@ func (po appPO) toDomain(origins []appOriginPO) (*app.App, error) {
 		ChangeEmail: app.Link(po.ChangeEmailURL),
 	}
 	a := app.Restore(po.ID, po.Name, allowed, links, app.Webhook{URL: po.WebhookURL, Secret: po.WebhookSecret}, po.CreatedAt)
+	a.JoinPool(po.PoolID)
+	var signUp []user.Kind
+	for k := range strings.SplitSeq(po.SignUp, ",") {
+		signUp = append(signUp, user.Kind(k))
+	}
+	if err := a.SetSignUp(signUp); err != nil {
+		return nil, err
+	}
 	var rules map[session.Platform]session.Conflict
 	if err := json.Unmarshal([]byte(po.PlatformRules), &rules); err != nil {
 		return nil, err
@@ -126,11 +143,37 @@ func (r *AppRepository) Add(ctx context.Context, a *app.App) error {
 		if err != nil {
 			return err
 		}
+		if err := r.enterPool(ctx, a); err != nil {
+			return err
+		}
 		if err := r.apps.Insert(ctx, &po); err != nil {
 			return err
 		}
 		return r.writeOrigins(ctx, a)
 	})
+}
+
+// enterPool creates a new app's own pool, or holds the one it joins so that
+// it is not deleted before the app is in it. It fails with app.ErrNotFound
+// when that pool is gone with its last app.
+func (r *AppRepository) enterPool(ctx context.Context, a *app.App) error {
+	args := cask.Args{"id": a.PoolID()}
+	if a.PoolID() == a.ID() {
+		_, err := r.db.Exec(ctx, `INSERT INTO pools (id) VALUES (@id)`, args)
+		return err
+	}
+	held, err := r.db.List[poolPO](ctx, `SELECT id FROM pools WHERE id = @id FOR KEY SHARE`, args)
+	if err != nil {
+		return err
+	}
+	if len(held) == 0 {
+		return app.ErrNotFound
+	}
+	return nil
+}
+
+type poolPO struct {
+	ID uuid.UUID `db:"id"`
 }
 
 func (r *AppRepository) Get(ctx context.Context, id uuid.UUID) (*app.App, error) {
@@ -155,7 +198,7 @@ func (r *AppRepository) Update(ctx context.Context, id uuid.UUID, fn func(*app.A
 		if err != nil {
 			return err
 		}
-		if err := r.apps.Update(ctx, &po, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL, &po.ChangeEmailURL,
+		if err := r.apps.Update(ctx, &po, &po.SignUp, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL, &po.ChangeEmailURL,
 			&po.WebhookURL, &po.WebhookSecret, &po.PlatformRules, &po.MaxSessions); err != nil {
 			return err
 		}
@@ -166,18 +209,24 @@ func (r *AppRepository) Update(ctx context.Context, id uuid.UUID, fn func(*app.A
 	})
 }
 
-// Delete locks the app's users and then the app, so that no one signs up
-// while it goes. That is the order in which a sign-in, which holds its user
-// while storing a session of the app, takes them. Users are deleted on their
-// own, as their foreign key does not cascade; their sessions and tokens, and
-// the app's origins and keys, do.
+// Delete locks the app's pool, so that no one signs up to it and no app joins
+// it meanwhile, then the pool's users and the app. That is the order in which
+// a sign-in, which holds its user while storing a session of the app, takes
+// the last two. The app's sessions, origins and keys go with it. Its users go
+// too, on their own as their foreign key does not cascade, unless another app
+// shares them.
 func (r *AppRepository) Delete(ctx context.Context, id uuid.UUID, confirm func(*app.App) error) error {
 	return r.db.Tx(ctx, func(ctx context.Context) error {
-		if _, err := r.db.Exec(ctx, `SELECT 1 FROM users WHERE app_id = @id ORDER BY id FOR UPDATE`, cask.Args{"id": id}); err != nil {
+		args := cask.Args{"id": id}
+		if _, err := r.db.Exec(ctx, `SELECT 1 FROM pools WHERE id = (SELECT pool_id FROM apps WHERE id = @id) FOR UPDATE`, args); err != nil {
+			return err
+		}
+		if _, err := r.db.Exec(ctx, `
+			SELECT 1 FROM users WHERE pool_id = (SELECT pool_id FROM apps WHERE id = @id) ORDER BY id FOR UPDATE`, args); err != nil {
 			return err
 		}
 		a, err := r.find(ctx, func() (appPO, error) {
-			return r.apps.First(ctx, cask.Args{"id": id}, cask.ForUpdate())
+			return r.apps.First(ctx, args, cask.ForUpdate())
 		})
 		if err != nil {
 			return err
@@ -185,11 +234,33 @@ func (r *AppRepository) Delete(ctx context.Context, id uuid.UUID, confirm func(*
 		if err := confirm(a); err != nil {
 			return err
 		}
-		if _, err := r.db.Exec(ctx, `DELETE FROM users WHERE app_id = @id`, cask.Args{"id": id}); err != nil {
+		if err := r.apps.Delete(ctx, id); err != nil {
 			return err
 		}
-		return r.apps.Delete(ctx, id)
+		shared, err := r.apps.Exists(ctx, cask.Args{"pool_id": a.PoolID()})
+		if err != nil || shared {
+			return err
+		}
+		pool := cask.Args{"pool": a.PoolID()}
+		if _, err := r.db.Exec(ctx, `DELETE FROM users WHERE pool_id = @pool`, pool); err != nil {
+			return err
+		}
+		_, err = r.db.Exec(ctx, `DELETE FROM pools WHERE id = @pool`, pool)
+		return err
 	})
+}
+
+// AppsOfPool returns the IDs of the apps that share the pool.
+func (r *AppRepository) AppsOfPool(ctx context.Context, poolID uuid.UUID) ([]uuid.UUID, error) {
+	pos, err := r.apps.Find(ctx, cask.Args{"pool_id": poolID}, cask.Order("id", "id"))
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uuid.UUID, len(pos))
+	for i, po := range pos {
+		ids[i] = po.ID
+	}
+	return ids, nil
 }
 
 // AppReadModel implements apps.ReadModel.

@@ -55,7 +55,8 @@ func (s *UserServer) Register(ctx context.Context, req *userv1.RegisterRequest) 
 		return nil, err
 	}
 	if err := s.accounts.Register(ctx, accounts.Registration{
-		AppID: appID, Email: req.GetEmail(), Password: req.GetPassword(), DisplayName: req.GetDisplayName(),
+		AppID: appID, Email: req.GetEmail(), Username: req.GetUsername(), Password: req.GetPassword(),
+		DisplayName: req.GetDisplayName(),
 	}); err != nil {
 		return nil, err
 	}
@@ -174,6 +175,9 @@ func userToProto(u *user.User) *userv1.User {
 		UserId:        u.ID().String(),
 		Email:         u.Email().String(),
 		EmailVerified: u.EmailVerified(),
+		Username:      u.Username(),
+		Phone:         u.Phone(),
+		PhoneVerified: u.PhoneVerified(),
 		DisplayName:   u.DisplayName(),
 		CreateTime:    timestamppb.New(u.CreatedAt()),
 		Disabled:      !u.CanSignIn(),

@@ -26,7 +26,7 @@ func (s *Service) ChangePassword(ctx context.Context, who session.Identity, c Pa
 	if err != nil {
 		return err
 	}
-	password, passwordErr := s.newPassword(ctx, "new_password", c.New, u.Email())
+	password, passwordErr := s.newPassword(ctx, "new_password", c.New, identifiers(u)...)
 	if err := veto.All(veto.Field("current_password", c.Current, veto.Required), passwordErr); err != nil {
 		return err
 	}
@@ -52,14 +52,14 @@ func (s *Service) ChangePassword(ctx context.Context, who session.Identity, c Pa
 		if err := s.record(ctx, current.ID(), activity.PasswordChanged); err != nil {
 			return err
 		}
-		return s.Mailer.Send(ctx, notice(a, PasswordChangedMail, current.Email()))
+		return s.notify(ctx, a, PasswordChangedMail, current.Email())
 	})
 }
 
 // checkPassword fails with user.ErrWrongPassword unless password is u's.
 // It counts as a guess at the account.
 func (s *Service) checkPassword(ctx context.Context, u *user.User, password string) error {
-	if err := s.Guesses.Allow(ctx, u.AppID(), u.Email()); err != nil {
+	if err := s.Guesses.Allow(ctx, u.PoolID(), u.Handle()); err != nil {
 		return err
 	}
 	matched, _, err := s.Hasher.Verify(ctx, password, u.PasswordHash())
@@ -141,6 +141,6 @@ func (s *Service) Delete(ctx context.Context, who session.Identity, password str
 		if err := s.Users.Delete(ctx, current.ID()); err != nil {
 			return err
 		}
-		return s.Mailer.Send(ctx, notice(a, AccountDeletedMail, current.Email()))
+		return s.notify(ctx, a, AccountDeletedMail, current.Email())
 	})
 }

@@ -25,11 +25,16 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// RegisterRequest signs up with an email address or a username, one of the
+// two, as the app's sign_up allows.
 type RegisterRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Email         string                 `protobuf:"bytes,1,opt,name=email,proto3" json:"email,omitempty"`
-	Password      string                 `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
-	DisplayName   string                 `protobuf:"bytes,3,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Email       string                 `protobuf:"bytes,1,opt,name=email,proto3" json:"email,omitempty"`
+	Password    string                 `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
+	DisplayName string                 `protobuf:"bytes,3,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	// 3 to 32 letters, digits, dots, hyphens or underscores, starting with a
+	// letter, and unique ignoring case.
+	Username      string `protobuf:"bytes,4,opt,name=username,proto3" json:"username,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -81,6 +86,13 @@ func (x *RegisterRequest) GetPassword() string {
 func (x *RegisterRequest) GetDisplayName() string {
 	if x != nil {
 		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *RegisterRequest) GetUsername() string {
+	if x != nil {
+		return x.Username
 	}
 	return ""
 }
@@ -458,7 +470,12 @@ type User struct {
 	DisplayName   string                 `protobuf:"bytes,4,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
 	CreateTime    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// A disabled user cannot sign in.
-	Disabled      bool `protobuf:"varint,6,opt,name=disabled,proto3" json:"disabled,omitempty"`
+	Disabled bool `protobuf:"varint,6,opt,name=disabled,proto3" json:"disabled,omitempty"`
+	// What the user signs in with besides email. Each of email, username and
+	// phone is empty when the user has none.
+	Username      string `protobuf:"bytes,7,opt,name=username,proto3" json:"username,omitempty"`
+	Phone         string `protobuf:"bytes,8,opt,name=phone,proto3" json:"phone,omitempty"`
+	PhoneVerified bool   `protobuf:"varint,9,opt,name=phone_verified,json=phoneVerified,proto3" json:"phone_verified,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -535,13 +552,34 @@ func (x *User) GetDisabled() bool {
 	return false
 }
 
+func (x *User) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
+func (x *User) GetPhone() string {
+	if x != nil {
+		return x.Phone
+	}
+	return ""
+}
+
+func (x *User) GetPhoneVerified() bool {
+	if x != nil {
+		return x.PhoneVerified
+	}
+	return false
+}
+
 // SecurityEvent is one thing that happened to a user's account.
 type SecurityEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// registered, created, email_verified, signed_in, sign_in_failed,
 	// sign_in_rejected, signed_out,
 	// token_reused, password_rejected, password_changed, password_reset,
-	// email_change_requested, email_changed, session_revoked,
+	// email_change_requested, email_changed, username_changed, session_revoked,
 	// sessions_revoked, disabled or enabled. More may be added.
 	Type string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
 	Time *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=time,proto3" json:"time,omitempty"`
@@ -1135,9 +1173,16 @@ type CreateUserRequest struct {
 	// A hash of the user's password, as the system they come from stored it:
 	// an Argon2id PHC string with m up to 131072 and t and p up to 16, or a
 	// bcrypt hash of cost 4 to 14. It is replaced
-	// by ward's own at the first sign-in. Empty for a user who is to set a
-	// password with RequestPasswordReset.
-	PasswordHash  string `protobuf:"bytes,5,opt,name=password_hash,json=passwordHash,proto3" json:"password_hash,omitempty"`
+	// by ward's own at the first sign-in. Empty for a user with an email
+	// address who is to set a password with RequestPasswordReset; required
+	// without an address, since such a user could not set one.
+	PasswordHash string `protobuf:"bytes,5,opt,name=password_hash,json=passwordHash,proto3" json:"password_hash,omitempty"`
+	// At least one of email, username and phone is required.
+	Username string `protobuf:"bytes,6,opt,name=username,proto3" json:"username,omitempty"`
+	// With its country code, such as +8613800138000.
+	Phone string `protobuf:"bytes,7,opt,name=phone,proto3" json:"phone,omitempty"`
+	// Whether the number is already known to be the user's.
+	PhoneVerified bool `protobuf:"varint,8,opt,name=phone_verified,json=phoneVerified,proto3" json:"phone_verified,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1207,11 +1252,33 @@ func (x *CreateUserRequest) GetPasswordHash() string {
 	return ""
 }
 
+func (x *CreateUserRequest) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
+func (x *CreateUserRequest) GetPhone() string {
+	if x != nil {
+		return x.Phone
+	}
+	return ""
+}
+
+func (x *CreateUserRequest) GetPhoneVerified() bool {
+	if x != nil {
+		return x.PhoneVerified
+	}
+	return false
+}
+
 type ListUsersRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	AppId string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
-	// Only the user with this address, compared ignoring case.
-	Email string `protobuf:"bytes,2,opt,name=email,proto3" json:"email,omitempty"`
+	// Only the user with this email address, username or phone number,
+	// compared ignoring case.
+	Identifier string `protobuf:"bytes,2,opt,name=identifier,proto3" json:"identifier,omitempty"`
 	// At most this many users; 50 when zero, and never more than 200.
 	PageSize int32 `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// The next_page_token of the previous page.
@@ -1257,9 +1324,9 @@ func (x *ListUsersRequest) GetAppId() string {
 	return ""
 }
 
-func (x *ListUsersRequest) GetEmail() string {
+func (x *ListUsersRequest) GetIdentifier() string {
 	if x != nil {
-		return x.Email
+		return x.Identifier
 	}
 	return ""
 }
@@ -1579,11 +1646,12 @@ var File_ward_user_v1_user_proto protoreflect.FileDescriptor
 
 const file_ward_user_v1_user_proto_rawDesc = "" +
 	"\n" +
-	"\x17ward/user/v1/user.proto\x12\fward.user.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15trans/v1/access.proto\x1a\x1dward/session/v1/session.proto\"f\n" +
+	"\x17ward/user/v1/user.proto\x12\fward.user.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15trans/v1/access.proto\x1a\x1dward/session/v1/session.proto\"\x82\x01\n" +
 	"\x0fRegisterRequest\x12\x14\n" +
 	"\x05email\x18\x01 \x01(\tR\x05email\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\x12!\n" +
-	"\fdisplay_name\x18\x03 \x01(\tR\vdisplayName\"\x12\n" +
+	"\fdisplay_name\x18\x03 \x01(\tR\vdisplayName\x12\x1a\n" +
+	"\busername\x18\x04 \x01(\tR\busername\"\x12\n" +
 	"\x10RegisterResponse\"*\n" +
 	"\x12VerifyEmailRequest\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\"\x15\n" +
@@ -1597,7 +1665,7 @@ const file_ward_user_v1_user_proto_rawDesc = "" +
 	"\x14ResetPasswordRequest\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\"\x17\n" +
-	"\x15ResetPasswordResponse\"\xd8\x01\n" +
+	"\x15ResetPasswordResponse\"\xb1\x02\n" +
 	"\x04User\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12%\n" +
@@ -1605,7 +1673,10 @@ const file_ward_user_v1_user_proto_rawDesc = "" +
 	"\fdisplay_name\x18\x04 \x01(\tR\vdisplayName\x12;\n" +
 	"\vcreate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12\x1a\n" +
-	"\bdisabled\x18\x06 \x01(\bR\bdisabled\"\x91\x01\n" +
+	"\bdisabled\x18\x06 \x01(\bR\bdisabled\x12\x1a\n" +
+	"\busername\x18\a \x01(\tR\busername\x12\x14\n" +
+	"\x05phone\x18\b \x01(\tR\x05phone\x12%\n" +
+	"\x0ephone_verified\x18\t \x01(\bR\rphoneVerified\"\x91\x01\n" +
 	"\rSecurityEvent\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12.\n" +
 	"\x04time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x1d\n" +
@@ -1644,16 +1715,21 @@ const file_ward_user_v1_user_proto_rawDesc = "" +
 	"\x1aUnregisterPushTokenRequest\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
 	"\x05token\x18\x02 \x01(\tR\x05token\"\x1d\n" +
-	"\x1bUnregisterPushTokenResponse\"\xaf\x01\n" +
+	"\x1bUnregisterPushTokenResponse\"\x88\x02\n" +
 	"\x11CreateUserRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12!\n" +
 	"\fdisplay_name\x18\x03 \x01(\tR\vdisplayName\x12%\n" +
 	"\x0eemail_verified\x18\x04 \x01(\bR\remailVerified\x12#\n" +
-	"\rpassword_hash\x18\x05 \x01(\tR\fpasswordHash\"{\n" +
+	"\rpassword_hash\x18\x05 \x01(\tR\fpasswordHash\x12\x1a\n" +
+	"\busername\x18\x06 \x01(\tR\busername\x12\x14\n" +
+	"\x05phone\x18\a \x01(\tR\x05phone\x12%\n" +
+	"\x0ephone_verified\x18\b \x01(\bR\rphoneVerified\"\x85\x01\n" +
 	"\x10ListUsersRequest\x12\x15\n" +
-	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x14\n" +
-	"\x05email\x18\x02 \x01(\tR\x05email\x12\x1b\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x1e\n" +
+	"\n" +
+	"identifier\x18\x02 \x01(\tR\n" +
+	"identifier\x12\x1b\n" +
 	"\tpage_size\x18\x03 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
 	"page_token\x18\x04 \x01(\tR\tpageToken\"e\n" +

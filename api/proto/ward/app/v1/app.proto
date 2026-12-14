@@ -59,7 +59,8 @@ service AppService {
   // The body is JSON: type, one of user.created, user.updated,
   // user.deleted and session.ended; timestamp; and data. For the user.
   // types, data has appId and user, which holds userId, email,
-  // emailVerified, displayName and disabled as they are after the change.
+  // emailVerified, username, phone, phoneVerified, displayName and disabled
+  // as they are after the change. Every app of a user's pool is told.
   // For session.ended, data has appId, userId, sessionId, reason, endTime
   // and device, which holds deviceId, platform, name, model and appVersion.
   // More types may be added; accept those you do not know. Any 2xx answer
@@ -91,6 +92,17 @@ service AppService {
     option (trans.v1.access) = {scopes: ["ward.admin"]};
   }
 
+  // SetSignUp replaces the kinds of identifier a new account may be made
+  // with in the app, email by default. Accounts sign in with whatever they
+  // have.
+  rpc SetSignUp(SetSignUpRequest) returns (App) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}:setSignUp"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
   // RenameApp changes the name that emails show.
   rpc RenameApp(RenameAppRequest) returns (App) {
     option (google.api.http) = {
@@ -100,8 +112,9 @@ service AppService {
     option (trans.v1.access) = {scopes: ["ward.admin"]};
   }
 
-  // DeleteApp removes the app with its users, sessions and keys for good.
-  // confirm_name must be the app's name.
+  // DeleteApp removes the app with its sessions and keys for good, and with
+  // its users unless another app shares them. confirm_name must be the app's
+  // name.
   rpc DeleteApp(DeleteAppRequest) returns (DeleteAppResponse) {
     option (google.api.http) = {
       post: "/v1/apps/{app_id}:delete"
@@ -183,6 +196,10 @@ message App {
   // Where ward posts changes to the app's users. Empty when unset.
   string webhook_url = 8;
   LoginPolicy login_policy = 9;
+  // The pool of users. Apps with the same pool_id share their accounts.
+  string pool_id = 10;
+  // The kinds of identifier a new account may be made with: email, username.
+  repeated string sign_up = 11;
 }
 
 // LoginPolicy is what a sign-in does to the user's other open sessions; see
@@ -214,6 +231,9 @@ message SecretKey {
 
 message CreateAppRequest {
   string name = 1;
+  // The ID of an app whose users the new one shares: an account of either
+  // signs in to both. Empty for a pool of its own.
+  string share_users_with = 2;
 }
 
 message ListAppsRequest {}
@@ -331,4 +351,10 @@ message SetMailTemplateRequest {
 message ResetMailTemplateRequest {
   string app_id = 1;
   string name = 2;
+}
+
+message SetSignUpRequest {
+  string app_id = 1;
+  // email, username or both.
+  repeated string identifiers = 2;
 }

@@ -15,15 +15,17 @@ func TestImport(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	u, err := user.Import(uuid.NewV7(), uuid.NewV7(), email, " Ada ", "", false, now)
+	claims := []user.Claim{{Identifier: email.Identifier()}}
+	u, err := user.Import(uuid.NewV7(), uuid.NewV7(), claims, " Ada ", "", now)
 	if err != nil || u.DisplayName() != "Ada" || u.PasswordHash() != "" || u.EmailVerified() || !u.CanSignIn() || !u.CreatedAt().Equal(now) {
 		t.Fatalf("got %+v, %v", u, err)
 	}
-	u, err = user.Import(uuid.NewV7(), uuid.NewV7(), email, "", "hash", true, now)
+	verified := []user.Claim{{Identifier: email.Identifier(), VerifiedAt: &now}}
+	u, err = user.Import(uuid.NewV7(), uuid.NewV7(), verified, "", "hash", now)
 	if err != nil || u.PasswordHash() != "hash" || !u.EmailVerified() {
 		t.Fatalf("got %+v, %v", u, err)
 	}
-	if _, err := user.Import(uuid.NewV7(), uuid.NewV7(), email, strings.Repeat("a", 101), "", false, now); err == nil {
+	if _, err := user.Import(uuid.NewV7(), uuid.NewV7(), claims, strings.Repeat("a", 101), "", now); err == nil {
 		t.Fatal("a name too long was accepted")
 	}
 }

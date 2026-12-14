@@ -85,10 +85,11 @@ func pageFor(a *app.App, purpose user.Purpose) app.Link {
 }
 
 // sendToken issues a token for purpose and mails a link with it. It does
-// nothing when the app has not set the page the link would open. Call it
-// inside a transaction that holds the user's lock.
+// nothing for a user without an address, and when the app has not set the
+// page the link would open. Call it inside a transaction that holds the
+// user's lock.
 func (s *Service) sendToken(ctx context.Context, a *app.App, u *user.User, purpose user.Purpose) error {
-	if pageFor(a, purpose) == "" {
+	if u.Email().IsZero() || pageFor(a, purpose) == "" {
 		return nil
 	}
 	t, plain := user.IssueLinkToken(u.ID(), purpose, s.Clock.Now())
@@ -103,6 +104,22 @@ func notice(a *app.App, template Template, to user.Email) Mail {
 	return Mail{Template: template, To: to.String(), AppID: a.ID(), AppName: a.Name()}
 }
 
+// notify mails a notice from the app to the address, if there is one.
+func (s *Service) notify(ctx context.Context, a *app.App, template Template, to user.Email) error {
+	if to.IsZero() {
+		return nil
+	}
+	return s.Mailer.Send(ctx, notice(a, template, to))
+}
+
+// emailOf is the address that id is, if it is one.
+func emailOf(id user.Identifier) user.Email {
+	if id.Kind() != user.EmailKind {
+		return user.Email{}
+	}
+	return user.RestoreEmail(id.String())
+}
+
 // linkMail is the mail that carries t's link to the address.
 func linkMail(a *app.App, t *user.LinkToken, plain string, to user.Email) Mail {
 	m := notice(a, tokenMail[t.Purpose()], to)
@@ -115,37 +132,37 @@ func linkMail(a *app.App, t *user.LinkToken, plain string, to user.Email) Mail {
 // waiting out the floor hides the difference.
 const lookupFloor = 250 * time.Millisecond
 
-// mailUser sends a token for purpose to the app's user with the address
-// when want accepts the user. Unknown addresses succeed silently, and take
-// as long.
+// mailUser sends a token for purpose to the user of the app's pool with the
+// address when want accepts the user. Unknown addresses succeed silently, and
+// take as long.
 func (s *Service) mailUser(ctx context.Context, appID uuid.UUID, address string,
 	purpose user.Purpose, want func(*user.User) bool) error {
 	email, err := user.ParseEmail(address)
 	if err != nil {
 		return err
 	}
-	if err := s.Throttle.Allow(ctx, appID, email); err != nil {
+	a, err := s.Apps.Get(ctx, appID)
+	if err != nil {
+		return err
+	}
+	if err := s.Throttle.Allow(ctx, a.PoolID(), email.Identifier()); err != nil {
 		return err
 	}
 	wait := seal.TimingFloor(lookupFloor)
-	err = s.mailKnownUser(ctx, appID, email, purpose, want)
+	err = s.mailKnownUser(ctx, a, email, purpose, want)
 	if cut := wait(ctx); cut != nil {
 		return cut
 	}
 	return err
 }
 
-func (s *Service) mailKnownUser(ctx context.Context, appID uuid.UUID, email user.Email,
+func (s *Service) mailKnownUser(ctx context.Context, a *app.App, email user.Email,
 	purpose user.Purpose, want func(*user.User) bool) error {
-	u, err := s.Users.FindByEmail(ctx, appID, email)
+	u, err := s.Users.Find(ctx, a.PoolID(), email.Identifier())
 	if errors.Is(err, user.ErrNotFound) {
 		return nil
 	}
 	if err != nil || !want(u) {
-		return err
-	}
-	a, err := s.Apps.Get(ctx, appID)
-	if err != nil {
 		return err
 	}
 	return s.Tx.Tx(ctx, func(ctx context.Context) error {
@@ -164,8 +181,8 @@ func (s *Service) mailKnownUser(ctx context.Context, appID uuid.UUID, email user
 // redeem takes a token and returns it with its user, locked, after checking
 // that it is valid for the app. Call it inside a transaction, so that a
 // failure later on puts the token back.
-func (s *Service) redeem(ctx context.Context, appID uuid.UUID, plain string, purpose user.Purpose) (*user.User, *user.LinkToken, error) {
-	found, err := s.peek(ctx, appID, plain, purpose)
+func (s *Service) redeem(ctx context.Context, a *app.App, plain string, purpose user.Purpose) (*user.User, *user.LinkToken, error) {
+	found, err := s.peek(ctx, a, plain, purpose)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -185,8 +202,9 @@ func (s *Service) redeem(ctx context.Context, appID uuid.UUID, plain string, pur
 }
 
 // peek returns the user of a token valid for the app, as redeem would,
-// but leaves the token usable.
-func (s *Service) peek(ctx context.Context, appID uuid.UUID, plain string, purpose user.Purpose) (*user.User, error) {
+// but leaves the token usable. A token is valid for every app of the user's
+// pool.
+func (s *Service) peek(ctx context.Context, a *app.App, plain string, purpose user.Purpose) (*user.User, error) {
 	if plain == "" {
 		return nil, user.ErrInvalidLinkToken
 	}
@@ -198,7 +216,7 @@ func (s *Service) peek(ctx context.Context, appID uuid.UUID, plain string, purpo
 		return nil, err
 	}
 	u, err := s.Users.Get(ctx, t.UserID())
-	if errors.Is(err, user.ErrNotFound) || (err == nil && u.AppID() != appID) {
+	if errors.Is(err, user.ErrNotFound) || (err == nil && u.PoolID() != a.PoolID()) {
 		return nil, user.ErrInvalidLinkToken
 	}
 	if err != nil {

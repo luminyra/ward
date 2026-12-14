@@ -4,11 +4,13 @@ package apps
 
 import (
 	"context"
+	"errors"
 	"uuid"
 
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
+	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
 )
 
@@ -35,18 +37,66 @@ type Manager struct {
 	Layouts   Layouts
 }
 
+// NewApp is an app to add.
+type NewApp struct {
+	Name string
+	// ShareUsersWith is the ID of an app whose pool of users the new one
+	// joins, or empty for a pool of its own.
+	ShareUsersWith string
+}
+
 // Create adds an app with no allowed origins and no keys. It reports an
-// invalid name as a validation error.
-func (m *Manager) Create(ctx context.Context, name string) (*app.App, error) {
-	a, err := app.New(uuid.NewV7(), name, m.Clock.Now())
+// invalid name, and an app to share users with that there is not, as a
+// validation error.
+func (m *Manager) Create(ctx context.Context, n NewApp) (*app.App, error) {
+	a, err := app.New(uuid.NewV7(), n.Name, m.Clock.Now())
 	if err != nil {
 		return nil, err
 	}
+	if n.ShareUsersWith != "" {
+		other, err := m.pool(ctx, n.ShareUsersWith)
+		if err != nil {
+			return nil, err
+		}
+		a.JoinPool(other)
+	}
 	defer m.Cache.ForgetApp(a.ID())
 	if err := m.Apps.Add(ctx, a); err != nil {
+		// The pool can go between the look above and the adding.
+		if n.ShareUsersWith != "" && errors.Is(err, app.ErrNotFound) {
+			return nil, noAppToShare(n.ShareUsersWith)
+		}
 		return nil, err
 	}
 	return a, nil
+}
+
+// pool returns the pool of the app that a request to share users names.
+func (m *Manager) pool(ctx context.Context, appID string) (uuid.UUID, error) {
+	id, err := app.ParseID(appID)
+	var other *app.App
+	if err == nil {
+		other, err = m.Apps.Get(ctx, id)
+	}
+	if errors.Is(err, app.ErrNotFound) {
+		return uuid.UUID{}, noAppToShare(appID)
+	}
+	if err != nil {
+		return uuid.UUID{}, err
+	}
+	return other.PoolID(), nil
+}
+
+func noAppToShare(appID string) error {
+	return veto.Field("share_users_with", appID, veto.NewRule("UNKNOWN_APP_ID", "must be the ID of an app",
+		func(string) bool { return false }))
+}
+
+// SetSignUp replaces the kinds of identifier a new account may be made with in
+// the app. It fails with app.ErrNotFound for an unknown app, and reports
+// kinds ward does not sign up with as a validation error.
+func (m *Manager) SetSignUp(ctx context.Context, id uuid.UUID, kinds []user.Kind) (*app.App, error) {
+	return m.update(ctx, id, func(a *app.App) error { return a.SetSignUp(kinds) })
 }
 
 // Get fails with app.ErrNotFound for an unknown app.
@@ -108,7 +158,8 @@ func (m *Manager) Rename(ctx context.Context, id uuid.UUID, name string) (*app.A
 	return m.update(ctx, id, func(a *app.App) error { return a.Rename(name) })
 }
 
-// Delete removes the app with its users, sessions and keys for good.
+// Delete removes the app with its sessions and keys, and its users unless
+// another app shares them, for good.
 // confirmName must be the app's name. It fails with app.ErrNotFound for an
 // unknown app.
 func (m *Manager) Delete(ctx context.Context, id uuid.UUID, confirmName string) error {

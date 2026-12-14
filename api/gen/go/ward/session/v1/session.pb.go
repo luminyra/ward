@@ -25,9 +25,10 @@ const (
 )
 
 type LoginRequest struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	Email    string                 `protobuf:"bytes,1,opt,name=email,proto3" json:"email,omitempty"`
-	Password string                 `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// An email address, a username, or a phone number with its country code.
+	Identifier string `protobuf:"bytes,1,opt,name=identifier,proto3" json:"identifier,omitempty"`
+	Password   string `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
 	// The device that signs in. Browsers may leave it out.
 	Device        *Device `protobuf:"bytes,3,opt,name=device,proto3" json:"device,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -64,9 +65,9 @@ func (*LoginRequest) Descriptor() ([]byte, []int) {
 	return file_ward_session_v1_session_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *LoginRequest) GetEmail() string {
+func (x *LoginRequest) GetIdentifier() string {
 	if x != nil {
-		return x.Email
+		return x.Identifier
 	}
 	return ""
 }
@@ -371,9 +372,11 @@ var File_ward_session_v1_session_proto protoreflect.FileDescriptor
 
 const file_ward_session_v1_session_proto_rawDesc = "" +
 	"\n" +
-	"\x1dward/session/v1/session.proto\x12\x0fward.session.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15trans/v1/access.proto\"q\n" +
-	"\fLoginRequest\x12\x14\n" +
-	"\x05email\x18\x01 \x01(\tR\x05email\x12\x1a\n" +
+	"\x1dward/session/v1/session.proto\x12\x0fward.session.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15trans/v1/access.proto\"{\n" +
+	"\fLoginRequest\x12\x1e\n" +
+	"\n" +
+	"identifier\x18\x01 \x01(\tR\n" +
+	"identifier\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\x12/\n" +
 	"\x06device\x18\x03 \x01(\v2\x17.ward.session.v1.DeviceR\x06device\"\x8c\x01\n" +
 	"\x06Device\x12\x1b\n" +

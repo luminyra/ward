@@ -74,7 +74,7 @@ type Mailer interface {
 
 // Throttle refuses a call when its account has had too many.
 type Throttle interface {
-	Allow(ctx context.Context, appID uuid.UUID, email user.Email) error
+	Allow(ctx context.Context, poolID uuid.UUID, id user.Identifier) error
 }
 
 // Transactor runs fn in one transaction: everything fn stores, and every
@@ -86,8 +86,8 @@ type Transactor interface {
 // newPassword checks a password about to be set, against the policy and
 // then against known breaches. Its violations name field, which is what the
 // request calls the password.
-func (s *Service) newPassword(ctx context.Context, field, plain string, email user.Email) (user.Password, error) {
-	password, err := user.NewPassword(plain, email)
+func (s *Service) newPassword(ctx context.Context, field, plain string, identifiers ...user.Identifier) (user.Password, error) {
+	password, err := user.NewPassword(plain, identifiers...)
 	if err != nil {
 		return password, under(field, err)
 	}
@@ -111,4 +111,14 @@ func under(field string, err error) error {
 // record stores that kind happened to the user.
 func (s *Service) record(ctx context.Context, userID uuid.UUID, kind activity.Kind) error {
 	return s.Events.Add(ctx, activity.NewEvent(ctx, userID, kind, s.Clock.Now()))
+}
+
+// identifiers are those of the user, which a password must differ from.
+func identifiers(u *user.User) []user.Identifier {
+	claims := u.Claims()
+	ids := make([]user.Identifier, len(claims))
+	for i, c := range claims {
+		ids[i] = c.Identifier
+	}
+	return ids
 }

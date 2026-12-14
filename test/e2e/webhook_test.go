@@ -29,6 +29,7 @@ type news struct {
 		AppID string
 		User  struct {
 			UserID, Email, DisplayName string
+			Username, Phone            string
 			EmailVerified, Disabled    bool
 		}
 		// The fields of session.ended.
@@ -148,7 +149,7 @@ func TestImportedUsersAndWebhooks(t *testing.T) {
 	if n := next(t, got, secret); n.Type != "user.created" || n.Data.User.UserID != bobID || n.Data.User.EmailVerified {
 		t.Fatalf("created: %+v", n)
 	}
-	if r := c.do("POST", "/v1/sessions:login", browser, `{"email":"bob@example.test","password":"`+password+`"}`); reason(r) != "INVALID_LOGIN" {
+	if r := c.do("POST", "/v1/sessions:login", browser, `{"identifier":"bob@example.test","password":"`+password+`"}`); reason(r) != "INVALID_LOGIN" {
 		t.Fatalf("sign in without a password: %d %v", r.status, r.body)
 	}
 	c.do("POST", "/v1/users:requestPasswordReset", browser, `{"email":"bob@example.test"}`)

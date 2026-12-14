@@ -43,8 +43,12 @@ type App struct {
 	// changing addresses off.
 	ChangeEmailUrl string `protobuf:"bytes,7,opt,name=change_email_url,json=changeEmailUrl,proto3" json:"change_email_url,omitempty"`
 	// Where ward posts changes to the app's users. Empty when unset.
-	WebhookUrl    string       `protobuf:"bytes,8,opt,name=webhook_url,json=webhookUrl,proto3" json:"webhook_url,omitempty"`
-	LoginPolicy   *LoginPolicy `protobuf:"bytes,9,opt,name=login_policy,json=loginPolicy,proto3" json:"login_policy,omitempty"`
+	WebhookUrl  string       `protobuf:"bytes,8,opt,name=webhook_url,json=webhookUrl,proto3" json:"webhook_url,omitempty"`
+	LoginPolicy *LoginPolicy `protobuf:"bytes,9,opt,name=login_policy,json=loginPolicy,proto3" json:"login_policy,omitempty"`
+	// The pool of users. Apps with the same pool_id share their accounts.
+	PoolId string `protobuf:"bytes,10,opt,name=pool_id,json=poolId,proto3" json:"pool_id,omitempty"`
+	// The kinds of identifier a new account may be made with: email, username.
+	SignUp        []string `protobuf:"bytes,11,rep,name=sign_up,json=signUp,proto3" json:"sign_up,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -138,6 +142,20 @@ func (x *App) GetWebhookUrl() string {
 func (x *App) GetLoginPolicy() *LoginPolicy {
 	if x != nil {
 		return x.LoginPolicy
+	}
+	return nil
+}
+
+func (x *App) GetPoolId() string {
+	if x != nil {
+		return x.PoolId
+	}
+	return ""
+}
+
+func (x *App) GetSignUp() []string {
+	if x != nil {
+		return x.SignUp
 	}
 	return nil
 }
@@ -325,10 +343,13 @@ func (x *SecretKey) GetRevokeTime() *timestamppb.Timestamp {
 }
 
 type CreateAppRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// The ID of an app whose users the new one shares: an account of either
+	// signs in to both. Empty for a pool of its own.
+	ShareUsersWith string `protobuf:"bytes,2,opt,name=share_users_with,json=shareUsersWith,proto3" json:"share_users_with,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CreateAppRequest) Reset() {
@@ -364,6 +385,13 @@ func (*CreateAppRequest) Descriptor() ([]byte, []int) {
 func (x *CreateAppRequest) GetName() string {
 	if x != nil {
 		return x.Name
+	}
+	return ""
+}
+
+func (x *CreateAppRequest) GetShareUsersWith() string {
+	if x != nil {
+		return x.ShareUsersWith
 	}
 	return ""
 }
@@ -1446,11 +1474,64 @@ func (x *ResetMailTemplateRequest) GetName() string {
 	return ""
 }
 
+type SetSignUpRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	AppId string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	// email, username or both.
+	Identifiers   []string `protobuf:"bytes,2,rep,name=identifiers,proto3" json:"identifiers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetSignUpRequest) Reset() {
+	*x = SetSignUpRequest{}
+	mi := &file_ward_app_v1_app_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetSignUpRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetSignUpRequest) ProtoMessage() {}
+
+func (x *SetSignUpRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_app_v1_app_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetSignUpRequest.ProtoReflect.Descriptor instead.
+func (*SetSignUpRequest) Descriptor() ([]byte, []int) {
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *SetSignUpRequest) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+func (x *SetSignUpRequest) GetIdentifiers() []string {
+	if x != nil {
+		return x.Identifiers
+	}
+	return nil
+}
+
 var File_ward_app_v1_app_proto protoreflect.FileDescriptor
 
 const file_ward_app_v1_app_proto_rawDesc = "" +
 	"\n" +
-	"\x15ward/app/v1/app.proto\x12\vward.app.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15trans/v1/access.proto\"\xf6\x02\n" +
+	"\x15ward/app/v1/app.proto\x12\vward.app.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15trans/v1/access.proto\"\xa8\x03\n" +
 	"\x03App\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12'\n" +
@@ -1462,7 +1543,10 @@ const file_ward_app_v1_app_proto_rawDesc = "" +
 	"\x10change_email_url\x18\a \x01(\tR\x0echangeEmailUrl\x12\x1f\n" +
 	"\vwebhook_url\x18\b \x01(\tR\n" +
 	"webhookUrl\x12;\n" +
-	"\flogin_policy\x18\t \x01(\v2\x18.ward.app.v1.LoginPolicyR\vloginPolicy\"r\n" +
+	"\flogin_policy\x18\t \x01(\v2\x18.ward.app.v1.LoginPolicyR\vloginPolicy\x12\x17\n" +
+	"\apool_id\x18\n" +
+	" \x01(\tR\x06poolId\x12\x17\n" +
+	"\asign_up\x18\v \x03(\tR\x06signUp\"r\n" +
 	"\vLoginPolicy\x12@\n" +
 	"\x0eplatform_rules\x18\x01 \x03(\v2\x19.ward.app.v1.PlatformRuleR\rplatformRules\x12!\n" +
 	"\fmax_sessions\x18\x02 \x01(\x05R\vmaxSessions\"F\n" +
@@ -1475,9 +1559,10 @@ const file_ward_app_v1_app_proto_rawDesc = "" +
 	"\vcreate_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vrevoke_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"revokeTime\"&\n" +
+	"revokeTime\"P\n" +
 	"\x10CreateAppRequest\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\"\x11\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12(\n" +
+	"\x10share_users_with\x18\x02 \x01(\tR\x0eshareUsersWith\"\x11\n" +
 	"\x0fListAppsRequest\"8\n" +
 	"\x10ListAppsResponse\x12$\n" +
 	"\x04apps\x18\x01 \x03(\v2\x10.ward.app.v1.AppR\x04apps\"&\n" +
@@ -1538,7 +1623,10 @@ const file_ward_app_v1_app_proto_rawDesc = "" +
 	"\x04text\x18\x04 \x01(\tR\x04text\"E\n" +
 	"\x18ResetMailTemplateRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name2\xf0\x0f\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"K\n" +
+	"\x10SetSignUpRequest\x12\x15\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12 \n" +
+	"\videntifiers\x18\x02 \x03(\tR\videntifiers2\xe6\x10\n" +
 	"\n" +
 	"AppService\x12a\n" +
 	"\tCreateApp\x12\x1d.ward.app.v1.CreateAppRequest\x1a\x10.ward.app.v1.App\"#\x9a\xff\x1a\f\x12\n" +
@@ -1556,7 +1644,9 @@ const file_ward_app_v1_app_proto_rawDesc = "" +
 	"SetWebhook\x12\x1e.ward.app.v1.SetWebhookRequest\x1a\x1f.ward.app.v1.SetWebhookResponse\"7\x9a\xff\x1a\f\x12\n" +
 	"ward.admin\x82\xd3\xe4\x93\x02!:\x01*\"\x1c/v1/apps/{app_id}:setWebhook\x12\x83\x01\n" +
 	"\x0eSetLoginPolicy\x12\".ward.app.v1.SetLoginPolicyRequest\x1a\x10.ward.app.v1.App\";\x9a\xff\x1a\f\x12\n" +
-	"ward.admin\x82\xd3\xe4\x93\x02%:\x01*\" /v1/apps/{app_id}:setLoginPolicy\x12q\n" +
+	"ward.admin\x82\xd3\xe4\x93\x02%:\x01*\" /v1/apps/{app_id}:setLoginPolicy\x12t\n" +
+	"\tSetSignUp\x12\x1d.ward.app.v1.SetSignUpRequest\x1a\x10.ward.app.v1.App\"6\x9a\xff\x1a\f\x12\n" +
+	"ward.admin\x82\xd3\xe4\x93\x02 :\x01*\"\x1b/v1/apps/{app_id}:setSignUp\x12q\n" +
 	"\tRenameApp\x12\x1d.ward.app.v1.RenameAppRequest\x1a\x10.ward.app.v1.App\"3\x9a\xff\x1a\f\x12\n" +
 	"ward.admin\x82\xd3\xe4\x93\x02\x1d:\x01*\"\x18/v1/apps/{app_id}:rename\x12\x7f\n" +
 	"\tDeleteApp\x12\x1d.ward.app.v1.DeleteAppRequest\x1a\x1e.ward.app.v1.DeleteAppResponse\"3\x9a\xff\x1a\f\x12\n" +
@@ -1586,7 +1676,7 @@ func file_ward_app_v1_app_proto_rawDescGZIP() []byte {
 	return file_ward_app_v1_app_proto_rawDescData
 }
 
-var file_ward_app_v1_app_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
+var file_ward_app_v1_app_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
 var file_ward_app_v1_app_proto_goTypes = []any{
 	(*App)(nil),                       // 0: ward.app.v1.App
 	(*LoginPolicy)(nil),               // 1: ward.app.v1.LoginPolicy
@@ -1614,14 +1704,15 @@ var file_ward_app_v1_app_proto_goTypes = []any{
 	(*ListMailTemplatesResponse)(nil), // 23: ward.app.v1.ListMailTemplatesResponse
 	(*SetMailTemplateRequest)(nil),    // 24: ward.app.v1.SetMailTemplateRequest
 	(*ResetMailTemplateRequest)(nil),  // 25: ward.app.v1.ResetMailTemplateRequest
-	(*timestamppb.Timestamp)(nil),     // 26: google.protobuf.Timestamp
+	(*SetSignUpRequest)(nil),          // 26: ward.app.v1.SetSignUpRequest
+	(*timestamppb.Timestamp)(nil),     // 27: google.protobuf.Timestamp
 }
 var file_ward_app_v1_app_proto_depIdxs = []int32{
-	26, // 0: ward.app.v1.App.create_time:type_name -> google.protobuf.Timestamp
+	27, // 0: ward.app.v1.App.create_time:type_name -> google.protobuf.Timestamp
 	1,  // 1: ward.app.v1.App.login_policy:type_name -> ward.app.v1.LoginPolicy
 	2,  // 2: ward.app.v1.LoginPolicy.platform_rules:type_name -> ward.app.v1.PlatformRule
-	26, // 3: ward.app.v1.SecretKey.create_time:type_name -> google.protobuf.Timestamp
-	26, // 4: ward.app.v1.SecretKey.revoke_time:type_name -> google.protobuf.Timestamp
+	27, // 3: ward.app.v1.SecretKey.create_time:type_name -> google.protobuf.Timestamp
+	27, // 4: ward.app.v1.SecretKey.revoke_time:type_name -> google.protobuf.Timestamp
 	0,  // 5: ward.app.v1.ListAppsResponse.apps:type_name -> ward.app.v1.App
 	0,  // 6: ward.app.v1.SetWebhookResponse.app:type_name -> ward.app.v1.App
 	2,  // 7: ward.app.v1.SetLoginPolicyRequest.platform_rules:type_name -> ward.app.v1.PlatformRule
@@ -1635,31 +1726,33 @@ var file_ward_app_v1_app_proto_depIdxs = []int32{
 	9,  // 15: ward.app.v1.AppService.SetEmailLinks:input_type -> ward.app.v1.SetEmailLinksRequest
 	10, // 16: ward.app.v1.AppService.SetWebhook:input_type -> ward.app.v1.SetWebhookRequest
 	12, // 17: ward.app.v1.AppService.SetLoginPolicy:input_type -> ward.app.v1.SetLoginPolicyRequest
-	13, // 18: ward.app.v1.AppService.RenameApp:input_type -> ward.app.v1.RenameAppRequest
-	14, // 19: ward.app.v1.AppService.DeleteApp:input_type -> ward.app.v1.DeleteAppRequest
-	22, // 20: ward.app.v1.AppService.ListMailTemplates:input_type -> ward.app.v1.ListMailTemplatesRequest
-	24, // 21: ward.app.v1.AppService.SetMailTemplate:input_type -> ward.app.v1.SetMailTemplateRequest
-	25, // 22: ward.app.v1.AppService.ResetMailTemplate:input_type -> ward.app.v1.ResetMailTemplateRequest
-	16, // 23: ward.app.v1.AppService.CreateSecretKey:input_type -> ward.app.v1.CreateSecretKeyRequest
-	18, // 24: ward.app.v1.AppService.ListSecretKeys:input_type -> ward.app.v1.ListSecretKeysRequest
-	20, // 25: ward.app.v1.AppService.RevokeSecretKey:input_type -> ward.app.v1.RevokeSecretKeyRequest
-	0,  // 26: ward.app.v1.AppService.CreateApp:output_type -> ward.app.v1.App
-	6,  // 27: ward.app.v1.AppService.ListApps:output_type -> ward.app.v1.ListAppsResponse
-	0,  // 28: ward.app.v1.AppService.GetApp:output_type -> ward.app.v1.App
-	0,  // 29: ward.app.v1.AppService.SetAllowedOrigins:output_type -> ward.app.v1.App
-	0,  // 30: ward.app.v1.AppService.SetEmailLinks:output_type -> ward.app.v1.App
-	11, // 31: ward.app.v1.AppService.SetWebhook:output_type -> ward.app.v1.SetWebhookResponse
-	0,  // 32: ward.app.v1.AppService.SetLoginPolicy:output_type -> ward.app.v1.App
-	0,  // 33: ward.app.v1.AppService.RenameApp:output_type -> ward.app.v1.App
-	15, // 34: ward.app.v1.AppService.DeleteApp:output_type -> ward.app.v1.DeleteAppResponse
-	23, // 35: ward.app.v1.AppService.ListMailTemplates:output_type -> ward.app.v1.ListMailTemplatesResponse
-	21, // 36: ward.app.v1.AppService.SetMailTemplate:output_type -> ward.app.v1.MailTemplate
-	21, // 37: ward.app.v1.AppService.ResetMailTemplate:output_type -> ward.app.v1.MailTemplate
-	17, // 38: ward.app.v1.AppService.CreateSecretKey:output_type -> ward.app.v1.CreateSecretKeyResponse
-	19, // 39: ward.app.v1.AppService.ListSecretKeys:output_type -> ward.app.v1.ListSecretKeysResponse
-	3,  // 40: ward.app.v1.AppService.RevokeSecretKey:output_type -> ward.app.v1.SecretKey
-	26, // [26:41] is the sub-list for method output_type
-	11, // [11:26] is the sub-list for method input_type
+	26, // 18: ward.app.v1.AppService.SetSignUp:input_type -> ward.app.v1.SetSignUpRequest
+	13, // 19: ward.app.v1.AppService.RenameApp:input_type -> ward.app.v1.RenameAppRequest
+	14, // 20: ward.app.v1.AppService.DeleteApp:input_type -> ward.app.v1.DeleteAppRequest
+	22, // 21: ward.app.v1.AppService.ListMailTemplates:input_type -> ward.app.v1.ListMailTemplatesRequest
+	24, // 22: ward.app.v1.AppService.SetMailTemplate:input_type -> ward.app.v1.SetMailTemplateRequest
+	25, // 23: ward.app.v1.AppService.ResetMailTemplate:input_type -> ward.app.v1.ResetMailTemplateRequest
+	16, // 24: ward.app.v1.AppService.CreateSecretKey:input_type -> ward.app.v1.CreateSecretKeyRequest
+	18, // 25: ward.app.v1.AppService.ListSecretKeys:input_type -> ward.app.v1.ListSecretKeysRequest
+	20, // 26: ward.app.v1.AppService.RevokeSecretKey:input_type -> ward.app.v1.RevokeSecretKeyRequest
+	0,  // 27: ward.app.v1.AppService.CreateApp:output_type -> ward.app.v1.App
+	6,  // 28: ward.app.v1.AppService.ListApps:output_type -> ward.app.v1.ListAppsResponse
+	0,  // 29: ward.app.v1.AppService.GetApp:output_type -> ward.app.v1.App
+	0,  // 30: ward.app.v1.AppService.SetAllowedOrigins:output_type -> ward.app.v1.App
+	0,  // 31: ward.app.v1.AppService.SetEmailLinks:output_type -> ward.app.v1.App
+	11, // 32: ward.app.v1.AppService.SetWebhook:output_type -> ward.app.v1.SetWebhookResponse
+	0,  // 33: ward.app.v1.AppService.SetLoginPolicy:output_type -> ward.app.v1.App
+	0,  // 34: ward.app.v1.AppService.SetSignUp:output_type -> ward.app.v1.App
+	0,  // 35: ward.app.v1.AppService.RenameApp:output_type -> ward.app.v1.App
+	15, // 36: ward.app.v1.AppService.DeleteApp:output_type -> ward.app.v1.DeleteAppResponse
+	23, // 37: ward.app.v1.AppService.ListMailTemplates:output_type -> ward.app.v1.ListMailTemplatesResponse
+	21, // 38: ward.app.v1.AppService.SetMailTemplate:output_type -> ward.app.v1.MailTemplate
+	21, // 39: ward.app.v1.AppService.ResetMailTemplate:output_type -> ward.app.v1.MailTemplate
+	17, // 40: ward.app.v1.AppService.CreateSecretKey:output_type -> ward.app.v1.CreateSecretKeyResponse
+	19, // 41: ward.app.v1.AppService.ListSecretKeys:output_type -> ward.app.v1.ListSecretKeysResponse
+	3,  // 42: ward.app.v1.AppService.RevokeSecretKey:output_type -> ward.app.v1.SecretKey
+	27, // [27:43] is the sub-list for method output_type
+	11, // [11:27] is the sub-list for method input_type
 	11, // [11:11] is the sub-list for extension type_name
 	11, // [11:11] is the sub-list for extension extendee
 	0,  // [0:11] is the sub-list for field type_name
@@ -1676,7 +1769,7 @@ func file_ward_app_v1_app_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ward_app_v1_app_proto_rawDesc), len(file_ward_app_v1_app_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   26,
+			NumMessages:   27,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

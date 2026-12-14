@@ -83,13 +83,13 @@ func TestClientLimitKey(t *testing.T) {
 	}
 }
 
-func address(t *testing.T, s string) user.Email {
+func address(t *testing.T, s string) user.Identifier {
 	t.Helper()
 	email, err := user.ParseEmail(s)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return email
+	return email.Identifier()
 }
 
 // Spellings of one address share one key, as users compare them.

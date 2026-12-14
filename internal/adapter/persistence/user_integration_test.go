@@ -36,7 +36,7 @@ func TestUserRepository(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		u, err := user.Register(uuid.NewV7(), appID, email, "", "hash", time.Now())
+		u, err := user.Register(uuid.NewV7(), appID, email.Identifier(), "", "hash", time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -60,7 +60,7 @@ func TestUserRepository(t *testing.T) {
 func newUser(t *testing.T, db *cask.DB, appID uuid.UUID, address string) *user.User {
 	t.Helper()
 	email, _ := user.ParseEmail(address)
-	u, err := user.Register(uuid.NewV7(), appID, email, "Ada", "hash", time.Now().UTC().Truncate(time.Microsecond))
+	u, err := user.Register(uuid.NewV7(), appID, email.Identifier(), "Ada", "hash", time.Now().UTC().Truncate(time.Microsecond))
 	if err == nil {
 		err = persistence.NewUserRepository(db).Add(t.Context(), u)
 	}
@@ -78,11 +78,11 @@ func TestUserLookupsAndUpdates(t *testing.T) {
 	repo := persistence.NewUserRepository(db)
 
 	email, _ := user.ParseEmail("ADA@EXAMPLE.TEST")
-	found, err := repo.FindByEmail(ctx, shop.ID(), email)
+	found, err := repo.Find(ctx, shop.PoolID(), email.Identifier())
 	if err != nil || found.ID() != ada.ID() || found.Email().String() != "Ada@example.test" || !found.CreatedAt().Equal(ada.CreatedAt()) {
-		t.Fatalf("FindByEmail: %v", err)
+		t.Fatalf("Find: %v", err)
 	}
-	if _, err := repo.FindByEmail(ctx, uuid.NewV7(), email); !errors.Is(err, user.ErrNotFound) {
+	if _, err := repo.Find(ctx, uuid.NewV7(), email.Identifier()); !errors.Is(err, user.ErrNotFound) {
 		t.Fatal("a user was found in another app")
 	}
 	if err := repo.Update(ctx, ada.ID(), func(u *user.User) error {
@@ -163,7 +163,7 @@ func TestUserLockHoldsOffUpdates(t *testing.T) {
 		t.Fatal(err)
 	}
 	email, _ := user.ParseEmail("ada@example.test")
-	u, err := user.Register(uuid.NewV7(), a.ID(), email, "", "hash", time.Now())
+	u, err := user.Register(uuid.NewV7(), a.PoolID(), email.Identifier(), "", "hash", time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

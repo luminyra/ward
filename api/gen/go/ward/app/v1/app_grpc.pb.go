@@ -26,6 +26,7 @@ const (
 	AppService_SetEmailLinks_FullMethodName     = "/ward.app.v1.AppService/SetEmailLinks"
 	AppService_SetWebhook_FullMethodName        = "/ward.app.v1.AppService/SetWebhook"
 	AppService_SetLoginPolicy_FullMethodName    = "/ward.app.v1.AppService/SetLoginPolicy"
+	AppService_SetSignUp_FullMethodName         = "/ward.app.v1.AppService/SetSignUp"
 	AppService_RenameApp_FullMethodName         = "/ward.app.v1.AppService/RenameApp"
 	AppService_DeleteApp_FullMethodName         = "/ward.app.v1.AppService/DeleteApp"
 	AppService_ListMailTemplates_FullMethodName = "/ward.app.v1.AppService/ListMailTemplates"
@@ -62,7 +63,8 @@ type AppServiceClient interface {
 	// The body is JSON: type, one of user.created, user.updated,
 	// user.deleted and session.ended; timestamp; and data. For the user.
 	// types, data has appId and user, which holds userId, email,
-	// emailVerified, displayName and disabled as they are after the change.
+	// emailVerified, username, phone, phoneVerified, displayName and disabled
+	// as they are after the change. Every app of a user's pool is told.
 	// For session.ended, data has appId, userId, sessionId, reason, endTime
 	// and device, which holds deviceId, platform, name, model and appVersion.
 	// More types may be added; accept those you do not know. Any 2xx answer
@@ -80,10 +82,15 @@ type AppServiceClient interface {
 	// name no platform have no platform rule. Ended sessions are told of with
 	// session.ended webhooks.
 	SetLoginPolicy(ctx context.Context, in *SetLoginPolicyRequest, opts ...grpc.CallOption) (*App, error)
+	// SetSignUp replaces the kinds of identifier a new account may be made
+	// with in the app, email by default. Accounts sign in with whatever they
+	// have.
+	SetSignUp(ctx context.Context, in *SetSignUpRequest, opts ...grpc.CallOption) (*App, error)
 	// RenameApp changes the name that emails show.
 	RenameApp(ctx context.Context, in *RenameAppRequest, opts ...grpc.CallOption) (*App, error)
-	// DeleteApp removes the app with its users, sessions and keys for good.
-	// confirm_name must be the app's name.
+	// DeleteApp removes the app with its sessions and keys for good, and with
+	// its users unless another app shares them. confirm_name must be the app's
+	// name.
 	DeleteApp(ctx context.Context, in *DeleteAppRequest, opts ...grpc.CallOption) (*DeleteAppResponse, error)
 	// ListMailTemplates returns what the app's emails say, every one ward
 	// sends, whether the app's own or ward's.
@@ -175,6 +182,16 @@ func (c *appServiceClient) SetLoginPolicy(ctx context.Context, in *SetLoginPolic
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(App)
 	err := c.cc.Invoke(ctx, AppService_SetLoginPolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *appServiceClient) SetSignUp(ctx context.Context, in *SetSignUpRequest, opts ...grpc.CallOption) (*App, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(App)
+	err := c.cc.Invoke(ctx, AppService_SetSignUp_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -287,7 +304,8 @@ type AppServiceServer interface {
 	// The body is JSON: type, one of user.created, user.updated,
 	// user.deleted and session.ended; timestamp; and data. For the user.
 	// types, data has appId and user, which holds userId, email,
-	// emailVerified, displayName and disabled as they are after the change.
+	// emailVerified, username, phone, phoneVerified, displayName and disabled
+	// as they are after the change. Every app of a user's pool is told.
 	// For session.ended, data has appId, userId, sessionId, reason, endTime
 	// and device, which holds deviceId, platform, name, model and appVersion.
 	// More types may be added; accept those you do not know. Any 2xx answer
@@ -305,10 +323,15 @@ type AppServiceServer interface {
 	// name no platform have no platform rule. Ended sessions are told of with
 	// session.ended webhooks.
 	SetLoginPolicy(context.Context, *SetLoginPolicyRequest) (*App, error)
+	// SetSignUp replaces the kinds of identifier a new account may be made
+	// with in the app, email by default. Accounts sign in with whatever they
+	// have.
+	SetSignUp(context.Context, *SetSignUpRequest) (*App, error)
 	// RenameApp changes the name that emails show.
 	RenameApp(context.Context, *RenameAppRequest) (*App, error)
-	// DeleteApp removes the app with its users, sessions and keys for good.
-	// confirm_name must be the app's name.
+	// DeleteApp removes the app with its sessions and keys for good, and with
+	// its users unless another app shares them. confirm_name must be the app's
+	// name.
 	DeleteApp(context.Context, *DeleteAppRequest) (*DeleteAppResponse, error)
 	// ListMailTemplates returns what the app's emails say, every one ward
 	// sends, whether the app's own or ward's.
@@ -356,6 +379,9 @@ func (UnimplementedAppServiceServer) SetWebhook(context.Context, *SetWebhookRequ
 }
 func (UnimplementedAppServiceServer) SetLoginPolicy(context.Context, *SetLoginPolicyRequest) (*App, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetLoginPolicy not implemented")
+}
+func (UnimplementedAppServiceServer) SetSignUp(context.Context, *SetSignUpRequest) (*App, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetSignUp not implemented")
 }
 func (UnimplementedAppServiceServer) RenameApp(context.Context, *RenameAppRequest) (*App, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RenameApp not implemented")
@@ -524,6 +550,24 @@ func _AppService_SetLoginPolicy_Handler(srv interface{}, ctx context.Context, de
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AppServiceServer).SetLoginPolicy(ctx, req.(*SetLoginPolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AppService_SetSignUp_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetSignUpRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AppServiceServer).SetSignUp(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AppService_SetSignUp_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AppServiceServer).SetSignUp(ctx, req.(*SetSignUpRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -706,6 +750,10 @@ var AppService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetLoginPolicy",
 			Handler:    _AppService_SetLoginPolicy_Handler,
+		},
+		{
+			MethodName: "SetSignUp",
+			Handler:    _AppService_SetSignUp_Handler,
 		},
 		{
 			MethodName: "RenameApp",

@@ -20,7 +20,7 @@ func TestRateLimits(t *testing.T) {
 
 	// One address guessing one account's password is stopped soon, while
 	// the owner, who calls from elsewhere, is still served.
-	wrong := `{"email":"bob@example.test","password":"wrong password!!"}`
+	wrong := `{"identifier":"bob@example.test","password":"wrong password!!"}`
 	guesser := map[string]string{rpc.AppHeader: appID, "X-Forwarded-For": "192.0.2.10"}
 	for i := range 10 {
 		if r := c.do("POST", "/v1/sessions:login", guesser, wrong); r.status != http.StatusUnauthorized {

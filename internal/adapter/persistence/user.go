@@ -5,6 +5,7 @@ package persistence
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 	"uuid"
 
@@ -13,91 +14,125 @@ import (
 )
 
 type userPO struct {
-	ID              uuid.UUID  `db:"id,pk"`
-	AppID           uuid.UUID  `db:"app_id"`
-	Email           string     `db:"email"`
-	DisplayName     string     `db:"display_name"`
-	PasswordHash    string     `db:"password_hash"`
-	Status          string     `db:"status"`
-	EmailVerifiedAt *time.Time `db:"email_verified_at"`
-	CreatedAt       time.Time  `db:"created_at"`
-	UpdatedAt       time.Time  `db:"updated_at,updated"`
-	Version         int64      `db:"version,version"`
+	ID           uuid.UUID `db:"id,pk"`
+	PoolID       uuid.UUID `db:"pool_id"`
+	DisplayName  string    `db:"display_name"`
+	PasswordHash string    `db:"password_hash"`
+	Status       string    `db:"status"`
+	CreatedAt    time.Time `db:"created_at"`
+	UpdatedAt    time.Time `db:"updated_at,updated"`
+	Version      int64     `db:"version,version"`
+}
+
+type identifierPO struct {
+	UserID     uuid.UUID  `db:"user_id,pk"`
+	Kind       string     `db:"kind,pk"`
+	PoolID     uuid.UUID  `db:"pool_id"`
+	Value      string     `db:"value"`
+	Key        string     `db:"key"`
+	VerifiedAt *time.Time `db:"verified_at"`
 }
 
 func newUserPO(u *user.User) userPO {
 	return userPO{
-		ID: u.ID(), AppID: u.AppID(), Email: u.Email().String(), DisplayName: u.DisplayName(),
-		PasswordHash: u.PasswordHash(), Status: string(u.Status()), EmailVerifiedAt: u.EmailVerifiedAt(),
-		CreatedAt: u.CreatedAt(),
+		ID: u.ID(), PoolID: u.PoolID(), DisplayName: u.DisplayName(), PasswordHash: u.PasswordHash(),
+		Status: string(u.Status()), CreatedAt: u.CreatedAt(),
 	}
 }
 
-func (po userPO) toDomain() *user.User {
-	return user.Restore(po.ID, po.AppID, user.RestoreEmail(po.Email), po.DisplayName, po.PasswordHash,
-		user.Status(po.Status), po.EmailVerifiedAt, po.CreatedAt)
+func (po userPO) toDomain(identifiers []identifierPO) *user.User {
+	claims := make([]user.Claim, len(identifiers))
+	for i, id := range identifiers {
+		claims[i] = user.Claim{Identifier: user.RestoreIdentifier(user.Kind(id.Kind), id.Value), VerifiedAt: id.VerifiedAt}
+	}
+	return user.Restore(po.ID, po.PoolID, claims, po.DisplayName, po.PasswordHash, user.Status(po.Status), po.CreatedAt)
+}
+
+// taken is the error of a user given an identifier of the kind that another
+// user of the pool has.
+var taken = map[user.Kind]error{
+	user.EmailKind: user.ErrEmailTaken, user.UsernameKind: user.ErrUsernameTaken, user.PhoneKind: user.ErrPhoneTaken,
 }
 
 // UserRepository implements user.Repository.
 type UserRepository struct {
-	db    *cask.DB
-	users *cask.Table[userPO]
+	db          *cask.DB
+	users       *cask.Table[userPO]
+	identifiers *cask.Table[identifierPO]
 }
 
 // NewUserRepository keeps users in db.
 func NewUserRepository(db *cask.DB) *UserRepository {
-	return &UserRepository{db: db, users: db.Table[userPO]("users")}
+	return &UserRepository{db: db, users: db.Table[userPO]("users"), identifiers: db.Table[identifierPO]("identifiers")}
 }
 
-// Add maps the unique index on (app_id, lower(email)) to
-// user.ErrEmailTaken.
+// Add maps the unique index on an identifier's pool, kind and key to the
+// error of its kind.
 func (r *UserRepository) Add(ctx context.Context, u *user.User) error {
-	po := newUserPO(u)
-	err := r.users.Insert(ctx, &po)
-	if errors.Is(err, cask.ErrConflict) {
-		return user.ErrEmailTaken
+	return r.db.Tx(ctx, func(ctx context.Context) error {
+		po := newUserPO(u)
+		if err := r.users.Insert(ctx, &po); err != nil {
+			return err
+		}
+		return r.claim(ctx, u, u.Claims())
+	})
+}
+
+// claim stores identifiers of u, which has none of their kinds stored.
+func (r *UserRepository) claim(ctx context.Context, u *user.User, claims []user.Claim) error {
+	for _, c := range claims {
+		err := r.identifiers.Insert(ctx, &identifierPO{
+			UserID: u.ID(), Kind: string(c.Kind()), PoolID: u.PoolID(), Value: c.String(), Key: c.Key(), VerifiedAt: c.VerifiedAt,
+		})
+		if errors.Is(err, cask.ErrConflict) {
+			return taken[c.Kind()]
+		}
+		if err != nil {
+			return err
+		}
 	}
-	return err
+	return nil
+}
+
+// load completes a row, read by row, with the user's identifiers.
+func (r *UserRepository) load(ctx context.Context, po userPO, err error) (*user.User, error) {
+	if errors.Is(err, cask.ErrNotFound) {
+		return nil, user.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	identifiers, err := r.identifiers.Find(ctx, cask.Args{"user_id": po.ID})
+	if err != nil {
+		return nil, err
+	}
+	return po.toDomain(identifiers), nil
 }
 
 func (r *UserRepository) Get(ctx context.Context, id uuid.UUID) (*user.User, error) {
 	po, err := r.users.First(ctx, cask.Args{"id": id})
-	if errors.Is(err, cask.ErrNotFound) {
-		return nil, user.ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return po.toDomain(), nil
+	return r.load(ctx, po, err)
 }
 
-func (r *UserRepository) FindByEmail(ctx context.Context, appID uuid.UUID, email user.Email) (*user.User, error) {
-	po, err := r.db.Get[userPO](ctx, `
-		SELECT * FROM users WHERE app_id = @app_id AND lower(email) = lower(@email)`,
-		cask.Args{"app_id": appID, "email": email.String()})
-	if errors.Is(err, cask.ErrNotFound) {
-		return nil, user.ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return po.toDomain(), nil
+// byIdentifier selects the users with the identifier of @kind and @key in
+// @pool.
+const byIdentifier = `SELECT user_id FROM identifiers WHERE pool_id = @pool AND kind = @kind AND key = @key`
+
+func (r *UserRepository) Find(ctx context.Context, poolID uuid.UUID, id user.Identifier) (*user.User, error) {
+	po, err := r.db.Get[userPO](ctx, `SELECT * FROM users WHERE id IN (`+byIdentifier+`)`,
+		cask.Args{"pool": poolID, "kind": string(id.Kind()), "key": id.Key()})
+	return r.load(ctx, po, err)
 }
 
 func (r *UserRepository) Lock(ctx context.Context, id uuid.UUID) (*user.User, error) {
 	po, err := r.lock(ctx, id)
-	if errors.Is(err, cask.ErrNotFound) {
-		return nil, user.ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return po.toDomain(), nil
+	return r.load(ctx, po, err)
 }
 
-// lock reads the user's row and holds it against other changes. It leaves
-// rows that refer to the user free to be added, such as the event of a
-// sign-out, which would otherwise wait while its session is being ended.
+// lock reads the user's row and holds it against other changes, to their
+// identifiers too. It leaves rows that refer to the user free to be added,
+// such as the event of a sign-out, which would otherwise wait while its
+// session is being ended.
 func (r *UserRepository) lock(ctx context.Context, id uuid.UUID) (userPO, error) {
 	return r.db.Get[userPO](ctx, `SELECT * FROM users WHERE id = @id FOR NO KEY UPDATE`, cask.Args{"id": id})
 }
@@ -106,38 +141,62 @@ func (r *UserRepository) lock(ctx context.Context, id uuid.UUID) (userPO, error)
 func (r *UserRepository) Update(ctx context.Context, id uuid.UUID, fn func(*user.User) error) error {
 	return r.db.Tx(ctx, func(ctx context.Context) error {
 		po, err := r.lock(ctx, id)
-		if errors.Is(err, cask.ErrNotFound) {
-			return user.ErrNotFound
-		}
+		u, err := r.load(ctx, po, err)
 		if err != nil {
 			return err
 		}
-		u := po.toDomain()
+		before := u.Claims()
 		if err := fn(u); err != nil {
 			return err
 		}
 		next := newUserPO(u)
 		next.UpdatedAt, next.Version = po.UpdatedAt, po.Version
-		err = r.users.Update(ctx, &next, &next.Email, &next.DisplayName, &next.PasswordHash, &next.Status, &next.EmailVerifiedAt)
-		if errors.Is(err, cask.ErrConflict) {
-			return user.ErrEmailTaken
+		if err := r.users.Update(ctx, &next, &next.DisplayName, &next.PasswordHash, &next.Status); err != nil {
+			return err
 		}
-		return err
+		return r.reclaim(ctx, u, before)
 	})
 }
 
-func (r *UserRepository) List(ctx context.Context, appID uuid.UUID, page user.Page) ([]*user.User, error) {
+// reclaim stores how the identifiers of u differ from those it had.
+func (r *UserRepository) reclaim(ctx context.Context, u *user.User, before []user.Claim) error {
+	var changed []user.Claim
+	for _, c := range u.Claims() {
+		if slices.ContainsFunc(before, func(b user.Claim) bool { return b.Identifier == c.Identifier && b.VerifiedAt == c.VerifiedAt }) {
+			continue
+		}
+		if _, err := r.identifiers.DeleteWhere(ctx, cask.Args{"user_id": u.ID(), "kind": string(c.Kind())}); err != nil {
+			return err
+		}
+		changed = append(changed, c)
+	}
+	return r.claim(ctx, u, changed)
+}
+
+func (r *UserRepository) List(ctx context.Context, poolID uuid.UUID, page user.Page) ([]*user.User, error) {
 	pos, err := r.db.List[userPO](ctx, `
 		SELECT * FROM users
-		WHERE app_id = @app_id AND id > @after AND (@email = '' OR lower(email) = lower(@email))
+		WHERE pool_id = @pool AND id > @after AND (@kind = '' OR id IN (`+byIdentifier+`))
 		ORDER BY id LIMIT @limit`,
-		cask.Args{"app_id": appID, "after": page.After, "email": page.Email, "limit": page.Limit})
+		cask.Args{"pool": poolID, "after": page.After, "kind": string(page.Identifier.Kind()), "key": page.Identifier.Key(), "limit": page.Limit})
+	if err != nil || len(pos) == 0 {
+		return nil, err
+	}
+	ids := make([]uuid.UUID, len(pos))
+	for i, po := range pos {
+		ids[i] = po.ID
+	}
+	identifiers, err := r.db.List[identifierPO](ctx, `SELECT * FROM identifiers WHERE user_id IN (@ids)`, cask.Args{"ids": ids})
 	if err != nil {
 		return nil, err
 	}
+	byUser := map[uuid.UUID][]identifierPO{}
+	for _, id := range identifiers {
+		byUser[id.UserID] = append(byUser[id.UserID], id)
+	}
 	users := make([]*user.User, len(pos))
 	for i, po := range pos {
-		users[i] = po.toDomain()
+		users[i] = po.toDomain(byUser[po.ID])
 	}
 	return users, nil
 }

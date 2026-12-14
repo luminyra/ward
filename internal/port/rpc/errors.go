@@ -20,13 +20,15 @@ var (
 	errCredentials    = ErrorDomain.Error(trans.Unauthenticated, "INVALID_CREDENTIALS", "Invalid credentials.")
 	errAppNotFound    = ErrorDomain.Error(trans.NotFound, "APP_NOT_FOUND", "App not found.")
 	errSecretNotFound = ErrorDomain.Error(trans.NotFound, "SECRET_KEY_NOT_FOUND", "Secret key not found.")
-	errLogin          = ErrorDomain.Error(trans.Unauthenticated, "INVALID_LOGIN", "Invalid email or password.")
+	errLogin          = ErrorDomain.Error(trans.Unauthenticated, "INVALID_LOGIN", "Wrong account or password.")
 	errRefreshToken   = ErrorDomain.Error(trans.Unauthenticated, "INVALID_REFRESH_TOKEN", "Invalid or expired refresh token.")
 	errLinkToken      = ErrorDomain.Error(trans.InvalidArgument, "INVALID_TOKEN", "Invalid or expired link.")
 	errAccessToken    = ErrorDomain.Error(trans.Unauthenticated, "INVALID_ACCESS_TOKEN", "Invalid or expired access token.")
 	errPassword       = ErrorDomain.Error(trans.InvalidArgument, "INVALID_PASSWORD", "Wrong password.")
 	errUserNotFound   = ErrorDomain.Error(trans.NotFound, "USER_NOT_FOUND", "User not found.")
 	errEmailTaken     = ErrorDomain.Error(trans.AlreadyExists, "EMAIL_TAKEN", "The address already has an account.")
+	errUsernameTaken  = ErrorDomain.Error(trans.AlreadyExists, "USERNAME_TAKEN", "The username is taken.")
+	errPhoneTaken     = ErrorDomain.Error(trans.AlreadyExists, "PHONE_TAKEN", "The number already has an account.")
 	errNoSession      = ErrorDomain.Error(trans.NotFound, "SESSION_NOT_FOUND", "Session not found.")
 	errNoEmailChange  = ErrorDomain.Error(trans.FailedPrecondition, "EMAIL_CHANGE_UNAVAILABLE", "This app does not support changing the email address.")
 	errNoTemplate     = ErrorDomain.Error(trans.NotFound, "MAIL_TEMPLATE_NOT_FOUND", "No such mail template.")
@@ -56,6 +58,10 @@ func toPublic(err error) error {
 		return errPassword
 	case errors.Is(err, user.ErrEmailTaken):
 		return errEmailTaken
+	case errors.Is(err, user.ErrUsernameTaken):
+		return errUsernameTaken
+	case errors.Is(err, user.ErrPhoneTaken):
+		return errPhoneTaken
 	case errors.Is(err, user.ErrNotFound):
 		return errUserNotFound
 	case errors.Is(err, session.ErrNotFound):

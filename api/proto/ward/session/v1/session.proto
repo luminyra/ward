@@ -17,7 +17,7 @@ option go_package = "github.com/luminyra/ward/api/gen/go/ward/session/v1;session
 // cookie: responses leave refresh_token empty, and Refresh and Logout read
 // the cookie when the request omits the token.
 service SessionService {
-  // Login checks an email address and password. Unknown addresses, wrong
+  // Login checks an identifier and password. Unknown identifiers, wrong
   // passwords and disabled accounts fail the same way.
   //
   // A native client should describe its device. A sign-in ends any open
@@ -55,7 +55,8 @@ service SessionService {
 }
 
 message LoginRequest {
-  string email = 1;
+  // An email address, a username, or a phone number with its country code.
+  string identifier = 1;
   string password = 2;
   // The device that signs in. Browsers may leave it out.
   Device device = 3;

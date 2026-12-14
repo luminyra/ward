@@ -21,9 +21,15 @@ var now = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 // store is one user, and the transaction and outbox around it.
 type store struct {
 	user.Repository
+	// shared is the apps of the user's pool.
+	shared []uuid.UUID
 	held   *user.User
 	staged []dove.Message
 	fail   error
+}
+
+func (s *store) AppsOfPool(context.Context, uuid.UUID) ([]uuid.UUID, error) {
+	return s.shared, nil
 }
 
 func (s *store) Tx(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
@@ -81,14 +87,15 @@ func decode(t *testing.T, m dove.Message) body {
 }
 
 func TestUsersStagesWhatAnAppCanSee(t *testing.T) {
-	s := &store{}
-	users := webhook.NewUsers(s, s, s, clock.Fixed(now))
+	shop, blog := uuid.NewV7(), uuid.NewV7()
+	s := &store{shared: []uuid.UUID{shop, blog}}
+	users := webhook.NewUsers(s, s, s, s, clock.Fixed(now))
 	ctx := context.Background()
 	email, err := user.ParseEmail("ada@example.test")
 	if err != nil {
 		t.Fatal(err)
 	}
-	u, err := user.Register(uuid.NewV7(), uuid.NewV7(), email, "Ada", "hash", now)
+	u, err := user.Register(uuid.NewV7(), shop, email.Identifier(), "Ada", "hash", now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,11 +117,14 @@ func TestUsersStagesWhatAnAppCanSee(t *testing.T) {
 	}
 
 	var kinds []string
-	for _, m := range s.staged {
-		b := decode(t, m)
-		kinds = append(kinds, b.Type)
-		if m.Topic != webhook.Topic || m.Key != u.ID().String() || m.Headers["ward-app-id"] != u.AppID().String() ||
-			!b.Timestamp.Equal(now) || b.Data.AppID != u.AppID() || b.Data.User.UserID != u.ID() ||
+	for i, m := range s.staged {
+		// Every app of the pool hears of every change.
+		b, appID := decode(t, m), s.shared[i%2]
+		if i%2 == 0 {
+			kinds = append(kinds, b.Type)
+		}
+		if m.Topic != webhook.Topic || m.Key != u.ID().String() || m.Headers["ward-app-id"] != appID.String() ||
+			!b.Timestamp.Equal(now) || b.Data.AppID != appID || b.Data.User.UserID != u.ID() ||
 			b.Data.User.Email != "ada@example.test" || b.Data.User.DisplayName != "Ada" {
 			t.Fatalf("%s: %+v %+v", b.Type, m, b)
 		}
@@ -122,7 +132,7 @@ func TestUsersStagesWhatAnAppCanSee(t *testing.T) {
 	if got := strings.Join(kinds, " "); got != "user.created user.updated user.updated user.deleted" {
 		t.Fatalf("staged %s", got)
 	}
-	verified, disabled := decode(t, s.staged[1]).Data.User, decode(t, s.staged[2]).Data.User
+	verified, disabled := decode(t, s.staged[2]).Data.User, decode(t, s.staged[4]).Data.User
 	if !verified.EmailVerified || verified.Disabled || !disabled.Disabled {
 		t.Fatalf("verified %+v, disabled %+v", verified, disabled)
 	}
@@ -130,10 +140,10 @@ func TestUsersStagesWhatAnAppCanSee(t *testing.T) {
 
 func TestUsersStagesNothingForAFailedChange(t *testing.T) {
 	boom := errors.New("boom")
-	email := user.RestoreEmail("ada@example.test")
-	u := user.Restore(uuid.NewV7(), uuid.NewV7(), email, "", "hash", user.Active, nil, now)
-	s := &store{fail: boom}
-	users := webhook.NewUsers(s, s, s, clock.Fixed(now))
+	claims := []user.Claim{{Identifier: user.RestoreEmail("ada@example.test").Identifier()}}
+	u := user.Restore(uuid.NewV7(), uuid.NewV7(), claims, "", "hash", user.Active, now)
+	s := &store{fail: boom, shared: []uuid.UUID{uuid.NewV7()}}
+	users := webhook.NewUsers(s, s, s, s, clock.Fixed(now))
 	ctx := context.Background()
 	for name, err := range map[string]error{
 		"add":    users.Add(ctx, u),

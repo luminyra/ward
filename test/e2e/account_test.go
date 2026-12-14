@@ -53,8 +53,8 @@ func TestAccountLifecycle(t *testing.T) {
 	}
 
 	// A browser signs in: the refresh token lives in an HttpOnly cookie.
-	login := `{"email":"ada@example.test","password":"` + password + `"}`
-	if r := c.do("POST", "/v1/sessions:login", browser, `{"email":"ada@example.test","password":"wrong password!!"}`); r.status != http.StatusUnauthorized ||
+	login := `{"identifier":"ada@example.test","password":"` + password + `"}`
+	if r := c.do("POST", "/v1/sessions:login", browser, `{"identifier":"ada@example.test","password":"wrong password!!"}`); r.status != http.StatusUnauthorized ||
 		reason(r) != "INVALID_LOGIN" {
 		t.Fatalf("wrong password: %d %v", r.status, r.body)
 	}
@@ -101,7 +101,7 @@ func TestAccountLifecycle(t *testing.T) {
 	key := c.do("POST", "/v1/apps/"+appID+"/secretKeys", admin(), `{}`).body["secret"].(string)
 	backend := metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer "+key, rpc.ClientIPHeader, "203.0.113.9")
 	sessions := sessionv1.NewSessionServiceClient(h.conn)
-	tokens, err := sessions.Login(backend, &sessionv1.LoginRequest{Email: "ada@example.test", Password: password})
+	tokens, err := sessions.Login(backend, &sessionv1.LoginRequest{Identifier: "ada@example.test", Password: password})
 	if err != nil || tokens.GetRefreshToken() == "" {
 		t.Fatalf("backend login: %v", err)
 	}
@@ -139,7 +139,7 @@ func TestAccountLifecycle(t *testing.T) {
 	if r := c.do("POST", "/v1/sessions:login", browser, login); r.status != http.StatusUnauthorized {
 		t.Fatalf("the old password still works: %d", r.status)
 	}
-	final := c.do("POST", "/v1/sessions:login", browser, `{"email":"ada@example.test","password":"`+newPassword+`"}`)
+	final := c.do("POST", "/v1/sessions:login", browser, `{"identifier":"ada@example.test","password":"`+newPassword+`"}`)
 	if final.status != http.StatusOK {
 		t.Fatalf("the new password fails: %d", final.status)
 	}

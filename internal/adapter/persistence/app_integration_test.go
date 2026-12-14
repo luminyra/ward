@@ -165,7 +165,7 @@ func TestReadsFailWithTheDatabase(t *testing.T) {
 	pushes := persistence.NewPushRepository(db)
 	for name, err := range map[string]error{
 		"user get":        second(users.Get(ctx, uuid.NewV7())),
-		"user find":       second(users.FindByEmail(ctx, uuid.NewV7(), email)),
+		"user find":       second(users.Find(ctx, uuid.NewV7(), email.Identifier())),
 		"user update":     users.Update(ctx, uuid.NewV7(), func(*user.User) error { return nil }),
 		"token take":      second(tokens.Take(ctx, seal.HashOpaqueToken("x"), user.VerifyEmail)),
 		"token find":      second(tokens.Find(ctx, seal.HashOpaqueToken("x"), user.VerifyEmail)),

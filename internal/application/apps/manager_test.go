@@ -110,12 +110,12 @@ func TestManager(t *testing.T) {
 		}
 	}
 
-	a, err := manager.Create(ctx, "Shop")
+	a, err := manager.Create(ctx, apps.NewApp{Name: "Shop"})
 	if err != nil || a.Name() != "Shop" || !a.CreatedAt().Equal(now) || s.apps[a.ID()] != a {
 		t.Fatalf("create: %v", err)
 	}
 	forgot("app " + a.ID().String())
-	if _, err := manager.Create(ctx, " "); err == nil {
+	if _, err := manager.Create(ctx, apps.NewApp{Name: " "}); err == nil {
 		t.Fatal("an app without a name was created")
 	}
 	forgot()
@@ -188,7 +188,7 @@ func TestManager(t *testing.T) {
 	digest := created.Key.Digest()
 	forgot("key " + string(digest[:]))
 
-	other, _ := manager.Create(ctx, "Blog")
+	other, _ := manager.Create(ctx, apps.NewApp{Name: "Blog"})
 	for name, err := range map[string]error{
 		"origins of unknown app": second(manager.SetAllowedOrigins(ctx, unknown, nil)),
 		"key for unknown app":    second(manager.CreateSecretKey(ctx, unknown)),
@@ -208,7 +208,7 @@ func TestManager(t *testing.T) {
 	}
 
 	s.err = errors.New("database down")
-	if _, err := manager.Create(ctx, "Shop"); !errors.Is(err, s.err) {
+	if _, err := manager.Create(ctx, apps.NewApp{Name: "Shop"}); !errors.Is(err, s.err) {
 		t.Fatal("a store failure was hidden from Create")
 	}
 	if _, err := manager.CreateSecretKey(ctx, a.ID()); !errors.Is(err, s.err) {
@@ -240,7 +240,7 @@ func TestRenameAndDelete(t *testing.T) {
 	ctx := t.Context()
 	c := &cache{}
 	manager := &apps.Manager{Apps: s, Keys: keyStore{s}, Reads: reads{store: s}, Cache: c, Clock: clock.Fixed(now)}
-	a, _ := manager.Create(ctx, "Shop")
+	a, _ := manager.Create(ctx, apps.NewApp{Name: "Shop"})
 	created, err := manager.CreateSecretKey(ctx, a.ID())
 	if err != nil {
 		t.Fatal(err)

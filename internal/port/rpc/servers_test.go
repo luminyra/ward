@@ -181,7 +181,7 @@ func TestSessionServer(t *testing.T) {
 	server := NewSessionServer(used)
 	login := func(md metadata.MD) (*sessionv1.Tokens, error) {
 		return serve(t, md, sessionv1.SessionService_Login_FullMethodName, server.Login, &sessionv1.LoginRequest{
-			Email: "ada@example.test", Password: "pw",
+			Identifier: "ada@example.test", Password: "pw",
 			Device: &sessionv1.Device{DeviceId: "d-1", Platform: "macos", Name: "Mac", Model: "Mac16,1", AppVersion: "2.0"},
 		})
 	}
@@ -195,7 +195,7 @@ func TestSessionServer(t *testing.T) {
 
 	got, err := login(shopBrowser())
 	if err != nil || got.GetAccessToken() != "jwt" || got.GetRefreshToken() != "rt" || !got.GetRefreshTokenExpireTime().AsTime().Equal(expires) ||
-		!reflect.DeepEqual(used.args, []any{sessions.Credentials{AppID: shop.ID(), Email: "ada@example.test", Password: "pw",
+		!reflect.DeepEqual(used.args, []any{sessions.Credentials{AppID: shop.ID(), Identifier: "ada@example.test", Password: "pw",
 			Device: session.Device{ID: "d-1", Platform: session.MacOS, Name: "Mac", Model: "Mac16,1", AppVersion: "2.0"}}}) {
 		t.Fatalf("login: %v, %v", got, err)
 	}

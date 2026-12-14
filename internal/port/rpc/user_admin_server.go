@@ -43,6 +43,7 @@ func (s *UserAdminServer) CreateUser(ctx context.Context, req *userv1.CreateUser
 	u, err := s.users.Create(ctx, accounts.NewUser{
 		AppID: appID, Email: req.GetEmail(), DisplayName: req.GetDisplayName(),
 		EmailVerified: req.GetEmailVerified(), PasswordHash: req.GetPasswordHash(),
+		Username: req.GetUsername(), Phone: req.GetPhone(), PhoneVerified: req.GetPhoneVerified(),
 	})
 	if err != nil {
 		return nil, err
@@ -55,7 +56,7 @@ func (s *UserAdminServer) ListUsers(ctx context.Context, req *userv1.ListUsersRe
 	if err != nil {
 		return nil, err
 	}
-	q := accounts.UserQuery{AppID: appID, Email: req.GetEmail(), Size: int(req.GetPageSize())}
+	q := accounts.UserQuery{AppID: appID, Identifier: req.GetIdentifier(), Size: int(req.GetPageSize())}
 	if q.After, err = pageToken(req.GetPageToken()); err != nil {
 		return nil, err
 	}

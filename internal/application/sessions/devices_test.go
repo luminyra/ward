@@ -28,7 +28,7 @@ func (c *claims) Issue(_ context.Context, t sessions.AccessToken) (string, time.
 // signIn signs ada in from the device and returns the session it started.
 func (f *fixture) signIn(t *testing.T, d session.Device) (*session.Session, sessions.Tokens, error) {
 	t.Helper()
-	tokens, err := f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Email: "ada@example.test", Password: "pw", Device: d})
+	tokens, err := f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Identifier: "ada@example.test", Password: "pw", Device: d})
 	if err != nil {
 		return nil, tokens, err
 	}
@@ -63,7 +63,7 @@ func TestLoginOnADevice(t *testing.T) {
 		t.Fatalf("a browser: %v", err)
 	}
 
-	_, err = f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Email: "ada@example.test", Password: "pw",
+	_, err = f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Identifier: "ada@example.test", Password: "pw",
 		Device: session.Device{ID: "two words", Platform: "palm"}})
 	var invalid *veto.Error
 	if !errors.As(err, &invalid) || len(invalid.Violations) != 2 || invalid.Violations[0].Field != "device.device_id" ||
@@ -124,7 +124,7 @@ func TestLoginPolicy(t *testing.T) {
 	f.sessions.broken = false
 	failing := f.serviceWith(policy, clock.Fixed(now))
 	failing.Apps = apps{}
-	if _, err := failing.Login(t.Context(), sessions.Credentials{AppID: uuid.NewV7(), Email: "ada@example.test", Password: "pw"}); err == nil {
+	if _, err := failing.Login(t.Context(), sessions.Credentials{AppID: uuid.NewV7(), Identifier: "ada@example.test", Password: "pw"}); err == nil {
 		t.Fatal("an unknown app was signed in to")
 	}
 	f.policy = session.LoginPolicy{Rules: []session.PlatformRule{{Platform: session.IOS, Conflict: session.Reject}}}
@@ -161,7 +161,7 @@ func TestEndReasons(t *testing.T) {
 	}
 
 	disabled, tokens, _ := f.signIn(t, session.Device{})
-	f.users[ada.ID()] = user.Restore(ada.ID(), appID, ada.Email(), "", "hashed:pw", user.Disabled, nil, now)
+	f.users[ada.ID()] = user.Restore(ada.ID(), appID, ada.Claims(), "", "hashed:pw", user.Disabled, now)
 	if _, err := later.Refresh(t.Context(), appID, tokens.RefreshToken); !errors.Is(err, session.ErrInvalidToken) || disabled.EndReason() != session.UserDisabled {
 		t.Fatalf("disabled: %v, %q", err, disabled.EndReason())
 	}
@@ -251,7 +251,7 @@ func TestPush(t *testing.T) {
 			t.Errorf("%s: got %v", name, err)
 		}
 	}
-	if _, err := f.service.PushTargets(t.Context(), uuid.NewV7(), ada.ID()); !errors.Is(err, user.ErrNotFound) {
+	if _, err := f.service.PushTargets(t.Context(), otherID, ada.ID()); !errors.Is(err, user.ErrNotFound) {
 		t.Fatalf("another app's user: %v", err)
 	}
 	if _, err := f.service.PushTargets(t.Context(), appID, uuid.NewV7()); !errors.Is(err, user.ErrNotFound) {
