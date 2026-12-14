@@ -4,6 +4,7 @@ import (
 	"context"
 	"uuid"
 
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
@@ -23,6 +24,7 @@ type Operator struct {
 	Apps     app.Repository
 	Sessions Sessions
 	Tokens   user.LinkTokenRepository
+	Events   activity.Repository
 	Tx       Transactor
 	Clock    clock.Clock
 }
@@ -78,6 +80,9 @@ func (o *Operator) Get(ctx context.Context, appID, userID uuid.UUID) (*user.User
 func (o *Operator) Disable(ctx context.Context, appID, userID uuid.UUID) (*user.User, error) {
 	return o.change(ctx, appID, userID, func(ctx context.Context, u *user.User) error {
 		u.Disable()
+		if err := o.record(ctx, userID, activity.Disabled); err != nil {
+			return err
+		}
 		if err := o.Sessions.EndAllOfUser(ctx, userID, uuid.UUID{}, o.Clock.Now()); err != nil {
 			return err
 		}
@@ -87,9 +92,9 @@ func (o *Operator) Disable(ctx context.Context, appID, userID uuid.UUID) (*user.
 
 // Enable lets a disabled user sign in again.
 func (o *Operator) Enable(ctx context.Context, appID, userID uuid.UUID) (*user.User, error) {
-	return o.change(ctx, appID, userID, func(_ context.Context, u *user.User) error {
+	return o.change(ctx, appID, userID, func(ctx context.Context, u *user.User) error {
 		u.Enable()
-		return nil
+		return o.record(ctx, userID, activity.Enabled)
 	})
 }
 
@@ -117,4 +122,17 @@ func (o *Operator) Delete(ctx context.Context, appID, userID uuid.UUID) error {
 		return err
 	}
 	return o.Users.Delete(ctx, userID)
+}
+
+// History returns a page of what happened to the app's user, newest first,
+// and the before of the next page.
+func (o *Operator) History(ctx context.Context, appID, userID, before uuid.UUID, size int) ([]*activity.Event, uuid.UUID, error) {
+	if _, err := o.Get(ctx, appID, userID); err != nil {
+		return nil, uuid.UUID{}, err
+	}
+	return activity.List(ctx, o.Events, userID, before, size)
+}
+
+func (o *Operator) record(ctx context.Context, userID uuid.UUID, kind activity.Kind) error {
+	return o.Events.Add(ctx, activity.NewEvent(ctx, userID, kind, o.Clock.Now()))
 }

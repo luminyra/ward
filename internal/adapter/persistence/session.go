@@ -7,6 +7,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/cask"
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/pkg/token"
 )
@@ -20,6 +21,10 @@ type sessionPO struct {
 	CreatedAt      time.Time  `db:"created_at"`
 	ExpiresAt      time.Time  `db:"expires_at"`
 	EndedAt        *time.Time `db:"ended_at"`
+	IP             string     `db:"ip"`
+	UserAgent      string     `db:"user_agent"`
+	// LastUsedAt is null for sessions started before it was kept.
+	LastUsedAt *time.Time `db:"last_used_at"`
 }
 
 type sessionTokenPO struct {
@@ -36,16 +41,23 @@ type presentedSessionPO struct {
 }
 
 func newSessionPO(s *session.Session) sessionPO {
-	digest := s.Token()
+	digest, used := s.Token(), s.LastUsedAt()
 	return sessionPO{
+		IP: s.Client().IP, UserAgent: s.Client().UserAgent, LastUsedAt: &used,
 		ID: s.ID(), AppID: s.AppID(), UserID: s.UserID(), TokenDigest: digest[:], TokenExpiresAt: s.TokenExpiresAt(),
 		CreatedAt: s.CreatedAt(), ExpiresAt: s.ExpiresAt(), EndedAt: s.EndedAt(),
 	}
 }
 
 func (po sessionPO) toDomain() *session.Session {
-	return session.Restore(po.ID, po.AppID, po.UserID, po.CreatedAt, po.ExpiresAt, po.EndedAt,
+	s := session.Restore(po.ID, po.AppID, po.UserID, po.CreatedAt, po.ExpiresAt, po.EndedAt,
 		token.Digest(po.TokenDigest), po.TokenExpiresAt)
+	used := po.CreatedAt
+	if po.LastUsedAt != nil {
+		used = *po.LastUsedAt
+	}
+	s.Seen(activity.Client{IP: po.IP, UserAgent: po.UserAgent}, used)
+	return s
 }
 
 // SessionRepository implements session.Repository.
@@ -89,7 +101,8 @@ func (r *SessionRepository) UpdateByToken(ctx context.Context, digest token.Dige
 		s := po.toDomain()
 		fnErr = fn(ctx, s, session.Presented{Digest: digest, ReplacedAt: po.PresentedReplacedAt})
 		next := newSessionPO(s)
-		if err := r.sessions.Update(ctx, &next, &next.TokenDigest, &next.TokenExpiresAt, &next.EndedAt); err != nil {
+		if err := r.sessions.Update(ctx, &next, &next.TokenDigest, &next.TokenExpiresAt, &next.EndedAt,
+			&next.IP, &next.UserAgent, &next.LastUsedAt); err != nil {
 			return err
 		}
 		if s.Token() == token.Digest(po.TokenDigest) {

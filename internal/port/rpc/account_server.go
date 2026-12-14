@@ -7,6 +7,7 @@ import (
 	accountv1 "github.com/luminyra/ward/api/gen/go/ward/account/v1"
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
 	"github.com/luminyra/ward/internal/application/accounts"
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -20,6 +21,7 @@ type OwnAccount interface {
 	ChangePassword(ctx context.Context, who session.Identity, c accounts.PasswordChange) error
 	ChangeEmail(ctx context.Context, who session.Identity, c accounts.EmailChange) error
 	Delete(ctx context.Context, who session.Identity, password string) error
+	History(ctx context.Context, who session.Identity, before uuid.UUID, size int) ([]*activity.Event, uuid.UUID, error)
 }
 
 // OwnSessions are the use cases of a signed-in user's sessions; see
@@ -116,10 +118,13 @@ func (s *AccountServer) ListSessions(ctx context.Context, _ *accountv1.ListSessi
 	resp := &accountv1.ListSessionsResponse{Sessions: make([]*accountv1.Session, len(open))}
 	for i, o := range open {
 		resp.Sessions[i] = &accountv1.Session{
-			SessionId:  o.ID().String(),
-			CreateTime: timestamppb.New(o.CreatedAt()),
-			ExpireTime: timestamppb.New(o.ExpiresAt()),
-			Current:    o.ID() == who.SessionID,
+			SessionId:    o.ID().String(),
+			CreateTime:   timestamppb.New(o.CreatedAt()),
+			ExpireTime:   timestamppb.New(o.ExpiresAt()),
+			Current:      o.ID() == who.SessionID,
+			LastUsedTime: timestamppb.New(o.LastUsedAt()),
+			IpAddress:    o.Client().IP,
+			UserAgent:    o.Client().UserAgent,
 		}
 	}
 	return resp, nil
@@ -149,4 +154,20 @@ func (s *AccountServer) RevokeAllSessions(ctx context.Context, _ *accountv1.Revo
 		return nil, err
 	}
 	return &accountv1.RevokeAllSessionsResponse{}, nil
+}
+
+func (s *AccountServer) ListEvents(ctx context.Context, req *accountv1.ListEventsRequest) (*accountv1.ListEventsResponse, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	before, err := pageToken(req.GetPageToken())
+	if err != nil {
+		return nil, err
+	}
+	events, next, err := s.account.History(ctx, who, before, int(req.GetPageSize()))
+	if err != nil {
+		return nil, err
+	}
+	return &accountv1.ListEventsResponse{Events: eventsToProto(events), NextPageToken: nextToken(next)}, nil
 }

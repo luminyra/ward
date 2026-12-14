@@ -10,8 +10,10 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/cask"
 	"github.com/luminyra/ward/internal/adapter/persistence"
 	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -262,5 +264,93 @@ func TestAppDeleteWaitsForASignIn(t *testing.T) {
 	}
 	if signIns != 1 || confirms != 1 {
 		t.Fatalf("the sign-in ran %d times and the delete %d: they deadlocked", signIns, confirms)
+	}
+}
+
+func TestEventsAndSessionClients(t *testing.T) {
+	db := dbtest.DB(t)
+	ctx := t.Context()
+	shop := newApp(t, db)
+	ada := newUser(t, db, shop.ID(), "ada@example.test")
+	events := persistence.NewEventRepository(db)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	client := activity.Client{IP: "203.0.113.7", UserAgent: "browser"}
+	from := activity.WithClient(ctx, client)
+
+	var added []*activity.Event
+	for i, kind := range []activity.Kind{activity.Registered, activity.SignedIn, activity.SignedOut} {
+		e := activity.NewEvent(from, ada.ID(), kind, now.Add(time.Duration(i)*time.Hour))
+		if err := events.Add(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+		added = append(added, e)
+	}
+	list := func(page activity.Page) []activity.Kind {
+		t.Helper()
+		found, err := events.ListOfUser(ctx, ada.ID(), page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var kinds []activity.Kind
+		for _, e := range found {
+			if e.Client != client || e.UserID != ada.ID() {
+				t.Fatalf("got %+v", e)
+			}
+			kinds = append(kinds, e.Kind)
+		}
+		return kinds
+	}
+	if got := list(activity.Page{Limit: 10}); !slices.Equal(got, []activity.Kind{activity.SignedOut, activity.SignedIn, activity.Registered}) {
+		t.Fatalf("all: %v", got)
+	}
+	if got := list(activity.Page{Limit: 1, Before: added[2].ID}); !slices.Equal(got, []activity.Kind{activity.SignedIn}) {
+		t.Fatalf("a page: %v", got)
+	}
+	if n, err := events.DeleteBefore(ctx, now.Add(time.Minute)); err != nil || n != 1 {
+		t.Fatalf("forgot %d: %v", n, err)
+	}
+
+	sessions := persistence.NewSessionRepository(db)
+	policy := session.Policy{Idle: time.Hour, Lifetime: 2 * time.Hour}
+	s, first := session.Start(uuid.NewV7(), shop.ID(), ada.ID(), now, policy)
+	s.Seen(client, now)
+	if err := sessions.Add(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	moved := activity.Client{IP: "198.51.100.9", UserAgent: "browser"}
+	if err := sessions.UpdateByToken(ctx, token.Hash(first), func(_ context.Context, found *session.Session, _ session.Presented) error {
+		if found.Client() != client || !found.LastUsedAt().Equal(now) {
+			t.Fatalf("stored %+v", found.Client())
+		}
+		found.Seen(moved, now.Add(time.Minute))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := sessions.Get(ctx, s.ID())
+	if err != nil || got.Client() != moved || !got.LastUsedAt().Equal(now.Add(time.Minute)) {
+		t.Fatalf("got %v", err)
+	}
+	// A session from before clients were recorded was last used when started.
+	if _, err := db.Exec(ctx, `UPDATE sessions SET last_used_at = NULL, ip = '', user_agent = ''`, cask.Args{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := sessions.Get(ctx, s.ID()); err != nil || !got.LastUsedAt().Equal(now) || got.Client() != (activity.Client{}) {
+		t.Fatalf("got %v", err)
+	}
+
+	if err := persistence.NewUserRepository(db).Delete(ctx, ada.ID()); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(activity.Page{Limit: 10}); got != nil {
+		t.Fatalf("a deleted user's events survived: %v", got)
+	}
+	gone, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := events.ListOfUser(gone, ada.ID(), activity.Page{Limit: 1}); err == nil {
+		t.Fatal("a database failure was hidden")
+	}
+	if _, err := events.DeleteBefore(gone, now); err == nil {
+		t.Fatal("a database failure was hidden")
 	}
 }

@@ -3,9 +3,11 @@ package sessions
 import (
 	"context"
 	"errors"
+	"time"
 	"uuid"
 
 	"github.com/luminyra/veto"
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 )
@@ -21,9 +23,15 @@ type Credentials struct {
 	Password string
 }
 
+// failureFloor is the least time a failed sign-in takes. A wrong password
+// is recorded against its account and an unknown address is not; the floor
+// hides which happened.
+const failureFloor = 250 * time.Millisecond
+
 // Login starts a session. It fails with session.ErrInvalidCredentials for
-// an unknown address, a wrong password and a disabled account alike. A malformed address is a
-// validation error, which reveals nothing about accounts.
+// an unknown address, a wrong password and a disabled account alike, after
+// the same time. A malformed address is a validation error, which reveals
+// nothing about accounts.
 func (s *Service) Login(ctx context.Context, c Credentials) (Tokens, error) {
 	email, emailErr := user.ParseEmail(c.Email)
 	if err := veto.All(emailErr, veto.Field("password", c.Password, veto.Required)); err != nil {
@@ -32,6 +40,20 @@ func (s *Service) Login(ctx context.Context, c Credentials) (Tokens, error) {
 	if err := s.Throttle.Allow(ctx, c.AppID, email); err != nil {
 		return Tokens{}, err
 	}
+	floor := time.NewTimer(failureFloor)
+	defer floor.Stop()
+	t, err := s.signInTwice(ctx, c, email)
+	if errors.Is(err, session.ErrInvalidCredentials) {
+		select {
+		case <-floor.C:
+		case <-ctx.Done():
+			return Tokens{}, ctx.Err()
+		}
+	}
+	return t, err
+}
+
+func (s *Service) signInTwice(ctx context.Context, c Credentials, email user.Email) (Tokens, error) {
 	// A hash that changes under the check is either another sign-in
 	// upgrading it, after which the password still matches, or a new
 	// password, after which it does not: checking once more tells.
@@ -62,6 +84,9 @@ func (s *Service) signIn(ctx context.Context, c Credentials, email user.Email) (
 		return Tokens{}, err
 	}
 	if !matched || !u.CanSignIn() {
+		if err := s.record(ctx, u.ID(), activity.SignInFailed); err != nil {
+			return Tokens{}, err
+		}
 		return Tokens{}, session.ErrInvalidCredentials
 	}
 	// The slow hashing happens before the transaction, which therefore
@@ -72,7 +97,9 @@ func (s *Service) signIn(ctx context.Context, c Credentials, email user.Email) (
 			return Tokens{}, err
 		}
 	}
-	started, refresh := session.Start(uuid.NewV7(), c.AppID, u.ID(), s.Clock.Now(), s.Policy)
+	now := s.Clock.Now()
+	started, refresh := session.Start(uuid.NewV7(), c.AppID, u.ID(), now, s.Policy)
+	started.Seen(activity.ClientFrom(ctx), now)
 	if u, err = s.store(ctx, started, u.PasswordHash(), upgraded); err != nil {
 		return Tokens{}, err
 	}
@@ -104,7 +131,10 @@ func (s *Service) store(ctx context.Context, started *session.Session, verified,
 				return err
 			}
 		}
-		return s.Sessions.Add(ctx, started)
+		if err := s.Sessions.Add(ctx, started); err != nil {
+			return err
+		}
+		return s.record(ctx, started.UserID(), activity.SignedIn)
 	})
 	return current, err
 }

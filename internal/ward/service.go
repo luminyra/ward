@@ -87,8 +87,11 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 		GRPCAddr: cfg.GRPC.Addr, HTTPAddr: cfg.HTTP.Addr, Logger: logger,
 		Middleware: rpc.Middleware(rpc.NewAuth(directory, c.Need[*sessions.Service](), cfg.AdminToken), c.Need[limits]().client, logger),
 		// The cross-origin policy is the apps' own, enforced by cors.
-		Gateway:         rest.Options{ForwardHeaders: []string{rpc.AppHeader, rpc.ClientIPHeader}, AllowCrossOrigin: true},
-		WrapGateway:     func(h http.Handler) http.Handler { return cors(gateway.SessionCookies(h)) },
+		Gateway: rest.Options{
+			ForwardHeaders:   []string{rpc.AppHeader, rpc.ClientIPHeader, rpc.ClientUserAgentHeader, rpc.UserAgentHeader},
+			AllowCrossOrigin: true,
+		},
+		WrapGateway:     func(h http.Handler) http.Handler { return cors(gateway.SessionCookies(gateway.UserAgent(h))) },
 		Handlers:        map[string]http.Handler{"GET /.well-known/jwks.json": c.Need[*seal.KeyRing]().Handler(5 * time.Minute)},
 		Ready:           lifecycle.ReadyHandler(),
 		HTTPMiddleware:  []func(http.Handler) http.Handler{sl.HTTPMiddleware(logger, sl.HTTPConfig{Level: sl.ServerErrorLevel})},
@@ -161,10 +164,11 @@ func relayConfig(logger *slog.Logger) outbox.RelayConfig {
 }
 
 // newHousekeeping deletes expired sessions, one-time tokens and rate limit
-// counts hourly.
+// counts, and security events past their retention, hourly.
 func newHousekeeping(c *ioc.Container) *tick.Scheduler {
 	sessions, tokens := c.Need[*persistence.SessionRepository](), c.Need[*persistence.LinkTokenRepository]()
 	clk, db := c.Need[clock.Clock](), c.Need[*cask.DB]()
+	events, retention := c.Need[*persistence.EventRepository](), c.Need[Config]().Events.Retention
 	s := &tick.Scheduler{Logger: c.Need[*slog.Logger]()}
 	s.Add(tick.Job{
 		Name: "delete-expired", Schedule: tick.Every(time.Hour), Timeout: time.Minute,
@@ -172,7 +176,8 @@ func newHousekeeping(c *ioc.Container) *tick.Scheduler {
 			_, sessionErr := sessions.DeleteExpired(ctx, clk.Now())
 			_, tokenErr := tokens.DeleteExpired(ctx, clk.Now())
 			_, limitErr := persistence.DeleteExpiredRateLimits(ctx, db)
-			return errors.Join(sessionErr, tokenErr, limitErr)
+			_, eventErr := events.DeleteBefore(ctx, clk.Now().Add(-retention))
+			return errors.Join(sessionErr, tokenErr, limitErr, eventErr)
 		},
 	})
 	return s

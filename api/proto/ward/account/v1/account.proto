@@ -77,6 +77,12 @@ service AccountService {
     option (trans.v1.access) = {scopes: ["ward.user"]};
   }
 
+  // ListEvents lists what happened to the account, newest first.
+  rpc ListEvents(ListEventsRequest) returns (ListEventsResponse) {
+    option (google.api.http) = {get: "/v1/me/events"};
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
   // RevokeAllSessions signs every device out, this one included.
   rpc RevokeAllSessions(RevokeAllSessionsRequest) returns (RevokeAllSessionsResponse) {
     option (google.api.http) = {
@@ -120,6 +126,25 @@ message Session {
   google.protobuf.Timestamp expire_time = 3;
   // True for the session of the calling token.
   bool current = 4;
+  // When it was started or last refreshed.
+  google.protobuf.Timestamp last_used_time = 5;
+  // Where it was last used from, as reported by the browser or the app's
+  // backend; either may be empty.
+  string ip_address = 6;
+  string user_agent = 7;
+}
+
+message ListEventsRequest {
+  // At most how many events, 50 when zero and never more than 200.
+  int32 page_size = 1;
+  // The next_page_token of the previous page, or empty.
+  string page_token = 2;
+}
+
+message ListEventsResponse {
+  repeated ward.user.v1.SecurityEvent events = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
 }
 
 message ListSessionsRequest {}

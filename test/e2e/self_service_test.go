@@ -5,6 +5,8 @@ package e2e
 import (
 	"maps"
 	"net/http"
+	"slices"
+	"strings"
 	"testing"
 	"uuid"
 
@@ -94,6 +96,9 @@ func TestSelfService(t *testing.T) {
 	if listed.status != http.StatusOK || len(all) != 2 || all[0].(map[string]any)["current"] != true {
 		t.Fatalf("sessions: %d %v", listed.status, listed.body)
 	}
+	if first := all[0].(map[string]any); first["userAgent"] != "e2e browser" || first["ipAddress"] == "" || first["lastUsedTime"] == "" {
+		t.Fatalf("a session tells nothing of its device: %v", first)
+	}
 	phoneSession := all[1].(map[string]any)["sessionId"].(string)
 	if r := c.do("POST", "/v1/me/sessions/"+phoneSession+":revoke", laptop, `{}`); r.status != http.StatusOK {
 		t.Fatalf("revoke: %d %v", r.status, r.body)
@@ -161,6 +166,22 @@ func TestSelfService(t *testing.T) {
 		}
 	}
 	last, _ := signIn(t, h, appID, "countess@example.test", newPassword)
+	// The history tells what happened, and from where.
+	history := c.do("GET", "/v1/me/events?pageSize=200", last, "")
+	var kinds []string
+	for _, e := range history.body["events"].([]any) {
+		kinds = append(kinds, e.(map[string]any)["type"].(string))
+	}
+	for _, kind := range []string{"registered", "email_verified", "signed_in", "session_revoked", "password_rejected",
+		"password_changed", "email_change_requested", "email_changed", "sessions_revoked"} {
+		if !slices.Contains(kinds, kind) {
+			t.Errorf("no %s in %v", kind, kinds)
+		}
+	}
+	if newest := history.body["events"].([]any)[0].(map[string]any); newest["type"] != "signed_in" ||
+		newest["userAgent"] != "e2e browser" || !strings.HasPrefix(newest["ipAddress"].(string), "198.18.") {
+		t.Fatalf("newest event: %v", newest)
+	}
 	if r := c.do("POST", "/v1/me:delete", last, `{"password":"`+newPassword+`"}`); r.status != http.StatusOK {
 		t.Fatalf("delete: %d %v", r.status, r.body)
 	}
@@ -210,6 +231,10 @@ func TestOperatorManagesUsersAndApps(t *testing.T) {
 		t.Fatalf("the operator has a profile: %d", r.status)
 	}
 
+	events := c.do("GET", users+"/"+userID+"/events", admin(), "")
+	if found, _ := events.body["events"].([]any); events.status != http.StatusOK || len(found) < 3 {
+		t.Fatalf("the user's history: %d %v", events.status, events.body)
+	}
 	if r := c.do("POST", users+"/"+userID+":disable", admin(), `{}`); r.status != http.StatusOK || r.body["disabled"] != true {
 		t.Fatalf("disable: %d %v", r.status, r.body)
 	}

@@ -7,6 +7,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/veto"
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -70,6 +71,9 @@ func (s *Service) ChangeEmail(ctx context.Context, who session.Identity, c Email
 		if err := s.Mailer.Send(ctx, mail); err != nil {
 			return err
 		}
+		if err := s.record(ctx, current.ID(), activity.EmailChangeRequested); err != nil {
+			return err
+		}
 		return s.Mailer.Send(ctx, Mail{
 			Template: EmailChangeRequestedMail, To: current.Email().String(), AppName: a.Name(), NewEmail: email.String(),
 		})
@@ -99,6 +103,9 @@ func (s *Service) ConfirmEmailChange(ctx context.Context, appID uuid.UUID, token
 			return err
 		}
 		if err := s.Tokens.DeleteAllOfUser(ctx, u.ID()); err != nil {
+			return err
+		}
+		if err := s.record(ctx, u.ID(), activity.EmailChanged); err != nil {
 			return err
 		}
 		a, err := s.Apps.Get(ctx, appID)

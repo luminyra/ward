@@ -403,11 +403,12 @@ var UserService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	UserAdminService_ListUsers_FullMethodName   = "/ward.user.v1.UserAdminService/ListUsers"
-	UserAdminService_GetAppUser_FullMethodName  = "/ward.user.v1.UserAdminService/GetAppUser"
-	UserAdminService_DisableUser_FullMethodName = "/ward.user.v1.UserAdminService/DisableUser"
-	UserAdminService_EnableUser_FullMethodName  = "/ward.user.v1.UserAdminService/EnableUser"
-	UserAdminService_DeleteUser_FullMethodName  = "/ward.user.v1.UserAdminService/DeleteUser"
+	UserAdminService_ListUsers_FullMethodName      = "/ward.user.v1.UserAdminService/ListUsers"
+	UserAdminService_GetAppUser_FullMethodName     = "/ward.user.v1.UserAdminService/GetAppUser"
+	UserAdminService_DisableUser_FullMethodName    = "/ward.user.v1.UserAdminService/DisableUser"
+	UserAdminService_EnableUser_FullMethodName     = "/ward.user.v1.UserAdminService/EnableUser"
+	UserAdminService_DeleteUser_FullMethodName     = "/ward.user.v1.UserAdminService/DeleteUser"
+	UserAdminService_ListUserEvents_FullMethodName = "/ward.user.v1.UserAdminService/ListUserEvents"
 )
 
 // UserAdminServiceClient is the client API for UserAdminService service.
@@ -425,6 +426,8 @@ type UserAdminServiceClient interface {
 	EnableUser(ctx context.Context, in *EnableUserRequest, opts ...grpc.CallOption) (*User, error)
 	// DeleteUser removes the user and their sessions for good.
 	DeleteUser(ctx context.Context, in *DeleteUserRequest, opts ...grpc.CallOption) (*DeleteUserResponse, error)
+	// ListUserEvents lists what happened to a user's account.
+	ListUserEvents(ctx context.Context, in *ListUserEventsRequest, opts ...grpc.CallOption) (*ListUserEventsResponse, error)
 }
 
 type userAdminServiceClient struct {
@@ -485,6 +488,16 @@ func (c *userAdminServiceClient) DeleteUser(ctx context.Context, in *DeleteUserR
 	return out, nil
 }
 
+func (c *userAdminServiceClient) ListUserEvents(ctx context.Context, in *ListUserEventsRequest, opts ...grpc.CallOption) (*ListUserEventsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListUserEventsResponse)
+	err := c.cc.Invoke(ctx, UserAdminService_ListUserEvents_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // UserAdminServiceServer is the server API for UserAdminService service.
 // All implementations must embed UnimplementedUserAdminServiceServer
 // for forward compatibility.
@@ -500,6 +513,8 @@ type UserAdminServiceServer interface {
 	EnableUser(context.Context, *EnableUserRequest) (*User, error)
 	// DeleteUser removes the user and their sessions for good.
 	DeleteUser(context.Context, *DeleteUserRequest) (*DeleteUserResponse, error)
+	// ListUserEvents lists what happened to a user's account.
+	ListUserEvents(context.Context, *ListUserEventsRequest) (*ListUserEventsResponse, error)
 	mustEmbedUnimplementedUserAdminServiceServer()
 }
 
@@ -524,6 +539,9 @@ func (UnimplementedUserAdminServiceServer) EnableUser(context.Context, *EnableUs
 }
 func (UnimplementedUserAdminServiceServer) DeleteUser(context.Context, *DeleteUserRequest) (*DeleteUserResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteUser not implemented")
+}
+func (UnimplementedUserAdminServiceServer) ListUserEvents(context.Context, *ListUserEventsRequest) (*ListUserEventsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListUserEvents not implemented")
 }
 func (UnimplementedUserAdminServiceServer) mustEmbedUnimplementedUserAdminServiceServer() {}
 func (UnimplementedUserAdminServiceServer) testEmbeddedByValue()                          {}
@@ -636,6 +654,24 @@ func _UserAdminService_DeleteUser_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _UserAdminService_ListUserEvents_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListUserEventsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserAdminServiceServer).ListUserEvents(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserAdminService_ListUserEvents_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserAdminServiceServer).ListUserEvents(ctx, req.(*ListUserEventsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // UserAdminService_ServiceDesc is the grpc.ServiceDesc for UserAdminService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -662,6 +698,10 @@ var UserAdminService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteUser",
 			Handler:    _UserAdminService_DeleteUser_Handler,
+		},
+		{
+			MethodName: "ListUserEvents",
+			Handler:    _UserAdminService_ListUserEvents_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

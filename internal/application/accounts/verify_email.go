@@ -4,6 +4,7 @@ import (
 	"context"
 	"uuid"
 
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/user"
 )
 
@@ -16,9 +17,13 @@ func (s *Service) VerifyEmail(ctx context.Context, appID uuid.UUID, token string
 		if err != nil {
 			return err
 		}
-		return s.Users.Update(ctx, found.ID(), func(u *user.User) error {
+		err = s.Users.Update(ctx, found.ID(), func(u *user.User) error {
 			u.VerifyEmail(s.Clock.Now())
 			return nil
 		})
+		if err != nil {
+			return err
+		}
+		return s.record(ctx, found.ID(), activity.EmailVerified)
 	})
 }

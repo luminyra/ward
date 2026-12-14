@@ -56,6 +56,11 @@ smtp:
   timeout: 30s       # time allowed for one delivery
   local_name: ""     # host name sent in EHLO; empty uses the machine's, a container ID in Compose
 
+# What happened to accounts, such as sign-ins and password changes, for users
+# and the operator to look back on.
+events:
+  retention: 2160h # 90 days
+
 # Limits per end user, written rate/period burst=n. Each ward instance counts
 # the calls of a client address, an IPv6 address by its /64, on its own, for up
 # to max_keys addresses. client_ip counts a signed-in user's calls on their own

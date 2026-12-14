@@ -128,6 +128,12 @@ service UserAdminService {
     };
     option (trans.v1.access) = {scopes: ["ward.admin"]};
   }
+
+  // ListUserEvents lists what happened to a user's account.
+  rpc ListUserEvents(ListUserEventsRequest) returns (ListUserEventsResponse) {
+    option (google.api.http) = {get: "/v1/apps/{app_id}/users/{user_id}/events"};
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
 }
 
 
@@ -173,6 +179,35 @@ message User {
   google.protobuf.Timestamp create_time = 5;
   // A disabled user cannot sign in.
   bool disabled = 6;
+}
+
+// SecurityEvent is one thing that happened to a user's account.
+message SecurityEvent {
+  // registered, email_verified, signed_in, sign_in_failed, signed_out,
+  // token_reused, password_rejected, password_changed, password_reset,
+  // email_change_requested, email_changed, session_revoked,
+  // sessions_revoked, disabled or enabled. More may be added.
+  string type = 1;
+  google.protobuf.Timestamp time = 2;
+  // As reported by the browser or the app's backend; either may be empty.
+  string ip_address = 3;
+  string user_agent = 4;
+}
+
+message ListUserEventsRequest {
+  string app_id = 1;
+  string user_id = 2;
+  // At most how many events, 50 when zero and never more than 200.
+  int32 page_size = 3;
+  // The next_page_token of the previous page, or empty.
+  string page_token = 4;
+}
+
+message ListUserEventsResponse {
+  // Newest first.
+  repeated SecurityEvent events = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
 }
 
 message ConfirmEmailChangeRequest {

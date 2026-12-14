@@ -48,9 +48,10 @@ func TestRateLimits(t *testing.T) {
 	// One address is limited across accounts.
 	same := map[string]string{rpc.AppHeader: appID, "X-Forwarded-For": "192.0.2.50"}
 	limited := false
-	for i := range 40 {
-		email := `{"email":"user` + string(rune('a'+i%26)) + string(rune('a'+i/26)) + `@example.test","password":"x"}`
-		if r := c.do("POST", "/v1/sessions:login", same, email); r.status == http.StatusTooManyRequests {
+	for range 40 {
+		// Refused at once, without the time a failed sign-in takes, during
+		// which the bucket would refill.
+		if r := c.do("POST", "/v1/sessions:login", same, `{}`); r.status == http.StatusTooManyRequests {
 			limited = true
 			break
 		}

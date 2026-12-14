@@ -6,6 +6,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/veto"
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/user"
 )
 
@@ -45,6 +46,9 @@ func (s *Service) Register(ctx context.Context, r Registration) error {
 			return err
 		}
 		if err := s.Users.Add(ctx, u); err != nil {
+			return err
+		}
+		if err := s.record(ctx, u.ID(), activity.Registered); err != nil {
 			return err
 		}
 		return s.sendToken(ctx, a, u, user.VerifyEmail)

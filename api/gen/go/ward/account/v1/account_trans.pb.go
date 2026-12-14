@@ -26,6 +26,7 @@ func RegisterAccountServiceTrans(gw *rest.Gateway, impl AccountServiceServer) er
 			rest.Unary("POST /v1/me:delete", client.DeleteAccount, rest.Body("*")),
 			rest.Unary("GET /v1/me/sessions", client.ListSessions),
 			rest.Unary("POST /v1/me/sessions/{session_id}:revoke", client.RevokeSession, rest.Body("*")),
+			rest.Unary("GET /v1/me/events", client.ListEvents),
 			rest.Unary("POST /v1/me/sessions:revokeAll", client.RevokeAllSessions, rest.Body("*")),
 		},
 	})

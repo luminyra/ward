@@ -14,6 +14,7 @@ import (
 	"github.com/luminyra/seal"
 	"github.com/luminyra/sl"
 	"github.com/luminyra/trans/rpc/mw"
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"google.golang.org/grpc/metadata"
@@ -39,6 +40,14 @@ const AppHeader = "x-ward-app"
 // backend, which ward would otherwise see as the client. Ward trusts it
 // only with a secret key.
 const ClientIPHeader = "x-ward-client-ip"
+
+// ClientUserAgentHeader carries the end user's User-Agent on calls from an
+// app's backend, like ClientIPHeader.
+const ClientUserAgentHeader = "x-ward-client-user-agent"
+
+// UserAgentHeader carries the User-Agent of an HTTP request. The gateway
+// sets it, replacing whatever the client sent.
+const UserAgentHeader = "x-ward-user-agent"
 
 // The scopes of methods that are not public, each naming who may call.
 const (
@@ -144,9 +153,12 @@ func (a *Auth) identify(ctx context.Context, authorization string) (context.Cont
 		// too, which is written outside the call.
 		sl.AddRequestAttrs(ctx, LogAttrs(ctx)...)
 	}
+	var address string
 	if ip := clientIP(ctx, c); ip.IsValid() {
 		ctx = context.WithValue(ctx, clientIPKey{}, ip)
+		address = ip.String()
 	}
+	ctx = activity.WithClient(ctx, activity.NewClient(address, userAgent(ctx, c)))
 	return ctx, nil
 }
 
@@ -258,6 +270,21 @@ func singleIP(ctx context.Context, key string) netip.Addr {
 		return netip.Addr{}
 	}
 	return ip.Unmap().WithZone("")
+}
+
+// userAgent finds what the end user's client calls itself: what a backend
+// reports, or else the User-Agent of the request, over HTTP or gRPC.
+func userAgent(ctx context.Context, c caller) string {
+	keys := []string{UserAgentHeader, "user-agent"}
+	if c.kind == backend {
+		keys = []string{ClientUserAgentHeader}
+	}
+	for _, key := range keys {
+		if values := metadata.ValueFromIncomingContext(ctx, key); len(values) > 0 {
+			return values[0]
+		}
+	}
+	return ""
 }
 
 // ClientIP returns the end user's address, or the zero Addr when it is

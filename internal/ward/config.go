@@ -35,6 +35,7 @@ type Config struct {
 	SMTP       smtp.Config      `yaml:"smtp"`
 	RateLimits RateLimitConfig  `yaml:"rate_limits"`
 	AuthCache  AuthCacheConfig  `yaml:"auth_cache"`
+	Events     EventsConfig     `yaml:"events"`
 	Log        sl.Config        `yaml:"log"`
 	Telemetry  telemetry.Config `yaml:"telemetry"`
 }
@@ -64,6 +65,12 @@ type TokenConfig struct {
 	// refreshing at once, keep the session. Zero ends the session on any
 	// reuse.
 	RefreshReuseGrace time.Duration `yaml:"refresh_reuse_grace" default:"10s" usage:"how long a replaced refresh token still works; 0 ends the session on reuse"`
+}
+
+// EventsConfig sets how long the record of what happened to accounts is
+// kept.
+type EventsConfig struct {
+	Retention time.Duration `yaml:"retention" default:"2160h" usage:"how long security events are kept"`
 }
 
 // RateLimitConfig limits end users, each written "rate/period burst=n".
@@ -133,6 +140,7 @@ func (cfg Config) Validate() error {
 		veto.Field("tokens.session_ttl", cfg.Tokens.SessionTTL, veto.Min(cfg.Tokens.RefreshTTL)),
 		veto.Field("tokens.refresh_reuse_grace", cfg.Tokens.RefreshReuseGrace, veto.Between(0, time.Minute)),
 		veto.Field("rate_limits.max_keys", cfg.RateLimits.MaxKeys, veto.Min(1)),
+		veto.Field("events.retention", cfg.Events.Retention, positive),
 		veto.Field("auth_cache.ttl", cfg.AuthCache.TTL, positive, veto.Max(5*time.Minute)),
 		veto.Field("auth_cache.secret_key_ttl", cfg.AuthCache.SecretKeyTTL, positive, veto.Max(cfg.AuthCache.TTL)),
 		veto.Field("auth_cache.capacity", cfg.AuthCache.Capacity, veto.Min(1)),

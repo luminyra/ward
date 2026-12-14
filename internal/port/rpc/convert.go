@@ -4,6 +4,8 @@ import (
 	"time"
 
 	appv1 "github.com/luminyra/ward/api/gen/go/ward/app/v1"
+	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -33,4 +35,14 @@ func optionalTime(t *time.Time) *timestamppb.Timestamp {
 		return nil
 	}
 	return timestamppb.New(*t)
+}
+
+func eventsToProto(events []*activity.Event) []*userv1.SecurityEvent {
+	out := make([]*userv1.SecurityEvent, len(events))
+	for i, e := range events {
+		out[i] = &userv1.SecurityEvent{
+			Type: string(e.Kind), Time: timestamppb.New(e.At), IpAddress: e.Client.IP, UserAgent: e.Client.UserAgent,
+		}
+	}
+	return out
 }

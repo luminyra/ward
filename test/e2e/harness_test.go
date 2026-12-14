@@ -81,6 +81,7 @@ func (c client) do(method, path string, header map[string]string, body string) r
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	req.Header.Set("User-Agent", "e2e browser")
 	n := c.next.Add(1)
 	req.Header.Set("X-Forwarded-For", fmt.Sprintf("198.18.%d.%d", n/250, n%250+1))
 	for k, v := range header {

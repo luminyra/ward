@@ -2,7 +2,9 @@ package accounts
 
 import (
 	"context"
+	"uuid"
 
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 )
@@ -23,4 +25,10 @@ func (s *Service) Rename(ctx context.Context, who session.Identity, displayName 
 		return nil, err
 	}
 	return renamed, nil
+}
+
+// History returns a page of what happened to the account, newest first, and
+// the before of the next page.
+func (s *Service) History(ctx context.Context, who session.Identity, before uuid.UUID, size int) ([]*activity.Event, uuid.UUID, error) {
+	return activity.List(ctx, s.Events, who.UserID, before, size)
 }

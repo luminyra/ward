@@ -28,6 +28,7 @@ func registerUseCases(c *ioc.Container) {
 			Sessions: c.Need[*persistence.SessionRepository](),
 			Hasher:   c.Need[*password.Argon2Hasher](),
 			Mailer:   c.Need[*mail.Outbox](),
+			Events:   c.Need[*persistence.EventRepository](),
 			Throttle: c.Need[limits]().mail,
 			// A signed-in user's password guesses and sign-ins share a budget.
 			Guesses: c.Need[limits]().login,
@@ -41,6 +42,7 @@ func registerUseCases(c *ioc.Container) {
 			Apps:     c.Need[*persistence.AppRepository](),
 			Sessions: c.Need[*persistence.SessionRepository](),
 			Tokens:   c.Need[*persistence.LinkTokenRepository](),
+			Events:   c.Need[*persistence.EventRepository](),
 			Tx:       c.Need[*cask.DB](),
 			Clock:    c.Need[clock.Clock](),
 		}, nil
@@ -57,6 +59,7 @@ func registerUseCases(c *ioc.Container) {
 			Hasher:   c.Need[*password.Argon2Hasher](),
 			Issuer:   issuer,
 			Verifier: jwt.NewVerifier(cfg.Issuer, c.Need[*seal.KeyRing](), clk),
+			Events:   c.Need[*persistence.EventRepository](),
 			Throttle: c.Need[limits]().login,
 			Tx:       c.Need[*cask.DB](),
 			Policy:   session.Policy{Idle: cfg.Tokens.RefreshTTL, Lifetime: cfg.Tokens.SessionTTL, ReuseGrace: cfg.Tokens.RefreshReuseGrace},

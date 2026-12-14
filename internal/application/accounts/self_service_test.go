@@ -10,6 +10,7 @@ import (
 
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/application/accounts"
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -464,5 +465,88 @@ func TestLinksOfAccountsThatMayNotBeUsed(t *testing.T) {
 	w.fail["users.lock"] = user.ErrNotFound
 	if err := w.service().ConfirmEmailChange(t.Context(), w.app.ID(), plain); !errors.Is(err, user.ErrInvalidLinkToken) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// Each change to an account is recorded with it, and a change whose record
+// fails does not happen.
+func TestAccountHistory(t *testing.T) {
+	w := newWorld(t)
+	s := w.service()
+	ctx := activity.WithClient(t.Context(), activity.Client{IP: "203.0.113.7", UserAgent: "test"})
+	if err := s.Register(ctx, accounts.Registration{AppID: w.app.ID(), Email: "ada@example.test", Password: "old password, long"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.VerifyEmail(ctx, w.app.ID(), tokenOf(t, w.mail[0].Link)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RequestPasswordReset(ctx, w.app.ID(), "ada@example.test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ResetPassword(ctx, accounts.PasswordReset{
+		AppID: w.app.ID(), Token: tokenOf(t, w.mail[1].Link), Password: "another long password",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ada := w.ada()
+	who := session.Identity{AppID: w.app.ID(), UserID: ada.ID(), SessionID: uuid.NewV7()}
+	w.open[who.SessionID] = session.Restore(who.SessionID, who.AppID, who.UserID, now, now.Add(time.Hour), nil, token.Digest{}, now.Add(time.Hour))
+	if err := s.Delete(ctx, who, "wrong"); !errors.Is(err, user.ErrWrongPassword) {
+		t.Fatal(err)
+	}
+	if err := s.ChangePassword(ctx, who, accounts.PasswordChange{Current: "another long password", New: "a third long password"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ChangeEmail(ctx, who, accounts.EmailChange{NewEmail: "new@example.test", Password: "a third long password"}); err != nil {
+		t.Fatal(err)
+	}
+	link := w.mail[len(w.mail)-2].Link
+	if err := s.ConfirmEmailChange(ctx, w.app.ID(), tokenOf(t, link)); err != nil {
+		t.Fatal(err)
+	}
+	o := w.operator()
+	if _, err := o.Disable(ctx, w.app.ID(), ada.ID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.Enable(ctx, w.app.ID(), ada.ID()); err != nil {
+		t.Fatal(err)
+	}
+	want := []activity.Kind{
+		activity.Registered, activity.EmailVerified, activity.PasswordReset, activity.PasswordRejected,
+		activity.PasswordChanged, activity.EmailChangeRequested, activity.EmailChanged, activity.Disabled, activity.Enabled,
+	}
+	if !slices.Equal(w.happened(), want) {
+		t.Fatalf("recorded %v, want %v", w.happened(), want)
+	}
+	for _, e := range w.events {
+		if e.UserID != ada.ID() || e.Client.IP != "203.0.113.7" || !e.At.Equal(now) {
+			t.Fatalf("event %+v", e)
+		}
+	}
+
+	newest, next, err := s.History(t.Context(), who, uuid.UUID{}, 2)
+	if err != nil || len(newest) != 2 || newest[0].Kind != activity.Enabled || next != newest[1].ID {
+		t.Fatalf("history: %v", err)
+	}
+	if all, _, err := o.History(t.Context(), w.app.ID(), ada.ID(), uuid.UUID{}, 0); err != nil || len(all) != len(want) {
+		t.Fatalf("the operator's view: %v", err)
+	}
+	if _, _, err := o.History(t.Context(), uuid.NewV7(), ada.ID(), uuid.UUID{}, 0); !errors.Is(err, user.ErrNotFound) {
+		t.Fatalf("another app's user: %v", err)
+	}
+
+	w.fail["events"] = errors.New("broken")
+	if _, err := o.Disable(t.Context(), w.app.ID(), ada.ID()); err == nil || !w.users[ada.ID()].CanSignIn() {
+		t.Fatalf("an unrecorded disable stuck: %v", err)
+	}
+	if err := s.ChangePassword(t.Context(), who, accounts.PasswordChange{Current: "wrong", New: "a fourth long password"}); !errors.Is(err, w.fail["events"]) {
+		t.Fatalf("an unrecorded rejection: %v", err)
+	}
+	if err := s.ChangePassword(t.Context(), who, accounts.PasswordChange{Current: "a third long password", New: "a fourth long password"}); err == nil ||
+		w.users[ada.ID()].PasswordHash() != "hashed:a third long password" {
+		t.Fatalf("an unrecorded change stuck: %v", err)
+	}
+	if err := s.Register(t.Context(), accounts.Registration{AppID: w.app.ID(), Email: "bo@example.test", Password: "a long enough password"}); err == nil {
+		t.Fatal("an unrecorded sign-up stuck")
 	}
 }

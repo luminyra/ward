@@ -12,6 +12,7 @@ import (
 
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/application/sessions"
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
@@ -190,6 +191,31 @@ func (i issuer) Issue(_ context.Context, t sessions.AccessToken) (string, time.T
 	return "jwt:" + t.UserID.String() + ":" + t.SessionID.String(), now.Add(15 * time.Minute), nil
 }
 
+// history collects the events recorded.
+type history struct {
+	activity.Repository
+	events []*activity.Event
+	err    error
+}
+
+func (h *history) Add(_ context.Context, e *activity.Event) error {
+	if h.err != nil {
+		return h.err
+	}
+	h.events = append(h.events, e)
+	return nil
+}
+
+// kinds returns what was recorded since the last call.
+func (h *history) kinds() []activity.Kind {
+	var kinds []activity.Kind
+	for _, e := range h.events {
+		kinds = append(kinds, e.Kind)
+	}
+	h.events = nil
+	return kinds
+}
+
 // open lets every call through.
 type open struct{}
 
@@ -205,11 +231,12 @@ type fixture struct {
 	users    users
 	sessions *repo
 	hasher   *hasher
+	history  *history
 	service  *sessions.Service
 }
 
 func setup(at time.Time) *fixture {
-	f := &fixture{users: users{}, sessions: &repo{byToken: map[token.Digest]*session.Session{}, replaced: map[token.Digest]time.Time{}}, hasher: &hasher{}}
+	f := &fixture{users: users{}, sessions: &repo{byToken: map[token.Digest]*session.Session{}, replaced: map[token.Digest]time.Time{}}, hasher: &hasher{}, history: &history{}}
 	f.service = f.serviceWith(policy, clock.Fixed(at))
 	return f
 }
@@ -218,7 +245,7 @@ func setup(at time.Time) *fixture {
 func (f *fixture) serviceWith(p session.Policy, c clock.Clock) *sessions.Service {
 	return &sessions.Service{
 		Users: f.users, Sessions: f.sessions, Hasher: f.hasher, Issuer: issuer{},
-		Throttle: open{}, Tx: f.users, Policy: p, Clock: c,
+		Events: f.history, Throttle: open{}, Tx: f.users, Policy: p, Clock: c,
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/ward/internal/application/accounts"
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -29,6 +30,7 @@ type world struct {
 	users  map[uuid.UUID]*user.User
 	tokens map[token.Digest]*user.LinkToken
 	mail   []accounts.Mail
+	events []*activity.Event
 	ended  []uuid.UUID
 	// open holds the sessions that signedIn started.
 	open map[uuid.UUID]*session.Session
@@ -62,21 +64,21 @@ func (w *world) service() *accounts.Service { return w.serviceAt(now) }
 func (w *world) serviceAt(t time.Time) *accounts.Service {
 	return &accounts.Service{
 		Users: users{w}, Apps: apps{w}, Tokens: tokens{w}, Sessions: sessions{w}, Hasher: hasher{w},
-		Mailer: mailer{w}, Throttle: throttle{w}, Guesses: guesses{w}, Tx: w, Clock: clock.Fixed(t),
+		Mailer: mailer{w}, Events: events{w}, Throttle: throttle{w}, Guesses: guesses{w}, Tx: w, Clock: clock.Fixed(t),
 	}
 }
 
 func (w *world) operator() *accounts.Operator {
-	return &accounts.Operator{Users: users{w}, Apps: apps{w}, Sessions: sessions{w}, Tokens: tokens{w}, Tx: w, Clock: clock.Fixed(now)}
+	return &accounts.Operator{Users: users{w}, Apps: apps{w}, Sessions: sessions{w}, Tokens: tokens{w}, Events: events{w}, Tx: w, Clock: clock.Fixed(now)}
 }
 
 func (w *world) Tx(ctx context.Context, fn func(context.Context) error) error {
-	users, toks, mail := maps.Clone(w.users), maps.Clone(w.tokens), slices.Clone(w.mail)
+	users, toks, mail, happened := maps.Clone(w.users), maps.Clone(w.tokens), slices.Clone(w.mail), slices.Clone(w.events)
 	w.inTx = true
 	err := fn(ctx)
 	w.inTx = false
 	if err != nil {
-		w.users, w.tokens, w.mail = users, toks, mail
+		w.users, w.tokens, w.mail, w.events = users, toks, mail, happened
 		return err
 	}
 	return nil
@@ -326,4 +328,37 @@ type throttle struct{ *world }
 func (l throttle) Allow(_ context.Context, _ uuid.UUID, email user.Email) error {
 	l.throttled = append(l.throttled, email.String())
 	return l.fail["throttle"]
+}
+
+type events struct{ *world }
+
+func (r events) Add(_ context.Context, e *activity.Event) error {
+	if err := r.fail["events"]; err != nil {
+		return err
+	}
+	r.events = append(r.events, e)
+	return nil
+}
+
+func (r events) ListOfUser(_ context.Context, userID uuid.UUID, page activity.Page) ([]*activity.Event, error) {
+	var found []*activity.Event
+	for _, e := range slices.Backward(r.events) {
+		if e.UserID == userID && (page.Before == (uuid.UUID{}) || e.ID.Compare(page.Before) < 0) {
+			found = append(found, e)
+		}
+	}
+	return found[:min(len(found), page.Limit)], nil
+}
+
+func (r events) DeleteBefore(context.Context, time.Time) (int64, error) {
+	return 0, errors.New("not used")
+}
+
+// happened returns the kinds of the events recorded, oldest first.
+func (w *world) happened() []activity.Kind {
+	var kinds []activity.Kind
+	for _, e := range w.events {
+		kinds = append(kinds, e.Kind)
+	}
+	return kinds
 }

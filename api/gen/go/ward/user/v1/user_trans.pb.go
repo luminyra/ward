@@ -45,6 +45,7 @@ func RegisterUserAdminServiceTrans(gw *rest.Gateway, impl UserAdminServiceServer
 			rest.Unary("POST /v1/apps/{app_id}/users/{user_id}:disable", client.DisableUser, rest.Body("*")),
 			rest.Unary("POST /v1/apps/{app_id}/users/{user_id}:enable", client.EnableUser, rest.Body("*")),
 			rest.Unary("POST /v1/apps/{app_id}/users/{user_id}:delete", client.DeleteUser, rest.Body("*")),
+			rest.Unary("GET /v1/apps/{app_id}/users/{user_id}/events", client.ListUserEvents),
 		},
 	})
 }

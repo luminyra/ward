@@ -3,13 +3,17 @@ package sessions_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/luminyra/ward/internal/application/sessions"
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
+	"github.com/luminyra/ward/pkg/token"
 )
 
 // verifier reads the token "good" as who, and no other.
@@ -129,3 +133,93 @@ func TestOwnSessions(t *testing.T) {
 		t.Fatal("the access token outlived its session")
 	}
 }
+
+func TestSessionHistoryAndClient(t *testing.T) {
+	f := setup(now)
+	f.users.add("ada@example.test", "hashed:pw", user.Active)
+	from := func(ip string) context.Context {
+		return activity.WithClient(t.Context(), activity.Client{IP: ip, UserAgent: "browser"})
+	}
+	recorded := func(want ...activity.Kind) {
+		t.Helper()
+		if got := f.history.kinds(); !slices.Equal(got, want) {
+			t.Fatalf("recorded %v, want %v", got, want)
+		}
+	}
+	login := sessions.Credentials{AppID: appID, Email: "ada@example.test", Password: "pw"}
+	first, err := f.service.Login(from("203.0.113.1"), login)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorded(activity.SignedIn)
+	wrong := login
+	wrong.Password = "nope"
+	start := time.Now()
+	if _, err := f.service.Login(from("203.0.113.1"), wrong); !errors.Is(err, session.ErrInvalidCredentials) {
+		t.Fatal(err)
+	}
+	recorded(activity.SignInFailed)
+	if took := time.Since(start); took < 250*time.Millisecond {
+		t.Fatalf("a failed sign-in took %v", took)
+	}
+
+	// A refresh moves the session's last use.
+	later := f.serviceWith(policy, clock.Fixed(now.Add(time.Hour)))
+	second, err := later.Refresh(from("198.51.100.9"), appID, first.RefreshToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := f.sessions.byToken[token.Hash(second.RefreshToken)]
+	if s.Client() != (activity.Client{IP: "198.51.100.9", UserAgent: "browser"}) || !s.LastUsedAt().Equal(now.Add(time.Hour)) {
+		t.Fatalf("got %+v at %v", s.Client(), s.LastUsedAt())
+	}
+	recorded()
+	if _, err := later.Refresh(from("192.0.2.66"), appID, first.RefreshToken); !errors.Is(err, session.ErrInvalidToken) {
+		t.Fatal(err)
+	}
+	recorded(activity.TokenReused)
+	// An ended session is not reused twice over, nor signed out again.
+	_, _ = later.Refresh(from("192.0.2.66"), appID, first.RefreshToken)
+	if err := later.Logout(t.Context(), appID, second.RefreshToken); err != nil {
+		t.Fatal(err)
+	}
+	recorded()
+
+	third, err := f.service.Login(t.Context(), login)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.service.Logout(t.Context(), appID, third.RefreshToken); err != nil {
+		t.Fatal(err)
+	}
+	recorded(activity.SignedIn, activity.SignedOut)
+
+	who := session.Identity{AppID: appID, UserID: s.UserID()}
+	fourth, _ := f.service.Login(t.Context(), login)
+	if err := f.service.Revoke(t.Context(), who, f.sessions.byToken[token.Hash(fourth.RefreshToken)].ID()); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.service.RevokeAll(t.Context(), who); err != nil {
+		t.Fatal(err)
+	}
+	recorded(activity.SignedIn, activity.SessionRevoked, activity.SessionsRevoked)
+
+	fifth, _ := f.service.Login(t.Context(), login)
+	if _, err := later.Refresh(t.Context(), appID, fifth.RefreshToken); err != nil {
+		t.Fatal(err)
+	}
+	broken := errors.New("broken")
+	f.history.err = broken
+	for name, err := range map[string]error{
+		"sign in":    errorOf(f.service.Login(t.Context(), login)),
+		"failed":     errorOf(f.service.Login(t.Context(), wrong)),
+		"reuse":      errorOf(later.Refresh(t.Context(), appID, fifth.RefreshToken)),
+		"revoke all": f.service.RevokeAll(t.Context(), who),
+	} {
+		if !errors.Is(err, broken) {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+}
+
+func errorOf[T any](_ T, err error) error { return err }

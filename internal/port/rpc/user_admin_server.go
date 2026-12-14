@@ -7,6 +7,7 @@ import (
 	"github.com/luminyra/veto"
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
 	"github.com/luminyra/ward/internal/application/accounts"
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/user"
 )
@@ -18,6 +19,7 @@ type UserAdmin interface {
 	Disable(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
 	Enable(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
 	Delete(ctx context.Context, appID, userID uuid.UUID) error
+	History(ctx context.Context, appID, userID, before uuid.UUID, size int) ([]*activity.Event, uuid.UUID, error)
 }
 
 // UserAdminServer implements UserAdminService, the operator's management of
@@ -38,12 +40,8 @@ func (s *UserAdminServer) ListUsers(ctx context.Context, req *userv1.ListUsersRe
 		return nil, err
 	}
 	q := accounts.UserQuery{AppID: appID, Email: req.GetEmail(), Size: int(req.GetPageSize())}
-	if t := req.GetPageToken(); t != "" {
-		if q.After, err = uuid.Parse(t); err != nil {
-			return nil, veto.Field("page_token", t, func(string) error {
-				return veto.Fail("INVALID", "must be a next_page_token from an earlier call")
-			})
-		}
+	if q.After, err = pageToken(req.GetPageToken()); err != nil {
+		return nil, err
 	}
 	users, next, err := s.users.List(ctx, q)
 	if err != nil {
@@ -53,9 +51,7 @@ func (s *UserAdminServer) ListUsers(ctx context.Context, req *userv1.ListUsersRe
 	for i, u := range users {
 		resp.Users[i] = userToProto(u)
 	}
-	if next != (uuid.UUID{}) {
-		resp.NextPageToken = next.String()
-	}
+	resp.NextPageToken = nextToken(next)
 	return resp, nil
 }
 
@@ -102,4 +98,43 @@ func userIDs(rawApp, rawUser string) (appID, userID uuid.UUID, err error) {
 	}
 	userID, err = user.ParseID(rawUser)
 	return appID, userID, err
+}
+
+func (s *UserAdminServer) ListUserEvents(ctx context.Context, req *userv1.ListUserEventsRequest) (*userv1.ListUserEventsResponse, error) {
+	appID, userID, err := userIDs(req.GetAppId(), req.GetUserId())
+	if err != nil {
+		return nil, err
+	}
+	before, err := pageToken(req.GetPageToken())
+	if err != nil {
+		return nil, err
+	}
+	events, next, err := s.users.History(ctx, appID, userID, before, int(req.GetPageSize()))
+	if err != nil {
+		return nil, err
+	}
+	return &userv1.ListUserEventsResponse{Events: eventsToProto(events), NextPageToken: nextToken(next)}, nil
+}
+
+// pageToken reads the ID that ends the previous page, or zero when there is
+// none.
+func pageToken(t string) (uuid.UUID, error) {
+	if t == "" {
+		return uuid.UUID{}, nil
+	}
+	id, err := uuid.Parse(t)
+	if err != nil {
+		return uuid.UUID{}, veto.Field("page_token", t, func(string) error {
+			return veto.Fail("INVALID", "must be a next_page_token from an earlier call")
+		})
+	}
+	return id, nil
+}
+
+// nextToken is the page token after next, or empty after the last page.
+func nextToken(next uuid.UUID) string {
+	if next == (uuid.UUID{}) {
+		return ""
+	}
+	return next.String()
 }

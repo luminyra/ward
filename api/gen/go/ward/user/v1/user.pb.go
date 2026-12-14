@@ -534,6 +534,204 @@ func (x *User) GetDisabled() bool {
 	return false
 }
 
+// SecurityEvent is one thing that happened to a user's account.
+type SecurityEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// registered, email_verified, signed_in, sign_in_failed, signed_out,
+	// token_reused, password_rejected, password_changed, password_reset,
+	// email_change_requested, email_changed, session_revoked,
+	// sessions_revoked, disabled or enabled. More may be added.
+	Type string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
+	Time *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=time,proto3" json:"time,omitempty"`
+	// As reported by the browser or the app's backend; either may be empty.
+	IpAddress     string `protobuf:"bytes,3,opt,name=ip_address,json=ipAddress,proto3" json:"ip_address,omitempty"`
+	UserAgent     string `protobuf:"bytes,4,opt,name=user_agent,json=userAgent,proto3" json:"user_agent,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SecurityEvent) Reset() {
+	*x = SecurityEvent{}
+	mi := &file_ward_user_v1_user_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SecurityEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SecurityEvent) ProtoMessage() {}
+
+func (x *SecurityEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_user_v1_user_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SecurityEvent.ProtoReflect.Descriptor instead.
+func (*SecurityEvent) Descriptor() ([]byte, []int) {
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *SecurityEvent) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *SecurityEvent) GetTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Time
+	}
+	return nil
+}
+
+func (x *SecurityEvent) GetIpAddress() string {
+	if x != nil {
+		return x.IpAddress
+	}
+	return ""
+}
+
+func (x *SecurityEvent) GetUserAgent() string {
+	if x != nil {
+		return x.UserAgent
+	}
+	return ""
+}
+
+type ListUserEventsRequest struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	AppId  string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	UserId string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	// At most how many events, 50 when zero and never more than 200.
+	PageSize int32 `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// The next_page_token of the previous page, or empty.
+	PageToken     string `protobuf:"bytes,4,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListUserEventsRequest) Reset() {
+	*x = ListUserEventsRequest{}
+	mi := &file_ward_user_v1_user_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListUserEventsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListUserEventsRequest) ProtoMessage() {}
+
+func (x *ListUserEventsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_user_v1_user_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListUserEventsRequest.ProtoReflect.Descriptor instead.
+func (*ListUserEventsRequest) Descriptor() ([]byte, []int) {
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ListUserEventsRequest) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+func (x *ListUserEventsRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *ListUserEventsRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListUserEventsRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+type ListUserEventsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Newest first.
+	Events []*SecurityEvent `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
+	// Empty on the last page.
+	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListUserEventsResponse) Reset() {
+	*x = ListUserEventsResponse{}
+	mi := &file_ward_user_v1_user_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListUserEventsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListUserEventsResponse) ProtoMessage() {}
+
+func (x *ListUserEventsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_user_v1_user_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListUserEventsResponse.ProtoReflect.Descriptor instead.
+func (*ListUserEventsResponse) Descriptor() ([]byte, []int) {
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *ListUserEventsResponse) GetEvents() []*SecurityEvent {
+	if x != nil {
+		return x.Events
+	}
+	return nil
+}
+
+func (x *ListUserEventsResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
 type ConfirmEmailChangeRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Token         string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
@@ -543,7 +741,7 @@ type ConfirmEmailChangeRequest struct {
 
 func (x *ConfirmEmailChangeRequest) Reset() {
 	*x = ConfirmEmailChangeRequest{}
-	mi := &file_ward_user_v1_user_proto_msgTypes[11]
+	mi := &file_ward_user_v1_user_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -555,7 +753,7 @@ func (x *ConfirmEmailChangeRequest) String() string {
 func (*ConfirmEmailChangeRequest) ProtoMessage() {}
 
 func (x *ConfirmEmailChangeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_user_v1_user_proto_msgTypes[11]
+	mi := &file_ward_user_v1_user_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -568,7 +766,7 @@ func (x *ConfirmEmailChangeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmEmailChangeRequest.ProtoReflect.Descriptor instead.
 func (*ConfirmEmailChangeRequest) Descriptor() ([]byte, []int) {
-	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{11}
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ConfirmEmailChangeRequest) GetToken() string {
@@ -586,7 +784,7 @@ type ConfirmEmailChangeResponse struct {
 
 func (x *ConfirmEmailChangeResponse) Reset() {
 	*x = ConfirmEmailChangeResponse{}
-	mi := &file_ward_user_v1_user_proto_msgTypes[12]
+	mi := &file_ward_user_v1_user_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -598,7 +796,7 @@ func (x *ConfirmEmailChangeResponse) String() string {
 func (*ConfirmEmailChangeResponse) ProtoMessage() {}
 
 func (x *ConfirmEmailChangeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_user_v1_user_proto_msgTypes[12]
+	mi := &file_ward_user_v1_user_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -611,7 +809,7 @@ func (x *ConfirmEmailChangeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmEmailChangeResponse.ProtoReflect.Descriptor instead.
 func (*ConfirmEmailChangeResponse) Descriptor() ([]byte, []int) {
-	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{12}
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{15}
 }
 
 type GetUserRequest struct {
@@ -623,7 +821,7 @@ type GetUserRequest struct {
 
 func (x *GetUserRequest) Reset() {
 	*x = GetUserRequest{}
-	mi := &file_ward_user_v1_user_proto_msgTypes[13]
+	mi := &file_ward_user_v1_user_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -635,7 +833,7 @@ func (x *GetUserRequest) String() string {
 func (*GetUserRequest) ProtoMessage() {}
 
 func (x *GetUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_user_v1_user_proto_msgTypes[13]
+	mi := &file_ward_user_v1_user_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -648,7 +846,7 @@ func (x *GetUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserRequest.ProtoReflect.Descriptor instead.
 func (*GetUserRequest) Descriptor() ([]byte, []int) {
-	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{13}
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *GetUserRequest) GetUserId() string {
@@ -673,7 +871,7 @@ type ListUsersRequest struct {
 
 func (x *ListUsersRequest) Reset() {
 	*x = ListUsersRequest{}
-	mi := &file_ward_user_v1_user_proto_msgTypes[14]
+	mi := &file_ward_user_v1_user_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -685,7 +883,7 @@ func (x *ListUsersRequest) String() string {
 func (*ListUsersRequest) ProtoMessage() {}
 
 func (x *ListUsersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_user_v1_user_proto_msgTypes[14]
+	mi := &file_ward_user_v1_user_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -698,7 +896,7 @@ func (x *ListUsersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUsersRequest.ProtoReflect.Descriptor instead.
 func (*ListUsersRequest) Descriptor() ([]byte, []int) {
-	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{14}
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ListUsersRequest) GetAppId() string {
@@ -740,7 +938,7 @@ type ListUsersResponse struct {
 
 func (x *ListUsersResponse) Reset() {
 	*x = ListUsersResponse{}
-	mi := &file_ward_user_v1_user_proto_msgTypes[15]
+	mi := &file_ward_user_v1_user_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -752,7 +950,7 @@ func (x *ListUsersResponse) String() string {
 func (*ListUsersResponse) ProtoMessage() {}
 
 func (x *ListUsersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_user_v1_user_proto_msgTypes[15]
+	mi := &file_ward_user_v1_user_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -765,7 +963,7 @@ func (x *ListUsersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUsersResponse.ProtoReflect.Descriptor instead.
 func (*ListUsersResponse) Descriptor() ([]byte, []int) {
-	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{15}
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ListUsersResponse) GetUsers() []*User {
@@ -792,7 +990,7 @@ type GetAppUserRequest struct {
 
 func (x *GetAppUserRequest) Reset() {
 	*x = GetAppUserRequest{}
-	mi := &file_ward_user_v1_user_proto_msgTypes[16]
+	mi := &file_ward_user_v1_user_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -804,7 +1002,7 @@ func (x *GetAppUserRequest) String() string {
 func (*GetAppUserRequest) ProtoMessage() {}
 
 func (x *GetAppUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_user_v1_user_proto_msgTypes[16]
+	mi := &file_ward_user_v1_user_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -817,7 +1015,7 @@ func (x *GetAppUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAppUserRequest.ProtoReflect.Descriptor instead.
 func (*GetAppUserRequest) Descriptor() ([]byte, []int) {
-	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{16}
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *GetAppUserRequest) GetAppId() string {
@@ -844,7 +1042,7 @@ type DisableUserRequest struct {
 
 func (x *DisableUserRequest) Reset() {
 	*x = DisableUserRequest{}
-	mi := &file_ward_user_v1_user_proto_msgTypes[17]
+	mi := &file_ward_user_v1_user_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -856,7 +1054,7 @@ func (x *DisableUserRequest) String() string {
 func (*DisableUserRequest) ProtoMessage() {}
 
 func (x *DisableUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_user_v1_user_proto_msgTypes[17]
+	mi := &file_ward_user_v1_user_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -869,7 +1067,7 @@ func (x *DisableUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisableUserRequest.ProtoReflect.Descriptor instead.
 func (*DisableUserRequest) Descriptor() ([]byte, []int) {
-	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{17}
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *DisableUserRequest) GetAppId() string {
@@ -896,7 +1094,7 @@ type EnableUserRequest struct {
 
 func (x *EnableUserRequest) Reset() {
 	*x = EnableUserRequest{}
-	mi := &file_ward_user_v1_user_proto_msgTypes[18]
+	mi := &file_ward_user_v1_user_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -908,7 +1106,7 @@ func (x *EnableUserRequest) String() string {
 func (*EnableUserRequest) ProtoMessage() {}
 
 func (x *EnableUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_user_v1_user_proto_msgTypes[18]
+	mi := &file_ward_user_v1_user_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -921,7 +1119,7 @@ func (x *EnableUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnableUserRequest.ProtoReflect.Descriptor instead.
 func (*EnableUserRequest) Descriptor() ([]byte, []int) {
-	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{18}
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *EnableUserRequest) GetAppId() string {
@@ -948,7 +1146,7 @@ type DeleteUserRequest struct {
 
 func (x *DeleteUserRequest) Reset() {
 	*x = DeleteUserRequest{}
-	mi := &file_ward_user_v1_user_proto_msgTypes[19]
+	mi := &file_ward_user_v1_user_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -960,7 +1158,7 @@ func (x *DeleteUserRequest) String() string {
 func (*DeleteUserRequest) ProtoMessage() {}
 
 func (x *DeleteUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_user_v1_user_proto_msgTypes[19]
+	mi := &file_ward_user_v1_user_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -973,7 +1171,7 @@ func (x *DeleteUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteUserRequest.ProtoReflect.Descriptor instead.
 func (*DeleteUserRequest) Descriptor() ([]byte, []int) {
-	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{19}
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *DeleteUserRequest) GetAppId() string {
@@ -998,7 +1196,7 @@ type DeleteUserResponse struct {
 
 func (x *DeleteUserResponse) Reset() {
 	*x = DeleteUserResponse{}
-	mi := &file_ward_user_v1_user_proto_msgTypes[20]
+	mi := &file_ward_user_v1_user_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1010,7 +1208,7 @@ func (x *DeleteUserResponse) String() string {
 func (*DeleteUserResponse) ProtoMessage() {}
 
 func (x *DeleteUserResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_user_v1_user_proto_msgTypes[20]
+	mi := &file_ward_user_v1_user_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1023,7 +1221,7 @@ func (x *DeleteUserResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteUserResponse.ProtoReflect.Descriptor instead.
 func (*DeleteUserResponse) Descriptor() ([]byte, []int) {
-	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{20}
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{23}
 }
 
 var File_ward_user_v1_user_proto protoreflect.FileDescriptor
@@ -1056,7 +1254,23 @@ const file_ward_user_v1_user_proto_rawDesc = "" +
 	"\fdisplay_name\x18\x04 \x01(\tR\vdisplayName\x12;\n" +
 	"\vcreate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12\x1a\n" +
-	"\bdisabled\x18\x06 \x01(\bR\bdisabled\"1\n" +
+	"\bdisabled\x18\x06 \x01(\bR\bdisabled\"\x91\x01\n" +
+	"\rSecurityEvent\x12\x12\n" +
+	"\x04type\x18\x01 \x01(\tR\x04type\x12.\n" +
+	"\x04time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x1d\n" +
+	"\n" +
+	"ip_address\x18\x03 \x01(\tR\tipAddress\x12\x1d\n" +
+	"\n" +
+	"user_agent\x18\x04 \x01(\tR\tuserAgent\"\x83\x01\n" +
+	"\x15ListUserEventsRequest\x12\x15\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x17\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1b\n" +
+	"\tpage_size\x18\x03 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x04 \x01(\tR\tpageToken\"u\n" +
+	"\x16ListUserEventsResponse\x123\n" +
+	"\x06events\x18\x01 \x03(\v2\x1b.ward.user.v1.SecurityEventR\x06events\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"1\n" +
 	"\x19ConfirmEmailChangeRequest\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\"\x1c\n" +
 	"\x1aConfirmEmailChangeResponse\")\n" +
@@ -1091,7 +1305,7 @@ const file_ward_user_v1_user_proto_rawDesc = "" +
 	"\x14RequestPasswordReset\x12).ward.user.v1.RequestPasswordResetRequest\x1a*.ward.user.v1.RequestPasswordResetResponse\"/\x9a\xff\x1a\x02\b\x01\x82\xd3\xe4\x93\x02#:\x01*\"\x1e/v1/users:requestPasswordReset\x12\x82\x01\n" +
 	"\rResetPassword\x12\".ward.user.v1.ResetPasswordRequest\x1a#.ward.user.v1.ResetPasswordResponse\"(\x9a\xff\x1a\x02\b\x01\x82\xd3\xe4\x93\x02\x1c:\x01*\"\x17/v1/users:resetPassword\x12\x96\x01\n" +
 	"\x12ConfirmEmailChange\x12'.ward.user.v1.ConfirmEmailChangeRequest\x1a(.ward.user.v1.ConfirmEmailChangeResponse\"-\x9a\xff\x1a\x02\b\x01\x82\xd3\xe4\x93\x02!:\x01*\"\x1c/v1/users:confirmEmailChange\x12j\n" +
-	"\aGetUser\x12\x1c.ward.user.v1.GetUserRequest\x1a\x12.ward.user.v1.User\"-\x9a\xff\x1a\x0e\x12\fward.backend\x82\xd3\xe4\x93\x02\x15\x12\x13/v1/users/{user_id}2\xbb\x05\n" +
+	"\aGetUser\x12\x1c.ward.user.v1.GetUserRequest\x1a\x12.ward.user.v1.User\"-\x9a\xff\x1a\x0e\x12\fward.backend\x82\xd3\xe4\x93\x02\x15\x12\x13/v1/users/{user_id}2\xdb\x06\n" +
 	"\x10UserAdminService\x12}\n" +
 	"\tListUsers\x12\x1e.ward.user.v1.ListUsersRequest\x1a\x1f.ward.user.v1.ListUsersResponse\"/\x9a\xff\x1a\f\x12\n" +
 	"ward.admin\x82\xd3\xe4\x93\x02\x19\x12\x17/v1/apps/{app_id}/users\x12|\n" +
@@ -1105,7 +1319,9 @@ const file_ward_user_v1_user_proto_rawDesc = "" +
 	"ward.admin\x82\xd3\xe4\x93\x02-:\x01*\"(/v1/apps/{app_id}/users/{user_id}:enable\x12\x94\x01\n" +
 	"\n" +
 	"DeleteUser\x12\x1f.ward.user.v1.DeleteUserRequest\x1a .ward.user.v1.DeleteUserResponse\"C\x9a\xff\x1a\f\x12\n" +
-	"ward.admin\x82\xd3\xe4\x93\x02-:\x01*\"(/v1/apps/{app_id}/users/{user_id}:deleteB9Z7github.com/luminyra/ward/api/gen/go/ward/user/v1;userv1b\x06proto3"
+	"ward.admin\x82\xd3\xe4\x93\x02-:\x01*\"(/v1/apps/{app_id}/users/{user_id}:delete\x12\x9d\x01\n" +
+	"\x0eListUserEvents\x12#.ward.user.v1.ListUserEventsRequest\x1a$.ward.user.v1.ListUserEventsResponse\"@\x9a\xff\x1a\f\x12\n" +
+	"ward.admin\x82\xd3\xe4\x93\x02*\x12(/v1/apps/{app_id}/users/{user_id}/eventsB9Z7github.com/luminyra/ward/api/gen/go/ward/user/v1;userv1b\x06proto3"
 
 var (
 	file_ward_user_v1_user_proto_rawDescOnce sync.Once
@@ -1119,7 +1335,7 @@ func file_ward_user_v1_user_proto_rawDescGZIP() []byte {
 	return file_ward_user_v1_user_proto_rawDescData
 }
 
-var file_ward_user_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_ward_user_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_ward_user_v1_user_proto_goTypes = []any{
 	(*RegisterRequest)(nil),                 // 0: ward.user.v1.RegisterRequest
 	(*RegisterResponse)(nil),                // 1: ward.user.v1.RegisterResponse
@@ -1132,50 +1348,57 @@ var file_ward_user_v1_user_proto_goTypes = []any{
 	(*ResetPasswordRequest)(nil),            // 8: ward.user.v1.ResetPasswordRequest
 	(*ResetPasswordResponse)(nil),           // 9: ward.user.v1.ResetPasswordResponse
 	(*User)(nil),                            // 10: ward.user.v1.User
-	(*ConfirmEmailChangeRequest)(nil),       // 11: ward.user.v1.ConfirmEmailChangeRequest
-	(*ConfirmEmailChangeResponse)(nil),      // 12: ward.user.v1.ConfirmEmailChangeResponse
-	(*GetUserRequest)(nil),                  // 13: ward.user.v1.GetUserRequest
-	(*ListUsersRequest)(nil),                // 14: ward.user.v1.ListUsersRequest
-	(*ListUsersResponse)(nil),               // 15: ward.user.v1.ListUsersResponse
-	(*GetAppUserRequest)(nil),               // 16: ward.user.v1.GetAppUserRequest
-	(*DisableUserRequest)(nil),              // 17: ward.user.v1.DisableUserRequest
-	(*EnableUserRequest)(nil),               // 18: ward.user.v1.EnableUserRequest
-	(*DeleteUserRequest)(nil),               // 19: ward.user.v1.DeleteUserRequest
-	(*DeleteUserResponse)(nil),              // 20: ward.user.v1.DeleteUserResponse
-	(*timestamppb.Timestamp)(nil),           // 21: google.protobuf.Timestamp
+	(*SecurityEvent)(nil),                   // 11: ward.user.v1.SecurityEvent
+	(*ListUserEventsRequest)(nil),           // 12: ward.user.v1.ListUserEventsRequest
+	(*ListUserEventsResponse)(nil),          // 13: ward.user.v1.ListUserEventsResponse
+	(*ConfirmEmailChangeRequest)(nil),       // 14: ward.user.v1.ConfirmEmailChangeRequest
+	(*ConfirmEmailChangeResponse)(nil),      // 15: ward.user.v1.ConfirmEmailChangeResponse
+	(*GetUserRequest)(nil),                  // 16: ward.user.v1.GetUserRequest
+	(*ListUsersRequest)(nil),                // 17: ward.user.v1.ListUsersRequest
+	(*ListUsersResponse)(nil),               // 18: ward.user.v1.ListUsersResponse
+	(*GetAppUserRequest)(nil),               // 19: ward.user.v1.GetAppUserRequest
+	(*DisableUserRequest)(nil),              // 20: ward.user.v1.DisableUserRequest
+	(*EnableUserRequest)(nil),               // 21: ward.user.v1.EnableUserRequest
+	(*DeleteUserRequest)(nil),               // 22: ward.user.v1.DeleteUserRequest
+	(*DeleteUserResponse)(nil),              // 23: ward.user.v1.DeleteUserResponse
+	(*timestamppb.Timestamp)(nil),           // 24: google.protobuf.Timestamp
 }
 var file_ward_user_v1_user_proto_depIdxs = []int32{
-	21, // 0: ward.user.v1.User.create_time:type_name -> google.protobuf.Timestamp
-	10, // 1: ward.user.v1.ListUsersResponse.users:type_name -> ward.user.v1.User
-	0,  // 2: ward.user.v1.UserService.Register:input_type -> ward.user.v1.RegisterRequest
-	2,  // 3: ward.user.v1.UserService.VerifyEmail:input_type -> ward.user.v1.VerifyEmailRequest
-	4,  // 4: ward.user.v1.UserService.ResendVerificationEmail:input_type -> ward.user.v1.ResendVerificationEmailRequest
-	6,  // 5: ward.user.v1.UserService.RequestPasswordReset:input_type -> ward.user.v1.RequestPasswordResetRequest
-	8,  // 6: ward.user.v1.UserService.ResetPassword:input_type -> ward.user.v1.ResetPasswordRequest
-	11, // 7: ward.user.v1.UserService.ConfirmEmailChange:input_type -> ward.user.v1.ConfirmEmailChangeRequest
-	13, // 8: ward.user.v1.UserService.GetUser:input_type -> ward.user.v1.GetUserRequest
-	14, // 9: ward.user.v1.UserAdminService.ListUsers:input_type -> ward.user.v1.ListUsersRequest
-	16, // 10: ward.user.v1.UserAdminService.GetAppUser:input_type -> ward.user.v1.GetAppUserRequest
-	17, // 11: ward.user.v1.UserAdminService.DisableUser:input_type -> ward.user.v1.DisableUserRequest
-	18, // 12: ward.user.v1.UserAdminService.EnableUser:input_type -> ward.user.v1.EnableUserRequest
-	19, // 13: ward.user.v1.UserAdminService.DeleteUser:input_type -> ward.user.v1.DeleteUserRequest
-	1,  // 14: ward.user.v1.UserService.Register:output_type -> ward.user.v1.RegisterResponse
-	3,  // 15: ward.user.v1.UserService.VerifyEmail:output_type -> ward.user.v1.VerifyEmailResponse
-	5,  // 16: ward.user.v1.UserService.ResendVerificationEmail:output_type -> ward.user.v1.ResendVerificationEmailResponse
-	7,  // 17: ward.user.v1.UserService.RequestPasswordReset:output_type -> ward.user.v1.RequestPasswordResetResponse
-	9,  // 18: ward.user.v1.UserService.ResetPassword:output_type -> ward.user.v1.ResetPasswordResponse
-	12, // 19: ward.user.v1.UserService.ConfirmEmailChange:output_type -> ward.user.v1.ConfirmEmailChangeResponse
-	10, // 20: ward.user.v1.UserService.GetUser:output_type -> ward.user.v1.User
-	15, // 21: ward.user.v1.UserAdminService.ListUsers:output_type -> ward.user.v1.ListUsersResponse
-	10, // 22: ward.user.v1.UserAdminService.GetAppUser:output_type -> ward.user.v1.User
-	10, // 23: ward.user.v1.UserAdminService.DisableUser:output_type -> ward.user.v1.User
-	10, // 24: ward.user.v1.UserAdminService.EnableUser:output_type -> ward.user.v1.User
-	20, // 25: ward.user.v1.UserAdminService.DeleteUser:output_type -> ward.user.v1.DeleteUserResponse
-	14, // [14:26] is the sub-list for method output_type
-	2,  // [2:14] is the sub-list for method input_type
-	2,  // [2:2] is the sub-list for extension type_name
-	2,  // [2:2] is the sub-list for extension extendee
-	0,  // [0:2] is the sub-list for field type_name
+	24, // 0: ward.user.v1.User.create_time:type_name -> google.protobuf.Timestamp
+	24, // 1: ward.user.v1.SecurityEvent.time:type_name -> google.protobuf.Timestamp
+	11, // 2: ward.user.v1.ListUserEventsResponse.events:type_name -> ward.user.v1.SecurityEvent
+	10, // 3: ward.user.v1.ListUsersResponse.users:type_name -> ward.user.v1.User
+	0,  // 4: ward.user.v1.UserService.Register:input_type -> ward.user.v1.RegisterRequest
+	2,  // 5: ward.user.v1.UserService.VerifyEmail:input_type -> ward.user.v1.VerifyEmailRequest
+	4,  // 6: ward.user.v1.UserService.ResendVerificationEmail:input_type -> ward.user.v1.ResendVerificationEmailRequest
+	6,  // 7: ward.user.v1.UserService.RequestPasswordReset:input_type -> ward.user.v1.RequestPasswordResetRequest
+	8,  // 8: ward.user.v1.UserService.ResetPassword:input_type -> ward.user.v1.ResetPasswordRequest
+	14, // 9: ward.user.v1.UserService.ConfirmEmailChange:input_type -> ward.user.v1.ConfirmEmailChangeRequest
+	16, // 10: ward.user.v1.UserService.GetUser:input_type -> ward.user.v1.GetUserRequest
+	17, // 11: ward.user.v1.UserAdminService.ListUsers:input_type -> ward.user.v1.ListUsersRequest
+	19, // 12: ward.user.v1.UserAdminService.GetAppUser:input_type -> ward.user.v1.GetAppUserRequest
+	20, // 13: ward.user.v1.UserAdminService.DisableUser:input_type -> ward.user.v1.DisableUserRequest
+	21, // 14: ward.user.v1.UserAdminService.EnableUser:input_type -> ward.user.v1.EnableUserRequest
+	22, // 15: ward.user.v1.UserAdminService.DeleteUser:input_type -> ward.user.v1.DeleteUserRequest
+	12, // 16: ward.user.v1.UserAdminService.ListUserEvents:input_type -> ward.user.v1.ListUserEventsRequest
+	1,  // 17: ward.user.v1.UserService.Register:output_type -> ward.user.v1.RegisterResponse
+	3,  // 18: ward.user.v1.UserService.VerifyEmail:output_type -> ward.user.v1.VerifyEmailResponse
+	5,  // 19: ward.user.v1.UserService.ResendVerificationEmail:output_type -> ward.user.v1.ResendVerificationEmailResponse
+	7,  // 20: ward.user.v1.UserService.RequestPasswordReset:output_type -> ward.user.v1.RequestPasswordResetResponse
+	9,  // 21: ward.user.v1.UserService.ResetPassword:output_type -> ward.user.v1.ResetPasswordResponse
+	15, // 22: ward.user.v1.UserService.ConfirmEmailChange:output_type -> ward.user.v1.ConfirmEmailChangeResponse
+	10, // 23: ward.user.v1.UserService.GetUser:output_type -> ward.user.v1.User
+	18, // 24: ward.user.v1.UserAdminService.ListUsers:output_type -> ward.user.v1.ListUsersResponse
+	10, // 25: ward.user.v1.UserAdminService.GetAppUser:output_type -> ward.user.v1.User
+	10, // 26: ward.user.v1.UserAdminService.DisableUser:output_type -> ward.user.v1.User
+	10, // 27: ward.user.v1.UserAdminService.EnableUser:output_type -> ward.user.v1.User
+	23, // 28: ward.user.v1.UserAdminService.DeleteUser:output_type -> ward.user.v1.DeleteUserResponse
+	13, // 29: ward.user.v1.UserAdminService.ListUserEvents:output_type -> ward.user.v1.ListUserEventsResponse
+	17, // [17:30] is the sub-list for method output_type
+	4,  // [4:17] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_ward_user_v1_user_proto_init() }
@@ -1189,7 +1412,7 @@ func file_ward_user_v1_user_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ward_user_v1_user_proto_rawDesc), len(file_ward_user_v1_user_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   21,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

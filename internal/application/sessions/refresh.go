@@ -5,6 +5,7 @@ import (
 	"errors"
 	"uuid"
 
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/token"
@@ -30,9 +31,17 @@ func (s *Service) Refresh(ctx context.Context, appID uuid.UUID, refreshToken str
 	err := s.Sessions.UpdateByToken(ctx, digest, func(ctx context.Context, found *session.Session, presented session.Presented) error {
 		current = found
 		var err error
+		open := found.EndedAt() == nil
 		if refresh, err = found.Refresh(appID, presented, now, s.Policy); err != nil {
+			// Refresh ends a session only for a reused token.
+			if open && found.EndedAt() != nil {
+				if err := s.record(ctx, found.UserID(), activity.TokenReused); err != nil {
+					return err
+				}
+			}
 			return err
 		}
+		found.Seen(activity.ClientFrom(ctx), now)
 		u, err = s.Users.Get(ctx, found.UserID())
 		if errors.Is(err, user.ErrNotFound) || (err == nil && !u.CanSignIn()) {
 			found.End(now)

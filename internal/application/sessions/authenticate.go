@@ -5,6 +5,7 @@ import (
 	"errors"
 	"uuid"
 
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 )
@@ -56,10 +57,20 @@ func (s *Service) Open(ctx context.Context, who session.Identity) ([]*session.Se
 // Revoke signs one of the user's sessions out, or fails with
 // session.ErrNotFound.
 func (s *Service) Revoke(ctx context.Context, who session.Identity, id uuid.UUID) error {
-	return s.Sessions.End(ctx, who.UserID, id, s.Clock.Now())
+	return s.Tx.Tx(ctx, func(ctx context.Context) error {
+		if err := s.Sessions.End(ctx, who.UserID, id, s.Clock.Now()); err != nil {
+			return err
+		}
+		return s.record(ctx, who.UserID, activity.SessionRevoked)
+	})
 }
 
 // RevokeAll signs every device of the user out.
 func (s *Service) RevokeAll(ctx context.Context, who session.Identity) error {
-	return s.Sessions.EndAllOfUser(ctx, who.UserID, uuid.UUID{}, s.Clock.Now())
+	return s.Tx.Tx(ctx, func(ctx context.Context) error {
+		if err := s.Sessions.EndAllOfUser(ctx, who.UserID, uuid.UUID{}, s.Clock.Now()); err != nil {
+			return err
+		}
+		return s.record(ctx, who.UserID, activity.SessionsRevoked)
+	})
 }

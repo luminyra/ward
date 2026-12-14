@@ -5,6 +5,7 @@ import (
 	"errors"
 	"uuid"
 
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/pkg/token"
 )
@@ -16,11 +17,12 @@ func (s *Service) Logout(ctx context.Context, appID uuid.UUID, refreshToken stri
 	if refreshToken == "" {
 		return nil
 	}
-	err := s.Sessions.UpdateByToken(ctx, token.Hash(refreshToken), func(_ context.Context, found *session.Session, _ session.Presented) error {
-		if found.AppID() == appID {
-			found.End(s.Clock.Now())
+	err := s.Sessions.UpdateByToken(ctx, token.Hash(refreshToken), func(ctx context.Context, found *session.Session, _ session.Presented) error {
+		if found.AppID() != appID || found.EndedAt() != nil {
+			return nil
 		}
-		return nil
+		found.End(s.Clock.Now())
+		return s.record(ctx, found.UserID(), activity.SignedOut)
 	})
 	if errors.Is(err, session.ErrInvalidToken) {
 		return nil

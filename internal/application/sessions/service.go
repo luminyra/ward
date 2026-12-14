@@ -7,6 +7,7 @@ import (
 	"sync"
 	"uuid"
 
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
@@ -19,6 +20,7 @@ type Service struct {
 	Hasher   PasswordHasher
 	Issuer   AccessTokenIssuer
 	Verifier AccessTokenVerifier
+	Events   activity.Repository
 	Throttle Throttle
 	Tx       Transactor
 	Policy   session.Policy
@@ -48,4 +50,9 @@ type Throttle interface {
 // fn's context. *cask.DB implements it.
 type Transactor interface {
 	Tx(ctx context.Context, fn func(ctx context.Context) error) error
+}
+
+// record stores that kind happened to the user.
+func (s *Service) record(ctx context.Context, userID uuid.UUID, kind activity.Kind) error {
+	return s.Events.Add(ctx, activity.NewEvent(ctx, userID, kind, s.Clock.Now()))
 }

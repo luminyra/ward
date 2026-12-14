@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 	"uuid"
@@ -14,6 +15,7 @@ import (
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/application/apps"
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -28,6 +30,7 @@ var ada = user.Restore(uuid.NewV7(), shop.ID(), user.RestoreEmail("ada@example.t
 type ownAccount struct {
 	*spy
 	sessions []*session.Session
+	next     uuid.UUID
 }
 
 func (o ownAccount) Profile(_ context.Context, who session.Identity) (*user.User, error) {
@@ -62,6 +65,15 @@ func (o ownAccount) RevokeAll(_ context.Context, who session.Identity) error {
 	return o.record("RevokeAll", who)
 }
 
+var happened = []*activity.Event{{
+	ID: uuid.NewV7(), Kind: activity.SignedIn, At: time.Unix(1, 0),
+	Client: activity.Client{IP: "203.0.113.7", UserAgent: "browser"},
+}}
+
+func (o ownAccount) History(_ context.Context, who session.Identity, before uuid.UUID, size int) ([]*activity.Event, uuid.UUID, error) {
+	return happened, o.next, o.record("History", who, before, size)
+}
+
 // operatorUsers implements UserAdmin over a spy.
 type operatorUsers struct {
 	*spy
@@ -86,6 +98,10 @@ func (o operatorUsers) Enable(_ context.Context, appID, userID uuid.UUID) (*user
 
 func (o operatorUsers) Delete(_ context.Context, appID, userID uuid.UUID) error {
 	return o.record("DeleteUser", appID, userID)
+}
+
+func (o operatorUsers) History(_ context.Context, appID, userID, before uuid.UUID, size int) ([]*activity.Event, uuid.UUID, error) {
+	return happened, o.next, o.record("History", appID, userID, before, size)
 }
 
 // expect checks that call reached the use case named want.
@@ -327,6 +343,74 @@ func TestClientLimitKeysUsersOnTheirAccount(t *testing.T) {
 		_, err := limit.Unary(withIP, nil, &grpc.UnaryServerInfo{FullMethod: method}, pass)
 		if (err == nil) != allowed {
 			t.Errorf("%s: got %v", method, err)
+		}
+	}
+}
+
+func TestListingEvents(t *testing.T) {
+	used := &spy{}
+	next, before := uuid.NewV7(), uuid.NewV7()
+	own := ownAccount{spy: used, next: next}
+	account := NewAccountServer(own, own)
+	got, err := serve(t, bearer(userToken), accountv1.AccountService_ListEvents_FullMethodName, account.ListEvents,
+		&accountv1.ListEventsRequest{PageSize: 5, PageToken: before.String()})
+	expect(t, used, "History", err)
+	e := got.GetEvents()[0]
+	if got.GetNextPageToken() != next.String() || e.GetType() != "signed_in" || e.GetIpAddress() != "203.0.113.7" ||
+		e.GetUserAgent() != "browser" || e.GetTime().GetSeconds() != 1 || !slices.Equal(used.args, []any{signedInAs, before, 5}) {
+		t.Fatalf("got %v from %v", got, used.args)
+	}
+	admin := NewUserAdminServer(operatorUsers{spy: used})
+	ids := &userv1.ListUserEventsRequest{AppId: shop.ID().String(), UserId: ada.ID().String()}
+	listed, err := admin.ListUserEvents(t.Context(), ids)
+	expect(t, used, "History", err)
+	if len(listed.GetEvents()) != 1 || listed.GetNextPageToken() != "" {
+		t.Fatalf("got %v", listed)
+	}
+
+	garbled := &accountv1.ListEventsRequest{PageToken: "nope"}
+	if _, err := serve(t, bearer(userToken), accountv1.AccountService_ListEvents_FullMethodName, account.ListEvents, garbled); code(err) != codes.InvalidArgument {
+		t.Fatalf("got %v", err)
+	}
+	ids.PageToken = "nope"
+	if _, err := admin.ListUserEvents(t.Context(), ids); err == nil {
+		t.Fatal("a garbled page token was accepted")
+	}
+	ids.PageToken = ""
+	if _, err := admin.ListUserEvents(t.Context(), &userv1.ListUserEventsRequest{AppId: "nope"}); !errors.Is(err, app.ErrNotFound) {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := account.ListEvents(t.Context(), nil); !errors.Is(err, errCredentials) {
+		t.Fatalf("anonymously: %v", err)
+	}
+	used.err = errors.New("database down")
+	if _, err := admin.ListUserEvents(t.Context(), ids); !errors.Is(err, used.err) {
+		t.Fatalf("got %v", err)
+	}
+	ctx, _ := testAuth("").identify(t.Context(), "Bearer "+userToken)
+	if _, err := account.ListEvents(ctx, nil); !errors.Is(err, used.err) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+// The client of a request is the one a backend reports, or else the sender.
+func TestIdentifiedClient(t *testing.T) {
+	for name, tc := range map[string]struct {
+		md   metadata.MD
+		want string
+	}{
+		"over HTTP":      {metadata.Pairs(UserAgentHeader, "browser", "user-agent", "grpc-go"), "browser"},
+		"over gRPC":      {metadata.Pairs("user-agent", "grpc-go"), "grpc-go"},
+		"backend":        {metadata.Pairs("authorization", "Bearer sk_backend", ClientUserAgentHeader, "phone", "user-agent", "grpc-go"), "phone"},
+		"silent backend": {metadata.Pairs("authorization", "Bearer sk_backend", "user-agent", "grpc-go"), ""},
+		"nothing":        {metadata.MD{}, ""},
+	} {
+		ctx, err := testAuth("").identify(metadata.NewIncomingContext(t.Context(), tc.md), strings.Join(tc.md.Get("authorization"), ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := activity.ClientFrom(ctx).UserAgent; got != tc.want {
+			t.Errorf("%s: got %q, want %q", name, got, tc.want)
 		}
 	}
 }

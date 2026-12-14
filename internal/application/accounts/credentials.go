@@ -6,6 +6,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/veto"
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 )
@@ -43,6 +44,9 @@ func (s *Service) ChangePassword(ctx context.Context, who session.Identity, c Pa
 		if err := s.revoke(ctx, current.ID(), who.SessionID); err != nil {
 			return err
 		}
+		if err := s.record(ctx, current.ID(), activity.PasswordChanged); err != nil {
+			return err
+		}
 		a, err := s.Apps.Get(ctx, who.AppID)
 		if err != nil {
 			return err
@@ -62,6 +66,9 @@ func (s *Service) checkPassword(ctx context.Context, u *user.User, password stri
 		return err
 	}
 	if !matched {
+		if err := s.record(ctx, u.ID(), activity.PasswordRejected); err != nil {
+			return err
+		}
 		return user.ErrWrongPassword
 	}
 	return nil

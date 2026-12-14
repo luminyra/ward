@@ -4,6 +4,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/pkg/token"
 )
 
@@ -50,11 +51,14 @@ type Session struct {
 	tokenExpiresAt time.Time
 	// rotatedAt is set by a Refresh that replaced every current token.
 	rotatedAt *time.Time
+	// client and lastUsedAt say where and when the session was last used.
+	client     activity.Client
+	lastUsedAt time.Time
 }
 
 // Start opens a session and returns it with its first refresh token.
 func Start(id, appID, userID uuid.UUID, now time.Time, p Policy) (*Session, string) {
-	s := &Session{id: id, appID: appID, userID: userID, createdAt: now, expiresAt: now.Add(p.Lifetime)}
+	s := &Session{id: id, appID: appID, userID: userID, createdAt: now, expiresAt: now.Add(p.Lifetime), lastUsedAt: now}
 	return s, s.issue(now, p)
 }
 
@@ -62,8 +66,20 @@ func Start(id, appID, userID uuid.UUID, now time.Time, p Policy) (*Session, stri
 func Restore(id, appID, userID uuid.UUID, createdAt, expiresAt time.Time, endedAt *time.Time, current token.Digest, tokenExpiresAt time.Time) *Session {
 	return &Session{
 		id: id, appID: appID, userID: userID, createdAt: createdAt, expiresAt: expiresAt,
-		endedAt: endedAt, token: current, tokenExpiresAt: tokenExpiresAt,
+		endedAt: endedAt, token: current, tokenExpiresAt: tokenExpiresAt, lastUsedAt: createdAt,
 	}
+}
+
+// Seen records a use of the session. What the client does not tell keeps
+// its earlier value.
+func (s *Session) Seen(c activity.Client, at time.Time) {
+	if c.IP != "" {
+		s.client.IP = c.IP
+	}
+	if c.UserAgent != "" {
+		s.client.UserAgent = c.UserAgent
+	}
+	s.lastUsedAt = at
 }
 
 // ParseID parses a session ID. A malformed one names no session.
@@ -158,3 +174,5 @@ func (s *Session) ExpiresAt() time.Time      { return s.expiresAt }
 func (s *Session) EndedAt() *time.Time       { return s.endedAt }
 func (s *Session) Token() token.Digest       { return s.token }
 func (s *Session) TokenExpiresAt() time.Time { return s.tokenExpiresAt }
+func (s *Session) Client() activity.Client   { return s.client }
+func (s *Session) LastUsedAt() time.Time     { return s.lastUsedAt }

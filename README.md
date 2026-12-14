@@ -114,7 +114,7 @@ Issue a secret key for the app and keep it in the backend's secret store:
 curl -s "${admin[@]}" -d '{}' "$base/v1/apps/${app}/secretKeys"  # {"secretKey":{...},"secret":"sk_..."}
 ```
 
-Send it as a bearer token, and pass the end user's address in `X-Ward-Client-IP` so that ward limits each user rather than your backend as a whole. ward believes that header only from callers with a secret key.
+Send it as a bearer token, and pass the end user's address in `X-Ward-Client-IP` so that ward limits each user rather than your backend as a whole. Pass their User-Agent in `X-Ward-Client-User-Agent`, for their list of sessions and security events. ward believes those headers only from callers with a secret key.
 
 ```sh
 curl -s -H "Authorization: Bearer $secret" -H "X-Ward-Client-IP: 203.0.113.7" -H 'Content-Type: application/json' \
@@ -138,9 +138,13 @@ Unlike your API, which verifies a token on its own, ward also checks that the to
 - **Change password** takes the current one. It ends every other session, voids emailed links and mails a notice.
 - **Change email** takes the password and mails a link to the new address and a notice to the current one. Nothing changes until your page posts the link's token to `POST /v1/users:confirmEmailChange`. A new request cancels the link of an earlier one. Asking for an address that already has an account is answered the same way, and its owner is told instead.
 - **Delete account** takes the password and removes the user and their sessions for good.
-- **Sessions** are listed with when they started and expire, and which one is asking. ward records no device or address. Revoking one, or all, stops their refresh tokens at once; access tokens already issued stay valid at your API until they expire.
+- **Sessions** are listed with when they started, were last used and expire, the address and User-Agent they were last used from, and which one is asking. Revoking one, or all, stops their refresh tokens at once; access tokens already issued stay valid at your API until they expire.
 
 A wrong password on any of these counts against the same per-account limit as a failed sign-in.
+
+**Security events.** `GET /v1/me/events` lists what happened to the account, newest first, with the time, address and User-Agent: `registered`, `email_verified`, `signed_in`, `sign_in_failed`, `signed_out`, `token_reused`, `password_rejected`, `password_changed`, `password_reset`, `email_change_requested`, `email_changed`, `session_revoked`, `sessions_revoked`, `disabled` and `enabled`. The operator reads the same list at `GET /v1/apps/{app_id}/users/{user_id}/events`. Events are kept for `events.retention`, 90 days by default, and go with the account.
+
+The address and User-Agent are what was reported, and are not proof of anything. For a backend they come from `X-Ward-Client-IP` and `X-Ward-Client-User-Agent`; send both.
 
 ward sends your app no notice when a user is deleted or changes their address. Key your own data by the user ID, which never changes, and read the current state with `GET /v1/users/{user_id}` when you need it.
 
@@ -223,10 +227,12 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/me:delete` | Signed-in user | Delete their account. |
 | `GET /v1/me/sessions` | Signed-in user | List their open sessions. |
 | `POST /v1/me/sessions/{session_id}:revoke`, `POST /v1/me/sessions:revokeAll` | Signed-in user | End one session, or all of them. |
+| `GET /v1/me/events` | Signed-in user | List the account's security events. |
 | `POST /v1/apps`, `GET /v1/apps`, `GET /v1/apps/{app_id}` | Operator | Create, list and read apps. |
 | `POST /v1/apps/{app_id}:rename`, `POST /v1/apps/{app_id}:delete` | Operator | Rename an app, or delete it with everything it has. |
 | `GET /v1/apps/{app_id}/users`, `GET /v1/apps/{app_id}/users/{user_id}` | Operator | List and read an app's users. |
 | `POST /v1/apps/{app_id}/users/{user_id}:disable`, `:enable`, `:delete` | Operator | Disable, enable or delete a user. |
+| `GET /v1/apps/{app_id}/users/{user_id}/events` | Operator | List a user's security events. |
 | `POST /v1/apps/{app_id}:setAllowedOrigins` | Operator | Set the browser origins of an app. |
 | `POST /v1/apps/{app_id}:setEmailLinks` | Operator | Set the pages that emails link to. |
 | `POST /v1/apps/{app_id}/secretKeys`, `GET` the same path | Operator | Issue and list secret keys. |
@@ -304,6 +310,7 @@ The file holds ward's secrets too, so make it readable by ward's user alone. war
 | `rate_limits.mail.per_source`, `per_account` | `5/1h burst=3`, `10/1h burst=6` | Emails per address requested from one client address, and from all of them. |
 | `rate_limits.max_keys` | `100000` | Client addresses each instance remembers. |
 | `auth_cache.ttl`, `secret_key_ttl`, `capacity` | `30s`, `5s`, `10000` | How long apps and origin checks, and secret keys, are reused to identify callers, and how many entries each cache holds, unknown ones included. Changes made through one instance apply there at once and on the others after the TTL: a revoked key keeps working elsewhere for up to `secret_key_ttl`. |
+| `events.retention` | `2160h` | How long security events are kept. |
 | `log.level`, `log.format` | `info`, `json` | `debug`, `info`, `warn` or `error`; `json` or `text`. |
 | `telemetry.otlp_endpoint` | Empty | OTLP/gRPC collector `host:port`. Empty exports nothing. |
 | `telemetry.otlp_insecure` | `false` | Send to the collector without TLS. |
@@ -317,7 +324,7 @@ The file holds ward's secrets too, so make it readable by ward's user alone. war
 sudo chown 65532 ward.local.yaml && chmod 400 ward.local.yaml
 ```
 
-Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' site, and list the proxy in `http.trusted_proxies`. ward applies its database migrations at startup and deletes expired sessions, link tokens and rate limit counts every hour. Every call gets a deadline of 10 seconds unless the caller asks for less.
+Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' site, and list the proxy in `http.trusted_proxies`. ward applies its database migrations at startup and deletes expired sessions, link tokens, rate limit counts and old security events every hour. Every call gets a deadline of 10 seconds unless the caller asks for less.
 
 **Logs, traces and metrics.** ward logs JSON to standard output: one record when it starts, with its configuration and the secrets masked; one per HTTP request, except health checks; one per RPC call, named `rpc call`, with its method, status code and duration, logged at `debug` when it succeeds, `info` when the caller made a mistake, `warn` when it ran out of time and `error` for a fault in ward; and one per email delivered, with its outbox ID and subject but not its recipient. Every record logged during a request carries its `trace_id` and `span_id`, and the calling app's `app.id`, so one search finds everything a request did; the email's record carries the trace of the request that sent it. A request's record logs the client's address as found through `http.trusted_proxies`, and durations are written as text, such as `1.5ms`. A 4xx response, such as a wrong password, logs at `info`, since it is the service working; only 5xx responses log at `error`. Values under keys such as `password`, `token` and `secret` are masked even if they reach a log call by mistake. Set `telemetry.otlp_endpoint` to send traces and metrics to an OpenTelemetry collector. A request's trace covers the HTTP request, the RPC it becomes, each SQL statement, and the email it sends, including its delivery by the relay.
 

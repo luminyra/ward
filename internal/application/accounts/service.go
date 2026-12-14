@@ -8,6 +8,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -26,6 +27,7 @@ type Service struct {
 	Sessions Sessions
 	Hasher   PasswordHasher
 	Mailer   Mailer
+	Events   activity.Repository
 	// Throttle limits the mail sent to an address, and Guesses how often a
 	// signed-in user's password may be tried, together with sign-ins.
 	Throttle Throttle
@@ -66,4 +68,9 @@ type Throttle interface {
 // mail it sends, happens or none of it does. *cask.DB implements it.
 type Transactor interface {
 	Tx(ctx context.Context, fn func(ctx context.Context) error) error
+}
+
+// record stores that kind happened to the user.
+func (s *Service) record(ctx context.Context, userID uuid.UUID, kind activity.Kind) error {
+	return s.Events.Add(ctx, activity.NewEvent(ctx, userID, kind, s.Clock.Now()))
 }

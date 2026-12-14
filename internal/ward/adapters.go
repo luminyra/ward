@@ -46,6 +46,7 @@ func registerAdapters(c *ioc.Container) {
 	repository(c, persistence.NewUserRepository)
 	repository(c, persistence.NewSessionRepository)
 	repository(c, persistence.NewLinkTokenRepository)
+	repository(c, persistence.NewEventRepository)
 }
 
 // repository registers the repository that newRepo builds on the database.
