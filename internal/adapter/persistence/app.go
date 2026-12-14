@@ -26,19 +26,22 @@ type appPO struct {
 	CreatedAt     time.Time `db:"created_at"`
 }
 
-func newAppPO(a *app.App) appPO {
+func newAppPO(a *app.App) (appPO, error) {
 	links, policy := a.EmailLinks(), a.LoginPolicy()
 	rules := make(map[session.Platform]session.Conflict, len(policy.Rules))
 	for _, r := range policy.Rules {
 		rules[r.Platform] = r.Conflict
 	}
-	encoded, _ := json.Marshal(rules) // a map of strings always encodes
+	encoded, err := json.Marshal(rules)
+	if err != nil {
+		return appPO{}, err
+	}
 	return appPO{
 		ID: a.ID(), Name: a.Name(), VerifyEmailURL: string(links.VerifyEmail),
 		ResetPasswordURL: string(links.ResetPassword), ChangeEmailURL: string(links.ChangeEmail), CreatedAt: a.CreatedAt(),
 		WebhookURL: a.Webhook().URL, WebhookSecret: a.Webhook().Secret,
 		PlatformRules: string(encoded), MaxSessions: policy.MaxSessions,
-	}
+	}, nil
 }
 
 type appOriginPO struct {
@@ -119,7 +122,10 @@ func NewAppRepository(db *cask.DB) *AppRepository {
 
 func (r *AppRepository) Add(ctx context.Context, a *app.App) error {
 	return r.db.Tx(ctx, func(ctx context.Context) error {
-		po := newAppPO(a)
+		po, err := newAppPO(a)
+		if err != nil {
+			return err
+		}
 		if err := r.apps.Insert(ctx, &po); err != nil {
 			return err
 		}
@@ -145,7 +151,10 @@ func (r *AppRepository) Update(ctx context.Context, id uuid.UUID, fn func(*app.A
 		if err := fn(a); err != nil {
 			return err
 		}
-		po := newAppPO(a)
+		po, err := newAppPO(a)
+		if err != nil {
+			return err
+		}
 		if err := r.apps.Update(ctx, &po, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL, &po.ChangeEmailURL,
 			&po.WebhookURL, &po.WebhookSecret, &po.PlatformRules, &po.MaxSessions); err != nil {
 			return err

@@ -25,7 +25,7 @@ func appToProto(a *app.App) *appv1.App {
 		AppId: a.ID().String(), Name: a.Name(), AllowedOrigins: allowed, CreateTime: timestamppb.New(a.CreatedAt()),
 		VerifyEmailUrl: string(links.VerifyEmail), ResetPasswordUrl: string(links.ResetPassword),
 		ChangeEmailUrl: string(links.ChangeEmail), WebhookUrl: a.Webhook().URL,
-		LoginPolicy: &appv1.LoginPolicy{PlatformRules: rules, MaxSessions: int32(policy.MaxSessions)},
+		LoginPolicy: &appv1.LoginPolicy{PlatformRules: rules, MaxSessions: int32(policy.MaxSessions)}, //nolint:gosec // At most session.MaxSessionsLimit.
 	}
 }
 
