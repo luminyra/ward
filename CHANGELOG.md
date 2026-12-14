@@ -14,7 +14,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Upgrading
 
-- Migration 0012 runs at startup and adds the webhook columns and a second outbox. ward needs to reach the webhook URLs that apps set.
+- Migration 0012 runs at startup and adds the webhook columns and a queue of webhooks. ward needs to reach the webhook URLs that apps set.
 
 ## [0.2.0] - 2026-12-14
 

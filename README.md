@@ -243,7 +243,9 @@ func verify(secret string, h http.Header, body []byte) bool {
 }
 ```
 
-Answer with any 2xx status within 10 seconds; redirects are not followed. Otherwise ward tries again after 5 seconds, then twice as long each time up to an hour, and after about three days logs the webhook and drops it. A webhook is committed together with the change it tells of, so none is sent for a change that failed or forgotten when ward restarts, and those of one user arrive in order. One may arrive twice, with the same `Webhook-Id`.
+Answer with any 2xx status within 10 seconds; redirects are not followed. Otherwise ward tries again after 5 seconds, then twice as long each time up to an hour, and logs and drops a webhook that still fails when it is three days old. A webhook is committed together with the change it tells of, so none is sent for a change that failed or forgotten when ward restarts. One may arrive twice, with the same `Webhook-Id`.
+
+Each app's webhooks are sent apart from the others', so a slow or failing backend delays no one else's. ward sends up to eight of an app's at a time: those of one user arrive in order, those of different users in any order. An undelivered one holds back that user's later ones, so after an outage some may take up to an hour to arrive.
 
 ## Managing users and apps
 
@@ -265,11 +267,11 @@ curl -s "${admin[@]}" "$base/v1/apps/${app}/users" \
   -d '{"email":"ada@example.com","displayName":"Ada","emailVerified":true,"passwordHash":"$2b$10$..."}'
 ```
 
-`passwordHash` is an Argon2id PHC string (`$argon2id$v=19$m=…,t=…,p=…$salt$hash`) or a bcrypt hash (`$2a$`, `$2b$` or `$2y$`) of cost 4 to 14. Users sign in with the password they had, even one ward's policy would now refuse, and ward replaces the hash with its own at their first sign-in. Leave it out for hashes of other kinds: the user then sets a password with the reset link. Set `emailVerified` only for addresses the old system confirmed.
+`passwordHash` is an Argon2id PHC string (`$argon2id$v=19$m=…,t=…,p=…$salt$hash`) with `m` up to 131072 (128 MiB) and `t` and `p` up to 16, or a bcrypt hash (`$2a$`, `$2b$` or `$2y$`) of cost 4 to 14. Users sign in with the password they had, even one ward's policy would now refuse, and ward replaces the hash with its own at their first sign-in. Leave it out for hashes of other kinds: the user then sets a password with the reset link. Set `emailVerified` only for addresses the old system confirmed.
 
 No mail is sent. An address that already has an account is refused with `EMAIL_TAKEN` and left as it is, so a move that stopped half way can run again and skip those. A webhook set beforehand hears of every user created.
 
-A failed sign-in always takes at least 250 ms, so that its timing tells nothing. Checking a bcrypt hash of cost 12 or more can take longer, which could reveal that such an account exists until its owner has signed in once.
+A failed sign-in always takes at least 250 ms, so that its timing tells nothing. Checking a costly hash, such as bcrypt of cost 12 or more or Argon2id with many times ward's `m=19456,t=2`, can take longer, which could reveal that such an account exists until its owner has signed in once. Such checks also take up more of the room that all sign-ins share, since ward hashes only as many passwords at a time as it has CPUs.
 
 `POST /v1/apps/{app_id}:delete` removes an app with every user, session and key it has. It cannot be undone, so the request repeats the app's name as `confirmName`.
 
@@ -425,7 +427,7 @@ sudo chown 65532 ward.local.yaml && chmod 400 ward.local.yaml
 
 Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' site, and list the proxy in `http.trusted_proxies`. ward applies its database migrations at startup and deletes expired sessions, link tokens, rate limit counts and old security events every hour. Every call gets a deadline of 10 seconds unless the caller asks for less.
 
-**Logs, traces and metrics.** ward logs JSON to standard output: one record when it starts, with its configuration and the secrets masked; one per HTTP request, except health checks; one per webhook delivered, with its ID; one per RPC call, named `rpc call`, with its method, status code and duration, logged at `debug` when it succeeds, `info` when the caller made a mistake, `warn` when it ran out of time and `error` for a fault in ward; and one per email delivered, with its outbox ID and subject but not its recipient. Every record logged during a request carries its `trace_id` and `span_id`, and the calling app's `app.id`, so one search finds everything a request did; an email's or webhook's record carries the trace of the request that caused it. A request's record logs the client's address as found through `http.trusted_proxies`, and durations are written as text, such as `1.5ms`. A 4xx response, such as a wrong password, logs at `info`, since it is the service working; only 5xx responses log at `error`. Values under keys such as `password`, `token` and `secret` are masked even if they reach a log call by mistake. Set `telemetry.otlp_endpoint` to send traces and metrics to an OpenTelemetry collector. A request's trace covers the HTTP request, the RPC it becomes, each SQL statement, and the email or webhook it causes, including its delivery by a relay.
+**Logs, traces and metrics.** ward logs JSON to standard output: one record when it starts, with its configuration and the secrets masked; one per HTTP request, except health checks; one per webhook delivered, with its ID, and a warning per attempt refused; one per RPC call, named `rpc call`, with its method, status code and duration, logged at `debug` when it succeeds, `info` when the caller made a mistake, `warn` when it ran out of time and `error` for a fault in ward; and one per email delivered, with its outbox ID and subject but not its recipient. Every record logged during a request carries its `trace_id` and `span_id`, and the calling app's `app.id`, so one search finds everything a request did; an email's or webhook's record carries the trace of the request that caused it. A request's record logs the client's address as found through `http.trusted_proxies`, and durations are written as text, such as `1.5ms`. A 4xx response, such as a wrong password, logs at `info`, since it is the service working; only 5xx responses log at `error`. Values under keys such as `password`, `token` and `secret` are masked even if they reach a log call by mistake. Set `telemetry.otlp_endpoint` to send traces and metrics to an OpenTelemetry collector. A request's trace covers the HTTP request, the RPC it becomes, each SQL statement, and the email or webhook it causes, including its delivery after the request.
 
 **Rotating the signing key.** ward reads its keys at startup, and only the first key signs. To rotate without rejecting valid tokens:
 
@@ -455,7 +457,7 @@ api/proto                  gRPC services with their HTTP bindings and access rul
 cmd/ward                   the program
 internal/domain            aggregates, value objects and repository interfaces
 internal/application       use cases in apps, accounts and sessions, declaring what they need from adapters
-internal/adapter           requests going out: PostgreSQL repositories and migrations, Argon2id, mail and webhooks staged in outboxes, access tokens
+internal/adapter           requests going out: PostgreSQL repositories and migrations, Argon2id, mail staged in an outbox, webhooks queued and sent, access tokens
 internal/port              requests coming in: gRPC servers, authentication, and the HTTP gateway's cross-origin policy and cookies
 internal/ward              configuration and wiring with ioc, and the logger
 pkg/clock, pkg/token       the clock, and opaque tokens stored as digests

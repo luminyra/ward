@@ -238,7 +238,8 @@ message CreateUserRequest {
   // Whether the address is already known to be the user's.
   bool email_verified = 4;
   // A hash of the user's password, as the system they come from stored it:
-  // an Argon2id PHC string, or a bcrypt hash of cost 4 to 14. It is replaced
+  // an Argon2id PHC string with m up to 131072 and t and p up to 16, or a
+  // bcrypt hash of cost 4 to 14. It is replaced
   // by ward's own at the first sign-in. Empty for a user who is to set a
   // password with RequestPasswordReset.
   string password_hash = 5;

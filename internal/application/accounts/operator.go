@@ -51,7 +51,7 @@ func (o *Operator) Create(ctx context.Context, n NewUser) (*user.User, error) {
 	var hashErr error
 	if n.PasswordHash != "" {
 		hashErr = veto.Field("password_hash", n.PasswordHash, veto.NewRule("UNSUPPORTED_HASH",
-			"must be an Argon2id or bcrypt hash", o.Hashes.Supported))
+			"must be an Argon2id hash with m up to 131072 and t and p up to 16, or a bcrypt hash of cost 4 to 14", o.Hashes.Supported))
 	}
 	if err := veto.All(emailErr, hashErr); err != nil {
 		return nil, err

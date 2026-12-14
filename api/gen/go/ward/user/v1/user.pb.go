@@ -864,7 +864,8 @@ type CreateUserRequest struct {
 	// Whether the address is already known to be the user's.
 	EmailVerified bool `protobuf:"varint,4,opt,name=email_verified,json=emailVerified,proto3" json:"email_verified,omitempty"`
 	// A hash of the user's password, as the system they come from stored it:
-	// an Argon2id PHC string, or a bcrypt hash of cost 4 to 14. It is replaced
+	// an Argon2id PHC string with m up to 131072 and t and p up to 16, or a
+	// bcrypt hash of cost 4 to 14. It is replaced
 	// by ward's own at the first sign-in. Empty for a user who is to set a
 	// password with RequestPasswordReset.
 	PasswordHash  string `protobuf:"bytes,5,opt,name=password_hash,json=passwordHash,proto3" json:"password_hash,omitempty"`

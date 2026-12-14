@@ -6,6 +6,7 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib" // registers pgx
 	"github.com/luminyra/cask"
+	"github.com/luminyra/dove"
 	"github.com/luminyra/dove/outbox"
 	"github.com/luminyra/ioc"
 	"github.com/luminyra/obs/otelcask"
@@ -38,16 +39,15 @@ func registerAdapters(c *ioc.Container) {
 		publisher := oteldove.Publisher(c.Need[*telemetry.Instruments](), box.TxPublisher(db.TxOf))
 		return mail.NewOutbox(db, publisher, c.Need[*persistence.MailTemplateRepository]()), nil
 	})
-	// Webhooks of an app's users are staged likewise, by the repository every
-	// change to a user goes through, in an outbox of their own.
-	c.Provide(func(c *ioc.Container) (webhookBox, error) {
-		box, err := outbox.New(c.Need[*cask.DB]().Pool(), outbox.Config{Dialect: outbox.Postgres, Table: "webhook_outbox"})
-		return webhookBox{box}, err
+	// Webhooks are staged likewise, in a queue of their own, by the
+	// repository every change to a user goes through.
+	c.Provide(func(c *ioc.Container) (*webhook.Queue, error) { return webhook.NewQueue(c.Need[*cask.DB]()), nil })
+	c.Provide(func(c *ioc.Container) (webhookPublisher, error) {
+		return oteldove.Publisher(c.Need[*telemetry.Instruments](), c.Need[*webhook.Queue]()), nil
 	})
 	c.Provide(func(c *ioc.Container) (*webhook.Users, error) {
 		db := c.Need[*cask.DB]()
-		publisher := oteldove.Publisher(c.Need[*telemetry.Instruments](), c.Need[webhookBox]().TxPublisher(db.TxOf))
-		return webhook.NewUsers(persistence.NewUserRepository(db), db, publisher, c.Need[clock.Clock]()), nil
+		return webhook.NewUsers(persistence.NewUserRepository(db), db, c.Need[webhookPublisher](), c.Need[clock.Clock]()), nil
 	})
 	c.Provide(func(c *ioc.Container) (*seal.KeyRing, error) {
 		return seal.ParseKeyRing([]byte(c.Need[Config]().Tokens.SigningKeys))
@@ -63,9 +63,9 @@ func registerAdapters(c *ioc.Container) {
 	repository(c, persistence.NewMailTemplateRepository)
 }
 
-// webhookBox is the outbox of webhooks, apart from that of mail so that a
-// slow backend holds up no email.
-type webhookBox struct{ *outbox.Outbox }
+// webhookPublisher stages webhooks in the transaction of the publishing
+// context.
+type webhookPublisher dove.Publisher
 
 // repository registers the repository that newRepo builds on the database.
 func repository[R any](c *ioc.Container, newRepo func(*cask.DB) R) {

@@ -35,7 +35,7 @@ import (
 )
 
 // Service is the assembled ward process. srv runs it: migrations first,
-// then the mail and webhook relays, housekeeping and the server, with
+// then the mail relay, the webhook dispatcher, housekeeping and the server, with
 // readiness tied to the database. The container closes the resources after Run returns.
 type Service struct {
 	lifecycle *srv.App
@@ -67,7 +67,7 @@ func registerService(c *ioc.Container) {
 		lifecycle.Add(
 			srv.Hook("migrations", func(ctx context.Context) error { return db.Migrate(ctx, migrations.FS) }, nil),
 			srv.Serve("mail-relay", relay),
-			srv.Serve("webhook-relay", newWebhookRelay(c)),
+			srv.Serve("webhooks", newWebhookDispatcher(c)),
 			srv.Serve("housekeeping", newHousekeeping(c)),
 			srv.Serve("server", server),
 		)
@@ -169,22 +169,12 @@ func relayConfig(logger *slog.Logger) outbox.RelayConfig {
 	return outbox.RelayConfig{Interval: time.Second, Retention: -1, DeadLetter: mail.DeadLetters(logger), Logger: logger}
 }
 
-// newWebhookRelay posts committed webhooks to apps' backends.
-func newWebhookRelay(c *ioc.Container) *outbox.Relay {
+// newWebhookDispatcher posts committed webhooks to apps' backends.
+func newWebhookDispatcher(c *ioc.Container) *webhook.Dispatcher {
 	logger := c.Need[*slog.Logger]()
 	sender := webhook.NewSender(c.Need[*persistence.AppRepository](), c.Need[clock.Clock](), logger,
 		oteldove.Middleware(c.Need[*telemetry.Instruments]()))
-	return c.Need[webhookBox]().Relay(sender, webhookRelayConfig(logger))
-}
-
-// webhookRelayConfig tries a webhook again after 5 seconds, then twice as
-// long each time up to an hour, and gives it up after about three days.
-func webhookRelayConfig(logger *slog.Logger) outbox.RelayConfig {
-	return outbox.RelayConfig{
-		Interval: time.Second, Retention: -1, Logger: logger,
-		Retry:       resil.Retry{Attempts: 1, Delay: 5 * time.Second, Multiplier: 2, MaxDelay: time.Hour},
-		MaxAttempts: 80, DeadLetter: webhook.DeadLetters(logger),
-	}
+	return webhook.NewDispatcher(c.Need[*webhook.Queue](), sender, logger, webhook.DispatcherConfig{})
 }
 
 // newHousekeeping deletes expired sessions, one-time tokens and rate limit

@@ -38,8 +38,9 @@ func (p passwordParams) String() string {
 }
 
 // Argon2Hasher hashes passwords with Argon2id and bounds concurrent
-// derivations to GOMAXPROCS, because each one holds 19 MiB. It also checks
-// hashes made elsewhere, for users moved to ward.
+// derivations to GOMAXPROCS, because each one holds 19 MiB, or as much as an
+// imported hash asks, up to 128 MiB. It also checks hashes made elsewhere,
+// for users moved to ward.
 type Argon2Hasher struct {
 	params passwordParams
 	limit  *conc.Semaphore

@@ -9,10 +9,13 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"uuid"
@@ -254,17 +257,40 @@ func TestSenderFailures(t *testing.T) {
 	if followed {
 		t.Fatal("a redirect was followed")
 	}
-	// Three failures in a row, and the backend is left alone for a while.
 	answer = http.StatusOK
-	if err := sender.Publish(context.Background(), message(a.ID())); err == nil || calls != 3 {
-		t.Fatalf("after %d calls: %v", calls, err)
-	}
-	// A new URL is tried at once.
-	if _, err := a.SetWebhook(backend.URL + "/moved"); err != nil {
-		t.Fatal(err)
-	}
 	if err := sender.Publish(context.Background(), message(a.ID())); err != nil || calls != 4 {
 		t.Fatalf("after %d calls: %v", calls, err)
+	}
+}
+
+// A round of sends to one backend reuses the connections of the last.
+func TestSenderKeepsConnections(t *testing.T) {
+	var opened atomic.Int32
+	backend := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		time.Sleep(5 * time.Millisecond)
+	}))
+	backend.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			opened.Add(1)
+		}
+	}
+	backend.Start()
+	defer backend.Close()
+	a, _ := newApp(t, backend.URL)
+	sender := webhook.NewSender(apps{held: a}, clock.Fixed(now), slog.New(slog.DiscardHandler))
+	for range 10 {
+		var round sync.WaitGroup
+		for range 8 {
+			round.Go(func() {
+				if err := sender.Publish(context.Background(), message(a.ID())); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		round.Wait()
+	}
+	if n := opened.Load(); n > 16 {
+		t.Fatalf("opened %d connections for 10 rounds of 8", n)
 	}
 }
 
@@ -294,18 +320,5 @@ func TestSenderDropsWhatHasNowhereToGo(t *testing.T) {
 	}
 	if err := sender.Publish(context.Background(), dove.Message{}); err == nil {
 		t.Fatal("a message with no app was accepted")
-	}
-}
-
-func TestDeadLettersLogNoContent(t *testing.T) {
-	var logged strings.Builder
-	d := webhook.DeadLetters(slog.New(slog.NewTextHandler(&logged, nil)))
-	m := message(uuid.NewV7())
-	m.Payload = []byte("ada@example.test")
-	if err := d.Publish(context.Background(), m); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(logged.String(), "msg_1") || strings.Contains(logged.String(), "ada@") {
-		t.Fatalf("logged %s", logged.String())
 	}
 }
