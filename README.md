@@ -66,6 +66,8 @@ The login response carries the access token in its body and the refresh token in
 
 ## How it works
 
+<p align="center"><a href="https://images.luminyra.dev/luminyra/github/ward/demo-v2.webp"><img src="https://images.luminyra.dev/luminyra/github/ward/demo-v2.webp" alt="A user signs in with an email and password. The access token names the app as its audience. The app’s API verifies the token." width="760"></a></p>
+
 The **operator** holds the `admin_token` and manages apps and their users through the admin API. An **app** has:
 
 - an ID, a UUID that clients send and access tokens carry as their audience
