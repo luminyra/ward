@@ -26,6 +26,9 @@ type Webhook struct {
 	// SessionEnded is told of a session that can no longer be used: close
 	// its connections and stop pushing to its device.
 	SessionEnded func(ctx context.Context, m event.Message[event.SessionData]) error
+	// PushTokensChanged is told of an open session whose push tokens changed:
+	// drop what is cached of the user's.
+	PushTokensChanged func(ctx context.Context, m event.Message[event.PushTokensData]) error
 	// Logger records the messages that failed. Nil means slog.Default.
 	Logger *slog.Logger
 }
@@ -79,6 +82,8 @@ func (w Webhook) receive(ctx context.Context, id string, body []byte) error {
 		return deliver(ctx, id, body, w.User)
 	case event.SessionEnded:
 		return deliver(ctx, id, body, w.SessionEnded)
+	case event.SessionPushTokensChanged:
+		return deliver(ctx, id, body, w.PushTokensChanged)
 	}
 	return nil
 }

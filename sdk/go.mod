@@ -5,7 +5,7 @@ go 1.27
 require (
 	github.com/luminyra/hail v0.1.0
 	github.com/luminyra/seal v0.3.0
-	github.com/luminyra/ward/api v0.1.0
+	github.com/luminyra/ward/api v0.2.0
 	google.golang.org/grpc v1.86.0
 )
 

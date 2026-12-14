@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -101,6 +102,10 @@ func TestWebhook(t *testing.T) {
 			}
 			return nil
 		},
+		PushTokensChanged: func(_ context.Context, m event.Message[event.PushTokensData]) error {
+			got = append(got, m.ID+" "+string(m.Type)+" "+m.Data.SessionID+" "+strings.Join(m.Data.Providers, ","))
+			return nil
+		},
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}.Handler()
 	if err != nil {
@@ -120,7 +125,12 @@ func TestWebhook(t *testing.T) {
 			t.Errorf("%.40s: %d, want %d", body, status, want)
 		}
 	}
-	if len(got) != 1 || got[0] != "msg_1 user.created ada@example.test" {
+	pushed := `{"type":"session.push_tokens_changed","data":{"sessionId":"s-1","providers":["apns","apns_voip"]}}`
+	if status := send(t, handler, secret, pushed); status != http.StatusNoContent {
+		t.Errorf("changed push tokens: %d", status)
+	}
+	want := []string{"msg_1 user.created ada@example.test", "msg_1 session.push_tokens_changed s-1 apns,apns_voip"}
+	if !slices.Equal(got, want) {
 		t.Errorf("delivered: %q", got)
 	}
 	fail = true

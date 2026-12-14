@@ -3,8 +3,8 @@
 //   - NewVerifier checks the access tokens of requests with ward's public
 //     keys, without calling ward, and FromContext says who is calling.
 //   - RequireRole and Authorize let through who has the roles.
-//   - Webhook receives the changes to users and the ends of sessions that
-//     ward posts.
+//   - Webhook receives what ward posts: changes to users, ends of sessions
+//     and changes of their push tokens.
 //   - Dial calls ward's API with the app's secret key.
 //
 // Signing users in needs none of it: ward is an OpenID Provider, which any
