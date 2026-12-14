@@ -6,10 +6,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-15
+
+Released as `v0.4.0`, `api/v0.1.0` and `sdk/v0.1.0`.
+
 Upgrading from 0.3 needs every instance stopped before the new one starts: the migration drops the columns that 0.3 reads users from.
 
 ### Added
 
+- `sdk`, a module of its own, for the backends of apps: `NewVerifier` and `FromContext` verify access tokens and say who is calling, `Webhook` verifies and decodes ward's webhooks, and `Dial` calls the API with a secret key.
+- `api`, a module of its own, holds the protocol: the generated Go, at the same import paths as before, and `api/event`, the types of the webhooks.
 - `redis.url` counts the rate limits that instances share in Redis, or a server that speaks its protocol, in place of PostgreSQL. ward serves without it, each instance counting on its own while it does not answer.
 - An internal listener, `internal.addr` (`:9100`), serves `/metrics` for Prometheus, `/livez` and `/readyz`; `internal.disabled` turns it off. `telemetry.prometheus` had no effect before, as ward served the metrics nowhere.
 - `access_log: false` logs only the requests ward fails to serve.

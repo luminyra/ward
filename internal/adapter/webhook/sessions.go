@@ -10,37 +10,11 @@ import (
 	"uuid"
 
 	"github.com/luminyra/dove"
+	"github.com/luminyra/ward/api/event"
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/pkg/clock"
 )
-
-// sessionEnded is the type of event of an ended session.
-const sessionEnded = "session.ended"
-
-// endedSession is the body of a session.ended webhook.
-type endedSession struct {
-	Type      string    `json:"type"`
-	Timestamp time.Time `json:"timestamp"`
-	Data      endedData `json:"data"`
-}
-
-type endedData struct {
-	AppID     uuid.UUID `json:"appId"`
-	UserID    uuid.UUID `json:"userId"`
-	SessionID uuid.UUID `json:"sessionId"`
-	Reason    string    `json:"reason"`
-	EndTime   time.Time `json:"endTime"`
-	Device    device    `json:"device"`
-}
-
-type device struct {
-	DeviceID   string `json:"deviceId"`
-	Platform   string `json:"platform"`
-	Name       string `json:"name"`
-	Model      string `json:"model"`
-	AppVersion string `json:"appVersion"`
-}
 
 // SessionStore is the session.Repository that Sessions watches, with the
 // housekeeping that ends sessions too.
@@ -165,16 +139,17 @@ func (r *Sessions) stage(ctx context.Context, ended ...*session.Session) error {
 	msgs := make([]dove.Message, len(ended))
 	for i, s := range ended {
 		d := s.Device()
-		body, err := json.Marshal(endedSession{Type: sessionEnded, Timestamp: r.clock.Now().UTC(), Data: endedData{
-			AppID: s.AppID(), UserID: s.UserID(), SessionID: s.ID(), Reason: string(s.EndReason()), EndTime: s.EndedAt().UTC(),
-			Device: device{DeviceID: d.ID, Platform: string(d.Platform), Name: d.Name, Model: d.Model, AppVersion: d.AppVersion},
+		body, err := json.Marshal(event.Message[event.SessionData]{Type: event.SessionEnded, Timestamp: r.clock.Now().UTC(), Data: event.SessionData{
+			AppID: s.AppID().String(), UserID: s.UserID().String(), SessionID: s.ID().String(),
+			Reason: event.Reason(s.EndReason()), EndTime: s.EndedAt().UTC(),
+			Device: event.Device{DeviceID: d.ID, Platform: string(d.Platform), Name: d.Name, Model: d.Model, AppVersion: d.AppVersion},
 		}})
 		if err != nil {
 			return err
 		}
 		msgs[i] = dove.Message{
 			Topic: Topic, Key: s.UserID().String(), Payload: body,
-			Headers: map[string]string{appHeader: s.AppID().String(), typeHeader: sessionEnded},
+			Headers: map[string]string{appHeader: s.AppID().String(), typeHeader: string(event.SessionEnded)},
 		}
 	}
 	return r.publisher.Publish(ctx, msgs...)

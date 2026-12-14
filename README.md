@@ -245,6 +245,24 @@ Android apps hand `options` to Credential Manager as JSON, and send back the JSO
 - **The domain** is what a passkey belongs to. Apps that share a pool and a domain take each other's. Passkeys of a domain that you change away from stay, unused until you set it again.
 - **Lost devices.** `:resetFactors` removes an account's passkeys, along with its second factor and connected providers.
 
+## Using ward from an app
+
+An app takes three things from ward: it signs users in, verifies the access tokens of its requests, and hears of changes to its users.
+
+| To | With |
+|---|---|
+| Sign users in | [ward's login page](#signing-in-at-ward), with any OpenID Connect library, or screens of its own that call the API [from the browser](#calling-ward-from-a-browser) or [its backend](#calling-ward-from-a-backend). |
+| Verify requests | [ward's public keys](#verifying-access-tokens), with any JWT library. |
+| Hear of users and sessions | [Webhooks](#hearing-of-changes), signed as Standard Webhooks describes. |
+
+A backend in Go uses [`sdk`](https://pkg.go.dev/github.com/luminyra/ward/sdk), a module of its own that needs none of ward's server:
+
+```sh
+go get github.com/luminyra/ward/sdk
+```
+
+It verifies tokens (`sdk.NewVerifier`), receives webhooks (`sdk.Webhook`) and calls the API over gRPC (`sdk.Dial`). Other languages generate their clients from [`api/proto`](api/proto).
+
 ## Signing in at ward
 
 Instead of building sign-in screens, an app may send its users to ward's login page. ward is then its OpenID Provider and the app an OpenID Connect client, whose `client_id` is the app ID. Say where ward may send them back:
@@ -346,6 +364,24 @@ curl -s -H "Authorization: Bearer $secret" -H "X-Ward-Client-IP: 203.0.113.7" -H
 ```
 
 Over gRPC, send the same values as `authorization` and `x-ward-client-ip` metadata. Backends get the refresh token in the response body and send it back in the `refreshToken` field of Refresh and Logout.
+
+In Go, `sdk.Dial` returns a client that sends the secret key with every call. `ward` serves gRPC without TLS, so connect to the TLS of your reverse proxy, or set `Insecure` inside a private network:
+
+```go
+client, err := sdk.Dial(sdk.ClientConfig{Address: "ward.internal:9090", SecretKey: secret, Insecure: true})
+if err != nil {
+    return err
+}
+defer client.Close()
+
+// The end user's address and User-Agent, from the request being served.
+ctx = sdk.ForEndUser(ctx, ip, userAgent)
+tokens, err := client.Sessions.Login(ctx, &sessionv1.LoginRequest{Identifier: identifier, Password: password})
+// What a user does with their own account takes their token.
+profile, err := client.Accounts.GetProfile(sdk.AsUser(ctx, accessToken), &accountv1.GetProfileRequest{})
+```
+
+`Sessions`, `Users`, `Access` and `Accounts` are the generated clients of the services of those names, from `github.com/luminyra/ward/api`.
 
 ## Devices and push
 
@@ -454,35 +490,31 @@ Who may invite or remove members is for your app to decide: its backend checks t
 
 ## Verifying access tokens
 
-Your app's API checks each request's access token with ward's public keys; it does not call ward per request. With [seal](https://github.com/luminyra/seal), build one verifier at startup. It caches the keys and fetches them again when a token names a new one, so key rotation needs nothing from your app:
+Your app's API checks each request's access token with ward's public keys; it does not call ward per request. In Go, build one verifier at startup. It caches the keys and fetches them again when a token names a new one, so key rotation needs nothing from your app:
 
 ```go
-verifier, err := seal.NewVerifier(seal.VerifierConfig{
-    Issuer:   "https://auth.example.com",
-    Audience: []string{appID}, // tokens issued for your other apps are rejected
-    Keys:     seal.JWKS("https://auth.example.com/.well-known/jwks.json", seal.JWKSConfig{}),
-})
+verifier, err := sdk.NewVerifier("https://auth.example.com", appID) // tokens of your other apps are rejected
 if err != nil {
     return err
 }
 ```
 
-Then let the middleware check every request, and read the user from the context:
+Then let its middleware check every request, and read the user from the context:
 
 ```go
+// A plain net/http handler: requests without a valid token get 401.
+handler = verifier.HTTP(handler)
+
 // A gRPC or trans service: methods declared public skip the check.
 unary, stream := mw.ServerChain(mw.Recover(logger),
     mw.Authenticate(verifier.Authenticate), mw.Authorize(seal.RequireScopes))
 
-// A plain net/http handler: requests without a valid token get 401.
-handler = verifier.HTTP(handler)
-
 // In the handler:
-claims, _ := seal.FromContext(ctx)
-userID := claims.Subject // key your app's own tables by it
+who, _ := sdk.FromContext(ctx)
+orders := ordersOf(who.UserID) // key your app's own tables by it
 ```
 
-`mw` is [`trans/rpc/mw`](https://github.com/luminyra/trans). To include the user ID in your logs, add `seal.LogAttrs` to an [obs](https://github.com/luminyra/obs) log handler. Any other JWT library works the same way: fetch the JWKS, then check the signature, `iss`, `aud` and `exp`.
+The verifier is one of [seal](https://github.com/luminyra/seal), and `mw` is [`trans/rpc/mw`](https://github.com/luminyra/trans). To include the user ID in your logs, add `seal.LogAttrs` to an [obs](https://github.com/luminyra/obs) log handler. Any other JWT library works the same way: fetch the JWKS, then check the signature, `iss`, `aud` and `exp`.
 
 | Claim | Value |
 |---|---|
@@ -554,26 +586,28 @@ The URL is `https`, or `http` to a host that only a private network reaches: loo
 
 The other ends are told within a second or so of the change, with the retries below should the receiver fail. One webhook URL serves each app: a gateway that needs these events either takes the webhook itself and passes the rest on, or hears of them from the app's backend.
 
-Requests are signed as [Standard Webhooks](https://www.standardwebhooks.com) describes, so its libraries verify them. In Go:
+Requests are signed as [Standard Webhooks](https://www.standardwebhooks.com) describes, so its libraries verify them. In Go, `sdk.Webhook` verifies and decodes them, with the types of [`api/event`](https://pkg.go.dev/github.com/luminyra/ward/api/event):
 
 ```go
-// verify reports whether body came from ward within the last five minutes.
-func verify(secret string, h http.Header, body []byte) bool {
-    id, at := h.Get("Webhook-Id"), h.Get("Webhook-Timestamp")
-    sent, err := strconv.ParseInt(at, 10, 64)
-    if err != nil || time.Since(time.Unix(sent, 0)).Abs() > 5*time.Minute {
-        return false
-    }
-    key, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(secret, "whsec_"))
-    if err != nil {
-        return false
-    }
-    mac := hmac.New(sha256.New, key)
-    fmt.Fprintf(mac, "%s.%s.%s", id, at, body)
-    want := "v1," + base64.StdEncoding.EncodeToString(mac.Sum(nil))
-    return hmac.Equal([]byte(h.Get("Webhook-Signature")), []byte(want))
+handler, err := sdk.Webhook{
+    Secret: secret, // whsec_..., as setWebhook returned it
+    User: func(ctx context.Context, m event.Message[event.UserData]) error {
+        if m.Type == event.UserDeleted {
+            return store.DeleteUser(ctx, m.Data.User.UserID)
+        }
+        return store.SaveUser(ctx, m.Data.User)
+    },
+    SessionEnded: func(ctx context.Context, m event.Message[event.SessionData]) error {
+        return connections.Close(ctx, m.Data.SessionID)
+    },
+}.Handler()
+if err != nil {
+    return err
 }
+mux.Handle("/hooks/ward", handler)
 ```
+
+An error from either function makes ward send the message again.
 
 Answer with any 2xx status within 10 seconds; redirects are not followed. Otherwise ward tries again after 5 seconds, then twice as long each time up to an hour, or after the wait a `Retry-After` header asks for if longer, and logs and drops a webhook that still fails when it is three days old. A backend that accepts none of a round of attempts is left alone for as long as a retry waits, longer after each such round in a row. A webhook is committed together with the change it tells of, so none is sent for a change that failed or forgotten when ward restarts. One may arrive twice, with the same `Webhook-Id`.
 
@@ -862,7 +896,7 @@ ward needs Go 1.27 and builds against the other Luminyra modules through the wor
 ```sh
 make dev          # Run ward, PostgreSQL, Redis and Mailpit with Compose
 make run          # Run ward from source with deploy/ward.local.yaml, or CONFIG=<file>
-make check        # Formatting, vet, unit tests and integration coverage, at least 90%
+make check        # Formatting, vet, unit tests and coverage of the server and sdk, at least 90%
 make integration  # Integration and end-to-end tests against PostgreSQL and Redis in Docker
 make lint         # golangci-lint with .golangci.yml; needs golangci-lint v2, and is not part of check
 make generate     # Regenerate the Go code under api/gen from api/proto
@@ -873,7 +907,8 @@ make help         # Every target
 The code is organized by layer, with each layer split by what it serves: apps, end users' accounts and their sessions:
 
 ```text
-api/proto                  gRPC services with their HTTP bindings and access rules
+api                        the contract, a module of its own: gRPC services with their HTTP bindings and access rules, the generated Go, and webhook events
+sdk                        what a Go backend uses ward with, a module of its own
 cmd/ward                   the program
 internal/domain            aggregates, value objects and repository interfaces
 internal/application       use cases in apps, accounts and sessions, declaring what they need from adapters

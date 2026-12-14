@@ -112,6 +112,12 @@ type harness struct {
 // start runs ward, with any further settings added to its file.
 func start(t *testing.T, settings ...string) *harness {
 	t.Helper()
+	return startAs(t, issuer, settings...)
+}
+
+// startAs runs ward as start does, known at issuerURL.
+func startAs(t *testing.T, issuerURL string, settings ...string) *harness {
+	t.Helper()
 	h := &harness{mail: smtptest.Start(t), logs: &syncBuffer{}}
 	// The configuration file ward would read, with the defaults for
 	// everything else.
@@ -140,7 +146,7 @@ smtp:
   from: Shop <no-reply@example.test>
 log:
   level: debug
-`, issuer, testAdminToken, dbtest.URL(t), strings.ReplaceAll(strings.TrimSpace(signingKey(t)), "\n", "\n    "), h.mail.Addr)
+`, issuerURL, testAdminToken, dbtest.URL(t), strings.ReplaceAll(strings.TrimSpace(signingKey(t)), "\n", "\n    "), h.mail.Addr)
 	doc += strings.Join(settings, "")
 	if err := os.WriteFile(config, []byte(doc), 0o600); err != nil {
 		t.Fatal(err)

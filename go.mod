@@ -27,10 +27,11 @@ require (
 	github.com/luminyra/srv v0.5.0
 	github.com/luminyra/tick v0.2.0
 	github.com/luminyra/trans v0.5.0
-	github.com/luminyra/trans/proto v0.3.1
 	github.com/luminyra/trans/rest v0.3.0
 	github.com/luminyra/trans/rpc v0.5.0
 	github.com/luminyra/veto v0.3.0
+	github.com/luminyra/ward/api v0.1.0
+	github.com/luminyra/ward/sdk v0.1.0
 	github.com/redis/go-redis/v9 v9.24.1
 	golang.org/x/crypto v0.61.0
 	google.golang.org/genproto/googleapis/api v0.0.0-20261208174415-ec42e8b014cb
@@ -55,6 +56,7 @@ require (
 	github.com/luminyra/fp v0.3.0 // indirect
 	github.com/luminyra/obs v0.1.2 // indirect
 	github.com/luminyra/rx v0.3.0 // indirect
+	github.com/luminyra/trans/proto v0.3.1 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
 	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.72.0 // indirect
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.72.0 // indirect

@@ -8,10 +8,10 @@ package webhook
 import (
 	"context"
 	"encoding/json"
-	"time"
 	"uuid"
 
 	"github.com/luminyra/dove"
+	"github.com/luminyra/ward/api/event"
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
@@ -27,43 +27,11 @@ const (
 	typeHeader = "ward-event-type"
 )
 
-// The types of event.
-const (
-	userCreated = "user.created"
-	userUpdated = "user.updated"
-	userDeleted = "user.deleted"
-)
-
-// event is the body of a webhook. Data holds the user as they are after the
-// change, or were before being deleted, so a receiver need only store or
-// drop what it is given.
-type event struct {
-	Type      string    `json:"type"`
-	Timestamp time.Time `json:"timestamp"`
-	Data      data      `json:"data"`
-}
-
-type data struct {
-	AppID uuid.UUID `json:"appId"`
-	User  subject   `json:"user"`
-}
-
-// subject is what an app can see of a user. A change that leaves it as it
-// was, such as of the password, is no news.
-type subject struct {
-	UserID        uuid.UUID `json:"userId"`
-	Email         string    `json:"email"`
-	EmailVerified bool      `json:"emailVerified"`
-	Username      string    `json:"username"`
-	Phone         string    `json:"phone"`
-	PhoneVerified bool      `json:"phoneVerified"`
-	DisplayName   string    `json:"displayName"`
-	Disabled      bool      `json:"disabled"`
-}
-
-func subjectOf(u *user.User) subject {
-	return subject{
-		UserID: u.ID(), Email: u.Email().String(), EmailVerified: u.EmailVerified(),
+// subjectOf is what an app sees of a user. A change that leaves it as it was,
+// such as of the password, is no news.
+func subjectOf(u *user.User) event.User {
+	return event.User{
+		UserID: u.ID().String(), Email: u.Email().String(), EmailVerified: u.EmailVerified(),
 		Username: u.Username(), Phone: u.Phone(), PhoneVerified: u.PhoneVerified(),
 		DisplayName: u.DisplayName(), Disabled: !u.CanSignIn(),
 	}
@@ -98,14 +66,14 @@ func (r *Users) Add(ctx context.Context, u *user.User) error {
 		if err := r.Repository.Add(ctx, u); err != nil {
 			return err
 		}
-		return r.stage(ctx, userCreated, u.PoolID(), subjectOf(u))
+		return r.stage(ctx, event.UserCreated, u.PoolID(), subjectOf(u))
 	})
 }
 
 func (r *Users) Update(ctx context.Context, id uuid.UUID, fn func(*user.User) error) error {
 	return r.tx.Tx(ctx, func(ctx context.Context) error {
 		var poolID uuid.UUID
-		var before, after subject
+		var before, after event.User
 		err := r.Repository.Update(ctx, id, func(u *user.User) error {
 			poolID, before = u.PoolID(), subjectOf(u)
 			if err := fn(u); err != nil {
@@ -117,7 +85,7 @@ func (r *Users) Update(ctx context.Context, id uuid.UUID, fn func(*user.User) er
 		if err != nil || before == after {
 			return err
 		}
-		return r.stage(ctx, userUpdated, poolID, after)
+		return r.stage(ctx, event.UserUpdated, poolID, after)
 	})
 }
 
@@ -130,11 +98,11 @@ func (r *Users) Delete(ctx context.Context, id uuid.UUID) error {
 		if err := r.Repository.Delete(ctx, id); err != nil {
 			return err
 		}
-		return r.stage(ctx, userDeleted, u.PoolID(), subjectOf(u))
+		return r.stage(ctx, event.UserDeleted, u.PoolID(), subjectOf(u))
 	})
 }
 
-func (r *Users) stage(ctx context.Context, kind string, poolID uuid.UUID, who subject) error {
+func (r *Users) stage(ctx context.Context, kind event.Type, poolID uuid.UUID, who event.User) error {
 	apps, err := r.pools.AppsOfPool(ctx, poolID)
 	if err != nil {
 		return err
@@ -142,13 +110,15 @@ func (r *Users) stage(ctx context.Context, kind string, poolID uuid.UUID, who su
 	now := r.clock.Now().UTC()
 	msgs := make([]dove.Message, len(apps))
 	for i, appID := range apps {
-		body, err := json.Marshal(event{Type: kind, Timestamp: now, Data: data{AppID: appID, User: who}})
+		body, err := json.Marshal(event.Message[event.UserData]{
+			Type: kind, Timestamp: now, Data: event.UserData{AppID: appID.String(), User: who},
+		})
 		if err != nil {
 			return err
 		}
 		msgs[i] = dove.Message{
-			Topic: Topic, Key: who.UserID.String(), Payload: body,
-			Headers: map[string]string{appHeader: appID.String(), typeHeader: kind},
+			Topic: Topic, Key: who.UserID, Payload: body,
+			Headers: map[string]string{appHeader: appID.String(), typeHeader: string(kind)},
 		}
 	}
 	return r.publisher.Publish(ctx, msgs...)
