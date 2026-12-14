@@ -102,5 +102,22 @@
   "ward.luminyra.dev/PASSKEY_LIMIT": "该账号的通行密钥数量已达上限。",
   "veto/NEEDS_RP_ID": "需要先设置 rp_id",
   "veto/INVALID_RP_ID": "必须是域名（如 example.com）或 localhost",
-  "veto/INVALID_PASSKEY_ORIGIN": "必须是该域名或其子域名下的网页来源，或 android:apk-key-hash:… 来源"
+  "veto/INVALID_PASSKEY_ORIGIN": "必须是该域名或其子域名下的网页来源，或 android:apk-key-hash:… 来源",
+  "page/title": "登录 {app}",
+  "page/sign_in": "登录",
+  "page/identifier": "邮箱、用户名或手机号",
+  "page/password": "密码",
+  "page/send_code": "发送验证码",
+  "page/code": "验证码",
+  "page/code_sent": "如果 {identifier} 可以用这种方式登录，验证码已经发出。",
+  "page/factor": "请输入身份验证器中的验证码，或一个恢复码。",
+  "page/passkey": "使用通行密钥登录",
+  "page/passkey_failed": "通行密钥登录未完成。",
+  "page/back": "重新开始",
+  "page/logout_confirm": "要退出这里以及在本浏览器中由此登录的应用吗？",
+  "page/sign_out": "退出登录",
+  "page/signed_out": "你已退出登录。",
+  "page/invalid_request": "链接无效。请返回应用后重试。",
+  "page/failed": "出了点问题，请稍后再试。",
+  "veto/INVALID_REDIRECT_URI": "必须是 https 地址、回环地址上的 http 地址，或 com.example.app:/callback 这样的自定义协议地址，且不能带 # 片段"
 }

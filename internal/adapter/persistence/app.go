@@ -31,9 +31,12 @@ type appPO struct {
 	PlatformRules string `db:"platform_rules"`
 	MaxSessions   int    `db:"max_sessions"`
 	// PasskeyOrigins is comma-separated.
-	PasskeyRPID    string    `db:"passkey_rp_id"`
-	PasskeyOrigins string    `db:"passkey_origins"`
-	CreatedAt      time.Time `db:"created_at"`
+	PasskeyRPID    string `db:"passkey_rp_id"`
+	PasskeyOrigins string `db:"passkey_origins"`
+	// The redirect URIs are space-separated.
+	RedirectURIs           string    `db:"redirect_uris"`
+	PostLogoutRedirectURIs string    `db:"post_logout_redirect_uris"`
+	CreatedAt              time.Time `db:"created_at"`
 }
 
 func newAppPO(a *app.App) (appPO, error) {
@@ -52,6 +55,7 @@ func newAppPO(a *app.App) (appPO, error) {
 		WebhookURL: a.Webhook().URL, WebhookSecret: a.Webhook().Secret,
 		PlatformRules: string(encoded), MaxSessions: policy.MaxSessions,
 		PasskeyRPID: a.Passkeys().RPID, PasskeyOrigins: strings.Join(a.Passkeys().Origins, ","),
+		RedirectURIs: strings.Join(a.Redirects().URIs, " "), PostLogoutRedirectURIs: strings.Join(a.Redirects().PostLogoutURIs, " "),
 	}, nil
 }
 
@@ -121,6 +125,10 @@ func (po appPO) toDomain(origins []appOriginPO) (*app.App, error) {
 		passkeyOrigins = split[string](po.PasskeyOrigins)
 	}
 	if err := a.SetPasskeys(po.PasskeyRPID, passkeyOrigins); err != nil {
+		return nil, err
+	}
+	redirects := app.Redirects{URIs: strings.Fields(po.RedirectURIs), PostLogoutURIs: strings.Fields(po.PostLogoutRedirectURIs)}
+	if err := a.SetRedirects(redirects); err != nil {
 		return nil, err
 	}
 	return a, nil
@@ -208,7 +216,7 @@ func (r *AppRepository) Update(ctx context.Context, id uuid.UUID, fn func(*app.A
 			return err
 		}
 		if err := r.apps.Update(ctx, &po, &po.SignIn, &po.SignUp, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL, &po.ChangeEmailURL,
-			&po.WebhookURL, &po.WebhookSecret, &po.PlatformRules, &po.MaxSessions, &po.PasskeyRPID, &po.PasskeyOrigins); err != nil {
+			&po.WebhookURL, &po.WebhookSecret, &po.PlatformRules, &po.MaxSessions, &po.PasskeyRPID, &po.PasskeyOrigins, &po.RedirectURIs, &po.PostLogoutRedirectURIs); err != nil {
 			return err
 		}
 		if _, err := r.origins.DeleteWhere(ctx, cask.Args{"app_id": a.ID()}); err != nil {

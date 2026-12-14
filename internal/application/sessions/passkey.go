@@ -81,7 +81,7 @@ func (s *Service) SignInWithPasskey(ctx context.Context, c PasskeyCredentials) (
 	if err != nil {
 		return Tokens{}, err
 	}
-	t, err := s.open(ctx, a, found.UserID(), c.Device, bothFactors, func(ctx context.Context, current *user.User) (*user.User, error) {
+	t, err := s.open(ctx, a, uuid.NewV7(), found.UserID(), c.Device, bothFactors, func(ctx context.Context, current *user.User) (*user.User, error) {
 		// Again, under the user's lock, for the count it has now.
 		p, err := s.Passkeys.Find(ctx, rpID, answer.CredentialID())
 		if errors.Is(err, passkey.ErrNotFound) || err == nil && p.UserID() != current.ID() {
@@ -95,7 +95,7 @@ func (s *Service) SignInWithPasskey(ctx context.Context, c PasskeyCredentials) (
 		if current.PoolID() != a.PoolID() {
 			return nil, errs.Wrap(passkey.ErrInvalid, "the account is of another pool")
 		}
-		if err := p.Use(challenge, answer, rpID, a.PasskeyOrigins(), s.Clock.Now()); err != nil {
+		if err := p.Use(challenge, answer, rpID, a.PasskeyOriginsWith(s.Origin), s.Clock.Now()); err != nil {
 			return nil, err
 		}
 		return current, s.Passkeys.Used(ctx, p)

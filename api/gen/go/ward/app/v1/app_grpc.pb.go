@@ -28,6 +28,7 @@ const (
 	AppService_SetLoginPolicy_FullMethodName    = "/ward.app.v1.AppService/SetLoginPolicy"
 	AppService_SetSignUp_FullMethodName         = "/ward.app.v1.AppService/SetSignUp"
 	AppService_SetPasskeys_FullMethodName       = "/ward.app.v1.AppService/SetPasskeys"
+	AppService_SetRedirectURIs_FullMethodName   = "/ward.app.v1.AppService/SetRedirectURIs"
 	AppService_SetSignIn_FullMethodName         = "/ward.app.v1.AppService/SetSignIn"
 	AppService_RenameApp_FullMethodName         = "/ward.app.v1.AppService/RenameApp"
 	AppService_DeleteApp_FullMethodName         = "/ward.app.v1.AppService/DeleteApp"
@@ -95,6 +96,10 @@ type AppServiceClient interface {
 	// unused until it is set again. A native app uses them through the domain's
 	// apple-app-site-association or assetlinks.json.
 	SetPasskeys(ctx context.Context, in *SetPasskeysRequest, opts ...grpc.CallOption) (*App, error)
+	// SetRedirectURIs lets the app sign its users in at ward's login page, as an
+	// OpenID Connect client whose client_id is the app_id, or stops it with no
+	// redirect_uris.
+	SetRedirectURIs(ctx context.Context, in *SetRedirectURIsRequest, opts ...grpc.CallOption) (*App, error)
 	// SetSignIn replaces the ways users may sign in to the app, by password
 	// alone by default. Turning code on also makes accounts for new addresses
 	// and numbers of the kinds the app signs up.
@@ -215,6 +220,16 @@ func (c *appServiceClient) SetPasskeys(ctx context.Context, in *SetPasskeysReque
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(App)
 	err := c.cc.Invoke(ctx, AppService_SetPasskeys_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *appServiceClient) SetRedirectURIs(ctx context.Context, in *SetRedirectURIsRequest, opts ...grpc.CallOption) (*App, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(App)
+	err := c.cc.Invoke(ctx, AppService_SetRedirectURIs_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -367,6 +382,10 @@ type AppServiceServer interface {
 	// unused until it is set again. A native app uses them through the domain's
 	// apple-app-site-association or assetlinks.json.
 	SetPasskeys(context.Context, *SetPasskeysRequest) (*App, error)
+	// SetRedirectURIs lets the app sign its users in at ward's login page, as an
+	// OpenID Connect client whose client_id is the app_id, or stops it with no
+	// redirect_uris.
+	SetRedirectURIs(context.Context, *SetRedirectURIsRequest) (*App, error)
 	// SetSignIn replaces the ways users may sign in to the app, by password
 	// alone by default. Turning code on also makes accounts for new addresses
 	// and numbers of the kinds the app signs up.
@@ -429,6 +448,9 @@ func (UnimplementedAppServiceServer) SetSignUp(context.Context, *SetSignUpReques
 }
 func (UnimplementedAppServiceServer) SetPasskeys(context.Context, *SetPasskeysRequest) (*App, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetPasskeys not implemented")
+}
+func (UnimplementedAppServiceServer) SetRedirectURIs(context.Context, *SetRedirectURIsRequest) (*App, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetRedirectURIs not implemented")
 }
 func (UnimplementedAppServiceServer) SetSignIn(context.Context, *SetSignInRequest) (*App, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetSignIn not implemented")
@@ -640,6 +662,24 @@ func _AppService_SetPasskeys_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AppService_SetRedirectURIs_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetRedirectURIsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AppServiceServer).SetRedirectURIs(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AppService_SetRedirectURIs_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AppServiceServer).SetRedirectURIs(ctx, req.(*SetRedirectURIsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AppService_SetSignIn_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(SetSignInRequest)
 	if err := dec(in); err != nil {
@@ -844,6 +884,10 @@ var AppService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetPasskeys",
 			Handler:    _AppService_SetPasskeys_Handler,
+		},
+		{
+			MethodName: "SetRedirectURIs",
+			Handler:    _AppService_SetRedirectURIs_Handler,
 		},
 		{
 			MethodName: "SetSignIn",

@@ -237,3 +237,31 @@ func reasonIs(t *testing.T, m dove.Message, reason string) bool {
 	}
 	return b.Data.Reason == reason
 }
+
+func (s *sessionStore) EndSignOn(_ context.Context, userID, signOnID uuid.UUID, now time.Time, reason session.EndReason) ([]*session.Session, error) {
+	return s.ending(now, reason, func(found *session.Session) bool {
+		return found.UserID() == userID && (found.ID() == signOnID || found.SignOnID() == signOnID)
+	})
+}
+
+// Apps hear of the sessions a sign-on started, and nothing of the sign-on.
+func TestSessionsTellNothingOfSignOns(t *testing.T) {
+	s := &sessionStore{held: map[uuid.UUID]*session.Session{}}
+	sessions := webhook.NewSessions(s, s, s, clock.Fixed(now))
+	ada := uuid.NewV7()
+	signOn, started := s.add(ada, session.Device{}), s.add(ada, session.Device{})
+	signOn.MakeSignOn()
+	started.StartFrom(signOn.ID())
+	ended, err := sessions.EndSignOn(t.Context(), ada, signOn.ID(), now, session.Logout)
+	if err != nil || len(ended) != 2 || len(s.staged) != 1 {
+		t.Fatalf("%d told of %d ended, %v", len(s.staged), len(ended), err)
+	}
+	var b struct {
+		Data struct {
+			SessionID uuid.UUID `json:"sessionId"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(s.staged[0].Payload, &b); err != nil || b.Data.SessionID != started.ID() {
+		t.Fatalf("told of %v, %v", b.Data.SessionID, err)
+	}
+}

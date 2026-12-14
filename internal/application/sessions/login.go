@@ -135,7 +135,7 @@ func (s *Service) signIn(ctx context.Context, c Credentials, a *app.App, id user
 			return Tokens{}, err
 		}
 	}
-	return s.open(ctx, a, u.ID(), c.Device, firstFactor, func(ctx context.Context, current *user.User) (*user.User, error) {
+	return s.open(ctx, a, uuid.NewV7(), u.ID(), c.Device, firstFactor, func(ctx context.Context, current *user.User) (*user.User, error) {
 		if current.PasswordHash() != u.PasswordHash() {
 			return nil, errPasswordChanged
 		}
@@ -161,7 +161,7 @@ const (
 	bothFactors
 )
 
-// open starts a session of the app for the user on the device and returns
+// open starts a session of the app, with the ID, for the user on the device and returns
 // its tokens, ending the app's open sessions that its policy says the new one
 // ends. It locks the user, so that a password reset either comes first and is
 // seen by prepare, or comes after and ends the session, and so that sign-ins
@@ -169,13 +169,22 @@ const (
 // found under the lock, or refuses, and returns them as they are to be, or
 // none to keep what it did and start no session. A user who may not sign in fails with session.ErrInvalidCredentials. A user
 // with a second factor still to give gets no session, only the sign-in held
-// for VerifyFactor.
-func (s *Service) open(ctx context.Context, a *app.App, userID uuid.UUID, device session.Device, done factors,
-	prepare func(context.Context, *user.User) (*user.User, error)) (Tokens, error) {
+// for VerifyFactor. In a context of ForSignOn the session is a sign-on, which
+// no policy counts and which has no access token. shape, if given, changes
+// the session before it is stored.
+func (s *Service) open(ctx context.Context, a *app.App, id, userID uuid.UUID, device session.Device, done factors,
+	prepare func(context.Context, *user.User) (*user.User, error), shape ...func(*session.Session)) (Tokens, error) {
 	now := s.Clock.Now()
-	started, refresh := session.Start(uuid.NewV7(), a.ID(), userID, now, s.Policy)
+	started, refresh := session.Start(id, a.ID(), userID, now, s.Policy)
 	started.SetDevice(device)
 	started.Seen(activity.ClientFrom(ctx), now)
+	signOn := isForSignOn(ctx)
+	if signOn {
+		started.MakeSignOn()
+	}
+	for _, change := range shape {
+		change(started)
+	}
 	var (
 		current *user.User
 		waiting *factor.Pending
@@ -199,6 +208,11 @@ func (s *Service) open(ctx context.Context, a *app.App, userID uuid.UUID, device
 				return err
 			}
 		}
+		// A sign-on is no app's session yet: the policy applies, and the
+		// sign-in is recorded, when one is started from it.
+		if signOn {
+			return s.Sessions.Add(ctx, started)
+		}
 		if err := s.admit(ctx, started, a.LoginPolicy()); err != nil {
 			return err
 		}
@@ -220,6 +234,9 @@ func (s *Service) open(ctx context.Context, a *app.App, userID uuid.UUID, device
 		return Tokens{SecondFactor: &SecondFactor{
 			ChallengeID: waiting.ID(), Methods: []factor.Method{factor.AuthenticatorMethod, factor.RecoveryMethod}, ExpiresAt: waiting.ExpiresAt(),
 		}}, nil
+	}
+	if signOn {
+		return Tokens{RefreshToken: refresh, RefreshTokenExpiresAt: started.TokenExpiresAt()}, nil
 	}
 	return s.tokens(ctx, started, current, refresh)
 }
@@ -245,10 +262,10 @@ func (s *Service) admit(ctx context.Context, started *session.Session, policy se
 	return nil
 }
 
-// of keeps the sessions that are of the app. The sessions of a user run in
-// every app of their pool.
+// of keeps the sessions that the app's login policy counts: those of the app,
+// but for sign-ons. The sessions of a user run in every app of their pool.
 func of(appID uuid.UUID, sessions []*session.Session) []*session.Session {
-	return slices.DeleteFunc(sessions, func(s *session.Session) bool { return s.AppID() != appID })
+	return slices.DeleteFunc(sessions, func(s *session.Session) bool { return s.AppID() != appID || s.IsSignOn() })
 }
 
 func (s *Service) verifyDecoy(ctx context.Context, password string) error {

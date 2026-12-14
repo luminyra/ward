@@ -166,6 +166,12 @@ func (m *Manager) SetPasskeys(ctx context.Context, id uuid.UUID, rpID string, or
 	return m.update(ctx, id, func(a *app.App) error { return a.SetPasskeys(rpID, origins) })
 }
 
+// SetRedirects sets where ward's login page may send the app's users back; see
+// app.App.SetRedirects. It fails with app.ErrNotFound for an unknown app.
+func (m *Manager) SetRedirects(ctx context.Context, id uuid.UUID, r app.Redirects) (*app.App, error) {
+	return m.update(ctx, id, func(a *app.App) error { return a.SetRedirects(r) })
+}
+
 // Rename changes the name that the app's emails show. It fails with
 // app.ErrNotFound for an unknown app.
 func (m *Manager) Rename(ctx context.Context, id uuid.UUID, name string) (*app.App, error) {

@@ -27,7 +27,7 @@ func TestSecondFactor(t *testing.T) {
 	created := c.do("POST", "/v1/apps", admin(), `{"name":"Shop"}`)
 	appID, _ := created.body["appId"].(string)
 	app := map[string]string{rpc.AppHeader: appID}
-	made := c.do("POST", "/v1/apps/"+appID+"/users", admin(), `{"username":"ada","passwordHash":"`+bcryptOf(t, password)+`"}`)
+	made := c.do("POST", "/v1/apps/"+appID+"/users", admin(), `{"username":"ada","passwordHash":"`+bcryptOf(t)+`"}`)
 	userID, _ := made.body["userId"].(string)
 
 	login := func() response {
@@ -129,7 +129,7 @@ func TestSecondFactorNeedsAKey(t *testing.T) {
 	created := c.do("POST", "/v1/apps", admin(), `{"name":"Shop"}`)
 	appID, _ := created.body["appId"].(string)
 	app := map[string]string{rpc.AppHeader: appID}
-	c.do("POST", "/v1/apps/"+appID+"/users", admin(), `{"username":"ada","passwordHash":"`+bcryptOf(t, password)+`"}`)
+	c.do("POST", "/v1/apps/"+appID+"/users", admin(), `{"username":"ada","passwordHash":"`+bcryptOf(t)+`"}`)
 	in := c.do("POST", "/v1/sessions:login", app, `{"identifier":"ada","password":"`+password+`"}`)
 	access, _ := in.body["accessToken"].(string)
 	me := map[string]string{rpc.AppHeader: appID, "Authorization": "Bearer " + access}
@@ -139,7 +139,7 @@ func TestSecondFactorNeedsAKey(t *testing.T) {
 }
 
 // bcryptOf hashes a password as a system that accounts move from might.
-func bcryptOf(t *testing.T, password string) string {
+func bcryptOf(t *testing.T) string {
 	t.Helper()
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
 	if err != nil {

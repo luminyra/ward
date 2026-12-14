@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 	"uuid"
 
@@ -124,6 +125,12 @@ func (r *Sessions) EndExpired(ctx context.Context, now time.Time, limit int) ([]
 	})
 }
 
+func (r *Sessions) EndSignOn(ctx context.Context, userID, signOnID uuid.UUID, now time.Time, reason session.EndReason) ([]*session.Session, error) {
+	return r.endMany(ctx, func(ctx context.Context) ([]*session.Session, error) {
+		return r.SessionStore.EndSignOn(ctx, userID, signOnID, now, reason)
+	})
+}
+
 func (r *Sessions) EndAllOfDeleted(ctx context.Context, userID uuid.UUID, now time.Time) ([]*session.Session, error) {
 	return r.endMany(ctx, func(ctx context.Context) ([]*session.Session, error) {
 		return r.SessionStore.EndAllOfDeleted(ctx, userID, now)
@@ -150,6 +157,11 @@ func (r *Sessions) endMany(ctx context.Context, end func(context.Context) ([]*se
 // one call takes those locks in one order, as the news of a user does, so
 // that two transactions do not deadlock.
 func (r *Sessions) stage(ctx context.Context, ended ...*session.Session) error {
+	// A sign-on at ward's login page is no app's to know of.
+	ended = slices.DeleteFunc(slices.Clone(ended), (*session.Session).IsSignOn)
+	if len(ended) == 0 {
+		return nil
+	}
 	msgs := make([]dove.Message, len(ended))
 	for i, s := range ended {
 		d := s.Device()

@@ -1,0 +1,170 @@
+package oidc
+
+import (
+	"net/http"
+	"slices"
+	"strings"
+	"uuid"
+
+	"github.com/luminyra/trans"
+	"github.com/luminyra/ward/internal/application/sessions"
+	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/port/rpc"
+)
+
+// The steps of the login page.
+const (
+	stepIdentify = "identify"
+	stepCode     = "code"
+	stepFactor   = "factor"
+)
+
+// loginRequest reads the authorization request that the login page's URL
+// carries. It answers and returns nil if there is none to sign in for.
+func (p *Provider) loginRequest(w http.ResponseWriter, r *http.Request) *request {
+	req, refused, err := p.parse(r.Context(), r.URL.Query())
+	switch {
+	case err != nil:
+		p.failPage(w, r, err)
+	case req == nil:
+		p.errorPage(w, r, http.StatusBadRequest, "page/invalid_request")
+	case refused != nil:
+		p.refuse(w, req, *refused)
+	default:
+		return req
+	}
+	return nil
+}
+
+// newView is the login page of a request at its first step.
+func (p *Provider) newView(req *request) view {
+	return view{
+		Step: stepIdentify, App: req.app.Name(), Action: p.issuer + loginPath + "?" + req.query.Encode(),
+		Identifier: req.query.Get("login_hint"),
+		Password:   req.app.SignsIn(app.Password), Code: req.app.SignsIn(app.Code),
+		// The browser uses passkeys only of the page's own domain.
+		Passkey: slices.Contains(req.app.PasskeyOriginsWith(p.origin), p.origin),
+	}
+}
+
+func (p *Provider) loginPage(w http.ResponseWriter, r *http.Request) {
+	if req := p.loginRequest(w, r); req != nil {
+		p.render(w, r, http.StatusOK, p.newView(req))
+	}
+}
+
+// login takes the forms of the login page. A sign-in that succeeds sets the
+// browser's sign-on and goes back to the authorization request.
+func (p *Provider) login(w http.ResponseWriter, r *http.Request) {
+	// Only ward's own page may sign a browser in, or another site could sign
+	// it in to an account of theirs.
+	if !p.sameOrigin(r) {
+		p.errorPage(w, r, http.StatusForbidden, "page/invalid_request")
+		return
+	}
+	if err := parseForm(w, r); err != nil {
+		p.errorPage(w, r, http.StatusBadRequest, "page/invalid_request")
+		return
+	}
+	req := p.loginRequest(w, r)
+	if req == nil {
+		return
+	}
+	ctx := sessions.ForSignOn(r.Context())
+	form := r.PostForm
+	v := p.newView(req)
+	v.Identifier = strings.TrimSpace(form.Get("identifier"))
+	v.ChallengeID = form.Get("challenge_id")
+
+	var (
+		tokens sessions.Tokens
+		err    error
+	)
+	switch action := form.Get("action"); action {
+	case "password":
+		tokens, err = p.SignIns.Login(ctx, sessions.Credentials{AppID: req.app.ID(), Identifier: v.Identifier, Password: form.Get("password")})
+	case "send_code":
+		sent, sendErr := p.SignIns.SendCode(ctx, req.app.ID(), v.Identifier)
+		if sendErr != nil {
+			p.renderError(w, r, v, sendErr)
+			return
+		}
+		v.Step, v.ChallengeID = stepCode, sent.ChallengeID.String()
+		p.render(w, r, http.StatusOK, v)
+		return
+	case "code":
+		v.Step = stepCode
+		tokens, err = p.SignIns.SignInWithCode(ctx, sessions.CodeCredentials{
+			AppID: req.app.ID(), ChallengeID: v.ChallengeID, Code: strings.TrimSpace(form.Get("code")),
+		})
+	case "factor":
+		v.Step = stepFactor
+		tokens, err = p.SignIns.VerifyFactor(ctx, sessions.FactorCredentials{
+			AppID: req.app.ID(), ChallengeID: v.ChallengeID, Code: form.Get("code"),
+		})
+	case "passkey_begin":
+		p.beginPasskey(w, r, req.app.ID())
+		return
+	case "passkey":
+		tokens, err = p.SignIns.SignInWithPasskey(ctx, sessions.PasskeyCredentials{
+			AppID: req.app.ID(), ChallengeID: v.ChallengeID, Credential: []byte(form.Get("credential")),
+		})
+	default:
+		p.errorPage(w, r, http.StatusBadRequest, "page/invalid_request")
+		return
+	}
+
+	switch {
+	case err != nil:
+		p.renderError(w, r, v, err)
+	case tokens.SecondFactor != nil:
+		v.Step, v.ChallengeID = stepFactor, tokens.SecondFactor.ChallengeID.String()
+		p.render(w, r, http.StatusOK, v)
+	default:
+		// The cookie lasts as long as the sign-on may, idle or not, so that
+		// signing out still finds what was started from it.
+		signOn, err := p.SignIns.ReplaceSignOn(ctx, req.app, p.signOnToken(r, req.app), tokens.RefreshToken)
+		if err != nil {
+			p.failPage(w, r, err)
+			return
+		}
+		p.keep(w, req.app, tokens.RefreshToken, signOn.ExpiresAt())
+		seeOther(w, p.signedIn(req))
+	}
+}
+
+// renderError shows the page again with why the sign-in failed, back at the
+// first step when this one is over.
+func (p *Provider) renderError(w http.ResponseWriter, r *http.Request, v view, err error) {
+	problem, localized := p.problem(r, err)
+	if problem.Status >= http.StatusInternalServerError {
+		p.Logger.ErrorContext(r.Context(), "sign-in failed", "error", err)
+	}
+	// The sign-in waiting for a second factor, or the passkey challenge, is
+	// gone: only the start can help.
+	if slices.Contains([]string{"SIGN_IN_EXPIRED", "INVALID_PASSKEY"}, problem.Reason) {
+		v.Step = stepIdentify
+	}
+	v.Error = localized
+	p.render(w, r, problem.Status, v)
+}
+
+// problem returns what the browser may see of err, and its message in the
+// browser's language.
+func (p *Provider) problem(r *http.Request, err error) (*trans.Problem, string) {
+	err = rpc.Public(err)
+	problem := trans.Public(err)
+	return problem, trans.LocalizeProblem(p.Messages, r.Header.Get("Accept-Language"), problem, err).Message
+}
+
+// beginPasskey answers the page's script with the options to ask the browser
+// for a passkey with.
+func (p *Provider) beginPasskey(w http.ResponseWriter, r *http.Request, appID uuid.UUID) {
+	asked, err := p.SignIns.BeginPasskey(r.Context(), appID)
+	if err != nil {
+		problem, message := p.problem(r, err)
+		writeJSON(w, problem.Status, map[string]string{"error": message})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"challenge_id": asked.ChallengeID, "options": asked.Options})
+}

@@ -83,6 +83,16 @@ func (a *App) PasskeyOrigins() []string {
 	return append(web, android...)
 }
 
+// PasskeyOriginsWith adds ward's own origin to PasskeyOrigins when it is on
+// the passkeys' domain, so that ward's login page may use them.
+func (a *App) PasskeyOriginsWith(ward string) []string {
+	origins := a.PasskeyOrigins()
+	if own, err := parsePasskeyOrigin(a.passkeys.RPID, ward); a.passkeys.RPID != "" && err == nil && !slices.Contains(origins, own) {
+		origins = append(origins, own)
+	}
+	return origins
+}
+
 func (a *App) defaultPasskeyOrigins() []string {
 	origins := []string{"https://" + a.passkeys.RPID}
 	for _, allowed := range a.allowedOrigins {

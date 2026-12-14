@@ -6,23 +6,25 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/luminyra/cask"
 	"github.com/luminyra/dove/outbox"
 	"github.com/luminyra/dove/smtp"
+	"github.com/luminyra/glot"
 	"github.com/luminyra/hail"
 	"github.com/luminyra/ioc"
 	"github.com/luminyra/obs/oteldove"
 	"github.com/luminyra/obs/oteltrans"
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/resil"
-	"github.com/luminyra/seal"
 	"github.com/luminyra/sl"
 	"github.com/luminyra/srv"
 	"github.com/luminyra/tick"
 	"github.com/luminyra/trans/rest"
 	"github.com/luminyra/ward/internal/adapter/appcache"
+	"github.com/luminyra/ward/internal/adapter/jwt"
 	"github.com/luminyra/ward/internal/adapter/mail"
 	"github.com/luminyra/ward/internal/adapter/persistence"
 	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
@@ -32,6 +34,7 @@ import (
 	"github.com/luminyra/ward/internal/application/apps"
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/port/gateway"
+	"github.com/luminyra/ward/internal/port/oidc"
 	"github.com/luminyra/ward/internal/port/rpc"
 	"github.com/luminyra/ward/pkg/clock"
 )
@@ -93,6 +96,7 @@ func registerService(c *ioc.Container) {
 // ward refusing a bad request, not a warning.
 func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	cfg, logger := c.Need[Config](), c.Need[*slog.Logger]()
+	maskHints()
 	// The lookups that identify callers and check origins are cached.
 	directory := apps.Directory{Reads: c.Need[*appcache.ReadModel]()}
 	cors := gateway.CORS(directory, logger)
@@ -104,6 +108,12 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	handlers, err := newProvider(c, directory, messages)
+	if err != nil {
+		return nil, err
+	}
+	// The keys of access tokens alone; see jwt.Keys.
+	handlers["GET /.well-known/jwks.json"] = c.Need[jwt.Keys]().Access.Handler(5 * time.Minute)
 	server := rest.NewServer(rest.ServerOptions{
 		Translator: messages,
 		GRPCAddr:   cfg.GRPC.Addr, HTTPAddr: cfg.HTTP.Addr, Logger: logger,
@@ -114,7 +124,7 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 			AllowCrossOrigin: true,
 		},
 		WrapGateway:     func(h http.Handler) http.Handler { return cors(gateway.SessionCookies(gateway.UserAgent(h))) },
-		Handlers:        map[string]http.Handler{"GET /.well-known/jwks.json": c.Need[*seal.KeyRing]().Handler(5 * time.Minute)},
+		Handlers:        handlers,
 		Ready:           lifecycle.ReadyHandler(),
 		HTTPMiddleware:  []func(http.Handler) http.Handler{sl.HTTPMiddleware(logger, sl.HTTPConfig{Level: sl.ServerErrorLevel})},
 		Instrumentation: oteltrans.Instrumentation(c.Need[*telemetry.Instruments]()),
@@ -128,6 +138,29 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 		App:       rpc.NewAppServer(c.Need[*apps.Manager]()),
 		UserAdmin: rpc.NewUserAdminServer(operator),
 	})
+}
+
+// maskHints keeps the OpenID parameters that name a user out of the request
+// log, whose middleware reads sl.SecretKeys as it is made.
+var maskHints = sync.OnceFunc(func() { sl.SecretKeys = append(sl.SecretKeys, "id_token_hint", "login_hint") })
+
+// newProvider returns the routes that make ward an OpenID Provider: its
+// authorization endpoints and login page.
+func newProvider(c *ioc.Container, directory apps.Directory, messages *glot.Bundle) (map[string]http.Handler, error) {
+	cfg, keys, clk := c.Need[Config](), c.Need[jwt.Keys](), c.Need[clock.Clock]()
+	published, err := keys.PublicSet()
+	if err != nil {
+		return nil, err
+	}
+	provider, err := oidc.New(oidc.Config{
+		Issuer: cfg.Issuer, Apps: directory, SignIns: c.Need[*sessions.Service](),
+		Hints: jwt.NewVerifier(cfg.Issuer, keys, clk), PublicKeys: published, Lifetime: cfg.Tokens.SessionTTL,
+		Messages: messages, Clients: c.Need[limits]().client, Clock: clk, Logger: c.Need[*slog.Logger](),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return provider.Handlers(), nil
 }
 
 // newRelay sends committed mail.
@@ -174,7 +207,7 @@ const expiredBatch = 500
 
 // newHousekeeping ends the sessions whose refresh token expired, telling
 // apps of each, and deletes expired sessions, one-time tokens and codes,
-// waiting sign-ins, passkey challenges and rate limit counts, security events past their retention and webhooks and
+// waiting sign-ins, passkey challenges, authorization codes and rate limit counts, security events past their retention and webhooks and
 // text messages long past theirs, hourly.
 func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.Scheduler {
 	sessions, tokens := c.Need[*persistence.SessionRepository](), c.Need[*persistence.LinkTokenRepository]()
@@ -184,6 +217,7 @@ func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.S
 	challenges := c.Need[*persistence.ChallengeRepository]()
 	pending := c.Need[*persistence.PendingRepository]()
 	passkeys := c.Need[*persistence.PasskeyChallengeRepository]()
+	codes := c.Need[*persistence.CodeRepository]()
 	s := &tick.Scheduler{Logger: c.Need[*slog.Logger]()}
 	s.Add(tick.Job{
 		Name: "delete-expired", Schedule: tick.Every(time.Hour), Timeout: time.Minute,
@@ -198,7 +232,9 @@ func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.S
 			_, codeErr := challenges.DeleteExpired(ctx, clk.Now())
 			_, pendingErr := pending.DeleteExpired(ctx, clk.Now())
 			_, passkeyErr := passkeys.DeleteExpired(ctx, clk.Now())
-			return errors.Join(sessionErr, tokenErr, limitErr, eventErr, codeErr, pendingErr, passkeyErr, webhooks.Sweep(ctx), texts.Sweep(ctx))
+			_, grantErr := codes.DeleteExpired(ctx, clk.Now())
+			return errors.Join(sessionErr, tokenErr, limitErr, eventErr, codeErr, pendingErr, passkeyErr, grantErr,
+				webhooks.Sweep(ctx), texts.Sweep(ctx))
 		},
 	})
 	return s

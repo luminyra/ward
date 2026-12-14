@@ -21,7 +21,7 @@ func TestClaimsOfAnAccountWithoutAnAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	issuer, err := NewIssuer("https://auth.example.test", ring, time.Minute, clock.Fixed(now))
+	issuer, err := NewIssuer("https://auth.example.test", keysOf(t, ring), time.Minute, clock.Fixed(now))
 	if err != nil {
 		t.Fatal(err)
 	}

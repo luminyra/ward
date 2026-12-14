@@ -25,6 +25,7 @@ type App struct {
 	webhook        Webhook
 	loginPolicy    session.LoginPolicy
 	passkeys       Passkeys
+	redirects      Redirects
 	createdAt      time.Time
 }
 

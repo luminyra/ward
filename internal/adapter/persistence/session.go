@@ -33,6 +33,8 @@ type sessionPO struct {
 	DeviceModel string     `db:"device_model"`
 	AppVersion  string     `db:"app_version"`
 	EndReason   string     `db:"end_reason"`
+	SignOn      bool       `db:"sign_on"`
+	SignOnID    *uuid.UUID `db:"sign_on_id"`
 }
 
 type sessionTokenPO struct {
@@ -50,7 +52,12 @@ type presentedSessionPO struct {
 
 func newSessionPO(s *session.Session) sessionPO {
 	digest, used, device := s.Token(), s.LastUsedAt(), s.Device()
+	var signOnID *uuid.UUID
+	if id := s.SignOnID(); id != (uuid.UUID{}) {
+		signOnID = &id
+	}
 	return sessionPO{
+		SignOn: s.IsSignOn(), SignOnID: signOnID,
 		IP: s.Client().IP, UserAgent: s.Client().UserAgent, LastUsedAt: &used,
 		ID: s.ID(), AppID: s.AppID(), UserID: s.UserID(), TokenDigest: digest[:], TokenExpiresAt: s.TokenExpiresAt(),
 		CreatedAt: s.CreatedAt(), ExpiresAt: s.ExpiresAt(), EndedAt: s.EndedAt(), EndReason: string(s.EndReason()),
@@ -70,6 +77,12 @@ func (po sessionPO) toDomain() *session.Session {
 		ID: po.DeviceID, Platform: session.Platform(po.Platform), Name: po.DeviceName, Model: po.DeviceModel,
 		AppVersion: po.AppVersion,
 	})
+	if po.SignOn {
+		s.MakeSignOn()
+	}
+	if po.SignOnID != nil {
+		s.StartFrom(*po.SignOnID)
+	}
 	if po.EndedAt != nil {
 		s.End(*po.EndedAt, session.EndReason(po.EndReason))
 	}
@@ -216,6 +229,19 @@ func (r *SessionRepository) EndAllOfUser(ctx context.Context, userID, keep uuid.
 		cask.Args{"user_id": userID, "keep": keep, "now": now, "reason": string(reason)})
 }
 
+// MoveSignOn makes the sessions started from the sign-on from count as
+// started from to.
+func (r *SessionRepository) MoveSignOn(ctx context.Context, userID, from, to uuid.UUID) error {
+	_, err := r.db.Exec(ctx, `UPDATE sessions SET sign_on_id = @to WHERE user_id = @user_id AND sign_on_id = @from`,
+		cask.Args{"user_id": userID, "from": from, "to": to})
+	return err
+}
+
+func (r *SessionRepository) EndSignOn(ctx context.Context, userID, signOnID uuid.UUID, now time.Time, reason session.EndReason) ([]*session.Session, error) {
+	return r.end(ctx, `user_id = @user_id AND (id = @sign_on OR sign_on_id = @sign_on)`,
+		cask.Args{"user_id": userID, "sign_on": signOnID, "now": now, "reason": string(reason)})
+}
+
 func byCreation(a, b sessionPO) int {
 	return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), a.ID.Compare(b.ID))
 }
@@ -288,7 +314,11 @@ func (r *SessionRepository) EndAllOfDeleted(ctx context.Context, userID uuid.UUI
 // as reused rather than as unknown, which reads the same to a client. It
 // leaves those nobody has ended for EndExpired, which tells of them.
 func (r *SessionRepository) DeleteExpired(ctx context.Context, now time.Time) (int64, error) {
-	res, err := r.db.Exec(ctx, `DELETE FROM sessions WHERE ended_at < @ended OR (ended_at IS NOT NULL AND expires_at < @now)`,
+	// A sign-on stays while a session started from it is open, so that the
+	// browser's cookie can still sign that out.
+	res, err := r.db.Exec(ctx, `
+		DELETE FROM sessions s WHERE (s.ended_at < @ended OR (s.ended_at IS NOT NULL AND s.expires_at < @now))
+			AND NOT (s.sign_on AND EXISTS (SELECT 1 FROM sessions c WHERE c.sign_on_id = s.id AND c.ended_at IS NULL))`,
 		cask.Args{"now": now, "ended": now.Add(-24 * time.Hour)})
 	if err != nil {
 		return 0, err

@@ -106,7 +106,7 @@ func (s *Service) SignInWithCode(ctx context.Context, c CodeCredentials) (Tokens
 	if err != nil {
 		return Tokens{}, err
 	}
-	t, err := s.open(ctx, a, u.ID(), c.Device, firstFactor, func(ctx context.Context, current *user.User) (*user.User, error) {
+	t, err := s.open(ctx, a, uuid.NewV7(), u.ID(), c.Device, firstFactor, func(ctx context.Context, current *user.User) (*user.User, error) {
 		return s.prove(ctx, current, used.To())
 	})
 	if errors.Is(err, session.ErrInvalidCredentials) {

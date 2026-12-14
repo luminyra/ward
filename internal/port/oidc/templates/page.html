@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="{{.L.Language}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{template "heading" .}}</title>
+<style nonce="{{.Nonce}}">
+  :root { --page: #f4f5f7; --card: #fff; --text: #1b1d21; --muted: #646a73; --line: #d5d9df; --accent: #2f5bea; --bad: #c0362c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --page: #111215; --card: #1a1c20; --text: #e8eaed; --muted: #9aa0a9; --line: #33363d; --accent: #6b8cff; --bad: #ff8a80; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px; background: var(--page); color: var(--text);
+    font: 16px/1.5 system-ui, sans-serif; }
+  main { width: 100%; max-width: 360px; padding: 32px 28px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+  h1 { margin: 0 0 20px; font-size: 1.25rem; }
+  form { display: grid; gap: 12px; margin: 0; }
+  form + form { margin-top: 12px; }
+  form[hidden] { display: none; }
+  label { display: grid; gap: 4px; font-size: .875rem; color: var(--muted); }
+  input { width: 100%; padding: 10px 12px; font: inherit; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 8px; }
+  button { padding: 10px 12px; font: inherit; font-weight: 600; color: #fff; background: var(--accent); border: 1px solid var(--accent);
+    border-radius: 8px; cursor: pointer; }
+  button.quiet { color: var(--text); background: transparent; border-color: var(--line); }
+  p { margin: 0 0 16px; color: var(--muted); }
+  [role=alert] { color: var(--bad); }
+  [role=alert]:empty { display: none; }
+  a { color: var(--accent); }
+  .back { display: block; margin-top: 16px; font-size: .875rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>{{template "heading" .}}</h1>
+<p role="alert" id="error">{{.Error}}</p>
+{{- if .Message}}<p>{{.Message}}</p>{{end}}
+{{- if eq .Step "identify"}}{{template "identify" .}}
+{{- else if eq .Step "code"}}{{template "code" .}}
+{{- else if eq .Step "factor"}}{{template "factor" .}}
+{{- else if eq .Step "logout"}}{{template "logout" .}}
+{{- end}}
+</main>
+</body>
+</html>
+{{define "heading"}}
+{{- if eq .Step "logout"}}{{.L.T "page/sign_out"}}
+{{- else if .App}}{{.L.T "page/title" "app" .App}}
+{{- else}}ward{{end}}
+{{- end}}

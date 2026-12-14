@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 	"uuid"
 
 	"github.com/luminyra/seal"
@@ -17,12 +18,12 @@ import (
 // with the same issuer and keys signed.
 type Verifier struct {
 	issuer string
-	keys   *seal.KeyRing
+	keys   Keys
 	clock  clock.Clock
 }
 
-// NewVerifier accepts the tokens of issuer signed with any key of the ring.
-func NewVerifier(issuer string, keys *seal.KeyRing, clk clock.Clock) *Verifier {
+// NewVerifier accepts the tokens of issuer signed with any of the keys.
+func NewVerifier(issuer string, keys Keys, clk clock.Clock) *Verifier {
 	return &Verifier{issuer: issuer, keys: keys, clock: clk}
 }
 
@@ -30,11 +31,18 @@ func (v *Verifier) Verify(ctx context.Context, token string) (session.Identity, 
 	// A token's audience is its app, which differs from token to token. It
 	// is read first and then verified with the rest.
 	audience, ok := unverifiedAudience(token)
-	if !ok {
+	// The type RFC 9068 gives access tokens.
+	if !ok || headerType(token) != "at+jwt" {
 		return session.Identity{}, session.ErrInvalidAccessToken
 	}
+	return v.identity(ctx, token, audience, v.keys.Access, 0)
+}
+
+// identity verifies the token of the audience with the keys, and reads whom it
+// is of.
+func (v *Verifier) identity(ctx context.Context, token, audience string, keys *seal.KeyRing, leeway time.Duration) (session.Identity, error) {
 	verifier, err := seal.NewVerifier(seal.VerifierConfig{
-		Issuer: v.issuer, Audience: []string{audience}, Keys: v.keys, Now: v.clock.Now,
+		Issuer: v.issuer, Audience: []string{audience}, Keys: keys, Now: v.clock.Now, Leeway: leeway,
 	})
 	if err != nil {
 		return session.Identity{}, err
@@ -53,6 +61,34 @@ func (v *Verifier) Verify(ctx context.Context, token string) (session.Identity, 
 		return session.Identity{}, session.ErrInvalidAccessToken
 	}
 	return session.Identity{AppID: appID, UserID: userID, SessionID: sessionID}, nil
+}
+
+// Hint reads an ID token that ward signed, which may have expired up to
+// lifetime ago, as an app sends to say whom it signed in. It fails with
+// session.ErrInvalidAccessToken.
+func (v *Verifier) Hint(ctx context.Context, token string, lifetime time.Duration) (session.Identity, error) {
+	audience, ok := unverifiedAudience(token)
+	if !ok {
+		return session.Identity{}, session.ErrInvalidAccessToken
+	}
+	return v.identity(ctx, token, audience, v.keys.ID, lifetime)
+}
+
+// headerType returns the typ of the token's header, which its signature
+// covers.
+func headerType(token string) string {
+	encoded, _, _ := strings.Cut(token, ".")
+	header, err := base64.RawURLEncoding.DecodeString(encoded)
+	if err != nil {
+		return ""
+	}
+	var fields struct {
+		Type string `json:"typ"`
+	}
+	if json.Unmarshal(header, &fields) != nil {
+		return ""
+	}
+	return fields.Type
 }
 
 // unverifiedAudience returns the single audience that token claims.

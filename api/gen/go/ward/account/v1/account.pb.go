@@ -1313,7 +1313,10 @@ type Session struct {
 	// The providers it has a push token of, such as apns and apns_voip.
 	PushProviders []string `protobuf:"bytes,9,rep,name=push_providers,json=pushProviders,proto3" json:"push_providers,omitempty"`
 	// The app it was started in.
-	AppId         string `protobuf:"bytes,10,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	AppId string `protobuf:"bytes,10,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	// True for a browser's sign-on at ward's login page: ending it ends the
+	// sessions that apps started from it.
+	SingleSignOn  bool `protobuf:"varint,11,opt,name=single_sign_on,json=singleSignOn,proto3" json:"single_sign_on,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1416,6 +1419,13 @@ func (x *Session) GetAppId() string {
 		return x.AppId
 	}
 	return ""
+}
+
+func (x *Session) GetSingleSignOn() bool {
+	if x != nil {
+		return x.SingleSignOn
+	}
+	return false
 }
 
 type ListEventsRequest struct {
@@ -1927,7 +1937,7 @@ const file_ward_account_v1_account_proto_rawDesc = "" +
 	"\n" +
 	"passkey_id\x18\x01 \x01(\tR\tpasskeyId\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\"\x17\n" +
-	"\x15DeletePasskeyResponse\"\xab\x03\n" +
+	"\x15DeletePasskeyResponse\"\xd1\x03\n" +
 	"\aSession\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12;\n" +
@@ -1944,7 +1954,8 @@ const file_ward_account_v1_account_proto_rawDesc = "" +
 	"\x06device\x18\b \x01(\v2\x17.ward.session.v1.DeviceR\x06device\x12%\n" +
 	"\x0epush_providers\x18\t \x03(\tR\rpushProviders\x12\x15\n" +
 	"\x06app_id\x18\n" +
-	" \x01(\tR\x05appId\"O\n" +
+	" \x01(\tR\x05appId\x12$\n" +
+	"\x0esingle_sign_on\x18\v \x01(\bR\fsingleSignOn\"O\n" +
 	"\x11ListEventsRequest\x12\x1b\n" +
 	"\tpage_size\x18\x01 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +

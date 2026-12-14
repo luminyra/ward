@@ -58,8 +58,21 @@ func (s *Service) OpenSessions(ctx context.Context, who session.Identity) ([]*se
 // session.ErrNotFound.
 func (s *Service) Revoke(ctx context.Context, who session.Identity, id uuid.UUID) error {
 	return s.Tx.Tx(ctx, func(ctx context.Context) error {
-		if _, err := s.Sessions.End(ctx, who.UserID, id, s.Clock.Now(), session.Revoked); err != nil {
+		// A code being traded starts its session under this lock, which a
+		// sign-on being revoked must not miss.
+		if err := s.lockUser(ctx, who.UserID); err != nil {
 			return err
+		}
+		now := s.Clock.Now()
+		ended, err := s.Sessions.End(ctx, who.UserID, id, now, session.Revoked)
+		if err != nil {
+			return err
+		}
+		// Signing a browser out of ward signs it out of what it signed in to.
+		if ended.IsSignOn() {
+			if _, err := s.Sessions.EndSignOn(ctx, who.UserID, id, now, session.Revoked); err != nil {
+				return err
+			}
 		}
 		return s.record(ctx, who.UserID, activity.SessionRevoked)
 	})
@@ -68,6 +81,9 @@ func (s *Service) Revoke(ctx context.Context, who session.Identity, id uuid.UUID
 // RevokeAll signs every device of the user out.
 func (s *Service) RevokeAll(ctx context.Context, who session.Identity) error {
 	return s.Tx.Tx(ctx, func(ctx context.Context) error {
+		if err := s.lockUser(ctx, who.UserID); err != nil {
+			return err
+		}
 		// Sign-ins waiting for a second factor are on their way in too.
 		if err := s.Pending.DeleteAllOfUser(ctx, who.UserID); err != nil {
 			return err

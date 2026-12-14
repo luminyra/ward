@@ -305,6 +305,7 @@ func (s *AccountServer) ListSessions(ctx context.Context, _ *accountv1.ListSessi
 			Device:        deviceToProto(o.Device()),
 			PushProviders: providers[o.ID()],
 			AppId:         o.AppID().String(),
+			SingleSignOn:  o.IsSignOn(),
 		}
 	}
 	return resp, nil

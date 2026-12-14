@@ -3,6 +3,7 @@ package jwt
 import (
 	"encoding/base64"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,20 @@ import (
 	"github.com/luminyra/ward/pkg/clock"
 )
 
+// keysOf makes Keys whose access tokens ring signs.
+func keysOf(t *testing.T, ring *seal.KeyRing) Keys {
+	t.Helper()
+	key, err := seal.GenerateKey("ES256")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err := seal.NewKeyRing(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Keys{Access: ring, ID: ids}
+}
+
 func TestIssuer(t *testing.T) {
 	key, err := seal.GenerateKey("EdDSA")
 	if err != nil {
@@ -24,7 +39,7 @@ func TestIssuer(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	issuer, err := NewIssuer("https://auth.example.test", ring, 15*time.Minute, clock.Fixed(now))
+	issuer, err := NewIssuer("https://auth.example.test", keysOf(t, ring), 15*time.Minute, clock.Fixed(now))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +79,7 @@ func TestIssuer(t *testing.T) {
 	if got, err := verifier.Verify(t.Context(), bare); err != nil || got.Raw["device_id"] != nil || got.Raw["platform"] != nil {
 		t.Fatalf("got %+v, %v", got, err)
 	}
-	if _, err := NewIssuer("", ring, time.Minute, clock.Fixed(now)); err == nil {
+	if _, err := NewIssuer("", keysOf(t, ring), time.Minute, clock.Fixed(now)); err == nil {
 		t.Fatal("an empty issuer was accepted")
 	}
 }
@@ -80,7 +95,7 @@ func TestVerifier(t *testing.T) {
 	}
 	now := time.Now().UTC()
 	const name = "https://auth.example.test"
-	issuer, err := NewIssuer(name, ring, 15*time.Minute, clock.Fixed(now))
+	issuer, err := NewIssuer(name, keysOf(t, ring), 15*time.Minute, clock.Fixed(now))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +104,7 @@ func TestVerifier(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	verifier := NewVerifier(name, ring, clock.Fixed(now))
+	verifier := NewVerifier(name, keysOf(t, ring), clock.Fixed(now))
 	got, err := verifier.Verify(t.Context(), signed)
 	want := session.Identity{AppID: claims.AppID, UserID: claims.UserID, SessionID: claims.SessionID}
 	if err != nil || got != want {
@@ -103,7 +118,7 @@ func TestVerifier(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	foreign, _ := NewIssuer(name, foreignRing, 15*time.Minute, clock.Fixed(now))
+	foreign, _ := NewIssuer(name, keysOf(t, foreignRing), 15*time.Minute, clock.Fixed(now))
 	forged, _, _ := foreign.Issue(t.Context(), claims)
 	for label, token := range map[string]string{
 		"not a JWT":          "a.b",
@@ -119,10 +134,96 @@ func TestVerifier(t *testing.T) {
 			t.Errorf("%s: got %v, want ErrInvalidAccessToken", label, err)
 		}
 	}
-	if _, err := NewVerifier("https://elsewhere.test", ring, clock.Fixed(now)).Verify(t.Context(), signed); !errors.Is(err, session.ErrInvalidAccessToken) {
+	if _, err := NewVerifier("https://elsewhere.test", keysOf(t, ring), clock.Fixed(now)).Verify(t.Context(), signed); !errors.Is(err, session.ErrInvalidAccessToken) {
 		t.Errorf("another issuer: %v", err)
 	}
-	if _, err := NewVerifier(name, ring, clock.Fixed(now.Add(time.Hour))).Verify(t.Context(), signed); !errors.Is(err, session.ErrInvalidAccessToken) {
+	if _, err := NewVerifier(name, keysOf(t, ring), clock.Fixed(now.Add(time.Hour))).Verify(t.Context(), signed); !errors.Is(err, session.ErrInvalidAccessToken) {
 		t.Errorf("expired: %v", err)
+	}
+}
+
+// An ID token is for the app to read: ward takes it back only to hear whom to
+// sign out.
+func TestIDToken(t *testing.T) {
+	key, err := seal.GenerateKey("EdDSA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ring, err := seal.NewKeyRing(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	const name = "https://auth.example.test"
+	keys := keysOf(t, ring)
+	issuer, err := NewIssuer(name, keys, 15*time.Minute, clock.Fixed(now))
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims := sessions.IDToken{
+		AppID: uuid.NewV7(), UserID: uuid.NewV7(), SessionID: uuid.NewV7(), Nonce: "n", AuthTime: now.Add(-time.Hour),
+		Email: "ada@example.test", Username: "ada", DisplayName: "Ada", Phone: "+8613800138000", PhoneVerified: true,
+	}
+	signed, err := issuer.IssueID(t.Context(), claims)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader, err := seal.NewVerifier(seal.VerifierConfig{
+		Issuer: name, Audience: []string{claims.AppID.String()}, Keys: keys.ID, Now: func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := reader.Verify(t.Context(), signed)
+	if err != nil || got.Subject != claims.UserID.String() {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	for claim, want := range map[string]string{
+		"nonce": `"n"`, "preferred_username": `"ada"`, "name": `"Ada"`, "email": `"ada@example.test"`, "email_verified": "false",
+		"phone_number": `"+8613800138000"`, "phone_number_verified": "true", "sid": `"` + claims.SessionID.String() + `"`,
+		"auth_time": strconv.FormatInt(claims.AuthTime.Unix(), 10),
+	} {
+		if string(got.Raw[claim]) != want {
+			t.Errorf("%s: %s, want %s", claim, got.Raw[claim], want)
+		}
+	}
+
+	// A verifier of access tokens that checks no type takes no ID token, its
+	// keys being others.
+	ofAPI, err := seal.NewVerifier(seal.VerifierConfig{
+		Issuer: name, Audience: []string{claims.AppID.String()}, Keys: ring, Now: func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ofAPI.Verify(t.Context(), signed); !errors.Is(err, seal.ErrUnauthenticated) {
+		t.Errorf("an ID token by the access keys: %v", err)
+	}
+
+	verifier := NewVerifier(name, keys, clock.Fixed(now))
+	if _, err := verifier.Verify(t.Context(), signed); !errors.Is(err, session.ErrInvalidAccessToken) {
+		t.Errorf("an ID token as access token: %v", err)
+	}
+	later := NewVerifier(name, keys, clock.Fixed(now.Add(time.Hour)))
+	who, err := later.Hint(t.Context(), signed, 2*time.Hour)
+	if err != nil || who != (session.Identity{AppID: claims.AppID, UserID: claims.UserID, SessionID: claims.SessionID}) {
+		t.Errorf("an expired hint: %+v %v", who, err)
+	}
+	access, _, err := issuer.Issue(t.Context(), sessions.AccessToken{AppID: claims.AppID, UserID: claims.UserID, SessionID: claims.SessionID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for label, refused := range map[string]func() error{
+		"an access token": func() error { _, err := later.Hint(t.Context(), access, time.Hour); return err },
+		"too old":         func() error { _, err := later.Hint(t.Context(), signed, time.Minute); return err },
+		"not a JWT":       func() error { _, err := later.Hint(t.Context(), "x", time.Hour); return err },
+		"another issuer": func() error {
+			_, err := NewVerifier("https://elsewhere.test", keys, clock.Fixed(now)).Hint(t.Context(), signed, time.Hour)
+			return err
+		},
+	} {
+		if err := refused(); !errors.Is(err, session.ErrInvalidAccessToken) {
+			t.Errorf("%s: %v", label, err)
+		}
 	}
 }

@@ -38,6 +38,12 @@ type Repository interface {
 	// Open at now but keep, which may be zero to keep none, and returns
 	// them.
 	EndAllOfUser(ctx context.Context, userID, keep uuid.UUID, now time.Time, reason EndReason) ([]*Session, error)
+	// MoveSignOn makes the user's sessions that were started from the sign-on
+	// from count as started from to.
+	MoveSignOn(ctx context.Context, userID, from, to uuid.UUID) error
+	// EndSignOn ends for the reason the user's sign-on and every session
+	// started from it that is Open at now, and returns them.
+	EndSignOn(ctx context.Context, userID, signOnID uuid.UUID, now time.Time, reason EndReason) ([]*Session, error)
 	// EndAllOfDeleted ends every session not yet ended of a user who is
 	// about to be deleted, and returns them: those Open at now as
 	// UserDeleted, and those whose refresh token expired before it as

@@ -66,5 +66,22 @@
   "ward.luminyra.dev/PASSKEY_LIMIT": "The account has as many passkeys as it may.",
   "veto/NEEDS_RP_ID": "need an rp_id",
   "veto/INVALID_RP_ID": "must be a domain such as example.com, without a scheme, port or path",
-  "veto/INVALID_PASSKEY_ORIGIN": "must be an origin on the rp_id domain, or android:apk-key-hash:…"
+  "veto/INVALID_PASSKEY_ORIGIN": "must be an origin on the rp_id domain, or android:apk-key-hash:…",
+  "page/title": "Sign in to {app}",
+  "page/sign_in": "Sign in",
+  "page/identifier": "Email, username or phone number",
+  "page/password": "Password",
+  "page/send_code": "Send me a code",
+  "page/code": "Code",
+  "page/code_sent": "If {identifier} can sign in this way, a code is on its way.",
+  "page/factor": "Enter the code from your authenticator app, or a recovery code.",
+  "page/passkey": "Sign in with a passkey",
+  "page/passkey_failed": "The passkey sign-in did not finish.",
+  "page/back": "Start again",
+  "page/logout_confirm": "Sign out here and in the apps you signed in to from this browser?",
+  "page/sign_out": "Sign out",
+  "page/signed_out": "You are signed out.",
+  "page/invalid_request": "This link is not valid. Go back to the app and try again.",
+  "page/failed": "Something went wrong. Try again later.",
+  "veto/INVALID_REDIRECT_URI": "must be an https URL, http on a loopback address, or a scheme such as com.example.app:/callback, without a fragment"
 }

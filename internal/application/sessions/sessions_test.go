@@ -170,6 +170,26 @@ func (r *repo) End(ctx context.Context, userID, id uuid.UUID, now time.Time, rea
 	return s, nil
 }
 
+func (r *repo) MoveSignOn(_ context.Context, userID, from, to uuid.UUID) error {
+	for _, s := range r.all() {
+		if s.UserID() == userID && s.SignOnID() == from {
+			s.StartFrom(to)
+		}
+	}
+	return nil
+}
+
+func (r *repo) EndSignOn(_ context.Context, userID, signOnID uuid.UUID, now time.Time, reason session.EndReason) ([]*session.Session, error) {
+	var ended []*session.Session
+	for _, s := range r.all() {
+		if s.UserID() == userID && (s.ID() == signOnID || s.SignOnID() == signOnID) && s.Open(now) {
+			s.End(now, reason)
+			ended = append(ended, s)
+		}
+	}
+	return ended, nil
+}
+
 func (r *repo) EndAllOfUser(_ context.Context, userID, keep uuid.UUID, now time.Time, reason session.EndReason) ([]*session.Session, error) {
 	var ended []*session.Session
 	for _, s := range r.all() {

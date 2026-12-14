@@ -1,0 +1,193 @@
+package oidc
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+	"uuid"
+
+	"github.com/luminyra/ward/internal/application/sessions"
+	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/oauth"
+	"github.com/luminyra/ward/internal/domain/session"
+)
+
+// maxParameter bounds the state and nonce, which ward keeps or carries.
+const maxParameter = 2048
+
+// request is an authorization request that may be answered at its redirect
+// URI.
+type request struct {
+	app         *app.App
+	query       url.Values
+	redirectURI string
+	state       string
+	nonce       string
+	challenge   string
+	scopes      []string
+	prompt      []string
+	// maxAge is how long ago the user may have signed on, or negative for
+	// any time.
+	maxAge time.Duration
+	// subject is the user the app expects, or zero for any.
+	subject uuid.UUID
+}
+
+// refusal is why an authorization request is not granted, as RFC 6749 section
+// 4.1.2.1 names it.
+type refusal struct{ code, description string }
+
+// parse reads an authorization request. It returns nil for one that names no
+// app with that redirect URI, which must not be sent anywhere; any other
+// fault comes as a refusal to send back to the app.
+func (p *Provider) parse(ctx context.Context, q url.Values) (*request, *refusal, error) {
+	a, err := p.client(ctx, q.Get("client_id"))
+	if err != nil || a == nil {
+		return nil, nil, err
+	}
+	r := &request{
+		app: a, query: q, redirectURI: q.Get("redirect_uri"), state: q.Get("state"), nonce: q.Get("nonce"),
+		challenge: q.Get("code_challenge"), scopes: oauth.ParseScopes(q.Get("scope")), prompt: strings.Fields(q.Get("prompt")),
+		maxAge: -1,
+	}
+	if !single(q) || !a.AllowsRedirect(r.redirectURI) {
+		return nil, nil, nil
+	}
+	if !plain(r.state) || !plain(r.nonce) {
+		r.state = ""
+		return r, &refusal{"invalid_request", "state and nonce may have 2048 printable characters."}, nil
+	}
+	switch {
+	case q.Has("request"):
+		return r, &refusal{"request_not_supported", "Request objects are not supported."}, nil
+	case q.Has("request_uri"):
+		return r, &refusal{"request_uri_not_supported", "Request objects are not supported."}, nil
+	case q.Get("response_type") != "code":
+		return r, &refusal{"unsupported_response_type", "response_type must be code."}, nil
+	case q.Has("response_mode") && q.Get("response_mode") != "query":
+		return r, &refusal{"invalid_request", "response_mode must be query."}, nil
+	case q.Get("code_challenge_method") != "S256" || !oauth.ValidChallenge(r.challenge):
+		return r, &refusal{"invalid_request", "PKCE with an S256 code_challenge is required."}, nil
+	case len(r.prompt) > 1 && slices.Contains(r.prompt, "none"):
+		return r, &refusal{"invalid_request", "prompt=none must be alone."}, nil
+	}
+	if q.Has("max_age") {
+		seconds, err := strconv.ParseUint(q.Get("max_age"), 10, 31)
+		if err != nil {
+			return r, &refusal{"invalid_request", "max_age must be a number of seconds."}, nil //nolint:nilerr // the app's fault, not ward's
+		}
+		r.maxAge = time.Duration(seconds) * time.Second
+	}
+	if hint := q.Get("id_token_hint"); hint != "" {
+		who, err := p.Hints.Hint(ctx, hint, p.Lifetime)
+		if errors.Is(err, session.ErrInvalidAccessToken) || err == nil && who.AppID != a.ID() {
+			return r, &refusal{"invalid_request", "id_token_hint is not an ID token of this app's."}, nil
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		r.subject = who.UserID
+	}
+	return r, nil, nil
+}
+
+// plain reports whether s is short enough, and text that can be stored.
+func plain(s string) bool {
+	return len(s) <= maxParameter && utf8.ValidString(s) && !strings.ContainsFunc(s, unicode.IsControl)
+}
+
+// reply sends the browser back to the app with the parameters.
+func (p *Provider) reply(w http.ResponseWriter, req *request, params url.Values) {
+	if req.state != "" {
+		params.Set("state", req.state)
+	}
+	params.Set("iss", p.Issuer)
+	separator := "?"
+	if strings.Contains(req.redirectURI, "?") {
+		separator = "&"
+	}
+	w.Header().Set("Location", req.redirectURI+separator+params.Encode())
+	w.WriteHeader(http.StatusSeeOther)
+}
+
+func (p *Provider) refuse(w http.ResponseWriter, req *request, r refusal) {
+	p.reply(w, req, url.Values{"error": {r.code}, "error_description": {r.description}})
+}
+
+// seeOther redirects to a URL of ward's, which may carry the request on.
+func seeOther(w http.ResponseWriter, location string) {
+	w.Header().Set("Location", location)
+	w.WriteHeader(http.StatusSeeOther)
+}
+
+// authorize grants a signed-on browser's app a code, and sends any other
+// browser to the login page first.
+func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost {
+		// Another site's post carries no Lax cookie; the same request as a
+		// navigation does.
+		if err := parseForm(w, r); err != nil {
+			p.errorPage(w, r, http.StatusBadRequest, "page/invalid_request")
+			return
+		}
+		seeOther(w, p.issuer+authorizePath+"?"+r.PostForm.Encode())
+		return
+	}
+	req, refused, err := p.parse(r.Context(), r.URL.Query())
+	switch {
+	case err != nil:
+		p.failPage(w, r, err)
+		return
+	case req == nil:
+		p.errorPage(w, r, http.StatusBadRequest, "page/invalid_request")
+		return
+	case refused != nil:
+		p.refuse(w, req, *refused)
+		return
+	}
+	token := p.signOnToken(r, req.app)
+	signOn, err := p.SignIns.SignOn(r.Context(), req.app, token)
+	if err != nil && !errors.Is(err, session.ErrInvalidToken) {
+		p.failPage(w, r, err)
+		return
+	}
+	switch {
+	case signOn == nil || slices.Contains(req.prompt, "login") || slices.Contains(req.prompt, "select_account") ||
+		req.maxAge >= 0 && p.Clock.Now().Sub(signOn.CreatedAt()) > req.maxAge ||
+		req.subject != (uuid.UUID{}) && req.subject != signOn.UserID():
+		if slices.Contains(req.prompt, "none") {
+			p.refuse(w, req, refusal{"login_required", "The user is not signed in."})
+			return
+		}
+		seeOther(w, p.issuer+loginPath+"?"+req.query.Encode())
+	default:
+		code, err := p.SignIns.Authorize(r.Context(), signOn, sessions.Authorization{
+			AppID: req.app.ID(), RedirectURI: req.redirectURI, Challenge: req.challenge, Nonce: req.nonce, Scopes: req.scopes,
+		})
+		if err != nil {
+			p.failPage(w, r, err)
+			return
+		}
+		p.reply(w, req, url.Values{"code": {code}})
+	}
+}
+
+// signedIn returns the authorization request to make again once the browser
+// has signed on, which has then done what prompt, max_age and a hint of
+// another user ask.
+func (p *Provider) signedIn(req *request) string {
+	q := url.Values{}
+	for key, values := range req.query {
+		if key != "prompt" && key != "max_age" && key != "id_token_hint" {
+			q[key] = values
+		}
+	}
+	return p.issuer + authorizePath + "?" + q.Encode()
+}

@@ -394,6 +394,9 @@ message Session {
   repeated string push_providers = 9;
   // The app it was started in.
   string app_id = 10;
+  // True for a browser's sign-on at ward's login page: ending it ends the
+  // sessions that apps started from it.
+  bool single_sign_on = 11;
 }
 
 message ListEventsRequest {

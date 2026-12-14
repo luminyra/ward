@@ -14,7 +14,7 @@ import (
 	"github.com/luminyra/obs/oteldove"
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/resil"
-	"github.com/luminyra/seal"
+	"github.com/luminyra/ward/internal/adapter/jwt"
 	"github.com/luminyra/ward/internal/adapter/mail"
 	"github.com/luminyra/ward/internal/adapter/password"
 	"github.com/luminyra/ward/internal/adapter/persistence"
@@ -88,8 +88,8 @@ func registerAdapters(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (*resil.SQLCounterStore, error) {
 		return resil.NewSQLCounterStore(c.Need[*cask.DB]().Pool(), "rate_limits")
 	})
-	c.Provide(func(c *ioc.Container) (*seal.KeyRing, error) {
-		return seal.ParseKeyRing([]byte(c.Need[Config]().Tokens.SigningKeys))
+	c.Provide(func(c *ioc.Container) (jwt.Keys, error) {
+		return jwt.ParseKeys([]byte(c.Need[Config]().Tokens.SigningKeys))
 	})
 	c.Provide(func(*ioc.Container) (*password.Argon2Hasher, error) {
 		return password.NewArgon2Hasher(), nil
@@ -105,6 +105,7 @@ func registerAdapters(c *ioc.Container) {
 	repository(c, persistence.NewAppRepository)
 	repository(c, persistence.NewPendingRepository)
 	repository(c, persistence.NewPasskeyRepository)
+	repository(c, persistence.NewCodeRepository)
 	repository(c, persistence.NewPasskeyChallengeRepository)
 	repository(c, persistence.NewChallengeRepository)
 	repository(c, persistence.NewSessionRepository)

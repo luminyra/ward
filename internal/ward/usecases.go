@@ -7,7 +7,6 @@ import (
 	"github.com/luminyra/hail"
 	"github.com/luminyra/ioc"
 	"github.com/luminyra/resil"
-	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/adapter/appcache"
 	"github.com/luminyra/ward/internal/adapter/breach"
 	"github.com/luminyra/ward/internal/adapter/jwt"
@@ -20,6 +19,7 @@ import (
 	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/session"
+	"github.com/luminyra/ward/internal/port/oidc"
 	"github.com/luminyra/ward/pkg/clock"
 )
 
@@ -77,25 +77,32 @@ func registerUseCases(c *ioc.Container) {
 	})
 	c.Provide(func(c *ioc.Container) (*sessions.Service, error) {
 		cfg, clk := c.Need[Config](), c.Need[clock.Clock]()
-		issuer, err := jwt.NewIssuer(cfg.Issuer, c.Need[*seal.KeyRing](), cfg.Tokens.AccessTTL, clk)
+		issuer, err := jwt.NewIssuer(cfg.Issuer, c.Need[jwt.Keys](), cfg.Tokens.AccessTTL, clk)
+		if err != nil {
+			return nil, err
+		}
+		origin, err := oidc.Origin(cfg.Issuer)
 		if err != nil {
 			return nil, err
 		}
 		return &sessions.Service{
-			Users:    c.Need[*webhook.Users](),
-			Apps:     c.Need[*persistence.AppRepository](),
-			Sessions: c.Need[*webhook.Sessions](),
-			Pushes:   c.Need[*persistence.PushRepository](),
-			Hasher:   c.Need[*password.Argon2Hasher](),
-			Issuer:   issuer,
-			Verifier: jwt.NewVerifier(cfg.Issuer, c.Need[*seal.KeyRing](), clk),
-			Events:   c.Need[*persistence.EventRepository](),
-			Codes:    c.Need[*codes.Service](),
-			Links:    c.Need[*persistence.LinkTokenRepository](),
-			Throttle: c.Need[limits]().login,
-			Factors:  c.Need[*persistence.FactorRepository](),
-			Pending:  c.Need[*persistence.PendingRepository](),
-			Guesses:  c.Need[limits]().factors,
+			Users:     c.Need[*webhook.Users](),
+			Apps:      c.Need[*persistence.AppRepository](),
+			Sessions:  c.Need[*webhook.Sessions](),
+			Pushes:    c.Need[*persistence.PushRepository](),
+			Hasher:    c.Need[*password.Argon2Hasher](),
+			Issuer:    issuer,
+			IDs:       issuer,
+			Verifier:  jwt.NewVerifier(cfg.Issuer, c.Need[jwt.Keys](), clk),
+			AuthCodes: c.Need[*persistence.CodeRepository](),
+			Origin:    origin,
+			Events:    c.Need[*persistence.EventRepository](),
+			Codes:     c.Need[*codes.Service](),
+			Links:     c.Need[*persistence.LinkTokenRepository](),
+			Throttle:  c.Need[limits]().login,
+			Factors:   c.Need[*persistence.FactorRepository](),
+			Pending:   c.Need[*persistence.PendingRepository](),
+			Guesses:   c.Need[limits]().factors,
 
 			Passkeys:          c.Need[*persistence.PasskeyRepository](),
 			PasskeyChallenges: c.Need[*persistence.PasskeyChallengeRepository](),

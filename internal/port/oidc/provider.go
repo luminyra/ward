@@ -1,0 +1,317 @@
+// Package oidc makes ward an OpenID Provider: the OAuth 2.1 authorization
+// code flow with PKCE, and the login page where a browser signs on once for
+// the apps of a pool.
+package oidc
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+	"uuid"
+
+	"github.com/luminyra/glot"
+	"github.com/luminyra/ward/internal/application/codes"
+	"github.com/luminyra/ward/internal/application/sessions"
+	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/oauth"
+	"github.com/luminyra/ward/internal/domain/passkey"
+	"github.com/luminyra/ward/internal/domain/session"
+	"github.com/luminyra/ward/internal/domain/user"
+	"github.com/luminyra/ward/internal/port/rpc"
+	"github.com/luminyra/ward/pkg/clock"
+)
+
+// The paths of the provider's endpoints, below the issuer.
+const (
+	discoveryPath = "/.well-known/openid-configuration"
+	jwksPath      = "/oauth2/jwks.json"
+	authorizePath = "/oauth2/authorize"
+	tokenPath     = "/oauth2/token"
+	userInfoPath  = "/oauth2/userinfo"
+	revokePath    = "/oauth2/revoke"
+	logoutPath    = "/oauth2/logout"
+	loginPath     = "/oauth2/login"
+)
+
+// maxForm bounds the body of a form post.
+const maxForm = 64 << 10
+
+// Apps finds the apps that are the provider's clients; apps.Directory
+// implements it.
+type Apps interface {
+	// App fails with app.ErrNotFound for an unknown app.
+	App(ctx context.Context, id uuid.UUID) (*app.App, error)
+	BySecretKey(ctx context.Context, secret string) (*app.App, error)
+	OriginAllowed(ctx context.Context, appID uuid.UUID, origin string) (bool, error)
+}
+
+// SignIns are the use cases of signing in; see sessions.Service.
+type SignIns interface {
+	Login(ctx context.Context, c sessions.Credentials) (sessions.Tokens, error)
+	SendCode(ctx context.Context, appID uuid.UUID, identifier string) (codes.Sent, error)
+	SignInWithCode(ctx context.Context, c sessions.CodeCredentials) (sessions.Tokens, error)
+	VerifyFactor(ctx context.Context, c sessions.FactorCredentials) (sessions.Tokens, error)
+	BeginPasskey(ctx context.Context, appID uuid.UUID) (passkey.Request, error)
+	SignInWithPasskey(ctx context.Context, c sessions.PasskeyCredentials) (sessions.Tokens, error)
+	SignOn(ctx context.Context, a *app.App, token string) (*session.Session, error)
+	FindSignOn(ctx context.Context, a *app.App, token string) (*session.Session, error)
+	ReplaceSignOn(ctx context.Context, a *app.App, previous, token string) (*session.Session, error)
+	SignOut(ctx context.Context, a *app.App, token string) error
+	SignOutOf(ctx context.Context, userID, sessionID uuid.UUID) error
+	Authorize(ctx context.Context, signOn *session.Session, a sessions.Authorization) (string, error)
+	Exchange(ctx context.Context, c sessions.CodeExchange) (sessions.Granted, error)
+	Refresh(ctx context.Context, appID uuid.UUID, refreshToken string) (sessions.Tokens, error)
+	Logout(ctx context.Context, appID uuid.UUID, refreshToken string) error
+	UserOf(ctx context.Context, accessToken string) (*user.User, uuid.UUID, error)
+}
+
+// Hints reads the ID tokens apps send back to say whom they mean.
+type Hints interface {
+	// Hint fails with session.ErrInvalidAccessToken for a token that is not
+	// an ID token of ward's, or that expired more than lifetime ago.
+	Hint(ctx context.Context, token string, lifetime time.Duration) (session.Identity, error)
+}
+
+// Config is what a Provider is made of. Every field is required.
+type Config struct {
+	// Issuer is ward's public URL.
+	Issuer  string
+	Apps    Apps
+	SignIns SignIns
+	Hints   Hints
+	// PublicKeys is the JWK Set of every key ward signs with.
+	PublicKeys []byte
+	// Lifetime is how long sessions last at most.
+	Lifetime time.Duration
+	Messages *glot.Bundle
+	// Clients limits the requests of one address.
+	Clients rpc.Limiter
+	Clock   clock.Clock
+	Logger  *slog.Logger
+}
+
+// Provider serves the endpoints of an OpenID Provider.
+type Provider struct {
+	Config
+	// issuer has no trailing slash, and origin is its scheme and host.
+	issuer, origin string
+}
+
+// New makes a provider.
+func New(c Config) (*Provider, error) {
+	origin, err := Origin(c.Issuer)
+	if err != nil {
+		return nil, err
+	}
+	return &Provider{Config: c, issuer: strings.TrimSuffix(c.Issuer, "/"), origin: origin}, nil
+}
+
+// Origin returns the origin of ward's public URL as browsers write it, which
+// is where its login page is.
+func Origin(issuer string) (string, error) {
+	u, err := url.Parse(issuer)
+	if err != nil {
+		return "", err
+	}
+	origin := strings.ToLower(u.Scheme + "://" + u.Host)
+	if parsed, err := app.ParseOrigin(origin); err == nil {
+		origin = string(parsed)
+	}
+	return origin, nil
+}
+
+// Handlers returns the routes of the provider.
+func (p *Provider) Handlers() map[string]http.Handler {
+	// What browsers and anyone ask counts against their address. An app's
+	// calls are counted once it is known who makes them.
+	browsers := map[string]http.HandlerFunc{
+		"GET " + discoveryPath:  p.discovery,
+		"GET " + jwksPath:       p.jwks,
+		"GET " + authorizePath:  p.authorize,
+		"POST " + authorizePath: p.authorize,
+		"GET " + loginPath:      p.loginPage,
+		"POST " + loginPath:     p.login,
+		"GET " + logoutPath:     p.logout,
+		"POST " + logoutPath:    p.logout,
+	}
+	apps := map[string]http.HandlerFunc{
+		"POST " + tokenPath:    p.token,
+		"GET " + userInfoPath:  p.userInfo,
+		"POST " + userInfoPath: p.userInfo,
+		"POST " + revokePath:   p.revoke,
+	}
+	for _, path := range []string{tokenPath, userInfoPath, revokePath} {
+		apps["OPTIONS "+path] = p.preflight
+	}
+	handlers := make(map[string]http.Handler, len(browsers)+len(apps))
+	for pattern, serve := range browsers {
+		handlers[pattern] = p.withClient(p.limited(serve))
+	}
+	for pattern, serve := range apps {
+		handlers[pattern] = p.withClient(serve)
+	}
+	return handlers
+}
+
+// withClient gives each request its client's context.
+func (p *Provider) withClient(serve http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		serve(w, r.WithContext(rpc.WithRequest(r, p.Messages))) //nolint:contextcheck // It derives from r's.
+	})
+}
+
+// limited counts each request against its client's limit.
+func (p *Provider) limited(serve http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !rpc.Allowed(r.Context(), p.Clients) {
+			tooMany(w)
+			return
+		}
+		serve(w, r)
+	}
+}
+
+// tooMany answers a request over its limit.
+func tooMany(w http.ResponseWriter) {
+	w.Header().Set("Retry-After", "60")
+	writeOAuthError(w, http.StatusTooManyRequests, "temporarily_unavailable", "Too many requests. Try again later.")
+}
+
+func (p *Provider) discovery(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"issuer":                                     p.Issuer,
+		"authorization_endpoint":                     p.issuer + authorizePath,
+		"token_endpoint":                             p.issuer + tokenPath,
+		"userinfo_endpoint":                          p.issuer + userInfoPath,
+		"revocation_endpoint":                        p.issuer + revokePath,
+		"end_session_endpoint":                       p.issuer + logoutPath,
+		"jwks_uri":                                   p.issuer + jwksPath,
+		"response_types_supported":                   []string{"code"},
+		"response_modes_supported":                   []string{"query"},
+		"grant_types_supported":                      []string{"authorization_code", "refresh_token"},
+		"subject_types_supported":                    []string{"public"},
+		"id_token_signing_alg_values_supported":      []string{"ES256"},
+		"scopes_supported":                           oauth.Scopes,
+		"token_endpoint_auth_methods_supported":      []string{"none", "client_secret_basic", "client_secret_post"},
+		"revocation_endpoint_auth_methods_supported": []string{"none", "client_secret_basic", "client_secret_post"},
+		"code_challenge_methods_supported":           []string{"S256"},
+		"claims_supported": []string{
+			"sub", "iss", "aud", "exp", "iat", "auth_time", "nonce", "sid", "email", "email_verified", "preferred_username", "name",
+			"phone_number", "phone_number_verified",
+		},
+		"authorization_response_iss_parameter_supported": true,
+		"request_uri_parameter_supported":                false,
+	})
+}
+
+// jwks publishes the keys that an OpenID Connect client verifies with.
+func (p *Provider) jwks(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	w.Header().Set("Content-Type", "application/jwk-set+json")
+	_, _ = w.Write(p.PublicKeys)
+}
+
+// client returns the app of the ID, or nil for one that is no app's.
+func (p *Provider) client(ctx context.Context, id string) (*app.App, error) {
+	parsed, err := uuid.Parse(id)
+	if err != nil {
+		return nil, nil //nolint:nilnil,nilerr // an ID that is none names no app
+	}
+	a, err := p.Apps.App(ctx, parsed)
+	if isNotFound(err) {
+		return nil, nil //nolint:nilnil // as is an unknown one
+	}
+	return a, err
+}
+
+func isNotFound(err error) bool { return errors.Is(err, app.ErrNotFound) }
+
+// preflight answers for a page that any app allows; the request that follows
+// is checked against the app it is for.
+func (p *Provider) preflight(w http.ResponseWriter, r *http.Request) {
+	if !p.allowOrigin(w, r, uuid.UUID{}) {
+		return
+	}
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST")
+	w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+	w.Header().Set("Access-Control-Max-Age", "600")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// allowOrigin admits a request without an Origin, or with one that the app,
+// or any app for the zero ID, allows; otherwise it answers 403. Cookies play
+// no part in these endpoints, so no credentials are allowed.
+func (p *Provider) allowOrigin(w http.ResponseWriter, r *http.Request, appID uuid.UUID) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	w.Header().Add("Vary", "Origin")
+	ok, err := p.Apps.OriginAllowed(r.Context(), appID, origin)
+	if err != nil {
+		p.fail(w, r, err)
+		return false
+	}
+	if !ok {
+		writeOAuthError(w, http.StatusForbidden, "invalid_request", "Origin not allowed.")
+		return false
+	}
+	w.Header().Set("Access-Control-Allow-Origin", origin)
+	return true
+}
+
+// fail logs an unexpected failure and answers 500.
+func (p *Provider) fail(w http.ResponseWriter, r *http.Request, err error) {
+	p.Logger.ErrorContext(r.Context(), "request failed", slog.String("path", r.URL.Path), slog.Any("error", err))
+	writeOAuthError(w, http.StatusInternalServerError, "server_error", "Something went wrong.")
+}
+
+// sameOrigin reports whether a form post came from ward's own pages: a
+// browser says where every post comes from.
+func (p *Provider) sameOrigin(r *http.Request) bool { return r.Header.Get("Origin") == p.origin }
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body) //nolint:errchkjson // The bodies are maps of plain values.
+}
+
+// writeOAuthError answers as RFC 6749 section 5.2 describes.
+func writeOAuthError(w http.ResponseWriter, status int, code, description string) {
+	writeJSON(w, status, map[string]string{"error": code, "error_description": description})
+}
+
+// bearer returns the bearer token of the request, or "".
+func bearer(r *http.Request) string {
+	scheme, token, ok := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !ok || !strings.EqualFold(scheme, "bearer") {
+		return ""
+	}
+	return token
+}
+
+// parseForm reads a form post, bounded.
+func parseForm(w http.ResponseWriter, r *http.Request) error {
+	r.Body = http.MaxBytesReader(w, r.Body, maxForm)
+	return r.ParseForm()
+}
+
+// single reports whether no parameter is given more than once, which OAuth
+// forbids.
+func single(values url.Values) bool {
+	for _, v := range values {
+		if len(v) > 1 {
+			return false
+		}
+	}
+	return true
+}

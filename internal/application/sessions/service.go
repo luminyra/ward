@@ -12,6 +12,7 @@ import (
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/challenge"
 	"github.com/luminyra/ward/internal/domain/factor"
+	"github.com/luminyra/ward/internal/domain/oauth"
 	"github.com/luminyra/ward/internal/domain/passkey"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -27,7 +28,14 @@ type Service struct {
 	Hasher   PasswordHasher
 	Issuer   AccessTokenIssuer
 	Verifier AccessTokenVerifier
-	Events   activity.Repository
+	// IDs signs the ID tokens of OpenID Connect, and Codes of authorization
+	// wait in AuthCodes to be traded.
+	IDs       IDTokenIssuer
+	AuthCodes oauth.Repository
+	// Origin is ward's own, such as https://auth.example.com, where its
+	// login page uses passkeys.
+	Origin string
+	Events activity.Repository
 	// Codes sends and checks one-time codes, and Links are the mailed links
 	// of users, voided when a password goes.
 	Codes Codes

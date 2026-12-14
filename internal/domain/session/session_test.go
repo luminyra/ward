@@ -114,3 +114,24 @@ func TestRefreshReuseGrace(t *testing.T) {
 		t.Fatal("without a grace an immediate reuse kept the session")
 	}
 }
+
+// A sign-on is kept alive by visits, and has no token to refresh.
+func TestSignOn(t *testing.T) {
+	now := time.Now()
+	p := Policy{Idle: time.Hour, Lifetime: 90 * time.Minute}
+	s, token := Start(uuid.New(), uuid.New(), uuid.New(), now, p)
+	if err := s.Visit(now, p); !errors.Is(err, ErrInvalidToken) {
+		t.Errorf("visiting an app's session: %v", err)
+	}
+	s.MakeSignOn()
+	presented := Presented{Digest: seal.HashOpaqueToken(token)}
+	if _, err := s.Refresh(s.AppID(), presented, now, p); !errors.Is(err, ErrInvalidToken) || s.EndedAt() != nil {
+		t.Errorf("refreshing a sign-on: %v", err)
+	}
+	if err := s.Visit(now.Add(50*time.Minute), p); err != nil || !s.TokenExpiresAt().Equal(now.Add(90*time.Minute)) {
+		t.Errorf("visit: %v, until %v", err, s.TokenExpiresAt())
+	}
+	if err := s.Visit(now.Add(90*time.Minute), p); !errors.Is(err, ErrInvalidToken) {
+		t.Errorf("visiting past the lifetime: %v", err)
+	}
+}

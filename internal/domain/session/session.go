@@ -59,6 +59,10 @@ type Session struct {
 	device Device
 	// endReason says why the session ended, once it has.
 	endReason EndReason
+	// signOn marks the single sign-on of a browser at ward's login page, and
+	// signOnID is the sign-on a session of an app was started from, or zero.
+	signOn   bool
+	signOnID uuid.UUID
 }
 
 // EndReason says why a session ended.
@@ -171,7 +175,8 @@ func (s *Session) issue(now time.Time, p Policy) string {
 func (s *Session) Refresh(appID uuid.UUID, presented Presented, now time.Time, p Policy) (string, error) {
 	s.rotatedAt = nil
 	switch {
-	case appID != s.appID || s.endedAt != nil:
+	// A sign-on is ward's own, not an app's to refresh.
+	case appID != s.appID || s.endedAt != nil || s.signOn:
 		return "", ErrInvalidToken
 	case presented.ReplacedAt != nil && !now.Before(presented.ReplacedAt.Add(p.ReuseGrace)):
 		s.End(now, TokenReused)
@@ -183,6 +188,37 @@ func (s *Session) Refresh(appID uuid.UUID, presented Presented, now time.Time, p
 		s.rotatedAt = &now
 	}
 	return s.issue(now, p), nil
+}
+
+// MakeSignOn makes the session, new or restored, a browser's single sign-on
+// at ward's login page: it has no access tokens, no app refreshes it, and no
+// login policy counts it. Sessions of the pool's apps are started from it.
+func (s *Session) MakeSignOn() { s.signOn = true }
+
+// IsSignOn reports whether the session is a single sign-on.
+func (s *Session) IsSignOn() bool { return s.signOn }
+
+// StartFrom records the sign-on that the session, new or restored, was
+// started from.
+func (s *Session) StartFrom(signOnID uuid.UUID) { s.signOnID = signOnID }
+
+// SignOnID is the sign-on the session was started from, or zero.
+func (s *Session) SignOnID() uuid.UUID { return s.signOnID }
+
+// Visit keeps an open sign-on alive as its browser comes back: it stays idle
+// for Policy.Idle again, within its lifetime. Its token does not change, so
+// that requests of one browser do not race for it. It fails with
+// ErrInvalidToken for a session that is no sign-on or is not Open.
+func (s *Session) Visit(now time.Time, p Policy) error {
+	if !s.signOn || !s.Open(now) {
+		return ErrInvalidToken
+	}
+	s.rotatedAt = nil
+	s.tokenExpiresAt = now.Add(p.Idle)
+	if s.tokenExpiresAt.After(s.expiresAt) {
+		s.tokenExpiresAt = s.expiresAt
+	}
+	return nil
 }
 
 // Rotated reports when the last Refresh replaced the session's current

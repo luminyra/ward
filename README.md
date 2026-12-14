@@ -4,13 +4,14 @@
 
 ward signs users in for your apps. Each app gets its own pool of end users, or shares another's so that one account signs in to both, and users sign up with an email address, a username or a phone number, and sign in with a password or a one-time code. ward verifies their addresses, resets forgotten passwords, lets signed-in users manage their accounts, and issues short-lived access tokens that your app's API checks against ward's public keys.
 
-ward is an API, not a login page. Each app builds its own sign-up and sign-in screens and calls ward over gRPC or HTTP/JSON, either from the browser or from its own backend.
+An app builds its own screens and calls ward over gRPC or HTTP/JSON, from the browser or from its own backend, or sends its users to [ward's login page](#signing-in-at-ward) as an OpenID Connect client, where one sign-in serves every app that shares their pool.
 
 - **User pools.** Each app has its own users unless you say it shares another's. An account of one pool is unknown to the others, and a token issued for one app is rejected by the rest.
 - **Email, username or phone.** An account can have one of each and signs in with any of them. Each app chooses which of them new users sign up with.
 - **Passwords or one-time codes.** An app signs users in with a password, with a six-digit code mailed or texted to them, or either. Codes need no password at all.
 - **Two-factor authentication.** Users turn on an authenticator app, and sign-ins then ask for its code, or one of the recovery codes that stand in for it.
 - **Passkeys.** Users sign in with their device's fingerprint, face or PIN, with no password to type or to steal.
+- **Single sign-on.** ward is an OpenID Provider: apps send users to its login page with the authorization code flow and PKCE, and a user signed in once is signed in to every app of the pool.
 - **Browser or backend.** A browser names its app in a header and is held to the app's allowed origins. A backend authenticates with the app's secret key.
 - **Refresh tokens that rotate.** Each refresh issues a new token. Replaying a used one ends the session, unless it was replaced within the last `tokens.refresh_reuse_grace`, 10 seconds by default, as when a response was lost or two tabs refreshed at once. Browsers keep the token in an `HttpOnly` cookie that page scripts cannot read.
 - **Standard access tokens.** RFC 9068 JWTs signed with ES256, EdDSA or RS256 and published at `/.well-known/jwks.json`, so any JWT library can verify them.
@@ -29,15 +30,15 @@ ward is an API, not a login page. Each app builds its own sign-up and sign-in sc
 
 ## Contents
 
-- [When to use it](#when-to-use-it) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Accounts](#accounts) · [Signing in with codes](#signing-in-with-codes) · [Two-factor authentication](#two-factor-authentication) · [Passkeys](#passkeys)
+- [When to use it](#when-to-use-it) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Accounts](#accounts) · [Signing in with codes](#signing-in-with-codes) · [Two-factor authentication](#two-factor-authentication) · [Passkeys](#passkeys) · [Signing in at ward](#signing-in-at-ward)
 - [Calling ward from a browser](#calling-ward-from-a-browser) · [Calling ward from a backend](#calling-ward-from-a-backend) · [Devices and push](#devices-and-push) · [Signed-in users](#signed-in-users) · [Verifying access tokens](#verifying-access-tokens) · [Hearing of changes](#hearing-of-changes) · [Managing users and apps](#managing-users-and-apps) · [Wording the emails](#wording-the-emails) · [Languages](#languages)
 - [API](#api) · [Configuration](#configuration) · [Operating ward](#operating-ward) · [Development](#development)
 
 ## When to use it
 
-ward suits a handful of apps run by one owner that need user accounts without each app storing passwords or sending codes. All apps must be served from subdomains of one site, such as `app.example.com` and `shop.example.com` next to ward at `auth.example.com`, because browsers send ward's session cookie only to same-site requests.
+ward suits a handful of apps run by one owner that need user accounts without each app storing passwords or sending codes. Apps whose pages call ward's API must be served from subdomains of one site, such as `app.example.com` and `shop.example.com` next to ward at `auth.example.com`, because browsers send the cookie that keeps them signed in only to same-site requests. Apps that [sign users in at ward](#signing-in-at-ward) may be anywhere.
 
-ward does not provide hosted login pages, OAuth or OpenID Connect redirect flows, social login, or roles and permissions. If you need those, use a full identity provider such as Keycloak, Zitadel or Ory.
+ward does not provide social login, hosted sign-up or password reset pages, consent screens for third-party apps, or roles and permissions. If you need those, use a full identity provider such as Keycloak, Zitadel or Ory.
 
 ## Quick start
 
@@ -87,6 +88,7 @@ The **operator** holds the `admin_token` and manages apps and their users throug
 - the browser origins allowed to call ward for it
 - the pages that ward's emails link to: one to verify an address, one to reset a password and one to confirm a new address. ward sends no link for a page that is not set, and without the last one users cannot change their address
 - optionally a webhook, where its backend hears of changes to its users and of ended sessions
+- optionally redirect URIs, which let it sign users in at [ward's login page](#signing-in-at-ward)
 - a login policy, which says what a sign-in on another device does to the user's other sessions
 - any number of secret keys for its backend
 
@@ -123,7 +125,7 @@ curl -s "${admin[@]}" -d '{"name":"Blog","shareUsersWith":"'"$app"'"}' "$base/v1
 
 A user of either app signs in to both with one account. Each sign-in still starts a session of one app, with its own token audience, login policy, push tokens and emails. The account is shared as a whole: `/v1/me/sessions` lists the sessions of every app, changing or resetting the password ends them all, disabling or deleting the user takes effect everywhere, and each app's webhook hears of every change to the user. Deleting an app keeps the users while another app shares them. An app joins a pool when it is created and does not move later.
 
-This shares accounts, not sessions: signing in to one app does not sign the user in to the next.
+The API shares accounts, not sessions: signing in to one app through it does not sign the user in to the next. [Signing in at ward](#signing-in-at-ward) does.
 
 ## Signing in with codes
 
@@ -241,6 +243,33 @@ Android apps hand `options` to Credential Manager as JSON, and send back the JSO
 - **The domain** is what a passkey belongs to. Apps that share a pool and a domain take each other's. Passkeys of a domain that you change away from stay, unused until you set it again.
 - **Lost devices.** `:resetFactors` removes an account's passkeys along with its second factor.
 
+## Signing in at ward
+
+Instead of building sign-in screens, an app may send its users to ward's login page. ward is then its OpenID Provider and the app an OpenID Connect client, whose `client_id` is the app ID. Say where ward may send them back:
+
+```sh
+curl -s "${admin[@]}" "$base/v1/apps/${app}:setRedirectURIs" \
+  -d '{"redirectUris":["http://localhost:3000/callback"],"postLogoutRedirectUris":["http://localhost:3000/"]}'
+```
+
+Then give any OpenID Connect library the `issuer`, the `client_id` and one of the redirect URIs; it finds the rest at `/.well-known/openid-configuration`. ward takes the authorization code flow with PKCE (`S256`) and no other. An app that can keep a secret may authenticate at the token endpoint with a [secret key](#calling-ward-from-a-backend) as its `client_secret`, by `client_secret_basic` or `client_secret_post`; a browser or native app has none, and a browser app's origin must be one of the app's allowed origins.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /oauth2/authorize` | Send the browser here with `response_type=code`, `client_id`, `redirect_uri`, `code_challenge`, `code_challenge_method=S256`, `scope`, `state` and `nonce`. ward also honours `prompt` (`none`, `login`), `max_age`, `login_hint` and `id_token_hint`. |
+| `POST /oauth2/token` | Trade the `code`, once and within a minute, or a `refresh_token`. |
+| `GET /oauth2/userinfo` | The account of an access token. |
+| `POST /oauth2/revoke` | Sign out the app's session of a refresh token. |
+| `GET /oauth2/logout` | Sign the browser out of ward, with `id_token_hint` or `client_id`, and optionally `post_logout_redirect_uri` and `state`. |
+
+- **The page** offers what the app takes: a password, a [code](#signing-in-with-codes), which also signs up a new address or number that the app signs up, and a [passkey](#passkeys) when ward's own domain is the app's `rp_id` or below it. It asks for the second factor of accounts that have one. It is in the browser's language, and has no sign-up or password reset form of its own.
+- **Single sign-on.** Signing in leaves a cookie on ward for the pool. While it lasts, every app of the pool that asks gets its code at once, without the page. It lasts as a session does: `tokens.refresh_ttl` after its last use, up to `tokens.session_ttl`; the apps' own sessions may go on after it. `prompt=login` or `max_age` ask for the sign-in again, and `prompt=none` for none, answering `login_required` if there is no sign-on.
+- **Sessions.** Each code gives the app a session of its own, like any other: listed, revocable, and told of by `session.ended`. Its access token is the same as from the API, and works at `/v1/me`. No device is named, so of the app's [login policy](#devices-and-push) only `max_sessions` applies.
+- **Refreshing** takes the `client_id` and the refresh token alone, as ward's API does, also for an app with a secret key: the tokens rotate, and reuse ends the session.
+- **Limits.** A token request with a right secret key is not limited by address; others, and the pages, count against the address as `rate_limits.client_ip` says.
+- **Signing out.** Revoking or `sessions:logout` ends one app's session and keeps the browser signed on, so its next request is granted without asking. `/oauth2/logout` ends the sign-on and every session started from it, in every app, which hear of it by webhook; the same user signing in again in the browser keeps the earlier sessions in that group, and another user signing in there signs them out. With an `id_token_hint`, the sessions that came with that ID token end even after the sign-on has lapsed. ward asks the user first unless the app sends the ID token of the signed-in user. A password change or reset, a disabled account or revoking the sign-on among the user's sessions end it too.
+- **Tokens.** The ID token is for the app to read. It has `sub`, `sid`, `nonce`, `auth_time` and, as the scopes `email`, `profile` and `phone` ask, the user's identifiers and name. It is signed with keys of its own, derived from `tokens.signing_keys` and published at `/oauth2/jwks.json` with those of access tokens, so that it never passes for an access token at ward or with the keys of `/.well-known/jwks.json`. The scopes do not limit the access token or `userinfo`, which answer as `/v1/me` does: register only apps you trust with their users' accounts.
+
 ## Calling ward from a browser
 
 Send the app ID in the `X-Ward-App` header and include credentials, so the browser stores and sends the session cookie:
@@ -351,7 +380,7 @@ Unlike your API, which verifies a token on its own, ward also checks that the to
 - **Change password** takes the current one. It ends every other session, voids emailed links and mails a notice.
 - **Change email** takes the password and mails a link to the new address, and a notice to the current one if there is one; it is also how an account without an address gets its first. Nothing changes until your page posts the link's token to `POST /v1/users:confirmEmailChange`. A new request cancels the link of an earlier one. Asking for an address that already has an account is answered the same way, and its owner is told instead.
 - **Delete account** takes the password and removes the user and their sessions for good.
-- **Sessions** are listed with when they started, were last used and expire, the address and User-Agent they were last used from, the device they run on, the providers of their push tokens, and which one is asking. Revoking one, or all, stops their refresh tokens at once; access tokens already issued stay valid at your API until they expire, unless it [hears of the end](#hearing-of-changes).
+- **Sessions** are listed with when they started, were last used and expire, the address and User-Agent they were last used from, the device they run on, the providers of their push tokens, and which one is asking. A browser's sign-on [at ward](#signing-in-at-ward) is one too, marked `singleSignOn`, and revoking it ends the sessions started from it. Revoking one, or all, stops their refresh tokens at once; access tokens already issued stay valid at your API until they expire, unless it [hears of the end](#hearing-of-changes).
 
 A wrong password on any of these counts against the same per-account limit as a failed sign-in.
 
@@ -405,7 +434,7 @@ userID := claims.Subject // key your app's own tables by it
 | `phone_number`, `phone_number_verified` | The number, and whether it was confirmed; absent without one |
 | `device_id`, `platform` | The session's device, as its client told at sign-in; absent when it told nothing |
 
-The token header has `typ: at+jwt`. ward lets users sign in before they verify their address; check `email_verified` where it matters. `sid` is the claim OpenID Connect registers for a session; `device_id` and `platform` are ward's own. A service that holds connections open, such as a gateway of long-lived connections, keys each connection by `sid` and closes it when a `session.ended` webhook names that session, rather than wait for the token to expire.
+The token header has `typ: at+jwt`. Verify with the keys of `/.well-known/jwks.json`, which are those of access tokens alone; a library that takes its keys from OpenID Connect discovery gets those of ID tokens too, and must then require that `typ`. ward lets users sign in before they verify their address; check `email_verified` where it matters. `sid` is the claim OpenID Connect registers for a session; `device_id` and `platform` are ward's own. A service that holds connections open, such as a gateway of long-lived connections, keys each connection by `sid` and closes it when a `session.ended` webhook names that session, rather than wait for the token to expire.
 
 ## Hearing of changes
 
@@ -572,6 +601,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/sessions:beginPasskey`, `POST /v1/sessions:signInWithPasskey` | Browser, backend | Sign in with a passkey. |
 | `POST /v1/sessions:refresh` | Browser, backend | Exchange a refresh token for new tokens. |
 | `POST /v1/sessions:logout` | Browser, backend | End the session of a refresh token. |
+| `/.well-known/openid-configuration`, `/oauth2/*` | OpenID Connect clients and browsers | [Sign in at ward](#signing-in-at-ward). |
 | `GET /v1/me` | Signed-in user | Read their profile. |
 | `POST /v1/me:update` | Signed-in user | Change their display name. |
 | `POST /v1/me:setUsername` | Signed-in user | Set the username they sign in with. |
@@ -598,6 +628,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/apps/{app_id}:setSignUp` | Operator | Set which identifiers new users sign up with. |
 | `POST /v1/apps/{app_id}:setSignIn` | Operator | Set whether users sign in by password, code or either. |
 | `POST /v1/apps/{app_id}:setPasskeys` | Operator | Set the domain of an app's passkeys, or turn them off. |
+| `POST /v1/apps/{app_id}:setRedirectURIs` | Operator | Set where ward's login page may send the app's users back. |
 | `POST /v1/apps/{app_id}:setAllowedOrigins` | Operator | Set the browser origins of an app. |
 | `POST /v1/apps/{app_id}:setEmailLinks` | Operator | Set the pages that emails link to. |
 | `POST /v1/apps/{app_id}:setWebhook` | Operator | Set where changes to the app's users and ended sessions are posted. |
@@ -606,7 +637,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/apps/{app_id}/mailTemplates/{name}:set`, `:reset` | Operator | Replace an email's wording, or return to ward's. |
 | `POST /v1/apps/{app_id}/secretKeys`, `GET` the same path | Operator | Issue and list secret keys. |
 | `POST /v1/apps/{app_id}/secretKeys/{key_id}:revoke` | Operator | Revoke a secret key: at once on the instance that serves the call, within `auth_cache.secret_key_ttl` on the others. |
-| `GET /.well-known/jwks.json` | Anyone | The public keys of access tokens. |
+| `GET /.well-known/jwks.json` | Anyone | The public keys of access tokens. ID tokens have theirs at `/oauth2/jwks.json`. |
 | `GET /livez`, `GET /readyz` | Anyone | Liveness, and readiness including the database. |
 
 Errors are `application/problem+json` documents with a gRPC-style `code`. Validation errors list `fieldViolations` in their `details`, one for each bad field; ward's other errors carry an `ErrorInfo` there whose `reason` says what went wrong:
@@ -671,14 +702,14 @@ The file holds ward's secrets too, so make it readable by ward's user alone. war
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `issuer` | Required | ward's public URL, such as `https://auth.example.com`. Tokens carry it as `iss`. |
+| `issuer` | Required | ward's public URL, such as `https://auth.example.com`. Tokens carry it as `iss`, and the [login page](#signing-in-at-ward) takes forms from its origin alone. |
 | `admin_token` | Empty | The operator's bearer token, at least 32 characters. Empty turns the admin API off. Secret. |
 | `database.url` | Required | PostgreSQL connection URL, such as `postgres://ward@db:5432/ward`. Secret. |
 | `database.password` | Empty | The database password, added to the URL. Secret. |
 | `database.max_open_conns`, `max_idle_conns`, `conn_max_lifetime`, `conn_max_idle_time` | `20`, `10`, `30m`, none | Connection pool size and reuse. |
 | `http.addr`, `grpc.addr` | `:8080`, `:9090` | Listen addresses. |
 | `http.trusted_proxies` | Empty | CIDRs of reverse proxies whose `X-Forwarded-For` ward believes. |
-| `tokens.signing_keys` | Required | PEM PKCS #8 private keys, as a YAML block: P-256, Ed25519, or RSA of 2048 bits or more. The first signs. Secret. |
+| `tokens.signing_keys` | Required | PEM PKCS #8 private keys, as a YAML block: P-256, Ed25519, or RSA of 2048 bits or more. The first signs. The keys of ID tokens are derived from them. Secret. |
 | `tokens.access_ttl` | `15m` | Access token lifetime, at most `24h`. |
 | `tokens.refresh_ttl` | `720h` | How long an unused session stays signed in. |
 | `tokens.session_ttl` | `2160h` | The longest a session lasts, however often it is refreshed. |
@@ -714,7 +745,7 @@ The file holds ward's secrets too, so make it readable by ward's user alone. war
 sudo chown 65532 ward.local.yaml && chmod 400 ward.local.yaml
 ```
 
-Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' site, and list the proxy in `http.trusted_proxies`. ward applies its database migrations at startup, and every hour ends the sessions that expired, telling of each, and deletes expired sessions, link tokens, codes, waiting sign-ins, rate limit counts and old security events. Every call gets a deadline of 10 seconds unless the caller asks for less.
+Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' site, and list the proxy in `http.trusted_proxies`. ward applies its database migrations at startup, and every hour ends the sessions that expired, telling of each, and deletes expired sessions, link tokens, one-time and authorization codes, waiting sign-ins, rate limit counts and old security events. Every call gets a deadline of 10 seconds unless the caller asks for less.
 
 **Upgrading from 0.3.** The migration to user pools moves each user's address to a new table and drops the old columns, which a running 0.3 instance cannot work with: stop every instance before starting the new version, and back up the database first. Accounts, sessions and emailed links carry over, and each app keeps its users in a pool of its own. Clients must send `identifier` instead of `email` to sign in, and the operator's user list takes `identifier` instead of `email`.
 
@@ -729,7 +760,7 @@ Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' sit
    WHERE substring(secret FROM 1 FOR 4) <> substring(sha256(decode('<new key>', 'base64')) FROM 1 FOR 4);
    ```
 
-**Logs, traces and metrics.** ward logs JSON to standard output: one record when it starts, with its configuration and the secrets masked; one per HTTP request, except health checks; one per webhook delivered, with its ID, and a warning per attempt refused; one per RPC call, named `rpc call`, with its method, status code and duration, logged at `debug` when it succeeds, `info` when the caller made a mistake, `warn` when it ran out of time and `error` for a fault in ward; and one per email delivered, with its outbox ID and subject but not its recipient. Every record logged during a request carries its `trace_id` and `span_id`, and the calling app's `app.id`, so one search finds everything a request did; an email's or webhook's record carries the trace of the request that caused it. A request's record logs the client's address as found through `http.trusted_proxies`, and durations are written as text, such as `1.5ms`. A 4xx response, such as a wrong password, logs at `info`, since it is the service working; only 5xx responses log at `error`. Values under keys such as `password`, `token` and `secret` are masked even if they reach a log call by mistake. Set `telemetry.otlp_endpoint` to send traces and metrics to an OpenTelemetry collector. A request's trace covers the HTTP request, the RPC it becomes, each SQL statement, and the email or webhook it causes, including its delivery after the request.
+**Logs, traces and metrics.** ward logs JSON to standard output: one record when it starts, with its configuration and the secrets masked; one per HTTP request, except health checks; one per webhook delivered, with its ID, and a warning per attempt refused; one per RPC call, named `rpc call`, with its method, status code and duration, logged at `debug` when it succeeds, `info` when the caller made a mistake, `warn` when it ran out of time and `error` for a fault in ward; and one per email delivered, with its outbox ID and subject but not its recipient. Every record logged during a request carries its `trace_id` and `span_id`, and the calling app's `app.id`, so one search finds everything a request did; an email's or webhook's record carries the trace of the request that caused it. A request's record logs the client's address as found through `http.trusted_proxies`, and durations are written as text, such as `1.5ms`. A 4xx response, such as a wrong password, logs at `info`, since it is the service working; only 5xx responses log at `error`. Values under keys such as `password`, `token` and `secret` are masked even if they reach a log call by mistake, as are `id_token_hint` and `login_hint` in a request's query. Set `telemetry.otlp_endpoint` to send traces and metrics to an OpenTelemetry collector. A request's trace covers the HTTP request, the RPC it becomes, each SQL statement, and the email or webhook it causes, including its delivery after the request.
 
 **Rotating the signing key.** ward reads its keys at startup, and only the first key signs. To rotate without rejecting valid tokens:
 

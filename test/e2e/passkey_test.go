@@ -31,7 +31,7 @@ func TestPasskeys(t *testing.T) {
 	if set.status != http.StatusOK || set.body["passkeyRpId"] != "example.com" {
 		t.Fatalf("set: %d %v", set.status, set.body)
 	}
-	c.do("POST", "/v1/apps/"+appID+"/users", admin(), `{"username":"ada","passwordHash":"`+bcryptOf(t, password)+`"}`)
+	c.do("POST", "/v1/apps/"+appID+"/users", admin(), `{"username":"ada","passwordHash":"`+bcryptOf(t)+`"}`)
 
 	in := c.do("POST", "/v1/sessions:login", app, `{"identifier":"ada","password":"`+password+`"}`)
 	access, _ := in.body["accessToken"].(string)

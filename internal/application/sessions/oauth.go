@@ -1,0 +1,206 @@
+package sessions
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+	"uuid"
+
+	"github.com/luminyra/seal"
+	"github.com/luminyra/ward/internal/domain/activity"
+	"github.com/luminyra/ward/internal/domain/oauth"
+	"github.com/luminyra/ward/internal/domain/session"
+	"github.com/luminyra/ward/internal/domain/user"
+)
+
+// IDToken lists the claims of an ID token. What the scopes did not ask for is
+// empty.
+type IDToken struct {
+	AppID     uuid.UUID
+	UserID    uuid.UUID
+	SessionID uuid.UUID
+	Nonce     string
+	// AuthTime is when the user signed on at ward.
+	AuthTime      time.Time
+	Email         string
+	EmailVerified bool
+	Username      string
+	DisplayName   string
+	Phone         string
+	PhoneVerified bool
+}
+
+// IDTokenIssuer signs ID tokens.
+type IDTokenIssuer interface {
+	IssueID(ctx context.Context, t IDToken) (string, error)
+}
+
+// Authorization is what an app asks of a signed-on user.
+type Authorization struct {
+	AppID       uuid.UUID
+	RedirectURI string
+	// Challenge is the S256 PKCE challenge.
+	Challenge string
+	Nonce     string
+	Scopes    []string
+}
+
+// Authorize grants the app what it asks, for the user of the sign-on, and
+// returns the code that the browser carries back.
+func (s *Service) Authorize(ctx context.Context, signOn *session.Session, a Authorization) (string, error) {
+	code, plain := oauth.NewCode(oauth.Grant{
+		AppID: a.AppID, UserID: signOn.UserID(), SignOnID: signOn.ID(), RedirectURI: a.RedirectURI, Challenge: a.Challenge,
+		Nonce: a.Nonce, Scopes: a.Scopes, AuthTime: signOn.CreatedAt(),
+	}, s.Clock.Now())
+	if err := s.AuthCodes.Add(ctx, code); err != nil {
+		return "", err
+	}
+	return plain, nil
+}
+
+// CodeExchange trades an authorization code for tokens.
+type CodeExchange struct {
+	AppID       uuid.UUID
+	Code        string
+	RedirectURI string
+	Verifier    string
+}
+
+// Granted is a session an app got through the authorization code flow.
+type Granted struct {
+	Tokens
+	// IDToken is empty unless the openid scope was asked for.
+	IDToken string
+	Scopes  []string
+}
+
+// Exchange trades a code, once, for a session of the app: the sign-on's user,
+// by the app's login policy, whose platform rules take no part since no device
+// is named. It fails with oauth.ErrInvalidGrant for a code, redirect URI or
+// verifier that does not fit, and when the sign-on has ended or the account
+// may not be used. A code traded a second time ends the session it was first
+// traded for.
+func (s *Service) Exchange(ctx context.Context, c CodeExchange) (Granted, error) {
+	now := s.Clock.Now()
+	digest := seal.HashOpaqueToken(c.Code)
+	// Reserved with the code, so that a second use can end the session even
+	// while it is still being started.
+	sessionID := uuid.NewV7()
+	var code oauth.Code
+	reused := false
+	err := s.AuthCodes.Redeem(ctx, digest, func(found *oauth.Code) error {
+		err := found.Redeem(c.AppID, c.RedirectURI, c.Verifier, now)
+		code = *found
+		switch {
+		case errors.Is(err, oauth.ErrCodeReused):
+			reused, found.SessionID = true, uuid.UUID{}
+			return nil
+		case err == nil:
+			found.SessionID = sessionID
+		}
+		return err
+	})
+	if err != nil {
+		return Granted{}, err
+	}
+	if reused {
+		return Granted{}, s.revokeGrant(ctx, code)
+	}
+	a, err := s.Apps.Get(ctx, code.AppID)
+	if err != nil {
+		return Granted{}, err
+	}
+	signOn, err := s.openSignOn(ctx, code.SignOnID)
+	if err != nil {
+		return Granted{}, err
+	}
+	// The browser that signed on, rather than the backend that asks.
+	ctx = activity.WithClient(ctx, signOn.Client())
+	var (
+		started *session.Session
+		current *user.User
+	)
+	tokens, err := s.open(ctx, a, sessionID, code.UserID, session.Device{}, bothFactors,
+		func(ctx context.Context, u *user.User) (*user.User, error) {
+			// Again, under the user's lock, under which sign-ons are ended and
+			// a second use calls the session off.
+			if _, err := s.openSignOn(ctx, code.SignOnID); err != nil {
+				return nil, err
+			}
+			reserved, err := s.AuthCodes.SessionOf(ctx, digest)
+			if err != nil {
+				return nil, err
+			}
+			if reserved != sessionID || u.PoolID() != a.PoolID() {
+				return nil, oauth.ErrInvalidGrant
+			}
+			current = u
+			return u, nil
+		}, func(of *session.Session) {
+			started = of
+			of.StartFrom(signOn.ID())
+		})
+	if errors.Is(err, session.ErrInvalidCredentials) {
+		return Granted{}, oauth.ErrInvalidGrant
+	}
+	if err != nil {
+		return Granted{}, err
+	}
+	granted := Granted{Tokens: tokens, Scopes: code.Scopes}
+	if slices.Contains(code.Scopes, oauth.ScopeOpenID) {
+		granted.IDToken, err = s.IDs.IssueID(ctx, idToken(current, started, code))
+	}
+	return granted, err
+}
+
+// openSignOn returns the sign-on, which must still be open, or fails with
+// oauth.ErrInvalidGrant.
+func (s *Service) openSignOn(ctx context.Context, id uuid.UUID) (*session.Session, error) {
+	found, err := s.Sessions.Get(ctx, id)
+	if errors.Is(err, session.ErrNotFound) || err == nil && !found.Open(s.Clock.Now()) {
+		return nil, oauth.ErrInvalidGrant
+	}
+	return found, err
+}
+
+// revokeGrant ends the session a reused code was traded for, and returns
+// oauth.ErrInvalidGrant once it has.
+func (s *Service) revokeGrant(ctx context.Context, code oauth.Code) error {
+	if code.SessionID == (uuid.UUID{}) {
+		return oauth.ErrInvalidGrant
+	}
+	err := s.Tx.Tx(ctx, func(ctx context.Context) error {
+		// The session may be starting at this moment, under this lock.
+		if err := s.lockUser(ctx, code.UserID); err != nil {
+			return err
+		}
+		_, err := s.Sessions.End(ctx, code.UserID, code.SessionID, s.Clock.Now(), session.TokenReused)
+		if errors.Is(err, session.ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return s.record(ctx, code.UserID, activity.TokenReused)
+	})
+	if err != nil {
+		return err
+	}
+	return oauth.ErrInvalidGrant
+}
+
+// idToken claims of the user what the code's scopes asked for.
+func idToken(u *user.User, of *session.Session, code oauth.Code) IDToken {
+	t := IDToken{AppID: code.AppID, UserID: u.ID(), SessionID: of.ID(), Nonce: code.Nonce, AuthTime: code.AuthTime}
+	if slices.Contains(code.Scopes, oauth.ScopeEmail) {
+		t.Email, t.EmailVerified = u.Email().String(), u.EmailVerified()
+	}
+	if slices.Contains(code.Scopes, oauth.ScopeProfile) {
+		t.Username, t.DisplayName = u.Username(), u.DisplayName()
+	}
+	if slices.Contains(code.Scopes, oauth.ScopePhone) {
+		t.Phone, t.PhoneVerified = u.Phone(), u.PhoneVerified()
+	}
+	return t
+}

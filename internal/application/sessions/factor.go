@@ -85,7 +85,7 @@ func (s *Service) VerifyFactor(ctx context.Context, c FactorCredentials) (Tokens
 	// sign-in refused after it costs nothing. A wrong one commits without a
 	// session, to keep the try counted.
 	var wrong error
-	t, err := s.open(ctx, a, u.ID(), found.Device(), bothFactors, func(ctx context.Context, current *user.User) (*user.User, error) {
+	t, err := s.open(ctx, a, uuid.NewV7(), u.ID(), found.Device(), bothFactors, func(ctx context.Context, current *user.User) (*user.User, error) {
 		wrong = nil
 		err := s.spend(ctx, a, id, current, code)
 		if errors.Is(err, factor.ErrInvalidCode) {

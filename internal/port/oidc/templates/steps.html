@@ -1,0 +1,86 @@
+{{define "identify"}}
+{{if or .Password .Code}}
+<form method="post" action="{{.Action}}">
+  <label>{{.L.T "page/identifier"}}
+    <input name="identifier" value="{{.Identifier}}" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+  </label>
+  {{if .Password}}
+  <label>{{.L.T "page/password"}}
+    <input name="password" type="password" autocomplete="current-password" {{if not .Code}}required{{end}}>
+  </label>
+  <button name="action" value="password">{{.L.T "page/sign_in"}}</button>
+  {{end}}
+  {{if .Code}}
+  <button name="action" value="send_code" {{if .Password}}class="quiet"{{end}} formnovalidate>{{.L.T "page/send_code"}}</button>
+  {{end}}
+</form>
+{{end}}
+{{if .Passkey}}
+<form method="post" action="{{.Action}}" id="passkey" data-failed="{{.L.T "page/passkey_failed"}}" hidden>
+  <input type="hidden" name="action" value="passkey">
+  <input type="hidden" name="challenge_id">
+  <input type="hidden" name="credential">
+  <button type="button" class="quiet">{{.L.T "page/passkey"}}</button>
+</form>
+<script nonce="{{.Nonce}}">
+  "use strict";
+  const form = document.getElementById("passkey");
+  // form.action would be the field of that name.
+  const url = form.getAttribute("action");
+  if (window.PublicKeyCredential && PublicKeyCredential.parseRequestOptionsFromJSON) {
+    form.hidden = false;
+    form.querySelector("button").addEventListener("click", async () => {
+      const error = document.getElementById("error");
+      error.textContent = "";
+      try {
+        const response = await fetch(url, { method: "POST", body: new URLSearchParams({ action: "passkey_begin" }) });
+        const begun = await response.json();
+        if (!response.ok) {
+          error.textContent = begun.error;
+          return;
+        }
+        const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(begun.options);
+        const credential = await navigator.credentials.get({ publicKey });
+        form.elements.challenge_id.value = begun.challenge_id;
+        form.elements.credential.value = JSON.stringify(credential.toJSON());
+        form.submit();
+      } catch {
+        error.textContent = form.dataset.failed;
+      }
+    });
+  }
+</script>
+{{end}}
+{{end}}
+
+{{define "code"}}
+<p>{{.L.T "page/code_sent" "identifier" .Identifier}}</p>
+<form method="post" action="{{.Action}}">
+  <input type="hidden" name="identifier" value="{{.Identifier}}">
+  <input type="hidden" name="challenge_id" value="{{.ChallengeID}}">
+  <label>{{.L.T "page/code"}}
+    <input name="code" inputmode="numeric" autocomplete="one-time-code" required autofocus>
+  </label>
+  <button name="action" value="code">{{.L.T "page/sign_in"}}</button>
+</form>
+<a class="back" href="{{.Action}}">{{.L.T "page/back"}}</a>
+{{end}}
+
+{{define "factor"}}
+<p>{{.L.T "page/factor"}}</p>
+<form method="post" action="{{.Action}}">
+  <input type="hidden" name="challenge_id" value="{{.ChallengeID}}">
+  <label>{{.L.T "page/code"}}
+    <input name="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" required autofocus>
+  </label>
+  <button name="action" value="factor">{{.L.T "page/sign_in"}}</button>
+</form>
+<a class="back" href="{{.Action}}">{{.L.T "page/back"}}</a>
+{{end}}
+
+{{define "logout"}}
+<p>{{.L.T "page/logout_confirm"}}</p>
+<form method="post" action="{{.Action}}">
+  <button name="action" value="logout">{{.L.T "page/sign_out"}}</button>
+</form>
+{{end}}

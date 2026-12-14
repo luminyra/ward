@@ -1,0 +1,195 @@
+package oidc
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"uuid"
+
+	"github.com/luminyra/trans"
+	"github.com/luminyra/ward/internal/application/sessions"
+	"github.com/luminyra/ward/internal/domain/activity"
+	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/oauth"
+	"github.com/luminyra/ward/internal/domain/session"
+	"github.com/luminyra/ward/internal/port/rpc"
+)
+
+// caller reads a back-channel request and the app that makes it: by its ID
+// alone when it can keep no secret, or with one of its secret keys, which a
+// browser may not send. It answers and returns false when it refuses.
+//
+// Only calls without a right secret count against their address: an app's
+// backend speaks for all its users. Its address and User-Agent are not the
+// user's, so the request returned for it has none.
+func (p *Provider) caller(w http.ResponseWriter, r *http.Request) (*http.Request, *app.App, bool) {
+	refuse := func(status int, code, description string) (*http.Request, *app.App, bool) {
+		writeOAuthError(w, status, code, description)
+		return nil, nil, false
+	}
+	if err := parseForm(w, r); err != nil || !single(r.PostForm) {
+		return refuse(http.StatusBadRequest, "invalid_request", "The body must be a form without repeated parameters.")
+	}
+	id, secret := r.PostForm.Get("client_id"), r.PostForm.Get("client_secret")
+	basicID, basicSecret, basic := r.BasicAuth()
+	if basic {
+		// RFC 6749 section 2.3.1 form-encodes both before base64.
+		decodedID, idErr := url.QueryUnescape(basicID)
+		decodedSecret, secretErr := url.QueryUnescape(basicSecret)
+		if idErr != nil || secretErr != nil || secret != "" || id != "" && id != decodedID {
+			return refuse(http.StatusBadRequest, "invalid_request", "Authenticate the client once.")
+		}
+		id, secret = decodedID, decodedSecret
+	}
+	if secret != "" && r.Header.Get("Origin") != "" {
+		return refuse(http.StatusBadRequest, "invalid_request", "A secret key must not be used in a browser.")
+	}
+	a, err := p.client(r.Context(), id)
+	if err != nil {
+		p.fail(w, r, err)
+		return nil, nil, false
+	}
+	if a != nil && !p.allowOrigin(w, r, a.ID()) {
+		return nil, nil, false
+	}
+	authenticated := false
+	if a != nil && secret != "" {
+		owner, err := p.Apps.BySecretKey(r.Context(), secret)
+		if err != nil && !isNotFound(err) {
+			p.fail(w, r, err)
+			return nil, nil, false
+		}
+		authenticated = err == nil && owner.ID() == a.ID()
+	}
+	if !authenticated && !rpc.Allowed(r.Context(), p.Clients) {
+		tooMany(w)
+		return nil, nil, false
+	}
+	if a == nil || secret != "" && !authenticated {
+		if basic {
+			w.Header().Set("WWW-Authenticate", `Basic realm="ward"`)
+		}
+		return refuse(http.StatusUnauthorized, "invalid_client", "Unknown client or wrong secret.")
+	}
+	if authenticated {
+		r = r.WithContext(activity.WithClient(r.Context(), activity.Client{}))
+	}
+	return r, a, true
+}
+
+// token trades a code or a refresh token for tokens.
+func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
+	r, a, ok := p.caller(w, r)
+	if !ok {
+		return
+	}
+	form := r.PostForm
+	var (
+		granted sessions.Granted
+		err     error
+	)
+	switch form.Get("grant_type") {
+	case "authorization_code":
+		granted, err = p.SignIns.Exchange(r.Context(), sessions.CodeExchange{ //nolint:contextcheck // caller's request derives from r's.
+			AppID: a.ID(), Code: form.Get("code"), RedirectURI: form.Get("redirect_uri"), Verifier: form.Get("code_verifier"),
+		})
+	case "refresh_token":
+		granted.Tokens, err = p.SignIns.Refresh(r.Context(), a.ID(), form.Get("refresh_token")) //nolint:contextcheck // caller's request derives from r's.
+	default:
+		writeOAuthError(w, http.StatusBadRequest, "unsupported_grant_type", "grant_type must be authorization_code or refresh_token.")
+		return
+	}
+	if err != nil {
+		p.tokenError(w, r, err)
+		return
+	}
+	body := map[string]any{
+		"access_token":  granted.AccessToken,
+		"token_type":    "Bearer",
+		"expires_in":    int(granted.AccessTokenExpiresAt.Sub(p.Clock.Now()).Seconds()),
+		"refresh_token": granted.RefreshToken,
+	}
+	if granted.IDToken != "" {
+		body["id_token"] = granted.IDToken
+	}
+	if len(granted.Scopes) > 0 {
+		body["scope"] = strings.Join(granted.Scopes, " ")
+	}
+	writeJSON(w, http.StatusOK, body)
+}
+
+func (p *Provider) tokenError(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, oauth.ErrInvalidGrant):
+		writeOAuthError(w, http.StatusBadRequest, "invalid_grant", "The code, redirect_uri or code_verifier does not fit, or has expired.")
+	case errors.Is(err, session.ErrInvalidToken):
+		writeOAuthError(w, http.StatusBadRequest, "invalid_grant", "Invalid or expired refresh token.")
+	default:
+		problem := trans.Public(rpc.Public(err))
+		if problem.Status >= http.StatusInternalServerError {
+			p.fail(w, r, err)
+			return
+		}
+		writeOAuthError(w, problem.Status, "invalid_request", problem.Message)
+	}
+}
+
+// revoke signs out the session of a refresh token of the app. Any other token
+// is revoked already, as far as the app is concerned.
+func (p *Provider) revoke(w http.ResponseWriter, r *http.Request) {
+	r, a, ok := p.caller(w, r)
+	if !ok {
+		return
+	}
+	if err := p.SignIns.Logout(r.Context(), a.ID(), r.PostForm.Get("token")); err != nil { //nolint:contextcheck // caller's request derives from r's.
+		p.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
+// userInfo says who an access token is of: what ward's account API tells the
+// same token, whatever scopes were asked for.
+func (p *Provider) userInfo(w http.ResponseWriter, r *http.Request) {
+	if !p.allowOrigin(w, r, uuid.UUID{}) {
+		return
+	}
+	u, appID, err := p.SignIns.UserOf(r.Context(), bearer(r))
+	if errors.Is(err, session.ErrInvalidAccessToken) {
+		if !rpc.Allowed(r.Context(), p.Clients) {
+			tooMany(w)
+			return
+		}
+		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+		writeOAuthError(w, http.StatusUnauthorized, "invalid_token", "Invalid or expired access token.")
+		return
+	}
+	if err != nil {
+		p.fail(w, r, err)
+		return
+	}
+	// Now that the app is known, its origins alone may read the answer.
+	w.Header().Del("Access-Control-Allow-Origin")
+	if !p.allowOrigin(w, r, appID) {
+		return
+	}
+	if !rpc.AllowedUser(p.Clients, u.ID()) {
+		tooMany(w)
+		return
+	}
+	claims := map[string]any{"sub": u.ID().String()}
+	if email := u.Email().String(); email != "" {
+		claims["email"], claims["email_verified"] = email, u.EmailVerified()
+	}
+	if phone := u.Phone(); phone != "" {
+		claims["phone_number"], claims["phone_number_verified"] = phone, u.PhoneVerified()
+	}
+	if username := u.Username(); username != "" {
+		claims["preferred_username"] = username
+	}
+	if name := u.DisplayName(); name != "" {
+		claims["name"] = name
+	}
+	writeJSON(w, http.StatusOK, claims)
+}
