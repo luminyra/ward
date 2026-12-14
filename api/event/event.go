@@ -1,6 +1,6 @@
 // Package event is what ward's webhooks say: the body that ward posts to an
-// app's backend when one of its users changes or a session ends. The sdk
-// module receives them.
+// app's backend when one of its users changes, a session ends or the push
+// tokens of a session change. The sdk module receives them.
 package event
 
 import "time"
@@ -15,10 +15,15 @@ const (
 	UserUpdated  Type = "user.updated"
 	UserDeleted  Type = "user.deleted"
 	SessionEnded Type = "session.ended"
+	// SessionPushTokensChanged tells that an open session has other push
+	// tokens than before. The tokens a session takes with it when it ends are
+	// told of by SessionEnded alone.
+	SessionPushTokensChanged Type = "session.push_tokens_changed"
 )
 
 // Message is the body of a webhook, whose Data is that of its Type: UserData
-// of the user events and SessionData of session.ended.
+// of the user events, SessionData of session.ended and PushTokensData of
+// session.push_tokens_changed.
 type Message[D any] struct {
 	// ID is the Webhook-Id header, which a retry repeats: use it to drop a
 	// message already handled. It is not part of the body.
@@ -57,6 +62,18 @@ type SessionData struct {
 	Reason    Reason    `json:"reason"`
 	EndTime   time.Time `json:"endTime"`
 	Device    Device    `json:"device"`
+}
+
+// PushTokensData is the data of session.push_tokens_changed. It holds no
+// token: ask UserService.ListPushTargets for those.
+type PushTokensData struct {
+	AppID  string `json:"appId"`
+	UserID string `json:"userId"`
+	// SessionID is the sid of the session's access tokens.
+	SessionID string `json:"sessionId"`
+	// Providers are those the session has a token of since the change, such
+	// as apns and fcm, and none when it has no token left.
+	Providers []string `json:"providers"`
 }
 
 // Device is the device of a session, its fields empty where the client told
