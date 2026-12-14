@@ -42,7 +42,7 @@ func clientKey(ctx context.Context, method string) string {
 	case c.kind == operator:
 		return ""
 	case c.kind == signedIn && strings.HasPrefix(method, accountMethods):
-		return "user/" + c.userID.String()
+		return "user/" + c.UserID.String()
 	}
 	if ip := ClientIP(ctx); ip.IsValid() {
 		return ipKey(ip)

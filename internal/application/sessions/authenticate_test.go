@@ -103,7 +103,7 @@ func TestOwnSessions(t *testing.T) {
 	_, s, who, other := twoSessions(t)
 	open := func() []uuid.UUID {
 		t.Helper()
-		found, err := s.Open(t.Context(), who)
+		found, err := s.OpenSessions(t.Context(), who)
 		if err != nil {
 			t.Fatal(err)
 		}

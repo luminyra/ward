@@ -8,12 +8,7 @@ import (
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
-)
-
-// The bounds of a page of users.
-const (
-	defaultPageSize = 50
-	maxPageSize     = 200
+	"github.com/luminyra/ward/pkg/page"
 )
 
 // Operator is what the operator, and an app's backend reading, do with the
@@ -47,20 +42,9 @@ func (o *Operator) List(ctx context.Context, q UserQuery) ([]*user.User, uuid.UU
 	if _, err := o.Apps.Get(ctx, q.AppID); err != nil {
 		return nil, uuid.UUID{}, err
 	}
-	size := q.Size
-	if size <= 0 {
-		size = defaultPageSize
-	}
-	size = min(size, maxPageSize)
-	// One more than asked for tells whether there is a next page.
-	users, err := o.Users.List(ctx, q.AppID, user.Page{After: q.After, Email: q.Email, Limit: size + 1})
-	if err != nil {
-		return nil, uuid.UUID{}, err
-	}
-	if len(users) <= size {
-		return users, uuid.UUID{}, nil
-	}
-	return users[:size], users[size-1].ID(), nil
+	return page.Fetch(q.Size, (*user.User).ID, func(limit int) ([]*user.User, error) {
+		return o.Users.List(ctx, q.AppID, user.Page{After: q.After, Email: q.Email, Limit: limit})
+	})
 }
 
 // Get returns the app's user, or user.ErrNotFound.
@@ -83,10 +67,7 @@ func (o *Operator) Disable(ctx context.Context, appID, userID uuid.UUID) (*user.
 		if err := o.record(ctx, userID, activity.Disabled); err != nil {
 			return err
 		}
-		if err := o.Sessions.EndAllOfUser(ctx, userID, uuid.UUID{}, o.Clock.Now()); err != nil {
-			return err
-		}
-		return o.Tokens.DeleteAllOfUser(ctx, userID)
+		return revoke(ctx, o.Sessions, o.Tokens, userID, uuid.UUID{}, o.Clock.Now())
 	})
 }
 
@@ -136,6 +117,7 @@ func (o *Operator) History(ctx context.Context, appID, userID, before uuid.UUID,
 // record stores what the operator did to the user. It carries no address or
 // User-Agent: they would be the operator's, and the user reads these events.
 func (o *Operator) record(ctx context.Context, userID uuid.UUID, kind activity.Kind) error {
-	ctx = activity.WithClient(ctx, activity.Client{})
-	return o.Events.Add(ctx, activity.NewEvent(ctx, userID, kind, o.Clock.Now()))
+	event := activity.NewEvent(ctx, userID, kind, o.Clock.Now())
+	event.Client = activity.Client{}
+	return o.Events.Add(ctx, event)
 }

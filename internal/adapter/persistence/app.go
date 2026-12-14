@@ -152,8 +152,7 @@ func (r *AppRepository) Delete(ctx context.Context, id uuid.UUID, confirm func(*
 		if _, err := r.db.Exec(ctx, `DELETE FROM users WHERE app_id = @id`, cask.Args{"id": id}); err != nil {
 			return err
 		}
-		_, err = r.db.Exec(ctx, `DELETE FROM apps WHERE id = @id`, cask.Args{"id": id})
-		return err
+		return r.apps.Delete(ctx, id)
 	})
 }
 

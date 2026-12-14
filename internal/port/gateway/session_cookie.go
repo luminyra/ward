@@ -47,7 +47,7 @@ func CookieName(appID uuid.UUID) string { return "__Host-ward_rt_" + appID.Strin
 
 // SessionCookies keeps browsers' refresh tokens in HttpOnly cookies, out of
 // reach of page scripts. For a browser call to SessionService, one that
-// names an app and sends no secret key, it moves the refresh token from the
+// names an app and sends neither a secret key nor the admin token, it moves the refresh token from the
 // response body into the app's cookie, and from the cookie into the body of
 // Refresh and Logout requests that do not carry one. Logout and rejected
 // refreshes clear the cookie. Other requests pass through.

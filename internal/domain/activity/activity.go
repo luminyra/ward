@@ -8,6 +8,8 @@ import (
 	"time"
 	"unicode/utf8"
 	"uuid"
+
+	"github.com/luminyra/ward/pkg/page"
 )
 
 // Client is what a request tells about who sent it. Both are as reported,
@@ -106,26 +108,10 @@ type Repository interface {
 	DeleteBefore(ctx context.Context, t time.Time) (int64, error)
 }
 
-// The bounds of a page of events.
-const (
-	defaultPageSize = 50
-	maxPageSize     = 200
-)
-
 // List returns a page of the user's events, and the Before of the next one,
-// which is zero on the last. size is 50 when zero and never more than 200.
+// which is zero on the last. size is bounded as by page.Fetch.
 func List(ctx context.Context, r Repository, userID, before uuid.UUID, size int) ([]*Event, uuid.UUID, error) {
-	if size <= 0 {
-		size = defaultPageSize
-	}
-	size = min(size, maxPageSize)
-	// One more than asked for tells whether there is a next page.
-	events, err := r.ListOfUser(ctx, userID, Page{Before: before, Limit: size + 1})
-	if err != nil {
-		return nil, uuid.UUID{}, err
-	}
-	if len(events) <= size {
-		return events, uuid.UUID{}, nil
-	}
-	return events[:size], events[size-1].ID, nil
+	return page.Fetch(size, func(e *Event) uuid.UUID { return e.ID }, func(limit int) ([]*Event, error) {
+		return r.ListOfUser(ctx, userID, Page{Before: before, Limit: limit})
+	})
 }

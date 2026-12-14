@@ -1,6 +1,7 @@
 package persistence
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"time"
@@ -26,10 +27,7 @@ func NewRateLimit(db *cask.DB, name string, cfg resil.LimiterConfig) (*RateLimit
 	if _, err := resil.NewLimiter(cfg); err != nil {
 		return nil, err
 	}
-	per := cfg.Per
-	if per == 0 {
-		per = time.Second
-	}
+	per := cmp.Or(cfg.Per, time.Second)
 	interval := time.Duration(float64(per) / cfg.Rate)
 	return &RateLimit{db: db, name: name, interval: interval, window: time.Duration(max(cfg.Burst, 1)) * interval}, nil
 }

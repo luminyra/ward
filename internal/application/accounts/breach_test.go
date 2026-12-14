@@ -11,10 +11,10 @@ import (
 
 // An exposed password cannot be set by signing up, resetting or changing.
 func TestExposedPasswordsAreRefused(t *testing.T) {
-	refused := func(t *testing.T, w *world, err error) {
+	refused := func(t *testing.T, w *world, field string, err error) {
 		t.Helper()
 		var ve *veto.Error
-		if !errors.As(err, &ve) || len(ve.Violations) != 1 || ve.Violations[0].Field != "password" || ve.Violations[0].Reason != "BREACHED" {
+		if !errors.As(err, &ve) || len(ve.Violations) != 1 || ve.Violations[0].Field != field || ve.Violations[0].Reason != "BREACHED" {
 			t.Fatalf("got %v", err)
 		}
 		if w.hashes != 0 || len(w.ended) != 0 || len(w.throttled) != 0 || len(w.guessed) != 0 {
@@ -23,16 +23,16 @@ func TestExposedPasswordsAreRefused(t *testing.T) {
 	}
 
 	w := newWorld(t)
-	refused(t, w, w.service().Register(t.Context(), accounts.Registration{AppID: w.app.ID(), Email: "new@example.test", Password: exposedPassword}))
+	refused(t, w, "password", w.service().Register(t.Context(), accounts.Registration{AppID: w.app.ID(), Email: "new@example.test", Password: exposedPassword}))
 	if len(w.users) != 0 {
 		t.Fatal("the user was stored")
 	}
 
 	_, who := w.signedIn()
-	refused(t, w, w.service().ChangePassword(t.Context(), who, accounts.PasswordChange{Current: "old password", New: exposedPassword}))
+	refused(t, w, "new_password", w.service().ChangePassword(t.Context(), who, accounts.PasswordChange{Current: "old password", New: exposedPassword}))
 
 	plain := w.issue(t, user.ResetPassword)
-	refused(t, w, w.service().ResetPassword(t.Context(), accounts.PasswordReset{AppID: w.app.ID(), Token: plain, Password: exposedPassword}))
+	refused(t, w, "password", w.service().ResetPassword(t.Context(), accounts.PasswordReset{AppID: w.app.ID(), Token: plain, Password: exposedPassword}))
 	if len(w.tokens) != 1 {
 		t.Fatal("the reset link was used up")
 	}

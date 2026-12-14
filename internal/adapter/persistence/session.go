@@ -52,11 +52,10 @@ func newSessionPO(s *session.Session) sessionPO {
 func (po sessionPO) toDomain() *session.Session {
 	s := session.Restore(po.ID, po.AppID, po.UserID, po.CreatedAt, po.ExpiresAt, po.EndedAt,
 		token.Digest(po.TokenDigest), po.TokenExpiresAt)
-	used := po.CreatedAt
+	// A session from before uses were recorded has none to restore.
 	if po.LastUsedAt != nil {
-		used = *po.LastUsedAt
+		s.Seen(activity.Client{IP: po.IP, UserAgent: po.UserAgent}, *po.LastUsedAt)
 	}
-	s.Seen(activity.Client{IP: po.IP, UserAgent: po.UserAgent}, used)
 	return s
 }
 
@@ -155,16 +154,11 @@ func (r *SessionRepository) OpenOfUser(ctx context.Context, userID uuid.UUID, no
 }
 
 func (r *SessionRepository) End(ctx context.Context, userID, id uuid.UUID, now time.Time) error {
-	res, err := r.db.Exec(ctx, `
-		UPDATE sessions SET ended_at = @now WHERE id = @id AND user_id = @user_id AND ended_at IS NULL`,
-		cask.Args{"now": now, "id": id, "user_id": userID})
-	if err != nil {
-		return err
+	n, err := r.sessions.UpdateWhere(ctx, cask.Args{"id": id, "user_id": userID, "ended_at": nil}, cask.Args{"ended_at": now})
+	if err == nil && n == 0 {
+		return session.ErrNotFound
 	}
-	if n, err := res.RowsAffected(); err != nil || n > 0 {
-		return err
-	}
-	return session.ErrNotFound
+	return err
 }
 
 func (r *SessionRepository) EndAllOfUser(ctx context.Context, userID, keep uuid.UUID, now time.Time) error {

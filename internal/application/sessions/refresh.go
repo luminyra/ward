@@ -31,12 +31,10 @@ func (s *Service) Refresh(ctx context.Context, appID uuid.UUID, refreshToken str
 	err := s.Sessions.UpdateByToken(ctx, digest, func(ctx context.Context, found *session.Session, presented session.Presented) error {
 		current = found
 		var err error
-		open := found.EndedAt() == nil
 		if refresh, err = found.Refresh(appID, presented, now, s.Policy); err != nil {
-			// Refresh ends a session only for a reused token.
-			if open && found.EndedAt() != nil {
-				if err := s.record(ctx, found.UserID(), activity.TokenReused); err != nil {
-					return err
+			if errors.Is(err, session.ErrTokenReused) {
+				if recordErr := s.record(ctx, found.UserID(), activity.TokenReused); recordErr != nil {
+					return recordErr
 				}
 			}
 			return err

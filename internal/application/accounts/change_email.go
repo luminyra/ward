@@ -37,12 +37,11 @@ func (s *Service) ChangeEmail(ctx context.Context, who session.Identity, c Email
 		return app.ErrNoEmailChange
 	}
 	email, emailErr := user.ParseEmail(c.NewEmail)
-	if emailErr == nil && strings.EqualFold(email.String(), u.Email().String()) {
-		emailErr = veto.Field("new_email", email.String(), func(string) error {
-			return veto.Fail("UNCHANGED", "must differ from the current address")
-		})
+	if emailErr == nil {
+		emailErr = veto.Field("new_email", email.String(), veto.NewRule("UNCHANGED", "must differ from the current address",
+			func(address string) bool { return !strings.EqualFold(address, u.Email().String()) }))
 	}
-	if err := veto.All(emailErr, veto.Field("password", c.Password, veto.Required)); err != nil {
+	if err := veto.All(under("new_email", emailErr), veto.Field("password", c.Password, veto.Required)); err != nil {
 		return err
 	}
 	if err := s.Throttle.Allow(ctx, who.AppID, email); err != nil {
@@ -64,7 +63,7 @@ func (s *Service) ChangeEmail(ctx context.Context, who session.Identity, c Email
 		if err := s.Tokens.Replace(ctx, t); err != nil {
 			return err
 		}
-		mail := Mail{Template: AccountExistsMail, To: email.String(), AppID: a.ID(), AppName: a.Name()}
+		mail := notice(a, AccountExistsMail, email)
 		if !taken {
 			mail = linkMail(a, t, plain, email)
 		}
@@ -74,9 +73,9 @@ func (s *Service) ChangeEmail(ctx context.Context, who session.Identity, c Email
 		if err := s.record(ctx, current.ID(), activity.EmailChangeRequested); err != nil {
 			return err
 		}
-		return s.Mailer.Send(ctx, Mail{
-			Template: EmailChangeRequestedMail, To: current.Email().String(), AppID: a.ID(), AppName: a.Name(), NewEmail: email.String(),
-		})
+		warning := notice(a, EmailChangeRequestedMail, current.Email())
+		warning.NewEmail = email.String()
+		return s.Mailer.Send(ctx, warning)
 	})
 }
 
@@ -86,7 +85,11 @@ func (s *Service) ChangeEmail(ctx context.Context, who session.Identity, c Email
 // a token that is not valid, whose account is disabled, or whose address
 // another account has taken meanwhile.
 func (s *Service) ConfirmEmailChange(ctx context.Context, appID uuid.UUID, token string) error {
-	err := s.Tx.Tx(ctx, func(ctx context.Context) error {
+	a, err := s.Apps.Get(ctx, appID)
+	if err != nil {
+		return err
+	}
+	err = s.Tx.Tx(ctx, func(ctx context.Context) error {
 		u, t, err := s.redeem(ctx, appID, token, user.ChangeEmail)
 		if err != nil {
 			return err
@@ -108,13 +111,9 @@ func (s *Service) ConfirmEmailChange(ctx context.Context, appID uuid.UUID, token
 		if err := s.record(ctx, u.ID(), activity.EmailChanged); err != nil {
 			return err
 		}
-		a, err := s.Apps.Get(ctx, appID)
-		if err != nil {
-			return err
-		}
-		return s.Mailer.Send(ctx, Mail{
-			Template: EmailChangedMail, To: former.String(), AppID: a.ID(), AppName: a.Name(), NewEmail: t.NewEmail().String(),
-		})
+		moved := notice(a, EmailChangedMail, former)
+		moved.NewEmail = t.NewEmail().String()
+		return s.Mailer.Send(ctx, moved)
 	})
 	if errors.Is(err, user.ErrEmailTaken) {
 		return user.ErrInvalidLinkToken

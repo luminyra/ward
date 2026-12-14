@@ -90,7 +90,7 @@ service UserService {
 }
 
 // UserAdminService lets the operator manage an app's users. Every method
-// takes Authorization: Bearer <WARD_ADMIN_TOKEN>.
+// takes Authorization: Bearer <admin_token>.
 service UserAdminService {
   // ListUsers returns a page of the app's users, oldest first.
   rpc ListUsers(ListUsersRequest) returns (ListUsersResponse) {

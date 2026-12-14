@@ -46,12 +46,10 @@ func (v *Verifier) Verify(ctx context.Context, token string) (session.Identity, 
 	if err != nil {
 		return session.Identity{}, err
 	}
-	var sid string
+	var sessionID uuid.UUID
 	appID, appErr := uuid.Parse(audience)
 	userID, userErr := uuid.Parse(claims.Subject)
-	sidErr := json.Unmarshal(claims.Raw["sid"], &sid)
-	sessionID, parseErr := uuid.Parse(sid)
-	if errors.Join(appErr, userErr, sidErr, parseErr) != nil {
+	if errors.Join(appErr, userErr, json.Unmarshal(claims.Raw["sid"], &sessionID)) != nil {
 		return session.Identity{}, session.ErrInvalidAccessToken
 	}
 	return session.Identity{AppID: appID, UserID: userID, SessionID: sessionID}, nil

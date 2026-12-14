@@ -5,6 +5,7 @@ package accounts
 
 import (
 	"context"
+	"errors"
 	"time"
 	"uuid"
 
@@ -79,14 +80,29 @@ type Transactor interface {
 	Tx(ctx context.Context, fn func(ctx context.Context) error) error
 }
 
-// unexposed refuses a new password that attackers can be expected to try.
-func (s *Service) unexposed(ctx context.Context, password user.Password) error {
-	if !s.Breaches.Breached(ctx, password.Plain()) {
-		return nil
+// newPassword checks a password about to be set, against the policy and
+// then against known breaches. Its violations name field, which is what the
+// request calls the password.
+func (s *Service) newPassword(ctx context.Context, field, plain string, email user.Email) (user.Password, error) {
+	password, err := user.NewPassword(plain, email)
+	if err != nil {
+		return password, under(field, err)
 	}
-	return veto.Field("password", password.Plain(), func(string) error {
-		return veto.Fail("BREACHED", "has appeared in a data breach; choose another")
+	unexposed := veto.NewRule("BREACHED", "has appeared in a data breach; choose another", func(plain string) bool {
+		return !s.Breaches.Breached(ctx, plain)
 	})
+	return password, veto.Field(field, plain, unexposed)
+}
+
+// under names the violations of err field, as the request calls what they
+// are about.
+func under(field string, err error) error {
+	if invalid, ok := errors.AsType[*veto.Error](err); ok {
+		for i := range invalid.Violations {
+			invalid.Violations[i].Field = field
+		}
+	}
+	return err
 }
 
 // record stores that kind happened to the user.

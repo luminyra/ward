@@ -416,7 +416,7 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
 // UserAdminService lets the operator manage an app's users. Every method
-// takes Authorization: Bearer <WARD_ADMIN_TOKEN>.
+// takes Authorization: Bearer <admin_token>.
 type UserAdminServiceClient interface {
 	// ListUsers returns a page of the app's users, oldest first.
 	ListUsers(ctx context.Context, in *ListUsersRequest, opts ...grpc.CallOption) (*ListUsersResponse, error)
@@ -503,7 +503,7 @@ func (c *userAdminServiceClient) ListUserEvents(ctx context.Context, in *ListUse
 // for forward compatibility.
 //
 // UserAdminService lets the operator manage an app's users. Every method
-// takes Authorization: Bearer <WARD_ADMIN_TOKEN>.
+// takes Authorization: Bearer <admin_token>.
 type UserAdminServiceServer interface {
 	// ListUsers returns a page of the app's users, oldest first.
 	ListUsers(context.Context, *ListUsersRequest) (*ListUsersResponse, error)

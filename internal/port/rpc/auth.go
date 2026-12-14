@@ -78,10 +78,10 @@ const (
 
 // caller is who sent a request. The zero caller is anonymous.
 type caller struct {
-	kind  callerKind
-	appID uuid.UUID
-	// userID and sessionID are set for a signed-in user.
-	userID, sessionID uuid.UUID
+	kind callerKind
+	// AppID is the app of a browser, a backend or a signed-in user, who
+	// alone has a UserID and a SessionID.
+	session.Identity
 }
 
 // callerOf returns the caller identify found, or the anonymous caller.
@@ -128,7 +128,7 @@ func NewAuth(apps Directory, users Authenticator, adminToken string) *Auth {
 // Middleware returns ward's RPC middleware in the order the server must
 // run it: identify the caller, on public methods too, which need the
 // caller's app and address; log the call, with the caller known; check
-// access; limit the client's address; and turn domain errors into ward's public ones,
+// access; limit the client; and turn domain errors into ward's public ones,
 // so the servers return them as they are.
 func Middleware(auth *Auth, clients Limiter, logger *slog.Logger) []mw.Server {
 	return []mw.Server{
@@ -178,7 +178,7 @@ func (a *Auth) caller(ctx context.Context, authorization string) (caller, error)
 			if err != nil {
 				return caller{}, err
 			}
-			return caller{kind: backend, appID: found.ID()}, nil
+			return caller{kind: backend, AppID: found.ID()}, nil
 		}
 		given := sha256.Sum256([]byte(token))
 		if a.adminEnabled && subtle.ConstantTimeCompare(given[:], a.admin[:]) == 1 {
@@ -207,7 +207,7 @@ func (a *Auth) caller(ctx context.Context, authorization string) (caller, error)
 	if err != nil {
 		return caller{}, err
 	}
-	return caller{kind: browser, appID: found.ID()}, nil
+	return caller{kind: browser, AppID: found.ID()}, nil
 }
 
 // user identifies the signed-in user of an access token. An app named in
@@ -225,7 +225,7 @@ func (a *Auth) user(ctx context.Context, token string) (caller, error) {
 			return caller{}, errs.Wrap(errAccessToken, "access token of another app")
 		}
 	}
-	return caller{kind: signedIn, appID: who.AppID, userID: who.UserID, sessionID: who.SessionID}, nil
+	return caller{kind: signedIn, Identity: who}, nil
 }
 
 // IsAccessToken reports whether an Authorization header carries something
@@ -321,9 +321,9 @@ func LogAttrs(ctx context.Context) []slog.Attr {
 	c := callerOf(ctx)
 	switch c.kind {
 	case browser, backend:
-		return []slog.Attr{slog.String("app.id", c.appID.String())}
+		return []slog.Attr{slog.String("app.id", c.AppID.String())}
 	case signedIn:
-		return []slog.Attr{slog.String("app.id", c.appID.String()), slog.String("user.id", c.userID.String())}
+		return []slog.Attr{slog.String("app.id", c.AppID.String()), slog.String("user.id", c.UserID.String())}
 	}
 	return nil
 }
@@ -332,7 +332,7 @@ func LogAttrs(ctx context.Context) []slog.Attr {
 // user signed in to. It fails for anonymous and operator callers.
 func CallerApp(ctx context.Context) (uuid.UUID, error) {
 	if c := callerOf(ctx); c.kind == browser || c.kind == backend || c.kind == signedIn {
-		return c.appID, nil
+		return c.AppID, nil
 	}
 	return uuid.UUID{}, errs.Wrap(errUnknownApp, "the caller names no app")
 }
@@ -343,5 +343,5 @@ func signedInUser(ctx context.Context) (session.Identity, error) {
 	if c.kind != signedIn {
 		return session.Identity{}, errs.Wrap(errCredentials, "the caller is not signed in")
 	}
-	return session.Identity{AppID: c.appID, UserID: c.userID, SessionID: c.sessionID}, nil
+	return c.Identity, nil
 }

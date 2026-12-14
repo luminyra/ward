@@ -10,6 +10,7 @@ import (
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
+	"github.com/luminyra/ward/pkg/timing"
 )
 
 // errPasswordChanged means that the stored hash changed while the password
@@ -40,20 +41,18 @@ func (s *Service) Login(ctx context.Context, c Credentials) (Tokens, error) {
 	if err := s.Throttle.Allow(ctx, c.AppID, email); err != nil {
 		return Tokens{}, err
 	}
-	floor := time.NewTimer(failureFloor)
-	defer floor.Stop()
-	t, err := s.signInTwice(ctx, c, email)
+	wait := timing.Floor(failureFloor)
+	t, err := s.signInRetrying(ctx, c, email)
 	if errors.Is(err, session.ErrInvalidCredentials) {
-		select {
-		case <-floor.C:
-		case <-ctx.Done():
-			return Tokens{}, ctx.Err()
+		if cut := wait(ctx); cut != nil {
+			return Tokens{}, cut
 		}
 	}
 	return t, err
 }
 
-func (s *Service) signInTwice(ctx context.Context, c Credentials, email user.Email) (Tokens, error) {
+// signInRetrying is signIn, once more if the password changed meanwhile.
+func (s *Service) signInRetrying(ctx context.Context, c Credentials, email user.Email) (Tokens, error) {
 	// A hash that changes under the check is either another sign-in
 	// upgrading it, after which the password still matches, or a new
 	// password, after which it does not: checking once more tells.

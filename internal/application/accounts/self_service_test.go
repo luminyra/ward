@@ -118,7 +118,7 @@ func TestChangePassword(t *testing.T) {
 	w = newWorld(t)
 	_, who = w.signedIn()
 	err := w.service().ChangePassword(t.Context(), who, accounts.PasswordChange{New: "short"})
-	if !slices.Equal(violations(err), []string{"current_password", "password"}) || len(w.guessed) != 0 {
+	if !slices.Equal(violations(err), []string{"current_password", "new_password"}) || len(w.guessed) != 0 {
 		t.Fatalf("got %v", err)
 	}
 	wrong := accounts.PasswordChange{Current: "not it", New: change.New}
@@ -191,7 +191,7 @@ func TestChangeEmail(t *testing.T) {
 		change accounts.EmailChange
 		fields []string
 	}{
-		"nothing":      {accounts.EmailChange{}, []string{"email", "password"}},
+		"nothing":      {accounts.EmailChange{}, []string{"new_email", "password"}},
 		"same address": {accounts.EmailChange{NewEmail: "ADA@example.test", Password: "old password"}, []string{"new_email"}},
 	} {
 		if err := w.service().ChangeEmail(t.Context(), who, c.change); !slices.Equal(violations(err), c.fields) {

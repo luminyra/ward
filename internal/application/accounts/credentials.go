@@ -3,6 +3,7 @@ package accounts
 import (
 	"context"
 	"errors"
+	"time"
 	"uuid"
 
 	"github.com/luminyra/veto"
@@ -25,17 +26,18 @@ func (s *Service) ChangePassword(ctx context.Context, who session.Identity, c Pa
 	if err != nil {
 		return err
 	}
-	password, passwordErr := user.NewPassword(c.New, u.Email())
+	password, passwordErr := s.newPassword(ctx, "new_password", c.New, u.Email())
 	if err := veto.All(veto.Field("current_password", c.Current, veto.Required), passwordErr); err != nil {
-		return err
-	}
-	if err := s.unexposed(ctx, password); err != nil {
 		return err
 	}
 	if err := s.checkPassword(ctx, u, c.Current); err != nil {
 		return err
 	}
 	hash, err := s.Hasher.Hash(ctx, password.Plain())
+	if err != nil {
+		return err
+	}
+	a, err := s.Apps.Get(ctx, who.AppID)
 	if err != nil {
 		return err
 	}
@@ -50,11 +52,7 @@ func (s *Service) ChangePassword(ctx context.Context, who session.Identity, c Pa
 		if err := s.record(ctx, current.ID(), activity.PasswordChanged); err != nil {
 			return err
 		}
-		a, err := s.Apps.Get(ctx, who.AppID)
-		if err != nil {
-			return err
-		}
-		return s.Mailer.Send(ctx, Mail{Template: PasswordChangedMail, To: current.Email().String(), AppID: a.ID(), AppName: a.Name()})
+		return s.Mailer.Send(ctx, notice(a, PasswordChangedMail, current.Email()))
 	})
 }
 
@@ -105,13 +103,17 @@ func (s *Service) confirmed(ctx context.Context, who session.Identity, u *user.U
 	})
 }
 
+func (s *Service) revoke(ctx context.Context, userID, keep uuid.UUID) error {
+	return revoke(ctx, s.Sessions, s.Tokens, userID, keep, s.Clock.Now())
+}
+
 // revoke ends the user's sessions but keep and voids their mailed links,
 // which were meant for the credentials the user had.
-func (s *Service) revoke(ctx context.Context, userID, keep uuid.UUID) error {
-	if err := s.Sessions.EndAllOfUser(ctx, userID, keep, s.Clock.Now()); err != nil {
+func revoke(ctx context.Context, sessions Sessions, tokens user.LinkTokenRepository, userID, keep uuid.UUID, now time.Time) error {
+	if err := sessions.EndAllOfUser(ctx, userID, keep, now); err != nil {
 		return err
 	}
-	return s.Tokens.DeleteAllOfUser(ctx, userID)
+	return tokens.DeleteAllOfUser(ctx, userID)
 }
 
 // Delete removes the account, once the user has confirmed with their
@@ -127,14 +129,14 @@ func (s *Service) Delete(ctx context.Context, who session.Identity, password str
 	if err := s.checkPassword(ctx, u, password); err != nil {
 		return err
 	}
+	a, err := s.Apps.Get(ctx, who.AppID)
+	if err != nil {
+		return err
+	}
 	return s.confirmed(ctx, who, u, func(ctx context.Context, current *user.User) error {
-		a, err := s.Apps.Get(ctx, who.AppID)
-		if err != nil {
-			return err
-		}
 		if err := s.Users.Delete(ctx, current.ID()); err != nil {
 			return err
 		}
-		return s.Mailer.Send(ctx, Mail{Template: AccountDeletedMail, To: current.Email().String(), AppID: a.ID(), AppName: a.Name()})
+		return s.Mailer.Send(ctx, notice(a, AccountDeletedMail, current.Email()))
 	})
 }

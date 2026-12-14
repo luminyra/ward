@@ -53,8 +53,8 @@ func (o ownAccount) Delete(ctx context.Context, who session.Identity, password s
 	return o.record("Delete", who, password)
 }
 
-func (o ownAccount) Open(_ context.Context, who session.Identity) ([]*session.Session, error) {
-	return o.sessions, o.record("Open", who)
+func (o ownAccount) OpenSessions(_ context.Context, who session.Identity) ([]*session.Session, error) {
+	return o.sessions, o.record("OpenSessions", who)
 }
 
 func (o ownAccount) Revoke(_ context.Context, who session.Identity, id uuid.UUID) error {
@@ -139,7 +139,12 @@ func TestAccountServer(t *testing.T) {
 	_, err = serve(t, md, accountv1.AccountService_DeleteAccount_FullMethodName, s.DeleteAccount, &accountv1.DeleteAccountRequest{Password: "pw"})
 	expect(t, used, "Delete", err)
 	listed, err := serve(t, md, accountv1.AccountService_ListSessions_FullMethodName, s.ListSessions, &accountv1.ListSessionsRequest{})
-	expect(t, used, "Open", err)
+	expect(t, used, "OpenSessions", err)
+	// A session ends when its refresh token does, not at the end of its
+	// longest life.
+	if got := listed.GetSessions()[0].GetExpireTime().AsTime(); !got.Equal(current.TokenExpiresAt()) {
+		t.Fatalf("expire_time %v, want %v", got, current.TokenExpiresAt())
+	}
 	if len(listed.GetSessions()) != 2 || !listed.GetSessions()[0].GetCurrent() || listed.GetSessions()[1].GetCurrent() {
 		t.Fatalf("sessions %v", listed)
 	}
@@ -282,28 +287,28 @@ func TestUserAdminServer(t *testing.T) {
 	}
 }
 
-// renamer implements the app management that TestAppServerParsesIDs and the
+// appsSpy implements the app management that TestAppServerParsesIDs and the
 // end-to-end tests do not reach.
-type renamer struct {
+type appsSpy struct {
 	Apps
 	*spy
 }
 
-func (r renamer) Rename(_ context.Context, id uuid.UUID, name string) (*app.App, error) {
+func (r appsSpy) Rename(_ context.Context, id uuid.UUID, name string) (*app.App, error) {
 	return shop, r.record("Rename", id, name)
 }
 
-func (r renamer) Delete(_ context.Context, id uuid.UUID, confirm string) error {
+func (r appsSpy) Delete(_ context.Context, id uuid.UUID, confirm string) error {
 	return r.record("DeleteApp", id, confirm)
 }
 
-func (r renamer) SetEmailLinks(_ context.Context, id uuid.UUID, links apps.EmailLinks) (*app.App, error) {
+func (r appsSpy) SetEmailLinks(_ context.Context, id uuid.UUID, links apps.EmailLinks) (*app.App, error) {
 	return shop, r.record("SetEmailLinks", id, links)
 }
 
 func TestAppServerRenamesAndDeletes(t *testing.T) {
 	used := &spy{}
-	s := NewAppServer(renamer{spy: used})
+	s := NewAppServer(appsSpy{spy: used})
 	ctx, id := t.Context(), shop.ID().String()
 
 	_, err := s.RenameApp(ctx, &appv1.RenameAppRequest{AppId: id, Name: "Store"})
@@ -415,15 +420,15 @@ func TestIdentifiedClient(t *testing.T) {
 	}
 }
 
-func (r renamer) MailTemplates(_ context.Context, appID uuid.UUID) ([]apps.MailTemplate, error) {
+func (r appsSpy) MailTemplates(_ context.Context, appID uuid.UUID) ([]apps.MailTemplate, error) {
 	return []apps.MailTemplate{customTemplate}, r.record("MailTemplates", appID)
 }
 
-func (r renamer) SetMailTemplate(_ context.Context, appID uuid.UUID, t app.MailTemplate) (apps.MailTemplate, error) {
+func (r appsSpy) SetMailTemplate(_ context.Context, appID uuid.UUID, t app.MailTemplate) (apps.MailTemplate, error) {
 	return customTemplate, r.record("SetMailTemplate", appID, t)
 }
 
-func (r renamer) ResetMailTemplate(_ context.Context, appID uuid.UUID, name string) (apps.MailTemplate, error) {
+func (r appsSpy) ResetMailTemplate(_ context.Context, appID uuid.UUID, name string) (apps.MailTemplate, error) {
 	return customTemplate, r.record("ResetMailTemplate", appID, name)
 }
 
@@ -431,7 +436,7 @@ var customTemplate = apps.MailTemplate{Name: "verify_email", Subject: "s", Text:
 
 func TestAppServerMailTemplates(t *testing.T) {
 	used := &spy{}
-	s := NewAppServer(renamer{spy: used})
+	s := NewAppServer(appsSpy{spy: used})
 	ctx, id := t.Context(), shop.ID().String()
 
 	listed, err := s.ListMailTemplates(ctx, &appv1.ListMailTemplatesRequest{AppId: id})

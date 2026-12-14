@@ -133,7 +133,7 @@ func (s *Session) Refresh(appID uuid.UUID, presented Presented, now time.Time, p
 		return "", ErrInvalidToken
 	case presented.ReplacedAt != nil && !now.Before(presented.ReplacedAt.Add(p.ReuseGrace)):
 		s.End(now)
-		return "", ErrInvalidToken
+		return "", ErrTokenReused
 	case !now.Before(s.tokenExpiresAt):
 		return "", ErrInvalidToken
 	}

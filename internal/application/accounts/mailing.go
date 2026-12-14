@@ -9,6 +9,7 @@ import (
 
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/user"
+	"github.com/luminyra/ward/pkg/timing"
 	"github.com/luminyra/ward/pkg/token"
 )
 
@@ -83,12 +84,16 @@ func (s *Service) sendToken(ctx context.Context, a *app.App, u *user.User, purpo
 	return s.Mailer.Send(ctx, linkMail(a, t, plain, u.Email()))
 }
 
+// notice is a mail from the app to the address.
+func notice(a *app.App, template Template, to user.Email) Mail {
+	return Mail{Template: template, To: to.String(), AppID: a.ID(), AppName: a.Name()}
+}
+
 // linkMail is the mail that carries t's link to the address.
 func linkMail(a *app.App, t *user.LinkToken, plain string, to user.Email) Mail {
-	return Mail{
-		Template: tokenMail[t.Purpose()], To: to.String(), AppID: a.ID(), AppName: a.Name(),
-		Link: pageFor(a, t.Purpose()).With(plain), LinkLifetime: t.Purpose().Lifetime(),
-	}
+	m := notice(a, tokenMail[t.Purpose()], to)
+	m.Link, m.LinkLifetime = pageFor(a, t.Purpose()).With(plain), t.Purpose().Lifetime()
+	return m
 }
 
 // lookupFloor is the least time mailUser takes for a well-formed address.
@@ -108,14 +113,12 @@ func (s *Service) mailUser(ctx context.Context, appID uuid.UUID, address string,
 	if err := s.Throttle.Allow(ctx, appID, email); err != nil {
 		return err
 	}
-	floor := time.After(lookupFloor)
+	wait := timing.Floor(lookupFloor)
 	err = s.mailKnownUser(ctx, appID, email, purpose, want)
-	select {
-	case <-floor:
-		return err
-	case <-ctx.Done():
-		return ctx.Err()
+	if cut := wait(ctx); cut != nil {
+		return cut
 	}
+	return err
 }
 
 func (s *Service) mailKnownUser(ctx context.Context, appID uuid.UUID, email user.Email,
@@ -148,49 +151,44 @@ func (s *Service) mailKnownUser(ctx context.Context, appID uuid.UUID, email user
 // that it is valid for the app. Call it inside a transaction, so that a
 // failure later on puts the token back.
 func (s *Service) redeem(ctx context.Context, appID uuid.UUID, plain string, purpose user.Purpose) (*user.User, *user.LinkToken, error) {
-	found, _, err := s.tokenUser(ctx, appID, plain, purpose, s.Tokens.Find)
+	found, err := s.peek(ctx, appID, plain, purpose)
 	if err != nil {
 		return nil, nil, err
 	}
 	// The user is locked before the token is taken; see Service.
-	_, err = s.Users.Lock(ctx, found.ID())
+	u, err := s.Users.Lock(ctx, found.ID())
 	if errors.Is(err, user.ErrNotFound) {
 		return nil, nil, user.ErrInvalidLinkToken
 	}
 	if err != nil {
 		return nil, nil, err
 	}
-	return s.tokenUser(ctx, appID, plain, purpose, s.Tokens.Take)
+	t, err := s.Tokens.Take(ctx, token.Hash(plain), purpose)
+	if err != nil {
+		return nil, nil, err
+	}
+	return u, t, t.Redeem(s.Clock.Now())
 }
 
 // peek returns the user of a token valid for the app, as redeem would,
 // but leaves the token usable.
 func (s *Service) peek(ctx context.Context, appID uuid.UUID, plain string, purpose user.Purpose) (*user.User, error) {
-	u, _, err := s.tokenUser(ctx, appID, plain, purpose, s.Tokens.Find)
-	return u, err
-}
-
-func (s *Service) tokenUser(ctx context.Context, appID uuid.UUID, plain string, purpose user.Purpose,
-	find func(context.Context, token.Digest, user.Purpose) (*user.LinkToken, error)) (*user.User, *user.LinkToken, error) {
 	if plain == "" {
-		return nil, nil, user.ErrInvalidLinkToken
+		return nil, user.ErrInvalidLinkToken
 	}
-	t, err := find(ctx, token.Hash(plain), purpose)
+	t, err := s.Tokens.Find(ctx, token.Hash(plain), purpose)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if err := t.Redeem(s.Clock.Now()); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	u, err := s.Users.Get(ctx, t.UserID())
-	if errors.Is(err, user.ErrNotFound) {
-		return nil, nil, user.ErrInvalidLinkToken
+	if errors.Is(err, user.ErrNotFound) || (err == nil && u.AppID() != appID) {
+		return nil, user.ErrInvalidLinkToken
 	}
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	if u.AppID() != appID {
-		return nil, nil, user.ErrInvalidLinkToken
-	}
-	return u, t, nil
+	return u, nil
 }

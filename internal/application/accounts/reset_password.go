@@ -29,14 +29,15 @@ func (s *Service) ResetPassword(ctx context.Context, r PasswordReset) error {
 	if err != nil {
 		return err
 	}
-	password, err := user.NewPassword(r.Password, found.Email())
+	password, err := s.newPassword(ctx, "password", r.Password, found.Email())
 	if err != nil {
 		return err
 	}
-	if err := s.unexposed(ctx, password); err != nil {
+	hash, err := s.Hasher.Hash(ctx, password.Plain())
+	if err != nil {
 		return err
 	}
-	hash, err := s.Hasher.Hash(ctx, password.Plain())
+	a, err := s.Apps.Get(ctx, r.AppID)
 	if err != nil {
 		return err
 	}
@@ -46,13 +47,11 @@ func (s *Service) ResetPassword(ctx context.Context, r PasswordReset) error {
 			return err
 		}
 		id := found.ID()
-		var changed *user.User
 		err = s.Users.Update(ctx, id, func(u *user.User) error {
 			if err := u.ChangePassword(hash); err != nil {
 				return err
 			}
 			u.VerifyEmail(s.Clock.Now())
-			changed = u
 			return nil
 		})
 		if err != nil {
@@ -64,10 +63,6 @@ func (s *Service) ResetPassword(ctx context.Context, r PasswordReset) error {
 		if err := s.record(ctx, id, activity.PasswordReset); err != nil {
 			return err
 		}
-		a, err := s.Apps.Get(ctx, r.AppID)
-		if err != nil {
-			return err
-		}
-		return s.Mailer.Send(ctx, Mail{Template: PasswordChangedMail, To: changed.Email().String(), AppID: a.ID(), AppName: a.Name()})
+		return s.Mailer.Send(ctx, notice(a, PasswordChangedMail, found.Email()))
 	})
 }

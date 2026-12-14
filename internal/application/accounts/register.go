@@ -25,11 +25,8 @@ type Registration struct {
 // which addresses are registered.
 func (s *Service) Register(ctx context.Context, r Registration) error {
 	email, emailErr := user.ParseEmail(r.Email)
-	password, passwordErr := user.NewPassword(r.Password, email)
+	password, passwordErr := s.newPassword(ctx, "password", r.Password, email)
 	if err := veto.All(emailErr, passwordErr); err != nil {
-		return err
-	}
-	if err := s.unexposed(ctx, password); err != nil {
 		return err
 	}
 	if err := s.Throttle.Allow(ctx, r.AppID, email); err != nil {
@@ -57,7 +54,7 @@ func (s *Service) Register(ctx context.Context, r Registration) error {
 		return s.sendToken(ctx, a, u, user.VerifyEmail)
 	})
 	if errors.Is(err, user.ErrEmailTaken) {
-		err = s.Mailer.Send(ctx, Mail{Template: AccountExistsMail, To: email.String(), AppID: a.ID(), AppName: a.Name()})
+		err = s.Mailer.Send(ctx, notice(a, AccountExistsMail, email))
 	}
 	return err
 }

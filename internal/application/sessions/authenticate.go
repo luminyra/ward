@@ -49,8 +49,8 @@ func (s *Service) Authenticate(ctx context.Context, accessToken string) (session
 	return who, nil
 }
 
-// Open lists the user's open sessions, oldest first.
-func (s *Service) Open(ctx context.Context, who session.Identity) ([]*session.Session, error) {
+// OpenSessions lists the user's open sessions, oldest first.
+func (s *Service) OpenSessions(ctx context.Context, who session.Identity) ([]*session.Session, error) {
 	return s.Sessions.OpenOfUser(ctx, who.UserID, s.Clock.Now())
 }
 

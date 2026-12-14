@@ -27,7 +27,7 @@ type OwnAccount interface {
 // OwnSessions are the use cases of a signed-in user's sessions; see
 // sessions.Service.
 type OwnSessions interface {
-	Open(ctx context.Context, who session.Identity) ([]*session.Session, error)
+	OpenSessions(ctx context.Context, who session.Identity) ([]*session.Session, error)
 	Revoke(ctx context.Context, who session.Identity, id uuid.UUID) error
 	RevokeAll(ctx context.Context, who session.Identity) error
 }
@@ -111,7 +111,7 @@ func (s *AccountServer) ListSessions(ctx context.Context, _ *accountv1.ListSessi
 	if err != nil {
 		return nil, err
 	}
-	open, err := s.sessions.Open(ctx, who)
+	open, err := s.sessions.OpenSessions(ctx, who)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +120,7 @@ func (s *AccountServer) ListSessions(ctx context.Context, _ *accountv1.ListSessi
 		resp.Sessions[i] = &accountv1.Session{
 			SessionId:    o.ID().String(),
 			CreateTime:   timestamppb.New(o.CreatedAt()),
-			ExpireTime:   timestamppb.New(o.ExpiresAt()),
+			ExpireTime:   timestamppb.New(o.TokenExpiresAt()),
 			Current:      o.ID() == who.SessionID,
 			LastUsedTime: timestamppb.New(o.LastUsedAt()),
 			IpAddress:    o.Client().IP,

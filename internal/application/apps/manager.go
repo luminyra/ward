@@ -105,12 +105,8 @@ func (m *Manager) Delete(ctx context.Context, id uuid.UUID, confirmName string) 
 		}
 	}()
 	return m.Apps.Delete(ctx, id, func(a *app.App) error {
-		return veto.Field("confirm_name", confirmName, func(name string) error {
-			if name != a.Name() {
-				return veto.Fail("NAME_MISMATCH", "must be the name of the app")
-			}
-			return nil
-		})
+		return veto.Field("confirm_name", confirmName, veto.NewRule("NAME_MISMATCH", "must be the name of the app",
+			func(name string) bool { return name == a.Name() }))
 	})
 }
 
