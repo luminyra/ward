@@ -6,6 +6,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
 ### Added
 
 - Signed-in users manage their own account with their access token, through the new `ward.account.v1.AccountService` (`/v1/me…`): read and rename their profile, change their password or email address, list and revoke their sessions, and delete their account.
