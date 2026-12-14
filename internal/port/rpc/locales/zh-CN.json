@@ -95,5 +95,12 @@
   "veto/MISSING_CODE": "必须包含 {{{{.Code}}}}",
   "field/code": "验证码",
   "field/challenge_id": "验证码编号",
-  "field/methods": "登录方式"
+  "field/methods": "登录方式",
+  "ward.luminyra.dev/INVALID_PASSKEY": "通行密钥未通过验证，请重试。",
+  "ward.luminyra.dev/PASSKEY_NOT_FOUND": "找不到该通行密钥。",
+  "ward.luminyra.dev/PASSKEY_EXISTS": "该通行密钥已经添加过。",
+  "ward.luminyra.dev/PASSKEY_LIMIT": "该账号的通行密钥数量已达上限。",
+  "veto/NEEDS_RP_ID": "需要先设置 rp_id",
+  "veto/INVALID_RP_ID": "必须是域名（如 example.com）或 localhost",
+  "veto/INVALID_PASSKEY_ORIGIN": "必须是该域名或其子域名下的网页来源，或 android:apk-key-hash:… 来源"
 }

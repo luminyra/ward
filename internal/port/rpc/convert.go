@@ -1,12 +1,15 @@
 package rpc
 
 import (
+	"encoding/base64"
 	"time"
 
+	accountv1 "github.com/luminyra/ward/api/gen/go/ward/account/v1"
 	appv1 "github.com/luminyra/ward/api/gen/go/ward/app/v1"
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/passkey"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -33,7 +36,16 @@ func appToProto(a *app.App) *appv1.App {
 		AppId: a.ID().String(), PoolId: a.PoolID().String(), SignUp: signUp, SignIn: signIn, Name: a.Name(), AllowedOrigins: allowed, CreateTime: timestamppb.New(a.CreatedAt()),
 		VerifyEmailUrl: string(links.VerifyEmail), ResetPasswordUrl: string(links.ResetPassword),
 		ChangeEmailUrl: string(links.ChangeEmail), WebhookUrl: a.Webhook().URL,
+		PasskeyRpId: a.Passkeys().RPID, PasskeyOrigins: a.Passkeys().Origins,
 		LoginPolicy: &appv1.LoginPolicy{PlatformRules: rules, MaxSessions: int32(policy.MaxSessions)}, //nolint:gosec // At most session.MaxSessionsLimit.
+	}
+}
+
+func passkeyToProto(p *passkey.Passkey) *accountv1.Passkey {
+	return &accountv1.Passkey{
+		PasskeyId: p.ID().String(), Name: p.Name(), CreateTime: timestamppb.New(p.CreatedAt()),
+		LastUsedTime: optionalTime(p.LastUsedAt()), RpId: p.RPID(),
+		CredentialId: base64.RawURLEncoding.EncodeToString(p.CredentialID()),
 	}
 }
 

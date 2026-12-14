@@ -20,6 +20,7 @@ type Apps interface {
 	SetEmailLinks(ctx context.Context, id uuid.UUID, links apps.EmailLinks) (*app.App, error)
 	SetWebhook(ctx context.Context, id uuid.UUID, url string) (*app.App, error)
 	SetLoginPolicy(ctx context.Context, id uuid.UUID, p session.LoginPolicy) (*app.App, error)
+	SetPasskeys(ctx context.Context, id uuid.UUID, rpID string, origins []string) (*app.App, error)
 	Rename(ctx context.Context, id uuid.UUID, name string) (*app.App, error)
 	SetSignUp(ctx context.Context, id uuid.UUID, kinds []user.Kind) (*app.App, error)
 	SetSignIn(ctx context.Context, id uuid.UUID, methods []app.Method) (*app.App, error)
@@ -148,6 +149,18 @@ func (s *AppServer) SetLoginPolicy(ctx context.Context, req *appv1.SetLoginPolic
 		})
 	}
 	a, err := s.apps.SetLoginPolicy(ctx, id, policy)
+	if err != nil {
+		return nil, err
+	}
+	return appToProto(a), nil
+}
+
+func (s *AppServer) SetPasskeys(ctx context.Context, req *appv1.SetPasskeysRequest) (*appv1.App, error) {
+	id, err := app.ParseID(req.GetAppId())
+	if err != nil {
+		return nil, err
+	}
+	a, err := s.apps.SetPasskeys(ctx, id, req.GetRpId(), req.GetOrigins())
 	if err != nil {
 		return nil, err
 	}

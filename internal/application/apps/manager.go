@@ -159,6 +159,13 @@ func (m *Manager) SetLoginPolicy(ctx context.Context, id uuid.UUID, p session.Lo
 	return m.update(ctx, id, func(a *app.App) error { return a.SetLoginPolicy(p) })
 }
 
+// SetPasskeys lets users sign in with passkeys of the domain from the
+// origins, or turns passkeys off with an empty rpID; see app.App.SetPasskeys.
+// It fails with app.ErrNotFound for an unknown app.
+func (m *Manager) SetPasskeys(ctx context.Context, id uuid.UUID, rpID string, origins []string) (*app.App, error) {
+	return m.update(ctx, id, func(a *app.App) error { return a.SetPasskeys(rpID, origins) })
+}
+
 // Rename changes the name that the app's emails show. It fails with
 // app.ErrNotFound for an unknown app.
 func (m *Manager) Rename(ctx context.Context, id uuid.UUID, name string) (*app.App, error) {

@@ -24,6 +24,7 @@ type App struct {
 	emailLinks     EmailLinks
 	webhook        Webhook
 	loginPolicy    session.LoginPolicy
+	passkeys       Passkeys
 	createdAt      time.Time
 }
 

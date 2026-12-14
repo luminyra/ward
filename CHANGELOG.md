@@ -10,6 +10,8 @@ Upgrading from 0.3 needs every instance stopped before the new one starts: the m
 
 ### Added
 
+- Passkeys: `AppService.SetPasskeys` (`POST /v1/apps/{app_id}:setPasskeys`) names the domain an app's passkeys belong to, and optionally their origins; apps have `passkey_rp_id` and `passkey_origins`. `SessionService.BeginPasskey` and `SignInWithPasskey` (`/v1/sessions:beginPasskey`, `:signInWithPasskey`) sign in with one, without identifier, password or second factor, and `AccountService.ListPasskeys`, `BeginPasskeyRegistration`, `CreatePasskey` and `DeletePasskey` manage them. ES256, EdDSA and RS256 keys of up to 4096 bits are taken. `ResetFactors` removes a user's passkeys too.
+- The `passkey_added` and `passkey_removed` emails and security events, and the errors `INVALID_PASSKEY`, `PASSKEY_NOT_FOUND`, `PASSKEY_EXISTS` and `PASSKEY_LIMIT`.
 - Two-factor authentication with authenticator apps (TOTP) and recovery codes: `AccountService.GetFactors`, `EnrollTotp`, `ConfirmTotp`, `DisableTotp` and `RegenerateRecoveryCodes` (`/v1/me/factors`, `/v1/me:enrollTotp` and so on), and `UserAdminService.ResetFactors` for users who lost both. For an account with it on, `Login` and `SignInWithCode` answer with `second_factor` in place of tokens, which `SessionService.VerifyFactor` (`POST /v1/sessions:verifyFactor`) finishes. Turning it on ends the user's other sessions (`two_factor_enabled`), and `rate_limits.factors` bounds entries.
 - `factors.encryption_keys`, which encrypt authenticator secrets; without one, authenticators cannot be turned on.
 - The `two_factor_enabled` and `two_factor_disabled` emails; the `totp_enabled`, `totp_disabled`, `recovery_codes_regenerated`, `recovery_code_used`, `factor_rejected` and `factors_reset` security events; and the errors `SIGN_IN_EXPIRED`, `TWO_FACTOR_UNAVAILABLE`, `TWO_FACTOR_ALREADY_ON`, `TWO_FACTOR_OFF` and `PHONE_NOT_VERIFIED`.
@@ -32,6 +34,7 @@ Upgrading from 0.3 needs every instance stopped before the new one starts: the m
 
 ### Changed
 
+- An origin whose host holds anything but letters, digits, hyphens, dots, underscores and colons, such as two origins written with a comma between them, is refused.
 - A custom email subject may no longer hold `{{.Link}}`, which logs would record.
 - **Breaking:** `LoginRequest` takes `identifier`, an email address, username or phone number, instead of `email`, and `ListUsersRequest` filters by `identifier` instead of `email`.
 - Access tokens of an account without an address have no `email` or `email_verified` claim.

@@ -12,6 +12,7 @@ import (
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/challenge"
 	"github.com/luminyra/ward/internal/domain/factor"
+	"github.com/luminyra/ward/internal/domain/passkey"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
@@ -33,13 +34,17 @@ type Service struct {
 	Links LinkTokens
 	// Factors are the second factors of users, Pending the sign-ins that
 	// wait for one, and Guesses limits the entries of them.
-	Factors  factor.Repository
-	Pending  factor.PendingRepository
-	Guesses  FactorGuesses
-	Throttle Throttle
-	Tx       Transactor
-	Policy   session.Policy
-	Clock    clock.Clock
+	Factors factor.Repository
+	Pending factor.PendingRepository
+	Guesses FactorGuesses
+	// Passkeys are those of users, and PasskeyChallenges what their devices
+	// are asked to sign.
+	Passkeys          passkey.Repository
+	PasskeyChallenges passkey.ChallengeRepository
+	Throttle          Throttle
+	Tx                Transactor
+	Policy            session.Policy
+	Clock             clock.Clock
 
 	// decoy is a hash to verify against when the address is unknown, so
 	// that unknown addresses take as long as wrong passwords. It is made

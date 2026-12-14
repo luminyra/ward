@@ -104,6 +104,8 @@ func registerAdapters(c *ioc.Container) {
 	})
 	repository(c, persistence.NewAppRepository)
 	repository(c, persistence.NewPendingRepository)
+	repository(c, persistence.NewPasskeyRepository)
+	repository(c, persistence.NewPasskeyChallengeRepository)
 	repository(c, persistence.NewChallengeRepository)
 	repository(c, persistence.NewSessionRepository)
 	repository(c, persistence.NewPushRepository)

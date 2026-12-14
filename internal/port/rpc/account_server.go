@@ -10,6 +10,7 @@ import (
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/domain/activity"
+	"github.com/luminyra/ward/internal/domain/passkey"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -31,6 +32,10 @@ type OwnAccount interface {
 	ConfirmTOTP(ctx context.Context, who session.Identity, code string) ([]string, error)
 	DisableTOTP(ctx context.Context, who session.Identity, password string) error
 	RegenerateRecoveryCodes(ctx context.Context, who session.Identity, password string) ([]string, error)
+	ListPasskeys(ctx context.Context, who session.Identity) ([]*passkey.Passkey, error)
+	BeginPasskey(ctx context.Context, who session.Identity, password string) (passkey.Request, error)
+	CreatePasskey(ctx context.Context, who session.Identity, n accounts.NewPasskey) (*passkey.Passkey, error)
+	DeletePasskey(ctx context.Context, who session.Identity, passkeyID, password string) error
 	History(ctx context.Context, who session.Identity, before uuid.UUID, size int) ([]*activity.Event, uuid.UUID, error)
 }
 
@@ -211,6 +216,63 @@ func (s *AccountServer) RegenerateRecoveryCodes(ctx context.Context, req *accoun
 		return nil, err
 	}
 	return &accountv1.RecoveryCodes{Codes: codes}, nil
+}
+
+func (s *AccountServer) ListPasskeys(ctx context.Context, _ *accountv1.ListPasskeysRequest) (*accountv1.ListPasskeysResponse, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	all, err := s.account.ListPasskeys(ctx, who)
+	if err != nil {
+		return nil, err
+	}
+	resp := &accountv1.ListPasskeysResponse{Passkeys: make([]*accountv1.Passkey, len(all))}
+	for i, p := range all {
+		resp.Passkeys[i] = passkeyToProto(p)
+	}
+	return resp, nil
+}
+
+func (s *AccountServer) BeginPasskeyRegistration(ctx context.Context, req *accountv1.BeginPasskeyRegistrationRequest) (*sessionv1.PasskeyRequest, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	r, err := s.account.BeginPasskey(ctx, who, req.GetPassword())
+	if err != nil {
+		return nil, err
+	}
+	return passkeyRequestToProto(r)
+}
+
+func (s *AccountServer) CreatePasskey(ctx context.Context, req *accountv1.CreatePasskeyRequest) (*accountv1.Passkey, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	credential, err := credentialJSON(req.GetCredential())
+	if err != nil {
+		return nil, err
+	}
+	p, err := s.account.CreatePasskey(ctx, who, accounts.NewPasskey{
+		ChallengeID: req.GetChallengeId(), Credential: credential, Name: req.GetName(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return passkeyToProto(p), nil
+}
+
+func (s *AccountServer) DeletePasskey(ctx context.Context, req *accountv1.DeletePasskeyRequest) (*accountv1.DeletePasskeyResponse, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.account.DeletePasskey(ctx, who, req.GetPasskeyId(), req.GetPassword()); err != nil {
+		return nil, err
+	}
+	return &accountv1.DeletePasskeyResponse{}, nil
 }
 
 func (s *AccountServer) ListSessions(ctx context.Context, _ *accountv1.ListSessionsRequest) (*accountv1.ListSessionsResponse, error) {

@@ -88,8 +88,11 @@ const (
 	RecoveryCodeUsed Kind = "recovery_code_used"
 	// FactorRejected: a wrong second factor followed a right password or code.
 	FactorRejected Kind = "factor_rejected"
-	// FactorsReset: the operator removed the user's second factors.
-	FactorsReset Kind = "factors_reset"
+	// FactorsReset: the operator removed the user's second factor and
+	// passkeys.
+	FactorsReset   Kind = "factors_reset"
+	PasskeyAdded   Kind = "passkey_added"
+	PasskeyRemoved Kind = "passkey_removed"
 )
 
 // Event is one thing that happened to a user's account. It goes when the

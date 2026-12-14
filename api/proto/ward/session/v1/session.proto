@@ -3,6 +3,7 @@ syntax = "proto3";
 package ward.session.v1;
 
 import "google/api/annotations.proto";
+import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 import "trans/v1/access.proto";
 
@@ -83,6 +84,35 @@ service SessionService {
     option (trans.v1.access) = {public: true};
   }
 
+  // BeginPasskey asks for a passkey of the app, without saying whose. Hand
+  // options to the device, as in the browser with
+  // navigator.credentials.get({publicKey:
+  // PublicKeyCredential.parseRequestOptionsFromJSON(options)}), and send what
+  // it answers to SignInWithPasskey within five minutes. It fails with
+  // SIGN_IN_METHOD_OFF unless the app takes passkeys; see
+  // AppService.SetPasskeys.
+  rpc BeginPasskey(BeginPasskeyRequest) returns (PasskeyRequest) {
+    option (google.api.http) = {
+      post: "/v1/sessions:beginPasskey"
+      body: "*"
+    };
+    option (trans.v1.access) = {public: true};
+  }
+
+  // SignInWithPasskey signs in the account whose passkey the device used. A
+  // passkey is both factors in one, so no second factor is asked for. A
+  // challenge takes one answer. An unknown, answered or expired challenge, a
+  // passkey that ward does not know, a signature that does not verify and a
+  // disabled account fail with INVALID_PASSKEY. It takes a device as Login
+  // does, and the app's login policy applies.
+  rpc SignInWithPasskey(SignInWithPasskeyRequest) returns (Tokens) {
+    option (google.api.http) = {
+      post: "/v1/sessions:signInWithPasskey"
+      body: "*"
+    };
+    option (trans.v1.access) = {public: true};
+  }
+
   // Refresh exchanges a refresh token for new tokens. Each refresh token
   // works once: presenting a used one ends the whole session.
   rpc Refresh(RefreshRequest) returns (Tokens) {
@@ -137,6 +167,28 @@ message VerifyFactorRequest {
   string challenge_id = 1;
   // The authenticator's six digits, or a recovery code.
   string code = 2;
+}
+
+message BeginPasskeyRequest {}
+
+// PasskeyRequest asks the device for a passkey, or for a new one.
+message PasskeyRequest {
+  // Send it back with what the device answers.
+  string challenge_id = 1;
+  // WebAuthn options in their JSON form, for
+  // PublicKeyCredential.parseRequestOptionsFromJSON or
+  // parseCreationOptionsFromJSON, Android's Credential Manager and the like.
+  google.protobuf.Struct options = 2;
+  google.protobuf.Timestamp expire_time = 3;
+}
+
+message SignInWithPasskeyRequest {
+  string challenge_id = 1;
+  // The device's answer in its JSON form, as PublicKeyCredential.toJSON()
+  // gives it.
+  google.protobuf.Struct credential = 2;
+  // The device that signs in. Browsers may leave it out.
+  Device device = 3;
 }
 
 // Device is what a client tells of itself when it signs in. Every field is

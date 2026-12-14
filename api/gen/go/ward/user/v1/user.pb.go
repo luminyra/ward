@@ -582,7 +582,8 @@ type SecurityEvent struct {
 	// email_change_requested, email_changed, username_changed, phone_changed,
 	// password_removed, session_revoked, sessions_revoked, disabled, enabled,
 	// totp_enabled, totp_disabled, recovery_codes_regenerated,
-	// recovery_code_used, factor_rejected or factors_reset. More may be added.
+	// recovery_code_used, factor_rejected, factors_reset, passkey_added or
+	// passkey_removed. More may be added.
 	Type string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
 	Time *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=time,proto3" json:"time,omitempty"`
 	// As reported by the browser or the app's backend; either may be empty.

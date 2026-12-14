@@ -161,10 +161,10 @@ service UserAdminService {
     option (trans.v1.access) = {scopes: ["ward.admin"]};
   }
 
-  // ResetFactors turns a user's second factor off, for one who lost both
-  // their authenticator and their recovery codes; check who asks before
-  // calling it. Their sessions stay, and it succeeds for an account without
-  // one.
+  // ResetFactors turns a user's second factor off and removes their
+  // passkeys, for one who lost their devices or recovery codes; check who asks
+  // before calling it. Their sessions stay, and it succeeds for an account
+  // with neither.
   rpc ResetFactors(ResetFactorsRequest) returns (User) {
     option (google.api.http) = {
       post: "/v1/apps/{app_id}/users/{user_id}:resetFactors"
@@ -243,7 +243,8 @@ message SecurityEvent {
   // email_change_requested, email_changed, username_changed, phone_changed,
   // password_removed, session_revoked, sessions_revoked, disabled, enabled,
   // totp_enabled, totp_disabled, recovery_codes_regenerated,
-  // recovery_code_used, factor_rejected or factors_reset. More may be added.
+  // recovery_code_used, factor_rejected, factors_reset, passkey_added or
+  // passkey_removed. More may be added.
   string type = 1;
   google.protobuf.Timestamp time = 2;
   // As reported by the browser or the app's backend; either may be empty.

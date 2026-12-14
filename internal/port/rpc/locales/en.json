@@ -59,5 +59,12 @@
   "veto/DUPLICATE_METHOD": "must not repeat a method",
   "veto/SIGN_UP_NEEDS_METHOD": "sign-up by phone number needs the code method, and by username the password method",
   "veto/SECRET_IN_SUBJECT": "must not hold {{{{.Link}}}} or {{{{.Code}}}}, since logs record subjects",
-  "veto/MISSING_CODE": "must include {{{{.Code}}}}"
+  "veto/MISSING_CODE": "must include {{{{.Code}}}}",
+  "ward.luminyra.dev/INVALID_PASSKEY": "The passkey was not accepted. Try again.",
+  "ward.luminyra.dev/PASSKEY_NOT_FOUND": "Passkey not found.",
+  "ward.luminyra.dev/PASSKEY_EXISTS": "The passkey is registered already.",
+  "ward.luminyra.dev/PASSKEY_LIMIT": "The account has as many passkeys as it may.",
+  "veto/NEEDS_RP_ID": "need an rp_id",
+  "veto/INVALID_RP_ID": "must be a domain such as example.com, without a scheme, port or path",
+  "veto/INVALID_PASSKEY_ORIGIN": "must be an origin on the rp_id domain, or android:apk-key-hash:…"
 }

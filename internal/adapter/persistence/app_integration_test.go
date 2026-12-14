@@ -89,6 +89,24 @@ func TestAppRepository(t *testing.T) {
 	if err != nil || len(all) != 1 || all[0].LoginPolicy().MaxSessions != 4 {
 		t.Fatalf("all apps: %v", err)
 	}
+	// As are the passkeys' settings.
+	if p := got.Passkeys(); p.RPID != "" || len(p.Origins) != 0 {
+		t.Fatalf("a new app takes passkeys: %+v", p)
+	}
+	origins := []string{"https://a.example.com", "https://b.example.com"}
+	if err := repo.Update(ctx, shop.ID(), func(a *app.App) error { return a.SetPasskeys("example.com", origins) }); err != nil {
+		t.Fatal(err)
+	}
+	all, err = persistence.NewAppReadModel(db).AllApps(ctx)
+	if err != nil || all[0].Passkeys().RPID != "example.com" || !slices.Equal(all[0].Passkeys().Origins, origins) {
+		t.Fatalf("got %+v, %v", all[0].Passkeys(), err)
+	}
+	if err := repo.Update(ctx, shop.ID(), func(a *app.App) error { return a.SetPasskeys("example.com", nil) }); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = repo.Get(ctx, shop.ID()); err != nil || got.Passkeys().RPID != "example.com" || len(got.Passkeys().Origins) != 0 {
+		t.Fatalf("got %+v, %v", got.Passkeys(), err)
+	}
 	if _, err := db.Exec(ctx, `UPDATE apps SET platform_rules = '{"ios": "kick"}'`); err != nil {
 		t.Fatal(err)
 	}

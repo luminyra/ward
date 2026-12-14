@@ -23,6 +23,8 @@ func RegisterSessionServiceTrans(gw *rest.Gateway, impl SessionServiceServer) er
 			rest.Unary("POST /v1/sessions:sendCode", client.SendCode, rest.Body("*")),
 			rest.Unary("POST /v1/sessions:signInWithCode", client.SignInWithCode, rest.Body("*")),
 			rest.Unary("POST /v1/sessions:verifyFactor", client.VerifyFactor, rest.Body("*")),
+			rest.Unary("POST /v1/sessions:beginPasskey", client.BeginPasskey, rest.Body("*")),
+			rest.Unary("POST /v1/sessions:signInWithPasskey", client.SignInWithPasskey, rest.Body("*")),
 			rest.Unary("POST /v1/sessions:refresh", client.Refresh, rest.Body("*")),
 			rest.Unary("POST /v1/sessions:logout", client.Logout, rest.Body("*")),
 		},

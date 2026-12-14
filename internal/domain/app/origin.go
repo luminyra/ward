@@ -27,6 +27,10 @@ func ParseOrigin(s string) (Origin, error) {
 		return "", invalid
 	}
 	scheme, host, port := strings.ToLower(u.Scheme), strings.ToLower(u.Hostname()), u.Port()
+	// url.Parse takes commas and the like, as in two origins written as one.
+	if strings.Trim(host, "abcdefghijklmnopqrstuvwxyz0123456789-._:") != "" {
+		return "", invalid
+	}
 	switch {
 	case scheme == "https":
 	case scheme == "http" && isLoopback(host):

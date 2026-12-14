@@ -21,24 +21,28 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AccountService_GetProfile_FullMethodName              = "/ward.account.v1.AccountService/GetProfile"
-	AccountService_UpdateProfile_FullMethodName           = "/ward.account.v1.AccountService/UpdateProfile"
-	AccountService_SetUsername_FullMethodName             = "/ward.account.v1.AccountService/SetUsername"
-	AccountService_ChangePhone_FullMethodName             = "/ward.account.v1.AccountService/ChangePhone"
-	AccountService_ConfirmPhoneChange_FullMethodName      = "/ward.account.v1.AccountService/ConfirmPhoneChange"
-	AccountService_ChangePassword_FullMethodName          = "/ward.account.v1.AccountService/ChangePassword"
-	AccountService_ChangeEmail_FullMethodName             = "/ward.account.v1.AccountService/ChangeEmail"
-	AccountService_DeleteAccount_FullMethodName           = "/ward.account.v1.AccountService/DeleteAccount"
-	AccountService_GetFactors_FullMethodName              = "/ward.account.v1.AccountService/GetFactors"
-	AccountService_EnrollTotp_FullMethodName              = "/ward.account.v1.AccountService/EnrollTotp"
-	AccountService_ConfirmTotp_FullMethodName             = "/ward.account.v1.AccountService/ConfirmTotp"
-	AccountService_DisableTotp_FullMethodName             = "/ward.account.v1.AccountService/DisableTotp"
-	AccountService_RegenerateRecoveryCodes_FullMethodName = "/ward.account.v1.AccountService/RegenerateRecoveryCodes"
-	AccountService_ListSessions_FullMethodName            = "/ward.account.v1.AccountService/ListSessions"
-	AccountService_RevokeSession_FullMethodName           = "/ward.account.v1.AccountService/RevokeSession"
-	AccountService_ListEvents_FullMethodName              = "/ward.account.v1.AccountService/ListEvents"
-	AccountService_SetPushToken_FullMethodName            = "/ward.account.v1.AccountService/SetPushToken"
-	AccountService_RevokeAllSessions_FullMethodName       = "/ward.account.v1.AccountService/RevokeAllSessions"
+	AccountService_GetProfile_FullMethodName               = "/ward.account.v1.AccountService/GetProfile"
+	AccountService_UpdateProfile_FullMethodName            = "/ward.account.v1.AccountService/UpdateProfile"
+	AccountService_SetUsername_FullMethodName              = "/ward.account.v1.AccountService/SetUsername"
+	AccountService_ChangePhone_FullMethodName              = "/ward.account.v1.AccountService/ChangePhone"
+	AccountService_ConfirmPhoneChange_FullMethodName       = "/ward.account.v1.AccountService/ConfirmPhoneChange"
+	AccountService_ChangePassword_FullMethodName           = "/ward.account.v1.AccountService/ChangePassword"
+	AccountService_ChangeEmail_FullMethodName              = "/ward.account.v1.AccountService/ChangeEmail"
+	AccountService_DeleteAccount_FullMethodName            = "/ward.account.v1.AccountService/DeleteAccount"
+	AccountService_GetFactors_FullMethodName               = "/ward.account.v1.AccountService/GetFactors"
+	AccountService_EnrollTotp_FullMethodName               = "/ward.account.v1.AccountService/EnrollTotp"
+	AccountService_ConfirmTotp_FullMethodName              = "/ward.account.v1.AccountService/ConfirmTotp"
+	AccountService_DisableTotp_FullMethodName              = "/ward.account.v1.AccountService/DisableTotp"
+	AccountService_RegenerateRecoveryCodes_FullMethodName  = "/ward.account.v1.AccountService/RegenerateRecoveryCodes"
+	AccountService_ListPasskeys_FullMethodName             = "/ward.account.v1.AccountService/ListPasskeys"
+	AccountService_BeginPasskeyRegistration_FullMethodName = "/ward.account.v1.AccountService/BeginPasskeyRegistration"
+	AccountService_CreatePasskey_FullMethodName            = "/ward.account.v1.AccountService/CreatePasskey"
+	AccountService_DeletePasskey_FullMethodName            = "/ward.account.v1.AccountService/DeletePasskey"
+	AccountService_ListSessions_FullMethodName             = "/ward.account.v1.AccountService/ListSessions"
+	AccountService_RevokeSession_FullMethodName            = "/ward.account.v1.AccountService/RevokeSession"
+	AccountService_ListEvents_FullMethodName               = "/ward.account.v1.AccountService/ListEvents"
+	AccountService_SetPushToken_FullMethodName             = "/ward.account.v1.AccountService/SetPushToken"
+	AccountService_RevokeAllSessions_FullMethodName        = "/ward.account.v1.AccountService/RevokeAllSessions"
 )
 
 // AccountServiceClient is the client API for AccountService service.
@@ -104,6 +108,26 @@ type AccountServiceClient interface {
 	// RegenerateRecoveryCodes replaces the recovery codes. The caller confirms
 	// it as for ChangePhone.
 	RegenerateRecoveryCodes(ctx context.Context, in *RegenerateRecoveryCodesRequest, opts ...grpc.CallOption) (*RecoveryCodes, error)
+	// ListPasskeys lists the account's passkeys, oldest first.
+	ListPasskeys(ctx context.Context, in *ListPasskeysRequest, opts ...grpc.CallOption) (*ListPasskeysResponse, error)
+	// BeginPasskeyRegistration asks the device for a new passkey of the app,
+	// confirmed as SetUsername is. Hand options to the device, as in the browser
+	// with navigator.credentials.create({publicKey:
+	// PublicKeyCredential.parseCreationOptionsFromJSON(options)}), and send what
+	// it answers to CreatePasskey. It fails with SIGN_IN_METHOD_OFF unless the
+	// app takes passkeys, with PASSKEY_LIMIT when the account has twenty, and as
+	// EnrollTotp does for an account whose email address or number is not
+	// proven.
+	BeginPasskeyRegistration(ctx context.Context, in *BeginPasskeyRegistrationRequest, opts ...grpc.CallOption) (*v11.PasskeyRequest, error)
+	// CreatePasskey keeps the passkey the device made, which signs in to the
+	// account from then on, and mails a notice. It fails with INVALID_PASSKEY
+	// unless this session asked for the challenge in the last five minutes and
+	// has not answered it, and the answer fits it, and with PASSKEY_EXISTS.
+	CreatePasskey(ctx context.Context, in *CreatePasskeyRequest, opts ...grpc.CallOption) (*Passkey, error)
+	// DeletePasskey removes a passkey, so that it signs in no more, confirmed as
+	// SetUsername is, and mails a notice. It fails with PASSKEY_NOT_FOUND.
+	// Sessions it opened stay.
+	DeletePasskey(ctx context.Context, in *DeletePasskeyRequest, opts ...grpc.CallOption) (*DeletePasskeyResponse, error)
 	// ListSessions returns the open sessions, oldest first.
 	ListSessions(ctx context.Context, in *ListSessionsRequest, opts ...grpc.CallOption) (*ListSessionsResponse, error)
 	// RevokeSession signs one session out.
@@ -259,6 +283,46 @@ func (c *accountServiceClient) RegenerateRecoveryCodes(ctx context.Context, in *
 	return out, nil
 }
 
+func (c *accountServiceClient) ListPasskeys(ctx context.Context, in *ListPasskeysRequest, opts ...grpc.CallOption) (*ListPasskeysResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListPasskeysResponse)
+	err := c.cc.Invoke(ctx, AccountService_ListPasskeys_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accountServiceClient) BeginPasskeyRegistration(ctx context.Context, in *BeginPasskeyRegistrationRequest, opts ...grpc.CallOption) (*v11.PasskeyRequest, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(v11.PasskeyRequest)
+	err := c.cc.Invoke(ctx, AccountService_BeginPasskeyRegistration_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accountServiceClient) CreatePasskey(ctx context.Context, in *CreatePasskeyRequest, opts ...grpc.CallOption) (*Passkey, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Passkey)
+	err := c.cc.Invoke(ctx, AccountService_CreatePasskey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accountServiceClient) DeletePasskey(ctx context.Context, in *DeletePasskeyRequest, opts ...grpc.CallOption) (*DeletePasskeyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeletePasskeyResponse)
+	err := c.cc.Invoke(ctx, AccountService_DeletePasskey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *accountServiceClient) ListSessions(ctx context.Context, in *ListSessionsRequest, opts ...grpc.CallOption) (*ListSessionsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListSessionsResponse)
@@ -372,6 +436,26 @@ type AccountServiceServer interface {
 	// RegenerateRecoveryCodes replaces the recovery codes. The caller confirms
 	// it as for ChangePhone.
 	RegenerateRecoveryCodes(context.Context, *RegenerateRecoveryCodesRequest) (*RecoveryCodes, error)
+	// ListPasskeys lists the account's passkeys, oldest first.
+	ListPasskeys(context.Context, *ListPasskeysRequest) (*ListPasskeysResponse, error)
+	// BeginPasskeyRegistration asks the device for a new passkey of the app,
+	// confirmed as SetUsername is. Hand options to the device, as in the browser
+	// with navigator.credentials.create({publicKey:
+	// PublicKeyCredential.parseCreationOptionsFromJSON(options)}), and send what
+	// it answers to CreatePasskey. It fails with SIGN_IN_METHOD_OFF unless the
+	// app takes passkeys, with PASSKEY_LIMIT when the account has twenty, and as
+	// EnrollTotp does for an account whose email address or number is not
+	// proven.
+	BeginPasskeyRegistration(context.Context, *BeginPasskeyRegistrationRequest) (*v11.PasskeyRequest, error)
+	// CreatePasskey keeps the passkey the device made, which signs in to the
+	// account from then on, and mails a notice. It fails with INVALID_PASSKEY
+	// unless this session asked for the challenge in the last five minutes and
+	// has not answered it, and the answer fits it, and with PASSKEY_EXISTS.
+	CreatePasskey(context.Context, *CreatePasskeyRequest) (*Passkey, error)
+	// DeletePasskey removes a passkey, so that it signs in no more, confirmed as
+	// SetUsername is, and mails a notice. It fails with PASSKEY_NOT_FOUND.
+	// Sessions it opened stay.
+	DeletePasskey(context.Context, *DeletePasskeyRequest) (*DeletePasskeyResponse, error)
 	// ListSessions returns the open sessions, oldest first.
 	ListSessions(context.Context, *ListSessionsRequest) (*ListSessionsResponse, error)
 	// RevokeSession signs one session out.
@@ -435,6 +519,18 @@ func (UnimplementedAccountServiceServer) DisableTotp(context.Context, *DisableTo
 }
 func (UnimplementedAccountServiceServer) RegenerateRecoveryCodes(context.Context, *RegenerateRecoveryCodesRequest) (*RecoveryCodes, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RegenerateRecoveryCodes not implemented")
+}
+func (UnimplementedAccountServiceServer) ListPasskeys(context.Context, *ListPasskeysRequest) (*ListPasskeysResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListPasskeys not implemented")
+}
+func (UnimplementedAccountServiceServer) BeginPasskeyRegistration(context.Context, *BeginPasskeyRegistrationRequest) (*v11.PasskeyRequest, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method BeginPasskeyRegistration not implemented")
+}
+func (UnimplementedAccountServiceServer) CreatePasskey(context.Context, *CreatePasskeyRequest) (*Passkey, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CreatePasskey not implemented")
+}
+func (UnimplementedAccountServiceServer) DeletePasskey(context.Context, *DeletePasskeyRequest) (*DeletePasskeyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeletePasskey not implemented")
 }
 func (UnimplementedAccountServiceServer) ListSessions(context.Context, *ListSessionsRequest) (*ListSessionsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListSessions not implemented")
@@ -706,6 +802,78 @@ func _AccountService_RegenerateRecoveryCodes_Handler(srv interface{}, ctx contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AccountService_ListPasskeys_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListPasskeysRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountServiceServer).ListPasskeys(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountService_ListPasskeys_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountServiceServer).ListPasskeys(ctx, req.(*ListPasskeysRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccountService_BeginPasskeyRegistration_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BeginPasskeyRegistrationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountServiceServer).BeginPasskeyRegistration(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountService_BeginPasskeyRegistration_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountServiceServer).BeginPasskeyRegistration(ctx, req.(*BeginPasskeyRegistrationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccountService_CreatePasskey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreatePasskeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountServiceServer).CreatePasskey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountService_CreatePasskey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountServiceServer).CreatePasskey(ctx, req.(*CreatePasskeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccountService_DeletePasskey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeletePasskeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountServiceServer).DeletePasskey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountService_DeletePasskey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountServiceServer).DeletePasskey(ctx, req.(*DeletePasskeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AccountService_ListSessions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListSessionsRequest)
 	if err := dec(in); err != nil {
@@ -854,6 +1022,22 @@ var AccountService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RegenerateRecoveryCodes",
 			Handler:    _AccountService_RegenerateRecoveryCodes_Handler,
+		},
+		{
+			MethodName: "ListPasskeys",
+			Handler:    _AccountService_ListPasskeys_Handler,
+		},
+		{
+			MethodName: "BeginPasskeyRegistration",
+			Handler:    _AccountService_BeginPasskeyRegistration_Handler,
+		},
+		{
+			MethodName: "CreatePasskey",
+			Handler:    _AccountService_CreatePasskey_Handler,
+		},
+		{
+			MethodName: "DeletePasskey",
+			Handler:    _AccountService_DeletePasskey_Handler,
 		},
 		{
 			MethodName: "ListSessions",

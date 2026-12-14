@@ -10,6 +10,7 @@ ward is an API, not a login page. Each app builds its own sign-up and sign-in sc
 - **Email, username or phone.** An account can have one of each and signs in with any of them. Each app chooses which of them new users sign up with.
 - **Passwords or one-time codes.** An app signs users in with a password, with a six-digit code mailed or texted to them, or either. Codes need no password at all.
 - **Two-factor authentication.** Users turn on an authenticator app, and sign-ins then ask for its code, or one of the recovery codes that stand in for it.
+- **Passkeys.** Users sign in with their device's fingerprint, face or PIN, with no password to type or to steal.
 - **Browser or backend.** A browser names its app in a header and is held to the app's allowed origins. A backend authenticates with the app's secret key.
 - **Refresh tokens that rotate.** Each refresh issues a new token. Replaying a used one ends the session, unless it was replaced within the last `tokens.refresh_reuse_grace`, 10 seconds by default, as when a response was lost or two tabs refreshed at once. Browsers keep the token in an `HttpOnly` cookie that page scripts cannot read.
 - **Standard access tokens.** RFC 9068 JWTs signed with ES256, EdDSA or RS256 and published at `/.well-known/jwks.json`, so any JWT library can verify them.
@@ -28,7 +29,7 @@ ward is an API, not a login page. Each app builds its own sign-up and sign-in sc
 
 ## Contents
 
-- [When to use it](#when-to-use-it) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Accounts](#accounts) · [Signing in with codes](#signing-in-with-codes) · [Two-factor authentication](#two-factor-authentication)
+- [When to use it](#when-to-use-it) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Accounts](#accounts) · [Signing in with codes](#signing-in-with-codes) · [Two-factor authentication](#two-factor-authentication) · [Passkeys](#passkeys)
 - [Calling ward from a browser](#calling-ward-from-a-browser) · [Calling ward from a backend](#calling-ward-from-a-backend) · [Devices and push](#devices-and-push) · [Signed-in users](#signed-in-users) · [Verifying access tokens](#verifying-access-tokens) · [Hearing of changes](#hearing-of-changes) · [Managing users and apps](#managing-users-and-apps) · [Wording the emails](#wording-the-emails) · [Languages](#languages)
 - [API](#api) · [Configuration](#configuration) · [Operating ward](#operating-ward) · [Development](#development)
 
@@ -36,7 +37,7 @@ ward is an API, not a login page. Each app builds its own sign-up and sign-in sc
 
 ward suits a handful of apps run by one owner that need user accounts without each app storing passwords or sending codes. All apps must be served from subdomains of one site, such as `app.example.com` and `shop.example.com` next to ward at `auth.example.com`, because browsers send ward's session cookie only to same-site requests.
 
-ward does not provide hosted login pages, OAuth or OpenID Connect redirect flows, social login, passkeys, or roles and permissions. If you need those, use a full identity provider such as Keycloak, Zitadel or Ory.
+ward does not provide hosted login pages, OAuth or OpenID Connect redirect flows, social login, or roles and permissions. If you need those, use a full identity provider such as Keycloak, Zitadel or Ory.
 
 ## Quick start
 
@@ -202,6 +203,44 @@ if (tokens.secondFactor) { // { challengeId, methods: ["totp", "recovery_code"],
 - **Lost both.** The operator turns it off with `POST /v1/apps/{app_id}/users/{user_id}:resetFactors`, after checking by other means who is asking.
 - **Shared pools** share the second factor, as they share the password.
 
+## Passkeys
+
+A passkey is a key pair that a user's device keeps for one domain, and uses once it has seen their face, finger or PIN. ward keeps the public half. Signing in with one asks for no identifier, no password and no second factor, and there is nothing to phish: a browser uses a passkey only on its domain.
+
+Name the domain your app's pages are on:
+
+```sh
+curl -s "${admin[@]}" -d '{"rpId":"example.com"}' "$base/v1/apps/${app}:setPasskeys"
+```
+
+Pages on `https://example.com` and on the app's allowed origins below it may then use passkeys, as may iOS apps associated with the domain. For an Android app, add its origin in `origins`: `android:apk-key-hash:` and the SHA-256 of its signing certificate in unpadded base64url. Web origins named in `origins` replace the ones above, so include `https://example.com` if iOS apps or pages there still need it.
+
+A signed-in user adds one, confirming with their password, and the device's answer goes back as it is:
+
+```js
+const post = (path, body) => fetch(`${ward}${path}`, { method: "POST", headers, credentials: "include", body: JSON.stringify(body) })
+  .then(async (res) => res.ok ? res.json() : Promise.reject(await res.json()));
+
+// Add a passkey, with the user's access token in headers.
+const { challengeId, options } = await post("/v1/me:beginPasskeyRegistration", { password });
+const created = await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options) });
+await post("/v1/me/passkeys", { challengeId, credential: created.toJSON(), name: "Ada's laptop" });
+
+// Sign in with it, later.
+const asked = await post("/v1/sessions:beginPasskey", {});
+const used = await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(asked.options) });
+const tokens = await post("/v1/sessions:signInWithPasskey", { challengeId: asked.challengeId, credential: used.toJSON() });
+```
+
+Android apps hand `options` to Credential Manager as JSON, and send back the JSON it returns. iOS and macOS apps give `ASAuthorizationPlatformPublicKeyCredentialProvider` the `rp.id` or `rpId`, the `challenge` and, to register, the `user.id` and `user.name` of the options, and build `credential` from what it returns, with every value but `type` in unpadded base64url: `{"id", "type": "public-key", "response": {…}}`, where `response` holds `clientDataJSON` and `attestationObject` to register, and `clientDataJSON`, `authenticatorData`, `signature` and `userHandle` to sign in. Both platforms need the domain to name the app, in `/.well-known/apple-app-site-association` or `/.well-known/assetlinks.json`, which you serve yourself.
+
+- **Managing them.** `GET /v1/me/passkeys` lists an account's passkeys, at most 20, with the domain of each and when it last signed in, and `POST /v1/me/passkeys/{passkey_id}:delete` removes one. Adding and removing one are mailed to the account's address, if it has one. An account that may not be its maker's own yet adds none, as with [an authenticator](#two-factor-authentication).
+- **They stay** through a password change or reset, and sign in without a second factor, those added before it was turned on too. After recovering an account that another may have used, have its owner look through its passkeys and remove those they do not know: showing the list after a reset, or on turning on two-factor authentication, does that.
+- **Keys** are ES256, EdDSA or RS256 of 2048 to 4096 bits.
+- **Each challenge** takes one answer within five minutes. What fails says `INVALID_PASSKEY`; ward's log says why, such as an origin that is not one of the app's.
+- **The domain** is what a passkey belongs to. Apps that share a pool and a domain take each other's. Passkeys of a domain that you change away from stay, unused until you set it again.
+- **Lost devices.** `:resetFactors` removes an account's passkeys along with its second factor.
+
 ## Calling ward from a browser
 
 Send the app ID in the `X-Ward-App` header and include credentials, so the browser stores and sends the session cookie:
@@ -316,7 +355,7 @@ Unlike your API, which verifies a token on its own, ward also checks that the to
 
 A wrong password on any of these counts against the same per-account limit as a failed sign-in.
 
-**Security events.** `GET /v1/me/events` lists what happened to the account, newest first, with the time, address and User-Agent: `registered`, `email_verified`, `signed_in`, `sign_in_failed`, `sign_in_rejected`, `signed_out`, `token_reused`, `password_rejected`, `password_changed`, `password_reset`, `email_change_requested`, `email_changed`, `username_changed`, `phone_changed`, `password_removed`, `session_revoked`, `sessions_revoked`, `totp_enabled`, `totp_disabled`, `recovery_codes_regenerated`, `recovery_code_used`, `factor_rejected`, `factors_reset`, `created`, `disabled` and `enabled`. The last four are the operator's doing and carry no address or User-Agent. The operator reads the same list at `GET /v1/apps/{app_id}/users/{user_id}/events`. Events are kept for `events.retention`, 90 days by default, and go with the account.
+**Security events.** `GET /v1/me/events` lists what happened to the account, newest first, with the time, address and User-Agent: `registered`, `email_verified`, `signed_in`, `sign_in_failed`, `sign_in_rejected`, `signed_out`, `token_reused`, `password_rejected`, `password_changed`, `password_reset`, `email_change_requested`, `email_changed`, `username_changed`, `phone_changed`, `password_removed`, `session_revoked`, `sessions_revoked`, `totp_enabled`, `totp_disabled`, `recovery_codes_regenerated`, `recovery_code_used`, `factor_rejected`, `passkey_added`, `passkey_removed`, `factors_reset`, `created`, `disabled` and `enabled`. The last four are the operator's doing and carry no address or User-Agent. The operator reads the same list at `GET /v1/apps/{app_id}/users/{user_id}/events`. Events are kept for `events.retention`, 90 days by default, and go with the account.
 
 The address and User-Agent are what was reported, and are not proof of anything. For a backend that calls with its secret key they come from `X-Ward-Client-IP` and `X-Ward-Client-User-Agent`; send both. A backend that calls `/v1/me` with a user's access token is recorded as itself: ward ignores those headers there.
 
@@ -489,7 +528,7 @@ curl -s "${admin[@]}" -d '{"subject":"欢迎加入 {{.AppName}}","text":"请打�
   "$base/v1/apps/${app}/mailTemplates/verify_email:set"
 ```
 
-The list gives each email as the app sends it now, with `custom` set on the replaced ones, so ward's own wording is there to start from. `:reset` returns to it. The emails are `verify_email`, `account_exists`, `reset_password`, `password_changed`, `change_email`, `email_change_requested`, `email_changed`, `account_deleted`, `verification_code`, `phone_changed`, `two_factor_enabled` and `two_factor_disabled`.
+The list gives each email as the app sends it now, with `custom` set on the replaced ones, so ward's own wording is there to start from. `:reset` returns to it. The emails are `verify_email`, `account_exists`, `reset_password`, `password_changed`, `change_email`, `email_change_requested`, `email_changed`, `account_deleted`, `verification_code`, `phone_changed`, `two_factor_enabled`, `two_factor_disabled`, `passkey_added` and `passkey_removed`.
 
 A subject, of at most 200 characters, and a text, of at most 10,000, are plain text with these placeholders:
 
@@ -530,6 +569,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/sessions:sendCode` | Browser, backend | Mail or text a one-time code. |
 | `POST /v1/sessions:signInWithCode` | Browser, backend | Sign in with the code, making the account if there is none. |
 | `POST /v1/sessions:verifyFactor` | Browser, backend | Finish a sign-in with the second factor. |
+| `POST /v1/sessions:beginPasskey`, `POST /v1/sessions:signInWithPasskey` | Browser, backend | Sign in with a passkey. |
 | `POST /v1/sessions:refresh` | Browser, backend | Exchange a refresh token for new tokens. |
 | `POST /v1/sessions:logout` | Browser, backend | End the session of a refresh token. |
 | `GET /v1/me` | Signed-in user | Read their profile. |
@@ -541,6 +581,8 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `GET /v1/me/factors` | Signed-in user | Read whether two-factor authentication is on. |
 | `POST /v1/me:enrollTotp`, `POST /v1/me:confirmTotp`, `POST /v1/me:disableTotp` | Signed-in user | Turn an authenticator app on or off. |
 | `POST /v1/me:regenerateRecoveryCodes` | Signed-in user | Replace the recovery codes. |
+| `POST /v1/me:beginPasskeyRegistration`, `POST /v1/me/passkeys` | Signed-in user | Add a passkey. |
+| `GET /v1/me/passkeys`, `POST /v1/me/passkeys/{passkey_id}:delete` | Signed-in user | List and remove passkeys. |
 | `POST /v1/me:delete` | Signed-in user | Delete their account. |
 | `GET /v1/me/sessions` | Signed-in user | List their open sessions. |
 | `POST /v1/me/sessions/{session_id}:revoke`, `POST /v1/me/sessions:revokeAll` | Signed-in user | End one session, or all of them. |
@@ -551,10 +593,11 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/apps/{app_id}/users` | Operator | Create a user, such as one moved from another system. |
 | `GET /v1/apps/{app_id}/users`, `GET /v1/apps/{app_id}/users/{user_id}` | Operator | List and read an app's users. |
 | `POST /v1/apps/{app_id}/users/{user_id}:disable`, `:enable`, `:delete` | Operator | Disable, enable or delete a user. |
-| `POST /v1/apps/{app_id}/users/{user_id}:resetFactors` | Operator | Turn off a user's two-factor authentication. |
+| `POST /v1/apps/{app_id}/users/{user_id}:resetFactors` | Operator | Turn off a user's two-factor authentication and remove their passkeys. |
 | `GET /v1/apps/{app_id}/users/{user_id}/events` | Operator | List a user's security events. |
 | `POST /v1/apps/{app_id}:setSignUp` | Operator | Set which identifiers new users sign up with. |
 | `POST /v1/apps/{app_id}:setSignIn` | Operator | Set whether users sign in by password, code or either. |
+| `POST /v1/apps/{app_id}:setPasskeys` | Operator | Set the domain of an app's passkeys, or turn them off. |
 | `POST /v1/apps/{app_id}:setAllowedOrigins` | Operator | Set the browser origins of an app. |
 | `POST /v1/apps/{app_id}:setEmailLinks` | Operator | Set the pages that emails link to. |
 | `POST /v1/apps/{app_id}:setWebhook` | Operator | Set where changes to the app's users and ended sessions are posted. |
@@ -575,11 +618,13 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 400 | `INVALID_TOKEN` | An emailed link is unknown, used or expired. |
 | 400 | `INVALID_PASSWORD` | The password that confirms a change to one's own account is wrong. |
 | 400 | `EMAIL_CHANGE_UNAVAILABLE` | The app has no page to confirm a new address. |
-| 400 | `EMAIL_NOT_VERIFIED` | An account with an unverified email address may not add a phone number or an authenticator. |
-| 400 | `PHONE_NOT_VERIFIED` | An account with a phone number and nothing verified may not add an authenticator. |
+| 400 | `EMAIL_NOT_VERIFIED` | An account with an unverified email address may not add a phone number, an authenticator or a passkey. |
+| 400 | `PHONE_NOT_VERIFIED` | An account with a phone number and nothing verified may not add an authenticator or a passkey. |
 | 400 | `INVALID_CODE` | A one-time code is wrong, used, expired or tried too often, or an authenticator or recovery code is wrong or used. |
 | 400 | `TWO_FACTOR_UNAVAILABLE`, `TWO_FACTOR_ALREADY_ON`, `TWO_FACTOR_OFF` | ward has no key to keep authenticator secrets with, the account has one already, or it has none. |
 | 400 | `SIGN_IN_METHOD_OFF` | The app does not sign in that way. |
+| 400 | `INVALID_PASSKEY` | The device's answer came too late or twice, does not fit what was asked, names a passkey that ward does not know, or the account may not be used. |
+| 400 | `PASSKEY_LIMIT` | The account has as many passkeys as it may. |
 | 400 | `TEXTS_UNAVAILABLE` | ward has no SMS endpoint to text a code with. |
 | 400 | `REAUTHENTICATION_REQUIRED` | An account without a password must have signed in within 10 minutes to make this change. |
 | 401 | `INVALID_LOGIN` | Wrong identifier or password, or a disabled account. |
@@ -588,9 +633,10 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 401 | `INVALID_ACCESS_TOKEN` | The access token is not ward's or has expired, its session ended, or the account may not be used. |
 | 401 | `INVALID_CREDENTIALS` | A method needs a credential that is missing, or the bearer token is not a valid secret key or admin token. |
 | 403 | `ORIGIN_NOT_ALLOWED`, `CREDENTIAL_NOT_ALLOWED`, or none | A browser's origin is not one of the app's, it sent a credential that is not a user's access token, or the caller may not use the method. |
-| 404 | `APP_NOT_FOUND`, `SECRET_KEY_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND`, `MAIL_TEMPLATE_NOT_FOUND` | The request names something that does not exist, or is not the caller's. |
+| 404 | `APP_NOT_FOUND`, `SECRET_KEY_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND`, `PASSKEY_NOT_FOUND`, `MAIL_TEMPLATE_NOT_FOUND` | The request names something that does not exist, or is not the caller's. |
 | 409 | `USERNAME_TAKEN` | The username of a sign-up, a new name or a created user has an account. |
 | 409 | `EMAIL_TAKEN`, `PHONE_TAKEN` | The operator created a user whose address or number has an account. |
+| 409 | `PASSKEY_EXISTS` | The device's passkey is registered already. |
 | 409 | `ALREADY_SIGNED_IN` | The app's login policy refuses a second device of the platform. |
 | 429 | `RATE_LIMITED` | Too many requests. Try again later. |
 

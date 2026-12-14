@@ -45,6 +45,8 @@ const (
 	// the account gained or lost its second factor.
 	TwoFactorEnabledMail  Template = "two_factor_enabled"
 	TwoFactorDisabledMail Template = "two_factor_disabled"
+	PasskeyAddedMail      Template = "passkey_added"
+	PasskeyRemovedMail    Template = "passkey_removed"
 )
 
 // languageKey is the context key of WithLanguage.

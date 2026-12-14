@@ -522,10 +522,10 @@ type UserAdminServiceClient interface {
 	EnableUser(ctx context.Context, in *EnableUserRequest, opts ...grpc.CallOption) (*User, error)
 	// DeleteUser removes the user and their sessions for good.
 	DeleteUser(ctx context.Context, in *DeleteUserRequest, opts ...grpc.CallOption) (*DeleteUserResponse, error)
-	// ResetFactors turns a user's second factor off, for one who lost both
-	// their authenticator and their recovery codes; check who asks before
-	// calling it. Their sessions stay, and it succeeds for an account without
-	// one.
+	// ResetFactors turns a user's second factor off and removes their
+	// passkeys, for one who lost their devices or recovery codes; check who asks
+	// before calling it. Their sessions stay, and it succeeds for an account
+	// with neither.
 	ResetFactors(ctx context.Context, in *ResetFactorsRequest, opts ...grpc.CallOption) (*User, error)
 	// ListUserEvents lists what happened to a user's account.
 	ListUserEvents(ctx context.Context, in *ListUserEventsRequest, opts ...grpc.CallOption) (*ListUserEventsResponse, error)
@@ -638,10 +638,10 @@ type UserAdminServiceServer interface {
 	EnableUser(context.Context, *EnableUserRequest) (*User, error)
 	// DeleteUser removes the user and their sessions for good.
 	DeleteUser(context.Context, *DeleteUserRequest) (*DeleteUserResponse, error)
-	// ResetFactors turns a user's second factor off, for one who lost both
-	// their authenticator and their recovery codes; check who asks before
-	// calling it. Their sessions stay, and it succeeds for an account without
-	// one.
+	// ResetFactors turns a user's second factor off and removes their
+	// passkeys, for one who lost their devices or recovery codes; check who asks
+	// before calling it. Their sessions stay, and it succeeds for an account
+	// with neither.
 	ResetFactors(context.Context, *ResetFactorsRequest) (*User, error)
 	// ListUserEvents lists what happened to a user's account.
 	ListUserEvents(context.Context, *ListUserEventsRequest) (*ListUserEventsResponse, error)

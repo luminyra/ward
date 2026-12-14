@@ -28,9 +28,12 @@ type appPO struct {
 	WebhookURL       string `db:"webhook_url"`
 	WebhookSecret    string `db:"webhook_secret"`
 	// PlatformRules is a JSON object of each platform's conflict rule.
-	PlatformRules string    `db:"platform_rules"`
-	MaxSessions   int       `db:"max_sessions"`
-	CreatedAt     time.Time `db:"created_at"`
+	PlatformRules string `db:"platform_rules"`
+	MaxSessions   int    `db:"max_sessions"`
+	// PasskeyOrigins is comma-separated.
+	PasskeyRPID    string    `db:"passkey_rp_id"`
+	PasskeyOrigins string    `db:"passkey_origins"`
+	CreatedAt      time.Time `db:"created_at"`
 }
 
 func newAppPO(a *app.App) (appPO, error) {
@@ -48,6 +51,7 @@ func newAppPO(a *app.App) (appPO, error) {
 		ResetPasswordURL: string(links.ResetPassword), ChangeEmailURL: string(links.ChangeEmail), CreatedAt: a.CreatedAt(),
 		WebhookURL: a.Webhook().URL, WebhookSecret: a.Webhook().Secret,
 		PlatformRules: string(encoded), MaxSessions: policy.MaxSessions,
+		PasskeyRPID: a.Passkeys().RPID, PasskeyOrigins: strings.Join(a.Passkeys().Origins, ","),
 	}, nil
 }
 
@@ -110,6 +114,13 @@ func (po appPO) toDomain(origins []appOriginPO) (*app.App, error) {
 		policy.Rules = append(policy.Rules, session.PlatformRule{Platform: platform, Conflict: conflict})
 	}
 	if err := a.SetLoginPolicy(policy); err != nil {
+		return nil, err
+	}
+	var passkeyOrigins []string
+	if po.PasskeyOrigins != "" {
+		passkeyOrigins = split[string](po.PasskeyOrigins)
+	}
+	if err := a.SetPasskeys(po.PasskeyRPID, passkeyOrigins); err != nil {
 		return nil, err
 	}
 	return a, nil
@@ -197,7 +208,7 @@ func (r *AppRepository) Update(ctx context.Context, id uuid.UUID, fn func(*app.A
 			return err
 		}
 		if err := r.apps.Update(ctx, &po, &po.SignIn, &po.SignUp, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL, &po.ChangeEmailURL,
-			&po.WebhookURL, &po.WebhookSecret, &po.PlatformRules, &po.MaxSessions); err != nil {
+			&po.WebhookURL, &po.WebhookSecret, &po.PlatformRules, &po.MaxSessions, &po.PasskeyRPID, &po.PasskeyOrigins); err != nil {
 			return err
 		}
 		if _, err := r.origins.DeleteWhere(ctx, cask.Args{"app_id": a.ID()}); err != nil {

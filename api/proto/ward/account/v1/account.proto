@@ -3,6 +3,7 @@ syntax = "proto3";
 package ward.account.v1;
 
 import "google/api/annotations.proto";
+import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 import "trans/v1/access.proto";
 import "ward/session/v1/session.proto";
@@ -154,6 +155,51 @@ service AccountService {
     option (trans.v1.access) = {scopes: ["ward.user"]};
   }
 
+  // ListPasskeys lists the account's passkeys, oldest first.
+  rpc ListPasskeys(ListPasskeysRequest) returns (ListPasskeysResponse) {
+    option (google.api.http) = {get: "/v1/me/passkeys"};
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
+  // BeginPasskeyRegistration asks the device for a new passkey of the app,
+  // confirmed as SetUsername is. Hand options to the device, as in the browser
+  // with navigator.credentials.create({publicKey:
+  // PublicKeyCredential.parseCreationOptionsFromJSON(options)}), and send what
+  // it answers to CreatePasskey. It fails with SIGN_IN_METHOD_OFF unless the
+  // app takes passkeys, with PASSKEY_LIMIT when the account has twenty, and as
+  // EnrollTotp does for an account whose email address or number is not
+  // proven.
+  rpc BeginPasskeyRegistration(BeginPasskeyRegistrationRequest) returns (ward.session.v1.PasskeyRequest) {
+    option (google.api.http) = {
+      post: "/v1/me:beginPasskeyRegistration"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
+  // CreatePasskey keeps the passkey the device made, which signs in to the
+  // account from then on, and mails a notice. It fails with INVALID_PASSKEY
+  // unless this session asked for the challenge in the last five minutes and
+  // has not answered it, and the answer fits it, and with PASSKEY_EXISTS.
+  rpc CreatePasskey(CreatePasskeyRequest) returns (Passkey) {
+    option (google.api.http) = {
+      post: "/v1/me/passkeys"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
+  // DeletePasskey removes a passkey, so that it signs in no more, confirmed as
+  // SetUsername is, and mails a notice. It fails with PASSKEY_NOT_FOUND.
+  // Sessions it opened stay.
+  rpc DeletePasskey(DeletePasskeyRequest) returns (DeletePasskeyResponse) {
+    option (google.api.http) = {
+      post: "/v1/me/passkeys/{passkey_id}:delete"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
   // ListSessions returns the open sessions, oldest first.
   rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse) {
     option (google.api.http) = {get: "/v1/me/sessions"};
@@ -284,6 +330,49 @@ message RegenerateRecoveryCodesRequest {
   // Empty for an account without a password.
   string password = 1;
 }
+
+message ListPasskeysRequest {}
+
+message ListPasskeysResponse {
+  repeated Passkey passkeys = 1;
+}
+
+message Passkey {
+  string passkey_id = 1;
+  // What the user called it.
+  string name = 2;
+  google.protobuf.Timestamp create_time = 3;
+  // Unset until it first signs in.
+  google.protobuf.Timestamp last_used_time = 4;
+  // The domain it belongs to: it works only while that is the app's.
+  string rp_id = 5;
+  // The ID the device knows it by, in unpadded base64url, as for
+  // PublicKeyCredential.signalUnknownCredential once it is removed.
+  string credential_id = 6;
+}
+
+message BeginPasskeyRegistrationRequest {
+  // Leave it empty for an account without a password.
+  string password = 1;
+}
+
+message CreatePasskeyRequest {
+  string challenge_id = 1;
+  // The device's answer in its JSON form, as PublicKeyCredential.toJSON()
+  // gives it.
+  google.protobuf.Struct credential = 2;
+  // What the user will know it by, such as their phone's name: at most 100
+  // characters.
+  string name = 3;
+}
+
+message DeletePasskeyRequest {
+  string passkey_id = 1;
+  // Leave it empty for an account without a password.
+  string password = 2;
+}
+
+message DeletePasskeyResponse {}
 
 message Session {
   string session_id = 1;

@@ -106,6 +106,16 @@ Signing in to your {{.AppName}} account no longer asks for a code from your
 authenticator app. If you did not do this, change your password and turn it
 on again.
 `},
+	accounts.PasskeyAddedMail: {Subject: "A passkey was added to your {{.AppName}} account", Text: `Hello,
+
+A passkey was added to your {{.AppName}} account, and it now signs in to it. If
+you did not do this, remove it, change your password and contact support.
+`},
+	accounts.PasskeyRemovedMail: {Subject: "A passkey was removed from your {{.AppName}} account", Text: `Hello,
+
+A passkey was removed from your {{.AppName}} account and no longer signs in to
+it. If you did not do this, change your password and contact support.
+`},
 	accounts.AccountDeletedMail: {Subject: "Your {{.AppName}} account was deleted", Text: `Hello,
 
 Your {{.AppName}} account was deleted at your request.

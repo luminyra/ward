@@ -9,6 +9,7 @@ import (
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/challenge"
 	"github.com/luminyra/ward/internal/domain/factor"
+	"github.com/luminyra/ward/internal/domain/passkey"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 )
@@ -48,6 +49,10 @@ var (
 	errReauthenticate = ErrorDomain.Error(trans.FailedPrecondition, "REAUTHENTICATION_REQUIRED", "Sign in again to confirm this.")
 	errUnverified     = ErrorDomain.Error(trans.FailedPrecondition, "EMAIL_NOT_VERIFIED", "Verify the email address first.")
 	errUnverifiedText = ErrorDomain.Error(trans.FailedPrecondition, "PHONE_NOT_VERIFIED", "Verify the phone number first.")
+	errPasskey        = ErrorDomain.Error(trans.InvalidArgument, "INVALID_PASSKEY", "The passkey was not accepted. Try again.")
+	errNoPasskey      = ErrorDomain.Error(trans.NotFound, "PASSKEY_NOT_FOUND", "Passkey not found.")
+	errPasskeyExists  = ErrorDomain.Error(trans.AlreadyExists, "PASSKEY_EXISTS", "The passkey is registered already.")
+	errTooManyKeys    = ErrorDomain.Error(trans.FailedPrecondition, "PASSKEY_LIMIT", "The account has as many passkeys as it may.")
 )
 
 // toPublic translates domain errors for mw.MapErrors. Validation errors and unexpected
@@ -88,6 +93,15 @@ func toPublic(err error) error {
 		return errCode
 	case errors.Is(err, factor.ErrNoPending):
 		return errSignInExpired
+	case errors.Is(err, passkey.ErrInvalid), errors.Is(err, passkey.ErrNoChallenge):
+		// The log keeps which check failed.
+		return errs.Wrap(errPasskey, err.Error())
+	case errors.Is(err, passkey.ErrNotFound):
+		return errNoPasskey
+	case errors.Is(err, passkey.ErrExists):
+		return errPasskeyExists
+	case errors.Is(err, passkey.ErrTooMany):
+		return errTooManyKeys
 	case errors.Is(err, factor.ErrUnavailable):
 		// The log keeps why, such as a key that is gone.
 		return errs.Wrap(errNoTwoFactor, err.Error())

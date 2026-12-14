@@ -47,6 +47,10 @@ func registerUseCases(c *ioc.Container) {
 			Events:   c.Need[*persistence.EventRepository](),
 			Factors:  c.Need[*persistence.FactorRepository](),
 			Pending:  c.Need[*persistence.PendingRepository](),
+
+			Passkeys:          c.Need[*persistence.PasskeyRepository](),
+			PasskeyChallenges: c.Need[*persistence.PasskeyChallengeRepository](),
+
 			Breaches: breaches(c.Need[Config]().Passwords, c.Need[*slog.Logger]()),
 			Throttle: c.Need[limits]().mail,
 			// A signed-in user's password guesses and sign-ins share a budget.
@@ -64,6 +68,7 @@ func registerUseCases(c *ioc.Container) {
 			Events:   c.Need[*persistence.EventRepository](),
 			Factors:  c.Need[*persistence.FactorRepository](),
 			Pending:  c.Need[*persistence.PendingRepository](),
+			Passkeys: c.Need[*persistence.PasskeyRepository](),
 			Mailer:   c.Need[*mail.Outbox](),
 			Hashes:   c.Need[*password.Argon2Hasher](),
 			Tx:       c.Need[*cask.DB](),
@@ -91,9 +96,13 @@ func registerUseCases(c *ioc.Container) {
 			Factors:  c.Need[*persistence.FactorRepository](),
 			Pending:  c.Need[*persistence.PendingRepository](),
 			Guesses:  c.Need[limits]().factors,
-			Tx:       c.Need[*cask.DB](),
-			Policy:   session.Policy{Idle: cfg.Tokens.RefreshTTL, Lifetime: cfg.Tokens.SessionTTL, ReuseGrace: cfg.Tokens.RefreshReuseGrace},
-			Clock:    clk,
+
+			Passkeys:          c.Need[*persistence.PasskeyRepository](),
+			PasskeyChallenges: c.Need[*persistence.PasskeyChallengeRepository](),
+
+			Tx:     c.Need[*cask.DB](),
+			Policy: session.Policy{Idle: cfg.Tokens.RefreshTTL, Lifetime: cfg.Tokens.SessionTTL, ReuseGrace: cfg.Tokens.RefreshReuseGrace},
+			Clock:  clk,
 		}, nil
 	})
 	c.Provide(func(c *ioc.Container) (*apps.Manager, error) {

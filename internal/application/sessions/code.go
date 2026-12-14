@@ -195,6 +195,12 @@ func (s *Service) prove(ctx context.Context, u *user.User, id user.Identifier) (
 	case !errors.Is(err, factor.ErrNotEnrolled):
 		return nil, err
 	}
+	switch n, err := s.Passkeys.DeleteAllOfUser(ctx, u.ID()); {
+	case err != nil:
+		return nil, err
+	case n > 0:
+		happened = append(happened, activity.PasskeyRemoved)
+	}
 	if id.Kind() == user.EmailKind {
 		happened = append(happened, activity.EmailVerified)
 	}

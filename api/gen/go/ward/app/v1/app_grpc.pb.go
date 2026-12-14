@@ -27,6 +27,7 @@ const (
 	AppService_SetWebhook_FullMethodName        = "/ward.app.v1.AppService/SetWebhook"
 	AppService_SetLoginPolicy_FullMethodName    = "/ward.app.v1.AppService/SetLoginPolicy"
 	AppService_SetSignUp_FullMethodName         = "/ward.app.v1.AppService/SetSignUp"
+	AppService_SetPasskeys_FullMethodName       = "/ward.app.v1.AppService/SetPasskeys"
 	AppService_SetSignIn_FullMethodName         = "/ward.app.v1.AppService/SetSignIn"
 	AppService_RenameApp_FullMethodName         = "/ward.app.v1.AppService/RenameApp"
 	AppService_DeleteApp_FullMethodName         = "/ward.app.v1.AppService/DeleteApp"
@@ -87,6 +88,13 @@ type AppServiceClient interface {
 	// with in the app, email by default. Accounts sign in with whatever they
 	// have.
 	SetSignUp(ctx context.Context, in *SetSignUpRequest, opts ...grpc.CallOption) (*App, error)
+	// SetPasskeys lets users sign in to the app with passkeys of a domain, the
+	// one its web pages are on, or turns passkeys off with an empty rp_id. A
+	// passkey belongs to the domain: apps of one pool and domain take each
+	// other's, and changing the domain leaves the passkeys made for the old one
+	// unused until it is set again. A native app uses them through the domain's
+	// apple-app-site-association or assetlinks.json.
+	SetPasskeys(ctx context.Context, in *SetPasskeysRequest, opts ...grpc.CallOption) (*App, error)
 	// SetSignIn replaces the ways users may sign in to the app, by password
 	// alone by default. Turning code on also makes accounts for new addresses
 	// and numbers of the kinds the app signs up.
@@ -197,6 +205,16 @@ func (c *appServiceClient) SetSignUp(ctx context.Context, in *SetSignUpRequest, 
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(App)
 	err := c.cc.Invoke(ctx, AppService_SetSignUp_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *appServiceClient) SetPasskeys(ctx context.Context, in *SetPasskeysRequest, opts ...grpc.CallOption) (*App, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(App)
+	err := c.cc.Invoke(ctx, AppService_SetPasskeys_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -342,6 +360,13 @@ type AppServiceServer interface {
 	// with in the app, email by default. Accounts sign in with whatever they
 	// have.
 	SetSignUp(context.Context, *SetSignUpRequest) (*App, error)
+	// SetPasskeys lets users sign in to the app with passkeys of a domain, the
+	// one its web pages are on, or turns passkeys off with an empty rp_id. A
+	// passkey belongs to the domain: apps of one pool and domain take each
+	// other's, and changing the domain leaves the passkeys made for the old one
+	// unused until it is set again. A native app uses them through the domain's
+	// apple-app-site-association or assetlinks.json.
+	SetPasskeys(context.Context, *SetPasskeysRequest) (*App, error)
 	// SetSignIn replaces the ways users may sign in to the app, by password
 	// alone by default. Turning code on also makes accounts for new addresses
 	// and numbers of the kinds the app signs up.
@@ -401,6 +426,9 @@ func (UnimplementedAppServiceServer) SetLoginPolicy(context.Context, *SetLoginPo
 }
 func (UnimplementedAppServiceServer) SetSignUp(context.Context, *SetSignUpRequest) (*App, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetSignUp not implemented")
+}
+func (UnimplementedAppServiceServer) SetPasskeys(context.Context, *SetPasskeysRequest) (*App, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetPasskeys not implemented")
 }
 func (UnimplementedAppServiceServer) SetSignIn(context.Context, *SetSignInRequest) (*App, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetSignIn not implemented")
@@ -590,6 +618,24 @@ func _AppService_SetSignUp_Handler(srv interface{}, ctx context.Context, dec fun
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AppServiceServer).SetSignUp(ctx, req.(*SetSignUpRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AppService_SetPasskeys_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetPasskeysRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AppServiceServer).SetPasskeys(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AppService_SetPasskeys_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AppServiceServer).SetPasskeys(ctx, req.(*SetPasskeysRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -794,6 +840,10 @@ var AppService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetSignUp",
 			Handler:    _AppService_SetSignUp_Handler,
+		},
+		{
+			MethodName: "SetPasskeys",
+			Handler:    _AppService_SetPasskeys_Handler,
 		},
 		{
 			MethodName: "SetSignIn",

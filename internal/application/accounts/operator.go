@@ -10,6 +10,7 @@ import (
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/factor"
+	"github.com/luminyra/ward/internal/domain/passkey"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
@@ -26,6 +27,7 @@ type Operator struct {
 	Tokens   user.LinkTokenRepository
 	Events   activity.Repository
 	Factors  factor.Repository
+	Passkeys passkey.Repository
 	Pending  PendingSignIns
 	Mailer   Mailer
 	Hashes   Hashes
@@ -189,21 +191,32 @@ func (o *Operator) Enable(ctx context.Context, appID, userID uuid.UUID) (*user.U
 	})
 }
 
-// ResetFactors turns the user's second factor off, as for one who lost both
-// their authenticator and their recovery codes, and mails them of it. Their
-// sessions stay, and an account without a second factor is left as it is.
+// ResetFactors turns the user's second factor off and removes their
+// passkeys, as for one who lost their devices or recovery codes, and mails
+// them of it. Their sessions stay, and an account with neither is left as it
+// is.
 func (o *Operator) ResetFactors(ctx context.Context, appID, userID uuid.UUID) (*user.User, error) {
 	a, err := o.Apps.Get(ctx, appID)
 	if err != nil {
 		return nil, err
 	}
 	return o.change(ctx, appID, userID, func(ctx context.Context, u *user.User) error {
-		err := o.Factors.Remove(ctx, userID)
-		if errors.Is(err, factor.ErrNotEnrolled) {
-			return nil
+		var removed []Template
+		switch err := o.Factors.Remove(ctx, userID); {
+		case err == nil:
+			removed = append(removed, TwoFactorDisabledMail)
+		case !errors.Is(err, factor.ErrNotEnrolled):
+			return err
 		}
+		n, err := o.Passkeys.DeleteAllOfUser(ctx, userID)
 		if err != nil {
 			return err
+		}
+		if n > 0 {
+			removed = append(removed, PasskeyRemovedMail)
+		}
+		if len(removed) == 0 {
+			return nil
 		}
 		if err := o.record(ctx, userID, activity.FactorsReset); err != nil {
 			return err
@@ -211,7 +224,12 @@ func (o *Operator) ResetFactors(ctx context.Context, appID, userID uuid.UUID) (*
 		if u.Email().IsZero() {
 			return nil
 		}
-		return o.Mailer.Send(ctx, notice(a, TwoFactorDisabledMail, u.Email()))
+		for _, template := range removed {
+			if err := o.Mailer.Send(ctx, notice(a, template, u.Email())); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 

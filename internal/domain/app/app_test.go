@@ -64,6 +64,7 @@ func TestParseOrigin(t *testing.T) {
 		"", "null", "app.example.com", "http://app.example.com", "ftp://app.example.com",
 		"https://app.example.com/path", "https://app.example.com?q", "https://app.example.com#f",
 		"https://user@app.example.com", "https://", "https:opaque", "https://app.example.com?",
+		"https://a.example.com,b.example.com", "https://*.example.com",
 	} {
 		if _, err := ParseOrigin(bad); err == nil {
 			t.Errorf("ParseOrigin(%q) accepted a non-origin", bad)

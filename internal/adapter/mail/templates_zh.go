@@ -77,6 +77,14 @@ var translated = map[string]map[accounts.Template]app.MailTemplate{
 
 现在登录你的 {{.AppName}} 账号时，不再需要验证器应用中的验证码。如果不是你本人操作，请修改密码并重新开启两步验证。
 `},
+		accounts.PasskeyAddedMail: {Subject: "你的 {{.AppName}} 账号新增了通行密钥", Text: `你好，
+
+你的 {{.AppName}} 账号新增了一个通行密钥，之后可以用它直接登录。如果不是你本人操作，请删除它、修改密码并联系客服。
+`},
+		accounts.PasskeyRemovedMail: {Subject: "你的 {{.AppName}} 账号删除了通行密钥", Text: `你好，
+
+你的 {{.AppName}} 账号删除了一个通行密钥，它不能再用来登录。如果不是你本人操作，请修改密码并联系客服。
+`},
 		accounts.AccountDeletedMail: {Subject: "你的 {{.AppName}} 账号已删除", Text: `你好，
 
 按照你的请求，你的 {{.AppName}} 账号已删除。

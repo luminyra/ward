@@ -15,6 +15,7 @@ import (
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/challenge"
 	"github.com/luminyra/ward/internal/domain/factor"
+	"github.com/luminyra/ward/internal/domain/passkey"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
@@ -35,10 +36,14 @@ type Service struct {
 	// Codes sends and checks the codes that prove a phone number.
 	Codes Codes
 	// Factors are the second factors of users.
-	Factors  factor.Repository
-	Pending  PendingSignIns
-	Events   activity.Repository
-	Breaches Breaches
+	Factors factor.Repository
+	Pending PendingSignIns
+	// Passkeys are those of users, and PasskeyChallenges what their devices
+	// are asked to sign.
+	Passkeys          passkey.Repository
+	PasskeyChallenges passkey.ChallengeRepository
+	Events            activity.Repository
+	Breaches          Breaches
 	// Throttle limits the mail sent to an address, and Guesses how often a
 	// signed-in user's password may be tried, together with sign-ins.
 	Throttle Throttle

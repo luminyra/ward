@@ -19,12 +19,14 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	SessionService_Login_FullMethodName          = "/ward.session.v1.SessionService/Login"
-	SessionService_SendCode_FullMethodName       = "/ward.session.v1.SessionService/SendCode"
-	SessionService_SignInWithCode_FullMethodName = "/ward.session.v1.SessionService/SignInWithCode"
-	SessionService_VerifyFactor_FullMethodName   = "/ward.session.v1.SessionService/VerifyFactor"
-	SessionService_Refresh_FullMethodName        = "/ward.session.v1.SessionService/Refresh"
-	SessionService_Logout_FullMethodName         = "/ward.session.v1.SessionService/Logout"
+	SessionService_Login_FullMethodName             = "/ward.session.v1.SessionService/Login"
+	SessionService_SendCode_FullMethodName          = "/ward.session.v1.SessionService/SendCode"
+	SessionService_SignInWithCode_FullMethodName    = "/ward.session.v1.SessionService/SignInWithCode"
+	SessionService_VerifyFactor_FullMethodName      = "/ward.session.v1.SessionService/VerifyFactor"
+	SessionService_BeginPasskey_FullMethodName      = "/ward.session.v1.SessionService/BeginPasskey"
+	SessionService_SignInWithPasskey_FullMethodName = "/ward.session.v1.SessionService/SignInWithPasskey"
+	SessionService_Refresh_FullMethodName           = "/ward.session.v1.SessionService/Refresh"
+	SessionService_Logout_FullMethodName            = "/ward.session.v1.SessionService/Logout"
 )
 
 // SessionServiceClient is the client API for SessionService service.
@@ -78,6 +80,21 @@ type SessionServiceClient interface {
 	// RATE_LIMITED. The app's login policy applies here; what it refuses costs
 	// no code.
 	VerifyFactor(ctx context.Context, in *VerifyFactorRequest, opts ...grpc.CallOption) (*Tokens, error)
+	// BeginPasskey asks for a passkey of the app, without saying whose. Hand
+	// options to the device, as in the browser with
+	// navigator.credentials.get({publicKey:
+	// PublicKeyCredential.parseRequestOptionsFromJSON(options)}), and send what
+	// it answers to SignInWithPasskey within five minutes. It fails with
+	// SIGN_IN_METHOD_OFF unless the app takes passkeys; see
+	// AppService.SetPasskeys.
+	BeginPasskey(ctx context.Context, in *BeginPasskeyRequest, opts ...grpc.CallOption) (*PasskeyRequest, error)
+	// SignInWithPasskey signs in the account whose passkey the device used. A
+	// passkey is both factors in one, so no second factor is asked for. A
+	// challenge takes one answer. An unknown, answered or expired challenge, a
+	// passkey that ward does not know, a signature that does not verify and a
+	// disabled account fail with INVALID_PASSKEY. It takes a device as Login
+	// does, and the app's login policy applies.
+	SignInWithPasskey(ctx context.Context, in *SignInWithPasskeyRequest, opts ...grpc.CallOption) (*Tokens, error)
 	// Refresh exchanges a refresh token for new tokens. Each refresh token
 	// works once: presenting a used one ends the whole session.
 	Refresh(ctx context.Context, in *RefreshRequest, opts ...grpc.CallOption) (*Tokens, error)
@@ -128,6 +145,26 @@ func (c *sessionServiceClient) VerifyFactor(ctx context.Context, in *VerifyFacto
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Tokens)
 	err := c.cc.Invoke(ctx, SessionService_VerifyFactor_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *sessionServiceClient) BeginPasskey(ctx context.Context, in *BeginPasskeyRequest, opts ...grpc.CallOption) (*PasskeyRequest, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PasskeyRequest)
+	err := c.cc.Invoke(ctx, SessionService_BeginPasskey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *sessionServiceClient) SignInWithPasskey(ctx context.Context, in *SignInWithPasskeyRequest, opts ...grpc.CallOption) (*Tokens, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Tokens)
+	err := c.cc.Invoke(ctx, SessionService_SignInWithPasskey_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -205,6 +242,21 @@ type SessionServiceServer interface {
 	// RATE_LIMITED. The app's login policy applies here; what it refuses costs
 	// no code.
 	VerifyFactor(context.Context, *VerifyFactorRequest) (*Tokens, error)
+	// BeginPasskey asks for a passkey of the app, without saying whose. Hand
+	// options to the device, as in the browser with
+	// navigator.credentials.get({publicKey:
+	// PublicKeyCredential.parseRequestOptionsFromJSON(options)}), and send what
+	// it answers to SignInWithPasskey within five minutes. It fails with
+	// SIGN_IN_METHOD_OFF unless the app takes passkeys; see
+	// AppService.SetPasskeys.
+	BeginPasskey(context.Context, *BeginPasskeyRequest) (*PasskeyRequest, error)
+	// SignInWithPasskey signs in the account whose passkey the device used. A
+	// passkey is both factors in one, so no second factor is asked for. A
+	// challenge takes one answer. An unknown, answered or expired challenge, a
+	// passkey that ward does not know, a signature that does not verify and a
+	// disabled account fail with INVALID_PASSKEY. It takes a device as Login
+	// does, and the app's login policy applies.
+	SignInWithPasskey(context.Context, *SignInWithPasskeyRequest) (*Tokens, error)
 	// Refresh exchanges a refresh token for new tokens. Each refresh token
 	// works once: presenting a used one ends the whole session.
 	Refresh(context.Context, *RefreshRequest) (*Tokens, error)
@@ -232,6 +284,12 @@ func (UnimplementedSessionServiceServer) SignInWithCode(context.Context, *SignIn
 }
 func (UnimplementedSessionServiceServer) VerifyFactor(context.Context, *VerifyFactorRequest) (*Tokens, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method VerifyFactor not implemented")
+}
+func (UnimplementedSessionServiceServer) BeginPasskey(context.Context, *BeginPasskeyRequest) (*PasskeyRequest, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method BeginPasskey not implemented")
+}
+func (UnimplementedSessionServiceServer) SignInWithPasskey(context.Context, *SignInWithPasskeyRequest) (*Tokens, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SignInWithPasskey not implemented")
 }
 func (UnimplementedSessionServiceServer) Refresh(context.Context, *RefreshRequest) (*Tokens, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Refresh not implemented")
@@ -332,6 +390,42 @@ func _SessionService_VerifyFactor_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _SessionService_BeginPasskey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BeginPasskeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SessionServiceServer).BeginPasskey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SessionService_BeginPasskey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SessionServiceServer).BeginPasskey(ctx, req.(*BeginPasskeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _SessionService_SignInWithPasskey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SignInWithPasskeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SessionServiceServer).SignInWithPasskey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SessionService_SignInWithPasskey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SessionServiceServer).SignInWithPasskey(ctx, req.(*SignInWithPasskeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _SessionService_Refresh_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RefreshRequest)
 	if err := dec(in); err != nil {
@@ -390,6 +484,14 @@ var SessionService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "VerifyFactor",
 			Handler:    _SessionService_VerifyFactor_Handler,
+		},
+		{
+			MethodName: "BeginPasskey",
+			Handler:    _SessionService_BeginPasskey_Handler,
+		},
+		{
+			MethodName: "SignInWithPasskey",
+			Handler:    _SessionService_SignInWithPasskey_Handler,
 		},
 		{
 			MethodName: "Refresh",
