@@ -21,19 +21,24 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AccountService_GetProfile_FullMethodName         = "/ward.account.v1.AccountService/GetProfile"
-	AccountService_UpdateProfile_FullMethodName      = "/ward.account.v1.AccountService/UpdateProfile"
-	AccountService_SetUsername_FullMethodName        = "/ward.account.v1.AccountService/SetUsername"
-	AccountService_ChangePhone_FullMethodName        = "/ward.account.v1.AccountService/ChangePhone"
-	AccountService_ConfirmPhoneChange_FullMethodName = "/ward.account.v1.AccountService/ConfirmPhoneChange"
-	AccountService_ChangePassword_FullMethodName     = "/ward.account.v1.AccountService/ChangePassword"
-	AccountService_ChangeEmail_FullMethodName        = "/ward.account.v1.AccountService/ChangeEmail"
-	AccountService_DeleteAccount_FullMethodName      = "/ward.account.v1.AccountService/DeleteAccount"
-	AccountService_ListSessions_FullMethodName       = "/ward.account.v1.AccountService/ListSessions"
-	AccountService_RevokeSession_FullMethodName      = "/ward.account.v1.AccountService/RevokeSession"
-	AccountService_ListEvents_FullMethodName         = "/ward.account.v1.AccountService/ListEvents"
-	AccountService_SetPushToken_FullMethodName       = "/ward.account.v1.AccountService/SetPushToken"
-	AccountService_RevokeAllSessions_FullMethodName  = "/ward.account.v1.AccountService/RevokeAllSessions"
+	AccountService_GetProfile_FullMethodName              = "/ward.account.v1.AccountService/GetProfile"
+	AccountService_UpdateProfile_FullMethodName           = "/ward.account.v1.AccountService/UpdateProfile"
+	AccountService_SetUsername_FullMethodName             = "/ward.account.v1.AccountService/SetUsername"
+	AccountService_ChangePhone_FullMethodName             = "/ward.account.v1.AccountService/ChangePhone"
+	AccountService_ConfirmPhoneChange_FullMethodName      = "/ward.account.v1.AccountService/ConfirmPhoneChange"
+	AccountService_ChangePassword_FullMethodName          = "/ward.account.v1.AccountService/ChangePassword"
+	AccountService_ChangeEmail_FullMethodName             = "/ward.account.v1.AccountService/ChangeEmail"
+	AccountService_DeleteAccount_FullMethodName           = "/ward.account.v1.AccountService/DeleteAccount"
+	AccountService_GetFactors_FullMethodName              = "/ward.account.v1.AccountService/GetFactors"
+	AccountService_EnrollTotp_FullMethodName              = "/ward.account.v1.AccountService/EnrollTotp"
+	AccountService_ConfirmTotp_FullMethodName             = "/ward.account.v1.AccountService/ConfirmTotp"
+	AccountService_DisableTotp_FullMethodName             = "/ward.account.v1.AccountService/DisableTotp"
+	AccountService_RegenerateRecoveryCodes_FullMethodName = "/ward.account.v1.AccountService/RegenerateRecoveryCodes"
+	AccountService_ListSessions_FullMethodName            = "/ward.account.v1.AccountService/ListSessions"
+	AccountService_RevokeSession_FullMethodName           = "/ward.account.v1.AccountService/RevokeSession"
+	AccountService_ListEvents_FullMethodName              = "/ward.account.v1.AccountService/ListEvents"
+	AccountService_SetPushToken_FullMethodName            = "/ward.account.v1.AccountService/SetPushToken"
+	AccountService_RevokeAllSessions_FullMethodName       = "/ward.account.v1.AccountService/RevokeAllSessions"
 )
 
 // AccountServiceClient is the client API for AccountService service.
@@ -75,6 +80,30 @@ type AccountServiceClient interface {
 	ChangeEmail(ctx context.Context, in *ChangeEmailRequest, opts ...grpc.CallOption) (*ChangeEmailResponse, error)
 	// DeleteAccount removes the account and its sessions for good.
 	DeleteAccount(ctx context.Context, in *DeleteAccountRequest, opts ...grpc.CallOption) (*DeleteAccountResponse, error)
+	// GetFactors tells what second factor the account has.
+	GetFactors(ctx context.Context, in *GetFactorsRequest, opts ...grpc.CallOption) (*Factors, error)
+	// EnrollTotp makes a secret for an authenticator app, which asks nothing of
+	// a sign-in until ConfirmTotp takes a code from it; enrolling again
+	// replaces an unconfirmed one. The caller confirms it as for ChangePhone.
+	// It fails with TWO_FACTOR_ALREADY_ON for an account that has one, with
+	// EMAIL_NOT_VERIFIED for one with an unproven email address, with
+	// PHONE_NOT_VERIFIED for one with a phone number and nothing proven, and
+	// with TWO_FACTOR_UNAVAILABLE when ward has no key to keep secrets with.
+	EnrollTotp(ctx context.Context, in *EnrollTotpRequest, opts ...grpc.CallOption) (*TotpEnrollment, error)
+	// ConfirmTotp turns the second factor on, given a code that the
+	// authenticator shows, and returns the recovery codes. It ends the user's
+	// other sessions, which were never asked for the factor, and mails a notice.
+	// A wrong code fails with INVALID_CODE. More than 10 minutes after
+	// EnrollTotp it fails with TWO_FACTOR_OFF: enroll again. An entry counts as
+	// a sign-in attempt on the account.
+	ConfirmTotp(ctx context.Context, in *ConfirmTotpRequest, opts ...grpc.CallOption) (*RecoveryCodes, error)
+	// DisableTotp turns the second factor off, removing the authenticator and
+	// the recovery codes. The caller confirms it as for ChangePhone. It mails a
+	// notice, and fails with TWO_FACTOR_OFF when there is none.
+	DisableTotp(ctx context.Context, in *DisableTotpRequest, opts ...grpc.CallOption) (*DisableTotpResponse, error)
+	// RegenerateRecoveryCodes replaces the recovery codes. The caller confirms
+	// it as for ChangePhone.
+	RegenerateRecoveryCodes(ctx context.Context, in *RegenerateRecoveryCodesRequest, opts ...grpc.CallOption) (*RecoveryCodes, error)
 	// ListSessions returns the open sessions, oldest first.
 	ListSessions(ctx context.Context, in *ListSessionsRequest, opts ...grpc.CallOption) (*ListSessionsResponse, error)
 	// RevokeSession signs one session out.
@@ -180,6 +209,56 @@ func (c *accountServiceClient) DeleteAccount(ctx context.Context, in *DeleteAcco
 	return out, nil
 }
 
+func (c *accountServiceClient) GetFactors(ctx context.Context, in *GetFactorsRequest, opts ...grpc.CallOption) (*Factors, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Factors)
+	err := c.cc.Invoke(ctx, AccountService_GetFactors_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accountServiceClient) EnrollTotp(ctx context.Context, in *EnrollTotpRequest, opts ...grpc.CallOption) (*TotpEnrollment, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TotpEnrollment)
+	err := c.cc.Invoke(ctx, AccountService_EnrollTotp_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accountServiceClient) ConfirmTotp(ctx context.Context, in *ConfirmTotpRequest, opts ...grpc.CallOption) (*RecoveryCodes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecoveryCodes)
+	err := c.cc.Invoke(ctx, AccountService_ConfirmTotp_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accountServiceClient) DisableTotp(ctx context.Context, in *DisableTotpRequest, opts ...grpc.CallOption) (*DisableTotpResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DisableTotpResponse)
+	err := c.cc.Invoke(ctx, AccountService_DisableTotp_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accountServiceClient) RegenerateRecoveryCodes(ctx context.Context, in *RegenerateRecoveryCodesRequest, opts ...grpc.CallOption) (*RecoveryCodes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecoveryCodes)
+	err := c.cc.Invoke(ctx, AccountService_RegenerateRecoveryCodes_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *accountServiceClient) ListSessions(ctx context.Context, in *ListSessionsRequest, opts ...grpc.CallOption) (*ListSessionsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListSessionsResponse)
@@ -269,6 +348,30 @@ type AccountServiceServer interface {
 	ChangeEmail(context.Context, *ChangeEmailRequest) (*ChangeEmailResponse, error)
 	// DeleteAccount removes the account and its sessions for good.
 	DeleteAccount(context.Context, *DeleteAccountRequest) (*DeleteAccountResponse, error)
+	// GetFactors tells what second factor the account has.
+	GetFactors(context.Context, *GetFactorsRequest) (*Factors, error)
+	// EnrollTotp makes a secret for an authenticator app, which asks nothing of
+	// a sign-in until ConfirmTotp takes a code from it; enrolling again
+	// replaces an unconfirmed one. The caller confirms it as for ChangePhone.
+	// It fails with TWO_FACTOR_ALREADY_ON for an account that has one, with
+	// EMAIL_NOT_VERIFIED for one with an unproven email address, with
+	// PHONE_NOT_VERIFIED for one with a phone number and nothing proven, and
+	// with TWO_FACTOR_UNAVAILABLE when ward has no key to keep secrets with.
+	EnrollTotp(context.Context, *EnrollTotpRequest) (*TotpEnrollment, error)
+	// ConfirmTotp turns the second factor on, given a code that the
+	// authenticator shows, and returns the recovery codes. It ends the user's
+	// other sessions, which were never asked for the factor, and mails a notice.
+	// A wrong code fails with INVALID_CODE. More than 10 minutes after
+	// EnrollTotp it fails with TWO_FACTOR_OFF: enroll again. An entry counts as
+	// a sign-in attempt on the account.
+	ConfirmTotp(context.Context, *ConfirmTotpRequest) (*RecoveryCodes, error)
+	// DisableTotp turns the second factor off, removing the authenticator and
+	// the recovery codes. The caller confirms it as for ChangePhone. It mails a
+	// notice, and fails with TWO_FACTOR_OFF when there is none.
+	DisableTotp(context.Context, *DisableTotpRequest) (*DisableTotpResponse, error)
+	// RegenerateRecoveryCodes replaces the recovery codes. The caller confirms
+	// it as for ChangePhone.
+	RegenerateRecoveryCodes(context.Context, *RegenerateRecoveryCodesRequest) (*RecoveryCodes, error)
 	// ListSessions returns the open sessions, oldest first.
 	ListSessions(context.Context, *ListSessionsRequest) (*ListSessionsResponse, error)
 	// RevokeSession signs one session out.
@@ -317,6 +420,21 @@ func (UnimplementedAccountServiceServer) ChangeEmail(context.Context, *ChangeEma
 }
 func (UnimplementedAccountServiceServer) DeleteAccount(context.Context, *DeleteAccountRequest) (*DeleteAccountResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteAccount not implemented")
+}
+func (UnimplementedAccountServiceServer) GetFactors(context.Context, *GetFactorsRequest) (*Factors, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetFactors not implemented")
+}
+func (UnimplementedAccountServiceServer) EnrollTotp(context.Context, *EnrollTotpRequest) (*TotpEnrollment, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method EnrollTotp not implemented")
+}
+func (UnimplementedAccountServiceServer) ConfirmTotp(context.Context, *ConfirmTotpRequest) (*RecoveryCodes, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ConfirmTotp not implemented")
+}
+func (UnimplementedAccountServiceServer) DisableTotp(context.Context, *DisableTotpRequest) (*DisableTotpResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DisableTotp not implemented")
+}
+func (UnimplementedAccountServiceServer) RegenerateRecoveryCodes(context.Context, *RegenerateRecoveryCodesRequest) (*RecoveryCodes, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RegenerateRecoveryCodes not implemented")
 }
 func (UnimplementedAccountServiceServer) ListSessions(context.Context, *ListSessionsRequest) (*ListSessionsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListSessions not implemented")
@@ -498,6 +616,96 @@ func _AccountService_DeleteAccount_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AccountService_GetFactors_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetFactorsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountServiceServer).GetFactors(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountService_GetFactors_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountServiceServer).GetFactors(ctx, req.(*GetFactorsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccountService_EnrollTotp_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EnrollTotpRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountServiceServer).EnrollTotp(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountService_EnrollTotp_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountServiceServer).EnrollTotp(ctx, req.(*EnrollTotpRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccountService_ConfirmTotp_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ConfirmTotpRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountServiceServer).ConfirmTotp(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountService_ConfirmTotp_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountServiceServer).ConfirmTotp(ctx, req.(*ConfirmTotpRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccountService_DisableTotp_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DisableTotpRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountServiceServer).DisableTotp(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountService_DisableTotp_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountServiceServer).DisableTotp(ctx, req.(*DisableTotpRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccountService_RegenerateRecoveryCodes_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RegenerateRecoveryCodesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountServiceServer).RegenerateRecoveryCodes(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountService_RegenerateRecoveryCodes_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountServiceServer).RegenerateRecoveryCodes(ctx, req.(*RegenerateRecoveryCodesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AccountService_ListSessions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListSessionsRequest)
 	if err := dec(in); err != nil {
@@ -626,6 +834,26 @@ var AccountService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteAccount",
 			Handler:    _AccountService_DeleteAccount_Handler,
+		},
+		{
+			MethodName: "GetFactors",
+			Handler:    _AccountService_GetFactors_Handler,
+		},
+		{
+			MethodName: "EnrollTotp",
+			Handler:    _AccountService_EnrollTotp_Handler,
+		},
+		{
+			MethodName: "ConfirmTotp",
+			Handler:    _AccountService_ConfirmTotp_Handler,
+		},
+		{
+			MethodName: "DisableTotp",
+			Handler:    _AccountService_DisableTotp_Handler,
+		},
+		{
+			MethodName: "RegenerateRecoveryCodes",
+			Handler:    _AccountService_RegenerateRecoveryCodes_Handler,
 		},
 		{
 			MethodName: "ListSessions",

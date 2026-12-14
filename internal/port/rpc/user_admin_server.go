@@ -19,6 +19,7 @@ type UserAdmin interface {
 	Get(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
 	Disable(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
 	Enable(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
+	ResetFactors(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
 	Delete(ctx context.Context, appID, userID uuid.UUID) error
 	History(ctx context.Context, appID, userID, before uuid.UUID, size int) ([]*activity.Event, uuid.UUID, error)
 }
@@ -82,6 +83,10 @@ func (s *UserAdminServer) DisableUser(ctx context.Context, req *userv1.DisableUs
 
 func (s *UserAdminServer) EnableUser(ctx context.Context, req *userv1.EnableUserRequest) (*userv1.User, error) {
 	return oneUser(ctx, req.GetAppId(), req.GetUserId(), s.users.Enable)
+}
+
+func (s *UserAdminServer) ResetFactors(ctx context.Context, req *userv1.ResetFactorsRequest) (*userv1.User, error) {
+	return oneUser(ctx, req.GetAppId(), req.GetUserId(), s.users.ResetFactors)
 }
 
 func (s *UserAdminServer) DeleteUser(ctx context.Context, req *userv1.DeleteUserRequest) (*userv1.DeleteUserResponse, error) {

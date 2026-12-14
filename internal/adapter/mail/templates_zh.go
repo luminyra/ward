@@ -69,6 +69,14 @@ var translated = map[string]map[accounts.Template]app.MailTemplate{
 
 用于登录你的 {{.AppName}} 账号的手机号刚刚被更换。如果不是你本人操作，请登录后改回手机号并修改密码。
 `},
+		accounts.TwoFactorEnabledMail: {Subject: "{{.AppName}} 账号已开启两步验证", Text: `你好，
+
+现在登录你的 {{.AppName}} 账号时，还需要输入验证器应用中的验证码。如果不是你本人操作，请修改密码并联系客服。
+`},
+		accounts.TwoFactorDisabledMail: {Subject: "{{.AppName}} 账号已关闭两步验证", Text: `你好，
+
+现在登录你的 {{.AppName}} 账号时，不再需要验证器应用中的验证码。如果不是你本人操作，请修改密码并重新开启两步验证。
+`},
 		accounts.AccountDeletedMail: {Subject: "你的 {{.AppName}} 账号已删除", Text: `你好，
 
 按照你的请求，你的 {{.AppName}} 账号已删除。

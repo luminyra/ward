@@ -94,6 +94,18 @@ The phone number that signs in to your {{.AppName}} account was just changed.
 If you did not do this, sign in, set your number back and change your
 password.
 `},
+	accounts.TwoFactorEnabledMail: {Subject: "Two-factor authentication is on for {{.AppName}}", Text: `Hello,
+
+Signing in to your {{.AppName}} account now also asks for a code from your
+authenticator app. If you did not do this, change your password and contact
+support.
+`},
+	accounts.TwoFactorDisabledMail: {Subject: "Two-factor authentication is off for {{.AppName}}", Text: `Hello,
+
+Signing in to your {{.AppName}} account no longer asks for a code from your
+authenticator app. If you did not do this, change your password and turn it
+on again.
+`},
 	accounts.AccountDeletedMail: {Subject: "Your {{.AppName}} account was deleted", Text: `Hello,
 
 Your {{.AppName}} account was deleted at your request.

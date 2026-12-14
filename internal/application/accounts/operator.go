@@ -2,12 +2,14 @@ package accounts
 
 import (
 	"context"
+	"errors"
 	"time"
 	"uuid"
 
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/factor"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
@@ -23,6 +25,9 @@ type Operator struct {
 	Sessions Sessions
 	Tokens   user.LinkTokenRepository
 	Events   activity.Repository
+	Factors  factor.Repository
+	Pending  PendingSignIns
+	Mailer   Mailer
 	Hashes   Hashes
 	Tx       Transactor
 	Clock    clock.Clock
@@ -172,7 +177,7 @@ func (o *Operator) Disable(ctx context.Context, appID, userID uuid.UUID) (*user.
 		if err := o.record(ctx, userID, activity.Disabled); err != nil {
 			return err
 		}
-		return revoke(ctx, o.Sessions, o.Tokens, userID, uuid.UUID{}, o.Clock.Now(), session.UserDisabled)
+		return revoke(ctx, o.Sessions, o.Tokens, o.Pending, userID, uuid.UUID{}, o.Clock.Now(), session.UserDisabled)
 	})
 }
 
@@ -181,6 +186,32 @@ func (o *Operator) Enable(ctx context.Context, appID, userID uuid.UUID) (*user.U
 	return o.change(ctx, appID, userID, func(ctx context.Context, u *user.User) error {
 		u.Enable()
 		return o.record(ctx, userID, activity.Enabled)
+	})
+}
+
+// ResetFactors turns the user's second factor off, as for one who lost both
+// their authenticator and their recovery codes, and mails them of it. Their
+// sessions stay, and an account without a second factor is left as it is.
+func (o *Operator) ResetFactors(ctx context.Context, appID, userID uuid.UUID) (*user.User, error) {
+	a, err := o.Apps.Get(ctx, appID)
+	if err != nil {
+		return nil, err
+	}
+	return o.change(ctx, appID, userID, func(ctx context.Context, u *user.User) error {
+		err := o.Factors.Remove(ctx, userID)
+		if errors.Is(err, factor.ErrNotEnrolled) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if err := o.record(ctx, userID, activity.FactorsReset); err != nil {
+			return err
+		}
+		if u.Email().IsZero() {
+			return nil
+		}
+		return o.Mailer.Send(ctx, notice(a, TwoFactorDisabledMail, u.Email()))
 	})
 }
 

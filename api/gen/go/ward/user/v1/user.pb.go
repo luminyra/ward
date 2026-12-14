@@ -580,8 +580,9 @@ type SecurityEvent struct {
 	// sign_in_rejected, signed_out,
 	// token_reused, password_rejected, password_changed, password_reset,
 	// email_change_requested, email_changed, username_changed, phone_changed,
-	// password_removed, session_revoked, sessions_revoked, disabled or enabled.
-	// More may be added.
+	// password_removed, session_revoked, sessions_revoked, disabled, enabled,
+	// totp_enabled, totp_disabled, recovery_codes_regenerated,
+	// recovery_code_used, factor_rejected or factors_reset. More may be added.
 	Type string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
 	Time *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=time,proto3" json:"time,omitempty"`
 	// As reported by the browser or the app's backend; either may be empty.
@@ -1556,6 +1557,58 @@ func (x *EnableUserRequest) GetUserId() string {
 	return ""
 }
 
+type ResetFactorsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AppId         string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResetFactorsRequest) Reset() {
+	*x = ResetFactorsRequest{}
+	mi := &file_ward_user_v1_user_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResetFactorsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResetFactorsRequest) ProtoMessage() {}
+
+func (x *ResetFactorsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_user_v1_user_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResetFactorsRequest.ProtoReflect.Descriptor instead.
+func (*ResetFactorsRequest) Descriptor() ([]byte, []int) {
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *ResetFactorsRequest) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+func (x *ResetFactorsRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
 type DeleteUserRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AppId         string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
@@ -1566,7 +1619,7 @@ type DeleteUserRequest struct {
 
 func (x *DeleteUserRequest) Reset() {
 	*x = DeleteUserRequest{}
-	mi := &file_ward_user_v1_user_proto_msgTypes[28]
+	mi := &file_ward_user_v1_user_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1578,7 +1631,7 @@ func (x *DeleteUserRequest) String() string {
 func (*DeleteUserRequest) ProtoMessage() {}
 
 func (x *DeleteUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_user_v1_user_proto_msgTypes[28]
+	mi := &file_ward_user_v1_user_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1591,7 +1644,7 @@ func (x *DeleteUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteUserRequest.ProtoReflect.Descriptor instead.
 func (*DeleteUserRequest) Descriptor() ([]byte, []int) {
-	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{28}
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *DeleteUserRequest) GetAppId() string {
@@ -1616,7 +1669,7 @@ type DeleteUserResponse struct {
 
 func (x *DeleteUserResponse) Reset() {
 	*x = DeleteUserResponse{}
-	mi := &file_ward_user_v1_user_proto_msgTypes[29]
+	mi := &file_ward_user_v1_user_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1628,7 +1681,7 @@ func (x *DeleteUserResponse) String() string {
 func (*DeleteUserResponse) ProtoMessage() {}
 
 func (x *DeleteUserResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_user_v1_user_proto_msgTypes[29]
+	mi := &file_ward_user_v1_user_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1641,7 +1694,7 @@ func (x *DeleteUserResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteUserResponse.ProtoReflect.Descriptor instead.
 func (*DeleteUserResponse) Descriptor() ([]byte, []int) {
-	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{29}
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{30}
 }
 
 var File_ward_user_v1_user_proto protoreflect.FileDescriptor
@@ -1746,6 +1799,9 @@ const file_ward_user_v1_user_proto_rawDesc = "" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\"C\n" +
 	"\x11EnableUserRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x17\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\"E\n" +
+	"\x13ResetFactorsRequest\x12\x15\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\"C\n" +
 	"\x11DeleteUserRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x17\n" +
@@ -1761,7 +1817,7 @@ const file_ward_user_v1_user_proto_rawDesc = "" +
 	"\x12ConfirmEmailChange\x12'.ward.user.v1.ConfirmEmailChangeRequest\x1a(.ward.user.v1.ConfirmEmailChangeResponse\"-\x9a\xff\x1a\x02\b\x01\x82\xd3\xe4\x93\x02!:\x01*\"\x1c/v1/users:confirmEmailChange\x12j\n" +
 	"\aGetUser\x12\x1c.ward.user.v1.GetUserRequest\x1a\x12.ward.user.v1.User\"-\x9a\xff\x1a\x0e\x12\fward.backend\x82\xd3\xe4\x93\x02\x15\x12\x13/v1/users/{user_id}\x12\x99\x01\n" +
 	"\x0fListPushTargets\x12$.ward.user.v1.ListPushTargetsRequest\x1a%.ward.user.v1.ListPushTargetsResponse\"9\x9a\xff\x1a\x0e\x12\fward.backend\x82\xd3\xe4\x93\x02!\x12\x1f/v1/users/{user_id}/pushTargets\x12\xa6\x01\n" +
-	"\x13UnregisterPushToken\x12(.ward.user.v1.UnregisterPushTokenRequest\x1a).ward.user.v1.UnregisterPushTokenResponse\":\x9a\xff\x1a\x0e\x12\fward.backend\x82\xd3\xe4\x93\x02\":\x01*\"\x1d/v1/users:unregisterPushToken2\xd2\a\n" +
+	"\x13UnregisterPushToken\x12(.ward.user.v1.UnregisterPushTokenRequest\x1a).ward.user.v1.UnregisterPushTokenResponse\":\x9a\xff\x1a\x0e\x12\fward.backend\x82\xd3\xe4\x93\x02\":\x01*\"\x1d/v1/users:unregisterPushToken2\xe5\b\n" +
 	"\x10UserAdminService\x12u\n" +
 	"\n" +
 	"CreateUser\x12\x1f.ward.user.v1.CreateUserRequest\x1a\x12.ward.user.v1.User\"2\x9a\xff\x1a\f\x12\n" +
@@ -1778,7 +1834,9 @@ const file_ward_user_v1_user_proto_rawDesc = "" +
 	"ward.admin\x82\xd3\xe4\x93\x02-:\x01*\"(/v1/apps/{app_id}/users/{user_id}:enable\x12\x94\x01\n" +
 	"\n" +
 	"DeleteUser\x12\x1f.ward.user.v1.DeleteUserRequest\x1a .ward.user.v1.DeleteUserResponse\"C\x9a\xff\x1a\f\x12\n" +
-	"ward.admin\x82\xd3\xe4\x93\x02-:\x01*\"(/v1/apps/{app_id}/users/{user_id}:delete\x12\x9d\x01\n" +
+	"ward.admin\x82\xd3\xe4\x93\x02-:\x01*\"(/v1/apps/{app_id}/users/{user_id}:delete\x12\x90\x01\n" +
+	"\fResetFactors\x12!.ward.user.v1.ResetFactorsRequest\x1a\x12.ward.user.v1.User\"I\x9a\xff\x1a\f\x12\n" +
+	"ward.admin\x82\xd3\xe4\x93\x023:\x01*\"./v1/apps/{app_id}/users/{user_id}:resetFactors\x12\x9d\x01\n" +
 	"\x0eListUserEvents\x12#.ward.user.v1.ListUserEventsRequest\x1a$.ward.user.v1.ListUserEventsResponse\"@\x9a\xff\x1a\f\x12\n" +
 	"ward.admin\x82\xd3\xe4\x93\x02*\x12(/v1/apps/{app_id}/users/{user_id}/eventsB9Z7github.com/luminyra/ward/api/gen/go/ward/user/v1;userv1b\x06proto3"
 
@@ -1794,7 +1852,7 @@ func file_ward_user_v1_user_proto_rawDescGZIP() []byte {
 	return file_ward_user_v1_user_proto_rawDescData
 }
 
-var file_ward_user_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
+var file_ward_user_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
 var file_ward_user_v1_user_proto_goTypes = []any{
 	(*RegisterRequest)(nil),                 // 0: ward.user.v1.RegisterRequest
 	(*RegisterResponse)(nil),                // 1: ward.user.v1.RegisterResponse
@@ -1824,18 +1882,19 @@ var file_ward_user_v1_user_proto_goTypes = []any{
 	(*GetAppUserRequest)(nil),               // 25: ward.user.v1.GetAppUserRequest
 	(*DisableUserRequest)(nil),              // 26: ward.user.v1.DisableUserRequest
 	(*EnableUserRequest)(nil),               // 27: ward.user.v1.EnableUserRequest
-	(*DeleteUserRequest)(nil),               // 28: ward.user.v1.DeleteUserRequest
-	(*DeleteUserResponse)(nil),              // 29: ward.user.v1.DeleteUserResponse
-	(*timestamppb.Timestamp)(nil),           // 30: google.protobuf.Timestamp
-	(*v1.Device)(nil),                       // 31: ward.session.v1.Device
+	(*ResetFactorsRequest)(nil),             // 28: ward.user.v1.ResetFactorsRequest
+	(*DeleteUserRequest)(nil),               // 29: ward.user.v1.DeleteUserRequest
+	(*DeleteUserResponse)(nil),              // 30: ward.user.v1.DeleteUserResponse
+	(*timestamppb.Timestamp)(nil),           // 31: google.protobuf.Timestamp
+	(*v1.Device)(nil),                       // 32: ward.session.v1.Device
 }
 var file_ward_user_v1_user_proto_depIdxs = []int32{
-	30, // 0: ward.user.v1.User.create_time:type_name -> google.protobuf.Timestamp
-	30, // 1: ward.user.v1.SecurityEvent.time:type_name -> google.protobuf.Timestamp
+	31, // 0: ward.user.v1.User.create_time:type_name -> google.protobuf.Timestamp
+	31, // 1: ward.user.v1.SecurityEvent.time:type_name -> google.protobuf.Timestamp
 	11, // 2: ward.user.v1.ListUserEventsResponse.events:type_name -> ward.user.v1.SecurityEvent
 	19, // 3: ward.user.v1.ListPushTargetsResponse.push_targets:type_name -> ward.user.v1.PushTarget
-	31, // 4: ward.user.v1.PushTarget.device:type_name -> ward.session.v1.Device
-	30, // 5: ward.user.v1.PushTarget.update_time:type_name -> google.protobuf.Timestamp
+	32, // 4: ward.user.v1.PushTarget.device:type_name -> ward.session.v1.Device
+	31, // 5: ward.user.v1.PushTarget.update_time:type_name -> google.protobuf.Timestamp
 	10, // 6: ward.user.v1.ListUsersResponse.users:type_name -> ward.user.v1.User
 	0,  // 7: ward.user.v1.UserService.Register:input_type -> ward.user.v1.RegisterRequest
 	2,  // 8: ward.user.v1.UserService.VerifyEmail:input_type -> ward.user.v1.VerifyEmailRequest
@@ -1851,26 +1910,28 @@ var file_ward_user_v1_user_proto_depIdxs = []int32{
 	25, // 18: ward.user.v1.UserAdminService.GetAppUser:input_type -> ward.user.v1.GetAppUserRequest
 	26, // 19: ward.user.v1.UserAdminService.DisableUser:input_type -> ward.user.v1.DisableUserRequest
 	27, // 20: ward.user.v1.UserAdminService.EnableUser:input_type -> ward.user.v1.EnableUserRequest
-	28, // 21: ward.user.v1.UserAdminService.DeleteUser:input_type -> ward.user.v1.DeleteUserRequest
-	12, // 22: ward.user.v1.UserAdminService.ListUserEvents:input_type -> ward.user.v1.ListUserEventsRequest
-	1,  // 23: ward.user.v1.UserService.Register:output_type -> ward.user.v1.RegisterResponse
-	3,  // 24: ward.user.v1.UserService.VerifyEmail:output_type -> ward.user.v1.VerifyEmailResponse
-	5,  // 25: ward.user.v1.UserService.ResendVerificationEmail:output_type -> ward.user.v1.ResendVerificationEmailResponse
-	7,  // 26: ward.user.v1.UserService.RequestPasswordReset:output_type -> ward.user.v1.RequestPasswordResetResponse
-	9,  // 27: ward.user.v1.UserService.ResetPassword:output_type -> ward.user.v1.ResetPasswordResponse
-	15, // 28: ward.user.v1.UserService.ConfirmEmailChange:output_type -> ward.user.v1.ConfirmEmailChangeResponse
-	10, // 29: ward.user.v1.UserService.GetUser:output_type -> ward.user.v1.User
-	18, // 30: ward.user.v1.UserService.ListPushTargets:output_type -> ward.user.v1.ListPushTargetsResponse
-	21, // 31: ward.user.v1.UserService.UnregisterPushToken:output_type -> ward.user.v1.UnregisterPushTokenResponse
-	10, // 32: ward.user.v1.UserAdminService.CreateUser:output_type -> ward.user.v1.User
-	24, // 33: ward.user.v1.UserAdminService.ListUsers:output_type -> ward.user.v1.ListUsersResponse
-	10, // 34: ward.user.v1.UserAdminService.GetAppUser:output_type -> ward.user.v1.User
-	10, // 35: ward.user.v1.UserAdminService.DisableUser:output_type -> ward.user.v1.User
-	10, // 36: ward.user.v1.UserAdminService.EnableUser:output_type -> ward.user.v1.User
-	29, // 37: ward.user.v1.UserAdminService.DeleteUser:output_type -> ward.user.v1.DeleteUserResponse
-	13, // 38: ward.user.v1.UserAdminService.ListUserEvents:output_type -> ward.user.v1.ListUserEventsResponse
-	23, // [23:39] is the sub-list for method output_type
-	7,  // [7:23] is the sub-list for method input_type
+	29, // 21: ward.user.v1.UserAdminService.DeleteUser:input_type -> ward.user.v1.DeleteUserRequest
+	28, // 22: ward.user.v1.UserAdminService.ResetFactors:input_type -> ward.user.v1.ResetFactorsRequest
+	12, // 23: ward.user.v1.UserAdminService.ListUserEvents:input_type -> ward.user.v1.ListUserEventsRequest
+	1,  // 24: ward.user.v1.UserService.Register:output_type -> ward.user.v1.RegisterResponse
+	3,  // 25: ward.user.v1.UserService.VerifyEmail:output_type -> ward.user.v1.VerifyEmailResponse
+	5,  // 26: ward.user.v1.UserService.ResendVerificationEmail:output_type -> ward.user.v1.ResendVerificationEmailResponse
+	7,  // 27: ward.user.v1.UserService.RequestPasswordReset:output_type -> ward.user.v1.RequestPasswordResetResponse
+	9,  // 28: ward.user.v1.UserService.ResetPassword:output_type -> ward.user.v1.ResetPasswordResponse
+	15, // 29: ward.user.v1.UserService.ConfirmEmailChange:output_type -> ward.user.v1.ConfirmEmailChangeResponse
+	10, // 30: ward.user.v1.UserService.GetUser:output_type -> ward.user.v1.User
+	18, // 31: ward.user.v1.UserService.ListPushTargets:output_type -> ward.user.v1.ListPushTargetsResponse
+	21, // 32: ward.user.v1.UserService.UnregisterPushToken:output_type -> ward.user.v1.UnregisterPushTokenResponse
+	10, // 33: ward.user.v1.UserAdminService.CreateUser:output_type -> ward.user.v1.User
+	24, // 34: ward.user.v1.UserAdminService.ListUsers:output_type -> ward.user.v1.ListUsersResponse
+	10, // 35: ward.user.v1.UserAdminService.GetAppUser:output_type -> ward.user.v1.User
+	10, // 36: ward.user.v1.UserAdminService.DisableUser:output_type -> ward.user.v1.User
+	10, // 37: ward.user.v1.UserAdminService.EnableUser:output_type -> ward.user.v1.User
+	30, // 38: ward.user.v1.UserAdminService.DeleteUser:output_type -> ward.user.v1.DeleteUserResponse
+	10, // 39: ward.user.v1.UserAdminService.ResetFactors:output_type -> ward.user.v1.User
+	13, // 40: ward.user.v1.UserAdminService.ListUserEvents:output_type -> ward.user.v1.ListUserEventsResponse
+	24, // [24:41] is the sub-list for method output_type
+	7,  // [7:24] is the sub-list for method input_type
 	7,  // [7:7] is the sub-list for extension type_name
 	7,  // [7:7] is the sub-list for extension extendee
 	0,  // [0:7] is the sub-list for field type_name
@@ -1887,7 +1948,7 @@ func file_ward_user_v1_user_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ward_user_v1_user_proto_rawDesc), len(file_ward_user_v1_user_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   30,
+			NumMessages:   31,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

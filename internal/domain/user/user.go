@@ -177,6 +177,14 @@ func (u *User) Prove(id Identifier, now time.Time) (removed bool) {
 // taking the account.
 func (u *User) EmailUnproven() bool { return !u.Email().IsZero() && !u.EmailVerified() }
 
+// Claimable reports an account with an email address or phone number of which
+// nothing is proven: whoever proves one takes the account, so whoever made it
+// may not be its owner.
+func (u *User) Claimable() bool {
+	return (!u.Email().IsZero() || u.Phone() != "") &&
+		!slices.ContainsFunc(u.claims, func(c Claim) bool { return c.VerifiedAt != nil })
+}
+
 // SignsInByCode reports whether a code sent to id signs the account in: id is
 // the account's, and either proven, or nothing on the account is, so that
 // whoever proves it takes the account. An unproven identifier of an account

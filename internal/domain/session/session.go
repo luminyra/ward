@@ -83,6 +83,9 @@ const (
 	// PasswordRemoved: a code proved the account's address or number for the
 	// first time, which removes the password someone else may have set.
 	PasswordRemoved EndReason = "password_removed"
+	// TwoFactorEnabled is the user turning a second factor on elsewhere,
+	// which the session was never asked for.
+	TwoFactorEnabled EndReason = "two_factor_enabled"
 	// UserDisabled is the operator disabling the user.
 	UserDisabled EndReason = "user_disabled"
 	// UserDeleted is the account being deleted.

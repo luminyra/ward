@@ -14,6 +14,7 @@ import (
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/challenge"
+	"github.com/luminyra/ward/internal/domain/factor"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
@@ -32,7 +33,10 @@ type Service struct {
 	Hasher   PasswordHasher
 	Mailer   Mailer
 	// Codes sends and checks the codes that prove a phone number.
-	Codes    Codes
+	Codes Codes
+	// Factors are the second factors of users.
+	Factors  factor.Repository
+	Pending  PendingSignIns
 	Events   activity.Repository
 	Breaches Breaches
 	// Throttle limits the mail sent to an address, and Guesses how often a
@@ -68,6 +72,12 @@ type Sessions interface {
 	// EndAllOfDeleted ends every session not yet ended of a user who is
 	// about to be deleted, and returns them.
 	EndAllOfDeleted(ctx context.Context, userID uuid.UUID, now time.Time) ([]*session.Session, error)
+}
+
+// PendingSignIns forgets sign-ins that wait for a second factor; see
+// factor.PendingRepository.
+type PendingSignIns interface {
+	DeleteAllOfUser(ctx context.Context, userID uuid.UUID) error
 }
 
 // Mailer queues mail. Inside a Transactor's transaction the mail is sent

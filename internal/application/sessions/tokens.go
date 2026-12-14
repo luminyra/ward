@@ -39,6 +39,9 @@ type Tokens struct {
 	AccessTokenExpiresAt  time.Time
 	RefreshToken          string
 	RefreshTokenExpiresAt time.Time
+	// SecondFactor, when set, is all there is: the sign-in waits for it, and
+	// there are no tokens yet.
+	SecondFactor *SecondFactor
 }
 
 // tokens signs an access token for the session's user and pairs it with

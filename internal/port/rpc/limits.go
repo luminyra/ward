@@ -2,12 +2,14 @@ package rpc
 
 import (
 	"context"
+	"encoding/hex"
 	"net/netip"
 	"strings"
 	"uuid"
 
 	"github.com/luminyra/errs"
 	"github.com/luminyra/trans/rpc/mw"
+	"github.com/luminyra/ward/internal/domain/factor"
 	"github.com/luminyra/ward/internal/domain/user"
 	"google.golang.org/grpc"
 )
@@ -79,7 +81,11 @@ type AccountLimit struct {
 // Allow counts a call on the pool's account with the identifier, from the
 // client address of ctx. Identifiers differing only by case are one account.
 func (a AccountLimit) Allow(ctx context.Context, poolID uuid.UUID, id user.Identifier) error {
-	account := poolID.String() + "/" + id.Key()
+	return a.count(ctx, poolID.String()+"/"+id.Key())
+}
+
+// count counts a call on the account, from the client address of ctx.
+func (a AccountLimit) count(ctx context.Context, account string) error {
 	if ip := ClientIP(ctx); ip.IsValid() {
 		if err := take(ctx, a.PerSource, account+"|"+ipKey(ip)); err != nil {
 			return err
@@ -89,6 +95,15 @@ func (a AccountLimit) Allow(ctx context.Context, poolID uuid.UUID, id user.Ident
 		}
 	}
 	return take(ctx, a.PerAccount, account)
+}
+
+// FactorLimit limits the entries of second factors as AccountLimit limits
+// calls, counting each of an account's passwords apart.
+type FactorLimit AccountLimit
+
+// Allow counts an entry for the user's account while it has the password.
+func (f FactorLimit) Allow(ctx context.Context, userID uuid.UUID, password factor.Digest) error {
+	return AccountLimit(f).count(ctx, userID.String()+"/"+hex.EncodeToString(password[:]))
 }
 
 // TextLimit limits the text messages, which cost money, by who causes them:

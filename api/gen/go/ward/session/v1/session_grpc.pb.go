@@ -22,6 +22,7 @@ const (
 	SessionService_Login_FullMethodName          = "/ward.session.v1.SessionService/Login"
 	SessionService_SendCode_FullMethodName       = "/ward.session.v1.SessionService/SendCode"
 	SessionService_SignInWithCode_FullMethodName = "/ward.session.v1.SessionService/SignInWithCode"
+	SessionService_VerifyFactor_FullMethodName   = "/ward.session.v1.SessionService/VerifyFactor"
 	SessionService_Refresh_FullMethodName        = "/ward.session.v1.SessionService/Refresh"
 	SessionService_Logout_FullMethodName         = "/ward.session.v1.SessionService/Logout"
 )
@@ -41,6 +42,9 @@ const (
 type SessionServiceClient interface {
 	// Login checks an identifier and password. Unknown identifiers, wrong
 	// passwords and disabled accounts fail the same way.
+	//
+	// For an account with a second factor the answer carries only
+	// second_factor, and VerifyFactor finishes the sign-in.
 	//
 	// A native client should describe its device. A sign-in ends any open
 	// session of the same device_id, and the app's login policy may end the
@@ -63,8 +67,17 @@ type SessionServiceClient interface {
 	// someone else may have set it. A wrong, used or expired code fails with
 	// INVALID_CODE, as does every attempt after the fifth at one code, and too
 	// many entries for one address or number fail with RATE_LIMITED. It takes a
-	// device as Login does.
+	// device as Login does, and asks for a second factor as Login does.
 	SignInWithCode(ctx context.Context, in *SignInWithCodeRequest, opts ...grpc.CallOption) (*Tokens, error)
+	// VerifyFactor finishes a sign-in that asked for a second factor, with the
+	// six digits of the user's authenticator or one of their recovery codes. A
+	// wrong or used code fails with INVALID_CODE. A sign-in takes five codes
+	// within five minutes, after which, as when the password changed or the
+	// user's sessions were ended meanwhile, it fails with SIGN_IN_EXPIRED and the
+	// user signs in again. Too many entries for one account fail with
+	// RATE_LIMITED. The app's login policy applies here; what it refuses costs
+	// no code.
+	VerifyFactor(ctx context.Context, in *VerifyFactorRequest, opts ...grpc.CallOption) (*Tokens, error)
 	// Refresh exchanges a refresh token for new tokens. Each refresh token
 	// works once: presenting a used one ends the whole session.
 	Refresh(ctx context.Context, in *RefreshRequest, opts ...grpc.CallOption) (*Tokens, error)
@@ -111,6 +124,16 @@ func (c *sessionServiceClient) SignInWithCode(ctx context.Context, in *SignInWit
 	return out, nil
 }
 
+func (c *sessionServiceClient) VerifyFactor(ctx context.Context, in *VerifyFactorRequest, opts ...grpc.CallOption) (*Tokens, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Tokens)
+	err := c.cc.Invoke(ctx, SessionService_VerifyFactor_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *sessionServiceClient) Refresh(ctx context.Context, in *RefreshRequest, opts ...grpc.CallOption) (*Tokens, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Tokens)
@@ -147,6 +170,9 @@ type SessionServiceServer interface {
 	// Login checks an identifier and password. Unknown identifiers, wrong
 	// passwords and disabled accounts fail the same way.
 	//
+	// For an account with a second factor the answer carries only
+	// second_factor, and VerifyFactor finishes the sign-in.
+	//
 	// A native client should describe its device. A sign-in ends any open
 	// session of the same device_id, and the app's login policy may end the
 	// user's other sessions on the platform, end the least recently used ones
@@ -168,8 +194,17 @@ type SessionServiceServer interface {
 	// someone else may have set it. A wrong, used or expired code fails with
 	// INVALID_CODE, as does every attempt after the fifth at one code, and too
 	// many entries for one address or number fail with RATE_LIMITED. It takes a
-	// device as Login does.
+	// device as Login does, and asks for a second factor as Login does.
 	SignInWithCode(context.Context, *SignInWithCodeRequest) (*Tokens, error)
+	// VerifyFactor finishes a sign-in that asked for a second factor, with the
+	// six digits of the user's authenticator or one of their recovery codes. A
+	// wrong or used code fails with INVALID_CODE. A sign-in takes five codes
+	// within five minutes, after which, as when the password changed or the
+	// user's sessions were ended meanwhile, it fails with SIGN_IN_EXPIRED and the
+	// user signs in again. Too many entries for one account fail with
+	// RATE_LIMITED. The app's login policy applies here; what it refuses costs
+	// no code.
+	VerifyFactor(context.Context, *VerifyFactorRequest) (*Tokens, error)
 	// Refresh exchanges a refresh token for new tokens. Each refresh token
 	// works once: presenting a used one ends the whole session.
 	Refresh(context.Context, *RefreshRequest) (*Tokens, error)
@@ -194,6 +229,9 @@ func (UnimplementedSessionServiceServer) SendCode(context.Context, *SendCodeRequ
 }
 func (UnimplementedSessionServiceServer) SignInWithCode(context.Context, *SignInWithCodeRequest) (*Tokens, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SignInWithCode not implemented")
+}
+func (UnimplementedSessionServiceServer) VerifyFactor(context.Context, *VerifyFactorRequest) (*Tokens, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method VerifyFactor not implemented")
 }
 func (UnimplementedSessionServiceServer) Refresh(context.Context, *RefreshRequest) (*Tokens, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Refresh not implemented")
@@ -276,6 +314,24 @@ func _SessionService_SignInWithCode_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _SessionService_VerifyFactor_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(VerifyFactorRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SessionServiceServer).VerifyFactor(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SessionService_VerifyFactor_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SessionServiceServer).VerifyFactor(ctx, req.(*VerifyFactorRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _SessionService_Refresh_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RefreshRequest)
 	if err := dec(in); err != nil {
@@ -330,6 +386,10 @@ var SessionService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SignInWithCode",
 			Handler:    _SessionService_SignInWithCode_Handler,
+		},
+		{
+			MethodName: "VerifyFactor",
+			Handler:    _SessionService_VerifyFactor_Handler,
 		},
 		{
 			MethodName: "Refresh",

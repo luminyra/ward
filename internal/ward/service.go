@@ -173,8 +173,8 @@ func newTextDispatcher(c *ioc.Container) (*hail.Dispatcher, error) {
 const expiredBatch = 500
 
 // newHousekeeping ends the sessions whose refresh token expired, telling
-// apps of each, and deletes expired sessions, one-time tokens and codes and
-// rate limit counts, security events past their retention and webhooks and
+// apps of each, and deletes expired sessions, one-time tokens and codes,
+// waiting sign-ins and rate limit counts, security events past their retention and webhooks and
 // text messages long past theirs, hourly.
 func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.Scheduler {
 	sessions, tokens := c.Need[*persistence.SessionRepository](), c.Need[*persistence.LinkTokenRepository]()
@@ -182,6 +182,7 @@ func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.S
 	clk, counters := c.Need[clock.Clock](), c.Need[*resil.SQLCounterStore]()
 	events, retention := c.Need[*persistence.EventRepository](), c.Need[Config]().Events.Retention
 	challenges := c.Need[*persistence.ChallengeRepository]()
+	pending := c.Need[*persistence.PendingRepository]()
 	s := &tick.Scheduler{Logger: c.Need[*slog.Logger]()}
 	s.Add(tick.Job{
 		Name: "delete-expired", Schedule: tick.Every(time.Hour), Timeout: time.Minute,
@@ -194,7 +195,8 @@ func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.S
 			_, limitErr := counters.DeleteExpired(ctx)
 			_, eventErr := events.DeleteBefore(ctx, clk.Now().Add(-retention))
 			_, codeErr := challenges.DeleteExpired(ctx, clk.Now())
-			return errors.Join(sessionErr, tokenErr, limitErr, eventErr, codeErr, webhooks.Sweep(ctx), texts.Sweep(ctx))
+			_, pendingErr := pending.DeleteExpired(ctx, clk.Now())
+			return errors.Join(sessionErr, tokenErr, limitErr, eventErr, codeErr, pendingErr, webhooks.Sweep(ctx), texts.Sweep(ctx))
 		},
 	})
 	return s

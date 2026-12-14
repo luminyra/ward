@@ -11,6 +11,7 @@ import (
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/challenge"
+	"github.com/luminyra/ward/internal/domain/factor"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
@@ -28,8 +29,13 @@ type Service struct {
 	Events   activity.Repository
 	// Codes sends and checks one-time codes, and Links are the mailed links
 	// of users, voided when a password goes.
-	Codes    Codes
-	Links    LinkTokens
+	Codes Codes
+	Links LinkTokens
+	// Factors are the second factors of users, Pending the sign-ins that
+	// wait for one, and Guesses limits the entries of them.
+	Factors  factor.Repository
+	Pending  factor.PendingRepository
+	Guesses  FactorGuesses
 	Throttle Throttle
 	Tx       Transactor
 	Policy   session.Policy

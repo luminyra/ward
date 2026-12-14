@@ -11,6 +11,7 @@ import (
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/factor"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 )
@@ -134,32 +135,53 @@ func (s *Service) signIn(ctx context.Context, c Credentials, a *app.App, id user
 			return Tokens{}, err
 		}
 	}
-	return s.open(ctx, a, u.ID(), c.Device, func(ctx context.Context, current *user.User) (*user.User, error) {
+	return s.open(ctx, a, u.ID(), c.Device, firstFactor, func(ctx context.Context, current *user.User) (*user.User, error) {
 		if current.PasswordHash() != u.PasswordHash() {
 			return nil, errPasswordChanged
 		}
 		if upgraded == "" {
 			return current, nil
 		}
-		return current, s.Users.Update(ctx, current.ID(), func(u *user.User) error { return u.ChangePassword(upgraded) })
+		err := s.Users.Update(ctx, current.ID(), func(u *user.User) error {
+			current = u
+			return u.ChangePassword(upgraded)
+		})
+		return current, err
 	})
 }
+
+// factors tells open how much of the sign-in is done.
+type factors int
+
+const (
+	// firstFactor: a password or a code was right; a user with a second
+	// factor is asked for it.
+	firstFactor factors = iota
+	// bothFactors: the second was right too.
+	bothFactors
+)
 
 // open starts a session of the app for the user on the device and returns
 // its tokens, ending the app's open sessions that its policy says the new one
 // ends. It locks the user, so that a password reset either comes first and is
 // seen by prepare, or comes after and ends the session, and so that sign-ins
 // of one user apply the policy one after another. prepare accepts the user as
-// found under the lock, or refuses, and returns them as they are to be. A
-// user who may not sign in fails with session.ErrInvalidCredentials.
-func (s *Service) open(ctx context.Context, a *app.App, userID uuid.UUID, device session.Device,
+// found under the lock, or refuses, and returns them as they are to be, or
+// none to keep what it did and start no session. A user who may not sign in fails with session.ErrInvalidCredentials. A user
+// with a second factor still to give gets no session, only the sign-in held
+// for VerifyFactor.
+func (s *Service) open(ctx context.Context, a *app.App, userID uuid.UUID, device session.Device, done factors,
 	prepare func(context.Context, *user.User) (*user.User, error)) (Tokens, error) {
 	now := s.Clock.Now()
 	started, refresh := session.Start(uuid.NewV7(), a.ID(), userID, now, s.Policy)
 	started.SetDevice(device)
 	started.Seen(activity.ClientFrom(ctx), now)
-	var current *user.User
+	var (
+		current *user.User
+		waiting *factor.Pending
+	)
 	err := s.Tx.Tx(ctx, func(ctx context.Context) error {
+		waiting = nil
 		found, err := s.Users.Lock(ctx, userID)
 		switch {
 		case errors.Is(err, user.ErrNotFound):
@@ -169,8 +191,13 @@ func (s *Service) open(ctx context.Context, a *app.App, userID uuid.UUID, device
 		case !found.CanSignIn():
 			return session.ErrInvalidCredentials
 		}
-		if current, err = prepare(ctx, found); err != nil {
+		if current, err = prepare(ctx, found); err != nil || current == nil {
 			return err
+		}
+		if done == firstFactor {
+			if waiting, err = s.hold(ctx, a, current, device); waiting != nil || err != nil {
+				return err
+			}
 		}
 		if err := s.admit(ctx, started, a.LoginPolicy()); err != nil {
 			return err
@@ -186,8 +213,13 @@ func (s *Service) open(ctx context.Context, a *app.App, userID uuid.UUID, device
 			return Tokens{}, err
 		}
 	}
-	if err != nil {
+	if err != nil || current == nil {
 		return Tokens{}, err
+	}
+	if waiting != nil {
+		return Tokens{SecondFactor: &SecondFactor{
+			ChallengeID: waiting.ID(), Methods: []factor.Method{factor.AuthenticatorMethod, factor.RecoveryMethod}, ExpiresAt: waiting.ExpiresAt(),
+		}}, nil
 	}
 	return s.tokens(ctx, started, current, refresh)
 }

@@ -16,6 +16,7 @@ type Sessions interface {
 	Login(ctx context.Context, c sessions.Credentials) (sessions.Tokens, error)
 	SendCode(ctx context.Context, appID uuid.UUID, identifier string) (codes.Sent, error)
 	SignInWithCode(ctx context.Context, c sessions.CodeCredentials) (sessions.Tokens, error)
+	VerifyFactor(ctx context.Context, c sessions.FactorCredentials) (sessions.Tokens, error)
 	Refresh(ctx context.Context, appID uuid.UUID, refreshToken string) (sessions.Tokens, error)
 	Logout(ctx context.Context, appID uuid.UUID, refreshToken string) error
 }
@@ -71,6 +72,20 @@ func (s *SessionServer) SignInWithCode(ctx context.Context, req *sessionv1.SignI
 	return tokensToProto(t), nil
 }
 
+func (s *SessionServer) VerifyFactor(ctx context.Context, req *sessionv1.VerifyFactorRequest) (*sessionv1.Tokens, error) {
+	appID, err := CallerApp(ctx)
+	if err != nil {
+		return nil, err
+	}
+	t, err := s.sessions.VerifyFactor(ctx, sessions.FactorCredentials{
+		AppID: appID, ChallengeID: req.GetChallengeId(), Code: req.GetCode(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return tokensToProto(t), nil
+}
+
 func (s *SessionServer) Refresh(ctx context.Context, req *sessionv1.RefreshRequest) (*sessionv1.Tokens, error) {
 	appID, err := CallerApp(ctx)
 	if err != nil {
@@ -112,6 +127,15 @@ func deviceToProto(d session.Device) *sessionv1.Device {
 }
 
 func tokensToProto(t sessions.Tokens) *sessionv1.Tokens {
+	if f := t.SecondFactor; f != nil {
+		methods := make([]string, len(f.Methods))
+		for i, m := range f.Methods {
+			methods[i] = string(m)
+		}
+		return &sessionv1.Tokens{SecondFactor: &sessionv1.SecondFactor{
+			ChallengeId: f.ChallengeID.String(), Methods: methods, ExpireTime: timestamppb.New(f.ExpiresAt),
+		}}
+	}
 	return &sessionv1.Tokens{
 		AccessToken:            t.AccessToken,
 		AccessTokenExpireTime:  timestamppb.New(t.AccessTokenExpiresAt),

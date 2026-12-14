@@ -78,6 +78,18 @@ const (
 	SessionsRevoked      Kind = "sessions_revoked"
 	Disabled             Kind = "disabled"
 	Enabled              Kind = "enabled"
+	// TOTPEnabled and TOTPDisabled: the user added or removed their
+	// authenticator.
+	TOTPEnabled  Kind = "totp_enabled"
+	TOTPDisabled Kind = "totp_disabled"
+	// RecoveryCodesRegenerated: new recovery codes replaced the earlier ones.
+	RecoveryCodesRegenerated Kind = "recovery_codes_regenerated"
+	// RecoveryCodeUsed: a recovery code stood in for the authenticator.
+	RecoveryCodeUsed Kind = "recovery_code_used"
+	// FactorRejected: a wrong second factor followed a right password or code.
+	FactorRejected Kind = "factor_rejected"
+	// FactorsReset: the operator removed the user's second factors.
+	FactorsReset Kind = "factors_reset"
 )
 
 // Event is one thing that happened to a user's account. It goes when the

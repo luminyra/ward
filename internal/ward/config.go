@@ -16,6 +16,7 @@ import (
 	"github.com/luminyra/resil"
 	"github.com/luminyra/sl"
 	"github.com/luminyra/veto"
+	"github.com/luminyra/ward/internal/adapter/secretbox"
 	"github.com/luminyra/ward/internal/domain/app"
 )
 
@@ -38,6 +39,7 @@ type Config struct {
 	SMS        SMSConfig        `yaml:"sms"`
 	RateLimits RateLimitConfig  `yaml:"rate_limits"`
 	AuthCache  AuthCacheConfig  `yaml:"auth_cache"`
+	Factors    FactorConfig     `yaml:"factors"`
 	Events     EventsConfig     `yaml:"events"`
 	Passwords  PasswordConfig   `yaml:"passwords"`
 	Log        sl.Config        `yaml:"log"`
@@ -80,6 +82,14 @@ type SMSConfig struct {
 	Secret string `yaml:"secret" secret:"true" usage:"whsec_ secret that signs requests to sms.url"`
 }
 
+// FactorConfig sets up second factors. Authenticator secrets, which ward must
+// read back, are kept encrypted with these keys. Without one, no user can turn
+// an authenticator on, and those who have one are still asked for it, and can
+// give only a recovery code.
+type FactorConfig struct {
+	EncryptionKeys string `yaml:"encryption_keys" secret:"true" usage:"base64 32-byte keys that encrypt authenticator secrets, the first of which encrypts; empty lets no one turn one on"`
+}
+
 // EventsConfig sets how long the record of what happened to accounts is
 // kept.
 type EventsConfig struct {
@@ -103,6 +113,7 @@ type RateLimitConfig struct {
 	Login    LoginLimitConfig    `yaml:"login"`
 	Mail     MailLimitConfig     `yaml:"mail"`
 	Codes    CodeLimitConfig     `yaml:"codes"`
+	Factors  FactorLimitConfig   `yaml:"factors"`
 	Texts    TextLimitConfig     `yaml:"texts"`
 	MaxKeys  int                 `yaml:"max_keys" default:"100000" usage:"client addresses remembered"`
 }
@@ -135,6 +146,14 @@ type CodeLimitConfig struct {
 	PerSource  resil.LimiterConfig `yaml:"per_source" default:"10/24h burst=10" usage:"codes entered per address or number from one client address"`
 	PerAccount resil.LimiterConfig `yaml:"per_account" default:"30/24h burst=30" usage:"codes entered per address or number from all addresses"`
 	PerAddress resil.LimiterConfig `yaml:"per_address" default:"300/24h burst=300" usage:"codes entered from one client address"`
+}
+
+// FactorLimitConfig limits the entries of second factors, right or wrong, per
+// account and password, as CodeLimitConfig limits one-time codes.
+type FactorLimitConfig struct {
+	PerSource  resil.LimiterConfig `yaml:"per_source" default:"20/24h burst=20" usage:"second factors entered for an account from one client address"`
+	PerAccount resil.LimiterConfig `yaml:"per_account" default:"30/24h burst=30" usage:"second factors entered for an account from all addresses"`
+	PerAddress resil.LimiterConfig `yaml:"per_address" default:"300/24h burst=300" usage:"second factors entered from one client address"`
 }
 
 // TextLimitConfig limits the text messages, which cost money, on top of the
@@ -185,6 +204,7 @@ func (cfg Config) Validate() error {
 		veto.Field("events.retention", cfg.Events.Retention, positive),
 		veto.Field("sms.url", cfg.SMS.URL, smsEndpoint),
 		cfg.SMS.checkSecret(),
+		veto.Field("factors.encryption_keys", cfg.Factors.EncryptionKeys, encryptionKeys),
 		veto.Field("passwords.breach_check_url", cfg.Passwords.BreachCheckURL, rangeAPI),
 		veto.Field("auth_cache.ttl", cfg.AuthCache.TTL, positive, veto.Max(5*time.Minute)),
 		veto.Field("auth_cache.secret_key_ttl", cfg.AuthCache.SecretKeyTTL, positive, veto.Max(cfg.AuthCache.TTL)),
@@ -209,6 +229,14 @@ func adminToken(token string) error {
 func rangeAPI(s string) error {
 	if s != "" && !isBaseURL(s) {
 		return veto.Fail("INVALID_URL", "must be a URL such as https://api.pwnedpasswords.com/range")
+	}
+	return nil
+}
+
+// encryptionKeys accepts no key, or keys that can seal secrets.
+func encryptionKeys(s string) error {
+	if _, err := secretbox.New(s); err != nil {
+		return veto.Fail("INVALID_SECRET", "must be 32 bytes in base64 each, as openssl rand -base64 32 makes")
 	}
 	return nil
 }

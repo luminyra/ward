@@ -1206,7 +1206,8 @@ type MailTemplate struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// verify_email, account_exists, reset_password, password_changed,
 	// change_email, email_change_requested, email_changed, account_deleted,
-	// verification_code or phone_changed.
+	// verification_code, phone_changed, two_factor_enabled or
+	// two_factor_disabled.
 	Name    string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	Subject string `protobuf:"bytes,2,opt,name=subject,proto3" json:"subject,omitempty"`
 	Text    string `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`

@@ -499,6 +499,7 @@ const (
 	UserAdminService_DisableUser_FullMethodName    = "/ward.user.v1.UserAdminService/DisableUser"
 	UserAdminService_EnableUser_FullMethodName     = "/ward.user.v1.UserAdminService/EnableUser"
 	UserAdminService_DeleteUser_FullMethodName     = "/ward.user.v1.UserAdminService/DeleteUser"
+	UserAdminService_ResetFactors_FullMethodName   = "/ward.user.v1.UserAdminService/ResetFactors"
 	UserAdminService_ListUserEvents_FullMethodName = "/ward.user.v1.UserAdminService/ListUserEvents"
 )
 
@@ -521,6 +522,11 @@ type UserAdminServiceClient interface {
 	EnableUser(ctx context.Context, in *EnableUserRequest, opts ...grpc.CallOption) (*User, error)
 	// DeleteUser removes the user and their sessions for good.
 	DeleteUser(ctx context.Context, in *DeleteUserRequest, opts ...grpc.CallOption) (*DeleteUserResponse, error)
+	// ResetFactors turns a user's second factor off, for one who lost both
+	// their authenticator and their recovery codes; check who asks before
+	// calling it. Their sessions stay, and it succeeds for an account without
+	// one.
+	ResetFactors(ctx context.Context, in *ResetFactorsRequest, opts ...grpc.CallOption) (*User, error)
 	// ListUserEvents lists what happened to a user's account.
 	ListUserEvents(ctx context.Context, in *ListUserEventsRequest, opts ...grpc.CallOption) (*ListUserEventsResponse, error)
 }
@@ -593,6 +599,16 @@ func (c *userAdminServiceClient) DeleteUser(ctx context.Context, in *DeleteUserR
 	return out, nil
 }
 
+func (c *userAdminServiceClient) ResetFactors(ctx context.Context, in *ResetFactorsRequest, opts ...grpc.CallOption) (*User, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(User)
+	err := c.cc.Invoke(ctx, UserAdminService_ResetFactors_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *userAdminServiceClient) ListUserEvents(ctx context.Context, in *ListUserEventsRequest, opts ...grpc.CallOption) (*ListUserEventsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListUserEventsResponse)
@@ -622,6 +638,11 @@ type UserAdminServiceServer interface {
 	EnableUser(context.Context, *EnableUserRequest) (*User, error)
 	// DeleteUser removes the user and their sessions for good.
 	DeleteUser(context.Context, *DeleteUserRequest) (*DeleteUserResponse, error)
+	// ResetFactors turns a user's second factor off, for one who lost both
+	// their authenticator and their recovery codes; check who asks before
+	// calling it. Their sessions stay, and it succeeds for an account without
+	// one.
+	ResetFactors(context.Context, *ResetFactorsRequest) (*User, error)
 	// ListUserEvents lists what happened to a user's account.
 	ListUserEvents(context.Context, *ListUserEventsRequest) (*ListUserEventsResponse, error)
 	mustEmbedUnimplementedUserAdminServiceServer()
@@ -651,6 +672,9 @@ func (UnimplementedUserAdminServiceServer) EnableUser(context.Context, *EnableUs
 }
 func (UnimplementedUserAdminServiceServer) DeleteUser(context.Context, *DeleteUserRequest) (*DeleteUserResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteUser not implemented")
+}
+func (UnimplementedUserAdminServiceServer) ResetFactors(context.Context, *ResetFactorsRequest) (*User, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ResetFactors not implemented")
 }
 func (UnimplementedUserAdminServiceServer) ListUserEvents(context.Context, *ListUserEventsRequest) (*ListUserEventsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListUserEvents not implemented")
@@ -784,6 +808,24 @@ func _UserAdminService_DeleteUser_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _UserAdminService_ResetFactors_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResetFactorsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserAdminServiceServer).ResetFactors(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserAdminService_ResetFactors_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserAdminServiceServer).ResetFactors(ctx, req.(*ResetFactorsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _UserAdminService_ListUserEvents_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListUserEventsRequest)
 	if err := dec(in); err != nil {
@@ -832,6 +874,10 @@ var UserAdminService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteUser",
 			Handler:    _UserAdminService_DeleteUser_Handler,
+		},
+		{
+			MethodName: "ResetFactors",
+			Handler:    _UserAdminService_ResetFactors_Handler,
 		},
 		{
 			MethodName: "ListUserEvents",

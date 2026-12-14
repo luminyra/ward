@@ -41,6 +41,10 @@ const (
 	// PhoneChangedMail tells the address that the account's phone number
 	// changed, or that it got one.
 	PhoneChangedMail Template = "phone_changed"
+	// TwoFactorEnabledMail and TwoFactorDisabledMail tell the address that
+	// the account gained or lost its second factor.
+	TwoFactorEnabledMail  Template = "two_factor_enabled"
+	TwoFactorDisabledMail Template = "two_factor_disabled"
 )
 
 // languageKey is the context key of WithLanguage.

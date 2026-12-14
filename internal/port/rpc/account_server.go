@@ -26,6 +26,11 @@ type OwnAccount interface {
 	ChangePhone(ctx context.Context, who session.Identity, c accounts.PhoneChange) (codes.Sent, error)
 	ConfirmPhoneChange(ctx context.Context, who session.Identity, challengeID, code string) (*user.User, error)
 	Delete(ctx context.Context, who session.Identity, password string) error
+	FactorStatus(ctx context.Context, who session.Identity) (accounts.FactorStatus, error)
+	EnrollTOTP(ctx context.Context, who session.Identity, password string) (accounts.Enrollment, error)
+	ConfirmTOTP(ctx context.Context, who session.Identity, code string) ([]string, error)
+	DisableTOTP(ctx context.Context, who session.Identity, password string) error
+	RegenerateRecoveryCodes(ctx context.Context, who session.Identity, password string) ([]string, error)
 	History(ctx context.Context, who session.Identity, before uuid.UUID, size int) ([]*activity.Event, uuid.UUID, error)
 }
 
@@ -147,6 +152,65 @@ func (s *AccountServer) DeleteAccount(ctx context.Context, req *accountv1.Delete
 		return nil, err
 	}
 	return &accountv1.DeleteAccountResponse{}, nil
+}
+
+func (s *AccountServer) GetFactors(ctx context.Context, _ *accountv1.GetFactorsRequest) (*accountv1.Factors, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	f, err := s.account.FactorStatus(ctx, who)
+	if err != nil {
+		return nil, err
+	}
+	return &accountv1.Factors{Totp: f.TOTP, RecoveryCodesLeft: int32(f.RecoveryCodes)}, nil //nolint:gosec // There are ten at most.
+}
+
+func (s *AccountServer) EnrollTotp(ctx context.Context, req *accountv1.EnrollTotpRequest) (*accountv1.TotpEnrollment, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	e, err := s.account.EnrollTOTP(ctx, who, req.GetPassword())
+	if err != nil {
+		return nil, err
+	}
+	return &accountv1.TotpEnrollment{Secret: e.Secret, Uri: e.URI}, nil
+}
+
+func (s *AccountServer) ConfirmTotp(ctx context.Context, req *accountv1.ConfirmTotpRequest) (*accountv1.RecoveryCodes, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	codes, err := s.account.ConfirmTOTP(ctx, who, req.GetCode())
+	if err != nil {
+		return nil, err
+	}
+	return &accountv1.RecoveryCodes{Codes: codes}, nil
+}
+
+func (s *AccountServer) DisableTotp(ctx context.Context, req *accountv1.DisableTotpRequest) (*accountv1.DisableTotpResponse, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.account.DisableTOTP(ctx, who, req.GetPassword()); err != nil {
+		return nil, err
+	}
+	return &accountv1.DisableTotpResponse{}, nil
+}
+
+func (s *AccountServer) RegenerateRecoveryCodes(ctx context.Context, req *accountv1.RegenerateRecoveryCodesRequest) (*accountv1.RecoveryCodes, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	codes, err := s.account.RegenerateRecoveryCodes(ctx, who, req.GetPassword())
+	if err != nil {
+		return nil, err
+	}
+	return &accountv1.RecoveryCodes{Codes: codes}, nil
 }
 
 func (s *AccountServer) ListSessions(ctx context.Context, _ *accountv1.ListSessionsRequest) (*accountv1.ListSessionsResponse, error) {

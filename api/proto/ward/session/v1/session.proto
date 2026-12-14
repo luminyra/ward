@@ -20,6 +20,9 @@ service SessionService {
   // Login checks an identifier and password. Unknown identifiers, wrong
   // passwords and disabled accounts fail the same way.
   //
+  // For an account with a second factor the answer carries only
+  // second_factor, and VerifyFactor finishes the sign-in.
+  //
   // A native client should describe its device. A sign-in ends any open
   // session of the same device_id, and the app's login policy may end the
   // user's other sessions on the platform, end the least recently used ones
@@ -55,10 +58,26 @@ service SessionService {
   // someone else may have set it. A wrong, used or expired code fails with
   // INVALID_CODE, as does every attempt after the fifth at one code, and too
   // many entries for one address or number fail with RATE_LIMITED. It takes a
-  // device as Login does.
+  // device as Login does, and asks for a second factor as Login does.
   rpc SignInWithCode(SignInWithCodeRequest) returns (Tokens) {
     option (google.api.http) = {
       post: "/v1/sessions:signInWithCode"
+      body: "*"
+    };
+    option (trans.v1.access) = {public: true};
+  }
+
+  // VerifyFactor finishes a sign-in that asked for a second factor, with the
+  // six digits of the user's authenticator or one of their recovery codes. A
+  // wrong or used code fails with INVALID_CODE. A sign-in takes five codes
+  // within five minutes, after which, as when the password changed or the
+  // user's sessions were ended meanwhile, it fails with SIGN_IN_EXPIRED and the
+  // user signs in again. Too many entries for one account fail with
+  // RATE_LIMITED. The app's login policy applies here; what it refuses costs
+  // no code.
+  rpc VerifyFactor(VerifyFactorRequest) returns (Tokens) {
+    option (google.api.http) = {
+      post: "/v1/sessions:verifyFactor"
       body: "*"
     };
     option (trans.v1.access) = {public: true};
@@ -113,6 +132,13 @@ message SignInWithCodeRequest {
   Device device = 3;
 }
 
+message VerifyFactorRequest {
+  // The challenge_id of the second_factor that the sign-in answered with.
+  string challenge_id = 1;
+  // The authenticator's six digits, or a recovery code.
+  string code = 2;
+}
+
 // Device is what a client tells of itself when it signs in. Every field is
 // optional. Access tokens carry device_id and platform as claims of the
 // same names, and session.ended webhooks carry the whole device.
@@ -150,4 +176,15 @@ message Tokens {
   // Empty for browsers, which get it as a cookie.
   string refresh_token = 3;
   google.protobuf.Timestamp refresh_token_expire_time = 4;
+  // Set, and every other field empty, when the sign-in waits for a second
+  // factor.
+  SecondFactor second_factor = 5;
+}
+
+// SecondFactor is a sign-in that waits for VerifyFactor.
+message SecondFactor {
+  string challenge_id = 1;
+  // totp and recovery_code.
+  repeated string methods = 2;
+  google.protobuf.Timestamp expire_time = 3;
 }

@@ -64,6 +64,15 @@ sms:
   url: ""    # https, or http on a private network, such as http://sms.internal/send
   secret: "" # whsec_ followed by base64, such as whsec_$(openssl rand -base64 32)
 
+# Second factors. ward keeps the secrets of authenticator apps, which it must
+# read back, encrypted with these keys, so that the database alone does not
+# give them away: keys of 32 bytes in base64, as openssl rand -base64 32 makes,
+# separated by spaces. The first encrypts and any of them decrypts; to rotate,
+# see the README. Losing a key leaves its users signing in by recovery code
+# alone. Empty lets no one turn an authenticator app on.
+factors:
+  encryption_keys: ""
+
 passwords:
   # A range API that new passwords are checked with, such as
   # https://api.pwnedpasswords.com/range, refusing those known from data
@@ -106,6 +115,10 @@ rate_limits:
     per_source: 10/24h burst=10   # one-time codes entered per address or number, from one address
     per_account: 30/24h burst=30  # one-time codes entered per address or number, from all addresses
     per_address: 300/24h burst=300 # one-time codes entered from one address
+  factors:
+    per_source: 20/24h burst=20   # second factors entered for an account, from one address
+    per_account: 30/24h burst=30  # second factors entered for an account, from all addresses
+    per_address: 300/24h burst=300 # second factors entered from one address
   texts:
     per_source: 10/1h burst=5     # texts caused by one address, or one signed-in user
     per_app: 600/1h burst=300     # texts of one app, to whatever numbers

@@ -234,6 +234,8 @@ rate_limits:
     per_account: 0/1h
 sms:
   url: http://texts.example.com/send
+factors:
+  encryption_keys: c2hvcnQ=
 `
 	doc = strings.Replace(doc, "  url: postgres://ward@127.0.0.1:1/ward", "  url: postgres://ward@127.0.0.1:1/ward\n  max_idle_conns: 50", 1)
 	_, err := load(t, doc)
@@ -250,6 +252,7 @@ sms:
 		"conf: rate_limits.login.per_account (validate): rate must be positive",
 		"conf: sms.url (validate): must be an https URL, or an http one on a private network",
 		"conf: sms.secret (validate): is required",
+		"conf: factors.encryption_keys (validate): must be 32 bytes in base64",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("no problem says %q:\n%v", want, err)

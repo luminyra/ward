@@ -68,6 +68,10 @@ func (s *Service) Revoke(ctx context.Context, who session.Identity, id uuid.UUID
 // RevokeAll signs every device of the user out.
 func (s *Service) RevokeAll(ctx context.Context, who session.Identity) error {
 	return s.Tx.Tx(ctx, func(ctx context.Context) error {
+		// Sign-ins waiting for a second factor are on their way in too.
+		if err := s.Pending.DeleteAllOfUser(ctx, who.UserID); err != nil {
+			return err
+		}
 		if _, err := s.Sessions.EndAllOfUser(ctx, who.UserID, uuid.UUID{}, s.Clock.Now(), session.Revoked); err != nil {
 			return err
 		}

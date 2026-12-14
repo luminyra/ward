@@ -22,4 +22,7 @@ var (
 	// ErrEmailUnverified reports an account that must prove its address
 	// before it gains another way to sign in.
 	ErrEmailUnverified = errors.New("user: email address not verified")
+	// ErrPhoneUnverified reports an account that must prove its number before
+	// it gains another way to sign in.
+	ErrPhoneUnverified = errors.New("user: phone number not verified")
 )

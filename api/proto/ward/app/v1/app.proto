@@ -337,7 +337,8 @@ message RevokeSecretKeyRequest {
 message MailTemplate {
   // verify_email, account_exists, reset_password, password_changed,
   // change_email, email_change_requested, email_changed, account_deleted,
-  // verification_code or phone_changed.
+  // verification_code, phone_changed, two_factor_enabled or
+  // two_factor_disabled.
   string name = 1;
   string subject = 2;
   string text = 3;

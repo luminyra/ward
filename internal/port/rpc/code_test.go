@@ -16,6 +16,7 @@ import (
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/challenge"
+	"github.com/luminyra/ward/internal/domain/factor"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 )
@@ -142,6 +143,12 @@ func TestCodeErrorsAreReported(t *testing.T) {
 		app.ErrMethodDisabled:     errMethodOff,
 		codeuse.ErrNoTexts:        errNoTexts,
 		session.ErrReauthenticate: errReauthenticate,
+		factor.ErrInvalidCode:     errCode,
+		factor.ErrNoPending:       errSignInExpired,
+		factor.ErrUnavailable:     errNoTwoFactor,
+		factor.ErrEnrolled:        errTwoFactorOn,
+		factor.ErrNotEnrolled:     errTwoFactorOff,
+		user.ErrPhoneUnverified:   errUnverifiedText,
 	} {
 		if got := toPublic(err); !errors.Is(got, want) {
 			t.Errorf("%v is reported as %v", err, got)

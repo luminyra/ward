@@ -15,6 +15,7 @@ import (
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/factor/factortest"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
@@ -50,6 +51,7 @@ type world struct {
 	throttled []string
 	// guessed records the accounts whose password was tried.
 	guessed []string
+	factors *factortest.Memory
 	// fail makes the named operation return its error.
 	fail map[string]error
 }
@@ -60,7 +62,7 @@ func newWorld(t *testing.T) *world {
 		ChangeEmail: "https://shop.example.com/email",
 	}, app.Webhook{}, now)
 	other := app.Restore(uuid.NewV7(), "Blog", nil, app.EmailLinks{}, app.Webhook{}, now)
-	return &world{t: t, app: a, other: other, users: map[uuid.UUID]*user.User{}, open: map[uuid.UUID]*session.Session{}, tokens: map[[sha256.Size]byte]*user.LinkToken{}, fail: map[string]error{}}
+	return &world{t: t, app: a, other: other, users: map[uuid.UUID]*user.User{}, open: map[uuid.UUID]*session.Session{}, tokens: map[[sha256.Size]byte]*user.LinkToken{}, factors: factortest.New(), fail: map[string]error{}}
 }
 
 func (w *world) service() *accounts.Service { return w.serviceAt(now) }
@@ -69,21 +71,23 @@ func (w *world) service() *accounts.Service { return w.serviceAt(now) }
 func (w *world) serviceAt(t time.Time) *accounts.Service {
 	return &accounts.Service{
 		Users: users{w}, Apps: apps{w}, Tokens: tokens{w}, Sessions: sessions{w}, Hasher: hasher{w},
-		Mailer: mailer{w}, Events: events{w}, Breaches: breaches{}, Throttle: throttle{w}, Guesses: guesses{w}, Tx: w, Clock: clock.Fixed(t),
+		Mailer: mailer{w}, Events: events{w}, Breaches: breaches{}, Throttle: throttle{w}, Guesses: guesses{w}, Factors: w.factors, Pending: w.factors.Pending(), Tx: w, Clock: clock.Fixed(t),
 	}
 }
 
 func (w *world) operator() *accounts.Operator {
-	return &accounts.Operator{Users: users{w}, Apps: apps{w}, Sessions: sessions{w}, Tokens: tokens{w}, Events: events{w}, Hashes: hasher{w}, Tx: w, Clock: clock.Fixed(now)}
+	return &accounts.Operator{Users: users{w}, Apps: apps{w}, Sessions: sessions{w}, Tokens: tokens{w}, Events: events{w}, Factors: w.factors, Pending: w.factors.Pending(), Mailer: mailer{w}, Hashes: hasher{w}, Tx: w, Clock: clock.Fixed(now)}
 }
 
 func (w *world) Tx(ctx context.Context, fn func(context.Context) error) error {
 	users, toks, mail, happened := maps.Clone(w.users), maps.Clone(w.tokens), slices.Clone(w.mail), slices.Clone(w.events)
+	restore := w.factors.Snapshot()
 	w.inTx = true
 	err := fn(ctx)
 	w.inTx = false
 	if err != nil {
 		w.users, w.tokens, w.mail, w.events = users, toks, mail, happened
+		restore()
 		return err
 	}
 	return nil

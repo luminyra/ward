@@ -24,12 +24,13 @@ var (
 	loginPath      = sessionPath("Login")
 	sendCodePath   = sessionPath("SendCode")
 	codeSignInPath = sessionPath("SignInWithCode")
+	factorPath     = sessionPath("VerifyFactor")
 	refreshPath    = sessionPath("Refresh")
 	logoutPath     = sessionPath("Logout")
 )
 
 // sessionPaths are the paths SessionCookies handles.
-var sessionPaths = []string{loginPath, sendCodePath, codeSignInPath, refreshPath, logoutPath}
+var sessionPaths = []string{loginPath, sendCodePath, codeSignInPath, factorPath, refreshPath, logoutPath}
 
 // maxSessionBody bounds the session requests this wrapper reads.
 const maxSessionBody = 64 << 10

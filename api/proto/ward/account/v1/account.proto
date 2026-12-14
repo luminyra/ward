@@ -98,6 +98,62 @@ service AccountService {
     option (trans.v1.access) = {scopes: ["ward.user"]};
   }
 
+  // GetFactors tells what second factor the account has.
+  rpc GetFactors(GetFactorsRequest) returns (Factors) {
+    option (google.api.http) = {get: "/v1/me/factors"};
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
+  // EnrollTotp makes a secret for an authenticator app, which asks nothing of
+  // a sign-in until ConfirmTotp takes a code from it; enrolling again
+  // replaces an unconfirmed one. The caller confirms it as for ChangePhone.
+  // It fails with TWO_FACTOR_ALREADY_ON for an account that has one, with
+  // EMAIL_NOT_VERIFIED for one with an unproven email address, with
+  // PHONE_NOT_VERIFIED for one with a phone number and nothing proven, and
+  // with TWO_FACTOR_UNAVAILABLE when ward has no key to keep secrets with.
+  rpc EnrollTotp(EnrollTotpRequest) returns (TotpEnrollment) {
+    option (google.api.http) = {
+      post: "/v1/me:enrollTotp"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
+  // ConfirmTotp turns the second factor on, given a code that the
+  // authenticator shows, and returns the recovery codes. It ends the user's
+  // other sessions, which were never asked for the factor, and mails a notice.
+  // A wrong code fails with INVALID_CODE. More than 10 minutes after
+  // EnrollTotp it fails with TWO_FACTOR_OFF: enroll again. An entry counts as
+  // a sign-in attempt on the account.
+  rpc ConfirmTotp(ConfirmTotpRequest) returns (RecoveryCodes) {
+    option (google.api.http) = {
+      post: "/v1/me:confirmTotp"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
+  // DisableTotp turns the second factor off, removing the authenticator and
+  // the recovery codes. The caller confirms it as for ChangePhone. It mails a
+  // notice, and fails with TWO_FACTOR_OFF when there is none.
+  rpc DisableTotp(DisableTotpRequest) returns (DisableTotpResponse) {
+    option (google.api.http) = {
+      post: "/v1/me:disableTotp"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
+  // RegenerateRecoveryCodes replaces the recovery codes. The caller confirms
+  // it as for ChangePhone.
+  rpc RegenerateRecoveryCodes(RegenerateRecoveryCodesRequest) returns (RecoveryCodes) {
+    option (google.api.http) = {
+      post: "/v1/me:regenerateRecoveryCodes"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
   // ListSessions returns the open sessions, oldest first.
   rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse) {
     option (google.api.http) = {get: "/v1/me/sessions"};
@@ -185,6 +241,49 @@ message DeleteAccountRequest {
 }
 
 message DeleteAccountResponse {}
+
+message GetFactorsRequest {}
+
+message Factors {
+  // Whether signing in asks for an authenticator code.
+  bool totp = 1;
+  // How many recovery codes are unused.
+  int32 recovery_codes_left = 2;
+}
+
+message EnrollTotpRequest {
+  // Empty for an account without a password.
+  string password = 1;
+}
+
+message TotpEnrollment {
+  // To type into an authenticator app.
+  string secret = 1;
+  // The otpauth URI, to show as a QR code.
+  string uri = 2;
+}
+
+message ConfirmTotpRequest {
+  string code = 1;
+}
+
+message RecoveryCodes {
+  // Each signs in once in place of an authenticator code. They are shown
+  // this once: ward keeps only their digests.
+  repeated string codes = 1;
+}
+
+message DisableTotpRequest {
+  // Empty for an account without a password.
+  string password = 1;
+}
+
+message DisableTotpResponse {}
+
+message RegenerateRecoveryCodesRequest {
+  // Empty for an account without a password.
+  string password = 1;
+}
 
 message Session {
   string session_id = 1;

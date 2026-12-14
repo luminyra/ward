@@ -61,6 +61,26 @@ func (o ownAccount) Delete(ctx context.Context, who session.Identity, password s
 	return o.record("Delete", who, password)
 }
 
+func (o ownAccount) FactorStatus(_ context.Context, who session.Identity) (accounts.FactorStatus, error) {
+	return accounts.FactorStatus{TOTP: true, RecoveryCodes: 9}, o.record("FactorStatus", who)
+}
+
+func (o ownAccount) EnrollTOTP(_ context.Context, who session.Identity, password string) (accounts.Enrollment, error) {
+	return accounts.Enrollment{Secret: "SECRET", URI: "otpauth://totp/x"}, o.record("EnrollTOTP", who, password)
+}
+
+func (o ownAccount) ConfirmTOTP(_ context.Context, who session.Identity, code string) ([]string, error) {
+	return []string{"aaaaa-bbbbb"}, o.record("ConfirmTOTP", who, code)
+}
+
+func (o ownAccount) DisableTOTP(_ context.Context, who session.Identity, password string) error {
+	return o.record("DisableTOTP", who, password)
+}
+
+func (o ownAccount) RegenerateRecoveryCodes(_ context.Context, who session.Identity, password string) ([]string, error) {
+	return []string{"ccccc-ddddd"}, o.record("RegenerateRecoveryCodes", who, password)
+}
+
 func (o ownAccount) OpenSessions(_ context.Context, who session.Identity) ([]*session.Session, error) {
 	return o.sessions, o.record("OpenSessions", who)
 }
@@ -128,6 +148,10 @@ func (o operatorUsers) Disable(_ context.Context, appID, userID uuid.UUID) (*use
 
 func (o operatorUsers) Enable(_ context.Context, appID, userID uuid.UUID) (*user.User, error) {
 	return ada, o.record("Enable", appID, userID)
+}
+
+func (o operatorUsers) ResetFactors(_ context.Context, appID, userID uuid.UUID) (*user.User, error) {
+	return ada, o.record("ResetFactors", appID, userID)
 }
 
 func (o operatorUsers) Delete(_ context.Context, appID, userID uuid.UUID) error {

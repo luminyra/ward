@@ -136,12 +136,17 @@ func (s *Service) confirmed(ctx context.Context, who session.Identity, u *user.U
 }
 
 func (s *Service) revoke(ctx context.Context, userID, keep uuid.UUID, reason session.EndReason) error {
-	return revoke(ctx, s.Sessions, s.Tokens, userID, keep, s.Clock.Now(), reason)
+	return revoke(ctx, s.Sessions, s.Tokens, s.Pending, userID, keep, s.Clock.Now(), reason)
 }
 
-// revoke ends the user's sessions but keep for the reason and voids their
-// mailed links, which were meant for the credentials the user had.
-func revoke(ctx context.Context, sessions Sessions, tokens user.LinkTokenRepository, userID, keep uuid.UUID, now time.Time, reason session.EndReason) error {
+// revoke ends the user's sessions but keep for the reason, forgets the
+// sign-ins that wait for a second factor and voids their mailed links, all of
+// which were meant for the credentials the user had.
+func revoke(ctx context.Context, sessions Sessions, tokens user.LinkTokenRepository, pending PendingSignIns,
+	userID, keep uuid.UUID, now time.Time, reason session.EndReason) error {
+	if err := pending.DeleteAllOfUser(ctx, userID); err != nil {
+		return err
+	}
 	if _, err := sessions.EndAllOfUser(ctx, userID, keep, now, reason); err != nil {
 		return err
 	}

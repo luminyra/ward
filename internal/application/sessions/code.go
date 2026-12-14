@@ -12,6 +12,7 @@ import (
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/challenge"
+	"github.com/luminyra/ward/internal/domain/factor"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 )
@@ -105,7 +106,7 @@ func (s *Service) SignInWithCode(ctx context.Context, c CodeCredentials) (Tokens
 	if err != nil {
 		return Tokens{}, err
 	}
-	t, err := s.open(ctx, a, u.ID(), c.Device, func(ctx context.Context, current *user.User) (*user.User, error) {
+	t, err := s.open(ctx, a, u.ID(), c.Device, firstFactor, func(ctx context.Context, current *user.User) (*user.User, error) {
 		return s.prove(ctx, current, used.To())
 	})
 	if errors.Is(err, session.ErrInvalidCredentials) {
@@ -186,6 +187,14 @@ func (s *Service) prove(ctx context.Context, u *user.User, id user.Identifier) (
 		return nil, err
 	}
 	var happened []activity.Kind
+	// Whoever set a second factor on an account that nothing proved loses it
+	// with the password.
+	switch err := s.Factors.Remove(ctx, u.ID()); {
+	case err == nil:
+		happened = append(happened, activity.TOTPDisabled)
+	case !errors.Is(err, factor.ErrNotEnrolled):
+		return nil, err
+	}
 	if id.Kind() == user.EmailKind {
 		happened = append(happened, activity.EmailVerified)
 	}

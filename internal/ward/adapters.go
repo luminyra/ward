@@ -18,6 +18,7 @@ import (
 	"github.com/luminyra/ward/internal/adapter/mail"
 	"github.com/luminyra/ward/internal/adapter/password"
 	"github.com/luminyra/ward/internal/adapter/persistence"
+	"github.com/luminyra/ward/internal/adapter/secretbox"
 	"github.com/luminyra/ward/internal/adapter/sms"
 	"github.com/luminyra/ward/internal/adapter/webhook"
 	"github.com/luminyra/ward/internal/application/codes"
@@ -94,7 +95,15 @@ func registerAdapters(c *ioc.Container) {
 		return password.NewArgon2Hasher(), nil
 	})
 	// The repositories that several use cases share.
+	c.Provide(func(c *ioc.Container) (*persistence.FactorRepository, error) {
+		box, err := secretbox.New(c.Need[Config]().Factors.EncryptionKeys)
+		if err != nil {
+			return nil, err
+		}
+		return persistence.NewFactorRepository(c.Need[*cask.DB](), box), nil
+	})
 	repository(c, persistence.NewAppRepository)
+	repository(c, persistence.NewPendingRepository)
 	repository(c, persistence.NewChallengeRepository)
 	repository(c, persistence.NewSessionRepository)
 	repository(c, persistence.NewPushRepository)

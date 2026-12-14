@@ -3,10 +3,12 @@ package rpc
 import (
 	"errors"
 
+	"github.com/luminyra/errs"
 	"github.com/luminyra/trans"
 	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/challenge"
+	"github.com/luminyra/ward/internal/domain/factor"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 )
@@ -39,8 +41,13 @@ var (
 	errCode           = ErrorDomain.Error(trans.InvalidArgument, "INVALID_CODE", "Wrong or expired code.")
 	errMethodOff      = ErrorDomain.Error(trans.FailedPrecondition, "SIGN_IN_METHOD_OFF", "This app does not sign in that way.")
 	errNoTexts        = ErrorDomain.Error(trans.FailedPrecondition, "TEXTS_UNAVAILABLE", "Text messages are not available.")
+	errSignInExpired  = ErrorDomain.Error(trans.Unauthenticated, "SIGN_IN_EXPIRED", "The sign-in expired. Sign in again.")
+	errNoTwoFactor    = ErrorDomain.Error(trans.FailedPrecondition, "TWO_FACTOR_UNAVAILABLE", "Two-factor authentication is not available.")
+	errTwoFactorOn    = ErrorDomain.Error(trans.FailedPrecondition, "TWO_FACTOR_ALREADY_ON", "Two-factor authentication is already on.")
+	errTwoFactorOff   = ErrorDomain.Error(trans.FailedPrecondition, "TWO_FACTOR_OFF", "Two-factor authentication is off.")
 	errReauthenticate = ErrorDomain.Error(trans.FailedPrecondition, "REAUTHENTICATION_REQUIRED", "Sign in again to confirm this.")
 	errUnverified     = ErrorDomain.Error(trans.FailedPrecondition, "EMAIL_NOT_VERIFIED", "Verify the email address first.")
+	errUnverifiedText = ErrorDomain.Error(trans.FailedPrecondition, "PHONE_NOT_VERIFIED", "Verify the phone number first.")
 )
 
 // toPublic translates domain errors for mw.MapErrors. Validation errors and unexpected
@@ -77,8 +84,17 @@ func toPublic(err error) error {
 		return errNoTemplate
 	case errors.Is(err, app.ErrNoEmailChange):
 		return errNoEmailChange
-	case errors.Is(err, challenge.ErrInvalidCode):
+	case errors.Is(err, challenge.ErrInvalidCode), errors.Is(err, factor.ErrInvalidCode):
 		return errCode
+	case errors.Is(err, factor.ErrNoPending):
+		return errSignInExpired
+	case errors.Is(err, factor.ErrUnavailable):
+		// The log keeps why, such as a key that is gone.
+		return errs.Wrap(errNoTwoFactor, err.Error())
+	case errors.Is(err, factor.ErrEnrolled):
+		return errTwoFactorOn
+	case errors.Is(err, factor.ErrNotEnrolled):
+		return errTwoFactorOff
 	case errors.Is(err, app.ErrMethodDisabled):
 		return errMethodOff
 	case errors.Is(err, codes.ErrNoTexts):
@@ -87,6 +103,8 @@ func toPublic(err error) error {
 		return errReauthenticate
 	case errors.Is(err, user.ErrEmailUnverified):
 		return errUnverified
+	case errors.Is(err, user.ErrPhoneUnverified):
+		return errUnverifiedText
 	}
 	return err
 }

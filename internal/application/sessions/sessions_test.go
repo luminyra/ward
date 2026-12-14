@@ -15,6 +15,7 @@ import (
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/factor/factortest"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
@@ -336,11 +337,12 @@ type fixture struct {
 	sessions *repo
 	hasher   *hasher
 	history  *history
+	factors  *factortest.Memory
 	service  *sessions.Service
 }
 
 func setup(at time.Time) *fixture {
-	f := &fixture{users: users{}, sessions: &repo{byToken: map[[sha256.Size]byte]*session.Session{}, replaced: map[[sha256.Size]byte]time.Time{}}, hasher: &hasher{}, history: &history{}}
+	f := &fixture{users: users{}, sessions: &repo{byToken: map[[sha256.Size]byte]*session.Session{}, replaced: map[[sha256.Size]byte]time.Time{}}, hasher: &hasher{}, history: &history{}, factors: factortest.New()}
 	f.service = f.serviceWith(policy, clock.Fixed(at))
 	return f
 }
@@ -349,7 +351,7 @@ func setup(at time.Time) *fixture {
 func (f *fixture) serviceWith(p session.Policy, c clock.Clock) *sessions.Service {
 	return &sessions.Service{
 		Users: f.users, Apps: apps{&f.policy}, Sessions: f.sessions, Pushes: &pushes{sessions: f.sessions}, Hasher: f.hasher, Issuer: issuer{},
-		Events: f.history, Throttle: open{}, Tx: f.users, Policy: p, Clock: c,
+		Events: f.history, Throttle: open{}, Factors: f.factors, Pending: f.factors.Pending(), Guesses: &budgets{}, Tx: f.users, Policy: p, Clock: c,
 	}
 }
 
