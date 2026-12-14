@@ -87,42 +87,85 @@ type templateError struct {
 func (e *templateError) Error() string { return e.err.Error() }
 func (e *templateError) Unwrap() error { return e.err }
 
-// compile parses an app's template. Loops and calls of other templates are
-// refused: an email needs neither, and either can run all but forever
-// without writing anything.
+// compile parses an app's template and refuses what an email has no use for.
 func compile(t app.MailTemplate) (layout, error) {
 	subject, err := newTemplate("subject").Parse(t.Subject)
+	if err == nil {
+		err = restrict(subject.Root)
+	}
 	if err != nil {
 		return layout{}, &templateError{subject: true, err: err}
 	}
 	body, err := newTemplate("text").Parse(t.Text)
+	if err == nil {
+		err = restrict(body.Root)
+	}
 	if err != nil {
 		return layout{}, &templateError{err: err}
-	}
-	if repeats(subject.Root) {
-		return layout{}, &templateError{subject: true, err: errRepeats}
-	}
-	if repeats(body.Root) {
-		return layout{}, &templateError{err: errRepeats}
 	}
 	return layout{subject: subject, body: body}, nil
 }
 
-var errRepeats = errors.New("mail: range and template actions are not allowed")
+// functions are those a template may call: none of them makes a value
+// longer than it was given.
+var functions = []string{"and", "eq", "ge", "gt", "le", "len", "lifetime", "lt", "ne", "not", "or"}
 
-// repeats reports whether n holds a range or template action.
-func repeats(n ast.Node) bool {
+var errNotAllowed = errors.New("mail: a template may only use the values, if, with, comparisons and lifetime")
+
+// restrict fails unless n only places values and chooses between texts.
+// Loops and calls of other templates can run all but forever, and
+// variables and functions such as print can double a string until memory
+// runs out, all without writing anything for the output's bound to stop.
+func restrict(n ast.Node) error {
+	var parts []ast.Node
 	switch n := n.(type) {
-	case *ast.RangeNode, *ast.TemplateNode:
-		return true
+	case *ast.TextNode, *ast.CommentNode, *ast.FieldNode, *ast.DotNode,
+		*ast.StringNode, *ast.NumberNode, *ast.BoolNode, *ast.NilNode:
+	case *ast.VariableNode:
+		if n.Ident[0] != "$" {
+			return errNotAllowed
+		}
+	case *ast.IdentifierNode:
+		if !slices.Contains(functions, n.Ident) {
+			return errNotAllowed
+		}
+	case *ast.ChainNode:
+		parts = []ast.Node{n.Node}
+	case *ast.ActionNode:
+		parts = []ast.Node{n.Pipe}
 	case *ast.IfNode:
-		return repeats(n.List) || repeats(n.ElseList)
+		parts = branch(&n.BranchNode)
 	case *ast.WithNode:
-		return repeats(n.List) || repeats(n.ElseList)
+		parts = branch(&n.BranchNode)
 	case *ast.ListNode:
-		return n != nil && slices.ContainsFunc(n.Nodes, repeats)
+		parts = n.Nodes
+	case *ast.CommandNode:
+		parts = n.Args
+	case *ast.PipeNode:
+		if len(n.Decl) > 0 {
+			return errNotAllowed
+		}
+		for _, c := range n.Cmds {
+			parts = append(parts, c)
+		}
+	default:
+		return errNotAllowed
 	}
-	return false
+	for _, part := range parts {
+		if err := restrict(part); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// branch returns what an if or with holds.
+func branch(n *ast.BranchNode) []ast.Node {
+	parts := []ast.Node{n.Pipe, n.List}
+	if n.ElseList != nil {
+		parts = append(parts, n.ElseList)
+	}
+	return parts
 }
 
 // bounded is a buffer that refuses to grow past maxRendered.

@@ -32,6 +32,13 @@ func TestCheck(t *testing.T) {
 	if err := (Layouts{}).Check(app.MailTemplate{Name: "password_changed", Subject: "s", Text: "no link needed"}); err != nil {
 		t.Fatal(err)
 	}
+	// Values, choices, comparisons and lifetime are all allowed.
+	rich := good
+	rich.Text = `{{/* note */}}{{if and .NewEmail (not (eq .To "x" $.AppName)) (gt (len .To) 1) true}}{{with .To}}{{.}}{{else}}-{{end}}{{else if ne .To nil}}{{end}}
+{{.Link}} {{lifetime .LinkLifetime}} {{(.LinkLifetime).Hours}} {{.LinkLifetime | lifetime}}`
+	if err := (Layouts{}).Check(rich); err != nil {
+		t.Fatal(err)
+	}
 	unknown := good
 	unknown.Name = "newsletter"
 	if err := (Layouts{}).Check(unknown); !errors.Is(err, app.ErrUnknownMailTemplate) {
@@ -49,7 +56,14 @@ func TestCheck(t *testing.T) {
 		"bad text":        {"s", "{{end}}", "text", "INVALID_TEMPLATE"},
 		"unknown field":   {"s", "{{.Link}} {{.Password}}", "text", "INVALID_TEMPLATE"},
 		"unknown func":    {"s", "{{.Link}} {{env}}", "text", "INVALID_TEMPLATE"},
-		"huge output":     {"s", `{{.Link}}{{printf "%100000s" ""}}`, "text", "INVALID_TEMPLATE"},
+		"huge output":     {"s", "{{.Link}}" + strings.Repeat("{{.}}", 1500), "text", "INVALID_TEMPLATE"},
+		"doubling":        {"s", `{{.Link}}{{$a := "0123456789"}}{{$a = print $a $a}}`, "text", "INVALID_TEMPLATE"},
+		"variable":        {"s", "{{.Link}}{{if $a := .To}}{{end}}", "text", "INVALID_TEMPLATE"},
+		"assignment":      {"s", "{{.Link}}{{$ = .To}}", "text", "INVALID_TEMPLATE"},
+		"wide print":      {"s", `{{.Link}}{{with printf "%1000000s" ""}}{{end}}`, "text", "INVALID_TEMPLATE"},
+		"nested print":    {"s", "{{.Link}}{{with (print . .)}}{{end}}", "text", "INVALID_TEMPLATE"},
+		"escaping":        {"s", "{{.Link}}{{.To | js | js}}", "text", "INVALID_TEMPLATE"},
+		"escaping inside": {"s", "{{if eq (urlquery .To) .To}}{{end}}{{.Link}}", "text", "INVALID_TEMPLATE"},
 		"loop":            {"s", "{{.Link}}{{range 100000000000}}{{end}}", "text", "INVALID_TEMPLATE"},
 		"loop in else":    {"{{if .Link}}{{else}}{{range 9}}{{end}}{{end}}", "{{.Link}}", "subject", "INVALID_TEMPLATE"},
 		"recursion":       {"s", `{{define "x"}}{{template "x"}}{{end}}{{with .Link}}{{template "x"}}{{end}}`, "text", "INVALID_TEMPLATE"},

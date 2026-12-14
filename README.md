@@ -230,7 +230,7 @@ Templates are plain text in Go's [`text/template`](https://pkg.go.dev/text/templ
 | `{{.LinkLifetime}}`, `{{lifetime .LinkLifetime}}` | How long the link works: as a duration, or in English words such as `24 hours` |
 | `{{.NewEmail}}` | The requested or new address, in `email_change_requested` and `email_changed` |
 
-A template that cannot be rendered, or that uses `range` or `template`, is refused when it is set. A subject may have 200 characters and a text 10,000. Should a stored template fail later, say after an upgrade, ward sends its own email instead and logs a warning.
+Besides these values a template may use `if`, `with`, the comparisons, `and`, `or`, `not`, `len` and `lifetime`; loops, variables, other templates and functions such as `printf` are not allowed. A template that breaks this, or cannot be rendered, is refused when it is set. A subject may have 200 characters and a text 10,000. Should a stored template fail later, say after an upgrade, ward sends its own email instead and logs a warning.
 
 ## API
 
