@@ -21,19 +21,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- A rejected access token is refused for the next minute without another database lookup.
 - A failed sign-in takes at least 250ms, whether or not the address is registered.
 - The limits on sign-in attempts and mail per account are counted in the database, so they hold across instances. Before, each instance allowed them in full. `rate_limits.max_keys` now bounds only the client addresses.
 - Browsers may now send `Authorization` with a user's access token; CORS preflights allow the header. A browser request with any other credential is refused with `CREDENTIAL_NOT_ALLOWED`.
 - A bearer token shaped like a JWT is read as a user's access token. A rejected one answers `INVALID_ACCESS_TOKEN`.
-- The login, refresh and logout methods ignore an access token sent from a browser, and keep handling the refresh cookie.
 - `SetEmailLinks` replaces all three links, so a call that omits `changeEmailUrl` unsets it.
 - A password reset now also voids the user's other mailed links.
 - The notice of a changed password no longer says that it was reset.
 
 ### Upgrading
 
-- ward applies migrations `0007_self_service`, `0008_rate_limits`, `0009_activity` and `0010_mail_templates` at startup.
+- ward applies migrations `0007_self_service`, `0008_rate_limits`, `0009_activity`, `0010_mail_templates` and `0011_indexes` at startup. The last one rebuilds indexes, which blocks writes to sessions and users while it runs.
 - To let users change their address, set `changeEmailUrl` with `SetEmailLinks`, together with the other two links.
 
 ## [0.1.2] - 2026-12-14

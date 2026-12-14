@@ -85,7 +85,7 @@ func (r *UserRepository) FindByEmail(ctx context.Context, appID uuid.UUID, email
 }
 
 func (r *UserRepository) Lock(ctx context.Context, id uuid.UUID) (*user.User, error) {
-	po, err := r.users.First(ctx, cask.Args{"id": id}, cask.ForUpdate())
+	po, err := r.lock(ctx, id)
 	if errors.Is(err, cask.ErrNotFound) {
 		return nil, user.ErrNotFound
 	}
@@ -95,10 +95,17 @@ func (r *UserRepository) Lock(ctx context.Context, id uuid.UUID) (*user.User, er
 	return po.toDomain(), nil
 }
 
+// lock reads the user's row and holds it against other changes. It leaves
+// rows that refer to the user free to be added, such as the event of a
+// sign-out, which would otherwise wait while its session is being ended.
+func (r *UserRepository) lock(ctx context.Context, id uuid.UUID) (userPO, error) {
+	return r.db.Get[userPO](ctx, `SELECT * FROM users WHERE id = @id FOR NO KEY UPDATE`, cask.Args{"id": id})
+}
+
 // Update locks the user row, so concurrent updates apply one after another.
 func (r *UserRepository) Update(ctx context.Context, id uuid.UUID, fn func(*user.User) error) error {
 	return r.db.Tx(ctx, func(ctx context.Context) error {
-		po, err := r.users.First(ctx, cask.Args{"id": id}, cask.ForUpdate())
+		po, err := r.lock(ctx, id)
 		if errors.Is(err, cask.ErrNotFound) {
 			return user.ErrNotFound
 		}
@@ -136,12 +143,9 @@ func (r *UserRepository) List(ctx context.Context, appID uuid.UUID, page user.Pa
 }
 
 func (r *UserRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	res, err := r.db.Exec(ctx, `DELETE FROM users WHERE id = @id`, cask.Args{"id": id})
-	if err != nil {
-		return err
+	err := r.users.Delete(ctx, id)
+	if errors.Is(err, cask.ErrNotFound) {
+		return user.ErrNotFound
 	}
-	if n, err := res.RowsAffected(); err != nil || n > 0 {
-		return err
-	}
-	return user.ErrNotFound
+	return err
 }
