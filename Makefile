@@ -8,7 +8,7 @@ WORKSPACE := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../go.work)
 export GOWORK ?= $(if $(wildcard $(WORKSPACE)),$(WORKSPACE),off)
 
 .DEFAULT_GOAL := help
-.PHONY: help generate fmt fmt-check vet caskvet lint test cover check integration dev run image
+.PHONY: help generate fmt fmt-check vet fix caskvet lint test cover check integration dev run image
 
 help: ## List the available targets
 	@awk 'BEGIN { FS = ":.*## " } /^[a-z-]+:.*## / { printf "  %-12s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -34,13 +34,19 @@ lint: ## Run golangci-lint with .golangci.yml (not part of check)
 test: ## Run unit tests
 	$(GO) test -count=1 ./...
 
+fix: ## Fail if go fix would change a file in any module (the CI gate)
+	@status=0; for mod in $$(find . -name go.mod -not -path './.git/*' | sort); do \
+		dir=$$(dirname "$$mod"); out=$$(cd "$$dir" && $(GO) fix -diff ./...); \
+		if [ -n "$$out" ]; then printf '%s\n' "$$out"; status=1; fi; \
+	done; exit $$status
+
 cover: ## Check unit and integration statement coverage with the race detector
 	@set -eu; out=$$(mktemp); source=$$(mktemp); trap 'rm -f "$$out" "$$source"' EXIT; \
 	./deploy/integration.sh "$(GO)" -shuffle=on -coverpkg=./... -coverprofile="$$out"; \
 	awk '!/\.pb\.go:/' "$$out" > "$$source"; \
 	$(GO) tool cover -func="$$source" | awk -v min="$(COVER_MIN)" '/^total:/ { print "source coverage: " $$NF " (minimum " min "%)"; found = 1; pass = $$NF+0 >= min } END { exit !(found && pass) }'
 
-check: fmt-check vet caskvet test cover ## Run lint, tests, and coverage
+check: fmt-check vet fix caskvet test cover ## Run lint, tests, and coverage
 
 integration: ## Run integration tests in a disposable Compose project
 	./deploy/integration.sh "$(GO)"
