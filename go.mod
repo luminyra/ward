@@ -31,7 +31,7 @@ require (
 	github.com/luminyra/trans/rpc v0.5.0
 	github.com/luminyra/veto v0.3.0
 	github.com/luminyra/ward/api v0.1.0
-	github.com/luminyra/ward/sdk v0.1.0
+	github.com/luminyra/ward/sdk v0.2.0
 	github.com/redis/go-redis/v9 v9.24.1
 	golang.org/x/crypto v0.61.0
 	google.golang.org/genproto/googleapis/api v0.0.0-20261208174415-ec42e8b014cb
