@@ -14,7 +14,16 @@ import (
 // RefreshOption changes the session that Refresh continues.
 type RefreshOption func(*refreshing)
 
-type refreshing struct{ organization *uuid.UUID }
+type refreshing struct {
+	organization  *uuid.UUID
+	authenticated bool
+}
+
+// Authenticated says that the app proved itself with its secret key, which a
+// confidential session asks for.
+func Authenticated() RefreshOption {
+	return func(r *refreshing) { r.authenticated = true }
+}
 
 // InOrganization switches the session to an organization of the user's, or out
 // of any with the zero ID. Refresh then fails with org.ErrNotMember for a user
@@ -46,6 +55,10 @@ func (s *Service) Refresh(ctx context.Context, appID uuid.UUID, refreshToken str
 	// database connection, never one while it waits for another.
 	err := s.Sessions.UpdateByToken(ctx, digest, func(ctx context.Context, found *session.Session, presented session.Presented) error {
 		current = found
+		// Refused before the token is rotated, which stays good.
+		if found.AppID() == appID && found.EndedAt() == nil && found.IsConfidential() && !changes.authenticated {
+			return session.ErrClientRequired
+		}
 		var err error
 		if refresh, err = found.Refresh(appID, presented, now, s.Policy); err != nil {
 			if errors.Is(err, session.ErrTokenReused) {

@@ -9,6 +9,9 @@ var (
 	// ErrInvalidToken reports a refresh token that is unknown, expired,
 	// already used, or belongs to an ended session or to another app.
 	ErrInvalidToken = errors.New("session: invalid refresh token")
+	// ErrClientRequired refuses to refresh a confidential session without
+	// the app's secret key.
+	ErrClientRequired = errors.New("session: the app must authenticate to refresh")
 	// ErrTokenReused is the ErrInvalidToken of a token that was replaced
 	// and came back, which ends its session.
 	ErrTokenReused = fmt.Errorf("%w: reused", ErrInvalidToken)

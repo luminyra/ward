@@ -136,6 +136,9 @@ func (s *SessionServer) Refresh(ctx context.Context, req *sessionv1.RefreshReque
 		}
 		options = append(options, sessions.InOrganization(id))
 	}
+	if callerOf(ctx).kind == backend {
+		options = append(options, sessions.Authenticated())
+	}
 	t, err := s.sessions.Refresh(ctx, appID, req.GetRefreshToken(), options...)
 	if err != nil {
 		return nil, err

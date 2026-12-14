@@ -67,6 +67,9 @@ type CodeExchange struct {
 	Code        string
 	RedirectURI string
 	Verifier    string
+	// Authenticated says that the app gave its secret key, which refreshing
+	// the session then takes too.
+	Authenticated bool
 }
 
 // Granted is a session an app got through the authorization code flow.
@@ -142,6 +145,9 @@ func (s *Service) Exchange(ctx context.Context, c CodeExchange) (Granted, error)
 		}, func(of *session.Session) {
 			started = of
 			of.StartFrom(signOn.ID())
+			if c.Authenticated {
+				of.MakeConfidential()
+			}
 		})
 	if errors.Is(err, session.ErrInvalidCredentials) {
 		return Granted{}, oauth.ErrInvalidGrant

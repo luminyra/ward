@@ -55,6 +55,8 @@ type Session struct {
 	// client and lastUsedAt say where and when the session was last used.
 	client     activity.Client
 	lastUsedAt time.Time
+	// confidential marks a session an app got with its secret key.
+	confidential bool
 	// organization is the one the session's access tokens speak for, or zero.
 	organization uuid.UUID
 	// device is what the client told of itself when it signed in.
@@ -191,6 +193,13 @@ func (s *Session) Refresh(appID uuid.UUID, presented Presented, now time.Time, p
 	}
 	return s.issue(now, p), nil
 }
+
+// MakeConfidential records that the app got the session, new or restored,
+// with its secret key, which refreshing it then takes too.
+func (s *Session) MakeConfidential() { s.confidential = true }
+
+// IsConfidential reports whether refreshing takes the app's secret key.
+func (s *Session) IsConfidential() bool { return s.confidential }
 
 // SwitchOrganization makes the session's access tokens speak for an
 // organization of the user's, or for none with the zero ID.

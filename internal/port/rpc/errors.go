@@ -27,6 +27,7 @@ var (
 	errAppNotFound    = ErrorDomain.Error(trans.NotFound, "APP_NOT_FOUND", "App not found.")
 	errSecretNotFound = ErrorDomain.Error(trans.NotFound, "SECRET_KEY_NOT_FOUND", "Secret key not found.")
 	errLogin          = ErrorDomain.Error(trans.Unauthenticated, "INVALID_LOGIN", "Wrong account or password.")
+	errClientRequired = ErrorDomain.Error(trans.Unauthenticated, "CLIENT_AUTHENTICATION_REQUIRED", "Refresh this session with the app's secret key.")
 	errRefreshToken   = ErrorDomain.Error(trans.Unauthenticated, "INVALID_REFRESH_TOKEN", "Invalid or expired refresh token.")
 	errLinkToken      = ErrorDomain.Error(trans.InvalidArgument, "INVALID_TOKEN", "Invalid or expired link.")
 	errAccessToken    = ErrorDomain.Error(trans.Unauthenticated, "INVALID_ACCESS_TOKEN", "Invalid or expired access token.")
@@ -70,6 +71,8 @@ func toPublic(err error) error {
 		return errLogin
 	case errors.Is(err, session.ErrSignInRejected):
 		return errSignedIn
+	case errors.Is(err, session.ErrClientRequired):
+		return errClientRequired
 	case errors.Is(err, session.ErrInvalidToken):
 		return errRefreshToken
 	case errors.Is(err, session.ErrInvalidAccessToken):

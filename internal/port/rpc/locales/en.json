@@ -115,5 +115,6 @@
   "field/username": "Username",
   "ward.luminyra.dev/ORGANIZATION_NOT_FOUND": "Organization not found.",
   "ward.luminyra.dev/NOT_A_MEMBER": "The user is not a member of the organization.",
-  "veto/ROLE": "must be lowercase letters, digits and _.:- of at most 64 characters, such as admin"
+  "veto/ROLE": "must be lowercase letters, digits and _.:- of at most 64 characters, such as admin",
+  "ward.luminyra.dev/CLIENT_AUTHENTICATION_REQUIRED": "Refresh this session with the app's secret key."
 }

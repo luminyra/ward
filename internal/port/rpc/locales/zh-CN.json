@@ -149,5 +149,6 @@
   "ward.luminyra.dev/ORGANIZATION_NOT_FOUND": "找不到该组织。",
   "ward.luminyra.dev/NOT_A_MEMBER": "该用户不是这个组织的成员。",
   "veto/ROLE": "只能包含小写字母、数字和 _.:-，最长 64 个字符，例如 admin",
-  "field/roles": "角色"
+  "field/roles": "角色",
+  "ward.luminyra.dev/CLIENT_AUTHENTICATION_REQUIRED": "请用应用的密钥刷新这个会话。"
 }

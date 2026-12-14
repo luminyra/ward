@@ -344,6 +344,25 @@ func TestSignInAtWard(t *testing.T) {
 	if limited == 0 {
 		t.Error("an app without a key was not limited")
 	}
+	// What was got with a secret key is refreshed with it, and a try without
+	// leaves the token good.
+	rotate := url.Values{"grant_type": {"refresh_token"}, "client_id": {blog.id}, "refresh_token": {blogRefresh}}
+	if r := b.send("/oauth2/token", rotate); r.status != http.StatusUnauthorized || r.json(t)["error"] != "invalid_client" {
+		t.Fatalf("without the secret: %d %s", r.status, r.text)
+	}
+	if r := c.do("POST", "/v1/sessions:refresh", map[string]string{rpc.AppHeader: blog.id}, `{"refreshToken":"`+blogRefresh+`"}`); r.status != http.StatusUnauthorized ||
+		reason(r) != "CLIENT_AUTHENTICATION_REQUIRED" {
+		t.Fatalf("without the secret: %d %v", r.status, r.body)
+	}
+	rotate.Del("client_id")
+	rotated := b.send("/oauth2/token", rotate, "Authorization", basic)
+	if blogRefresh, _ = rotated.json(t)["refresh_token"].(string); blogRefresh == "" {
+		t.Fatalf("with the secret: %d %s", rotated.status, rotated.text)
+	}
+	viaAPI := c.do("POST", "/v1/sessions:refresh", map[string]string{"Authorization": "Bearer " + secret}, `{"refreshToken":"`+blogRefresh+`"}`)
+	if blogRefresh, _ = viaAPI.body["refreshToken"].(string); blogRefresh == "" {
+		t.Fatalf("by the backend: %d %v", viaAPI.status, viaAPI.body)
+	}
 	listed := c.do("GET", "/v1/me/sessions", bearer(access), "")
 	all, _ := listed.body["sessions"].([]any)
 	signOns := slices.DeleteFunc(slices.Clone(all), func(s any) bool { return s.(map[string]any)["singleSignOn"] != true })

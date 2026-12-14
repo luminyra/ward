@@ -16,6 +16,13 @@ import (
 	"github.com/luminyra/ward/internal/port/rpc"
 )
 
+// client is the app that a call to the token or revocation endpoint is of.
+type client struct {
+	app *app.App
+	// authenticated says that the app gave a secret key of its own.
+	authenticated bool
+}
+
 // caller reads a back-channel request and the app that makes it: by its ID
 // alone when it can keep no secret, or with one of its secret keys, which a
 // browser may not send. It answers and returns false when it refuses.
@@ -23,10 +30,10 @@ import (
 // Only calls without a right secret count against their address: an app's
 // backend speaks for all its users. Its address and User-Agent are not the
 // user's, so the request returned for it has none.
-func (p *Provider) caller(w http.ResponseWriter, r *http.Request) (*http.Request, *app.App, bool) {
-	refuse := func(status int, code, description string) (*http.Request, *app.App, bool) {
+func (p *Provider) caller(w http.ResponseWriter, r *http.Request) (*http.Request, client, bool) {
+	refuse := func(status int, code, description string) (*http.Request, client, bool) {
 		writeOAuthError(w, status, code, description)
-		return nil, nil, false
+		return nil, client{}, false
 	}
 	if err := parseForm(w, r); err != nil || !single(r.PostForm) {
 		return refuse(http.StatusBadRequest, "invalid_request", "The body must be a form without repeated parameters.")
@@ -48,23 +55,23 @@ func (p *Provider) caller(w http.ResponseWriter, r *http.Request) (*http.Request
 	a, err := p.client(r.Context(), id)
 	if err != nil {
 		p.fail(w, r, err)
-		return nil, nil, false
+		return nil, client{}, false
 	}
 	if a != nil && !p.allowOrigin(w, r, a.ID()) {
-		return nil, nil, false
+		return nil, client{}, false
 	}
 	authenticated := false
 	if a != nil && secret != "" {
 		owner, err := p.Apps.BySecretKey(r.Context(), secret)
 		if err != nil && !isNotFound(err) {
 			p.fail(w, r, err)
-			return nil, nil, false
+			return nil, client{}, false
 		}
 		authenticated = err == nil && owner.ID() == a.ID()
 	}
 	if !authenticated && !rpc.Allowed(r.Context(), p.Clients) {
 		tooMany(w)
-		return nil, nil, false
+		return nil, client{}, false
 	}
 	if a == nil || secret != "" && !authenticated {
 		if basic {
@@ -75,12 +82,12 @@ func (p *Provider) caller(w http.ResponseWriter, r *http.Request) (*http.Request
 	if authenticated {
 		r = r.WithContext(activity.WithClient(r.Context(), activity.Client{}))
 	}
-	return r, a, true
+	return r, client{a, authenticated}, true
 }
 
 // token trades a code or a refresh token for tokens.
 func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
-	r, a, ok := p.caller(w, r)
+	r, from, ok := p.caller(w, r)
 	if !ok {
 		return
 	}
@@ -92,7 +99,8 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 	switch form.Get("grant_type") {
 	case "authorization_code":
 		granted, err = p.SignIns.Exchange(r.Context(), sessions.CodeExchange{ //nolint:contextcheck // caller's request derives from r's.
-			AppID: a.ID(), Code: form.Get("code"), RedirectURI: form.Get("redirect_uri"), Verifier: form.Get("code_verifier"),
+			AppID: from.app.ID(), Code: form.Get("code"), RedirectURI: form.Get("redirect_uri"), Verifier: form.Get("code_verifier"),
+			Authenticated: from.authenticated,
 		})
 	case "refresh_token":
 		options, ok := organization(form)
@@ -100,7 +108,10 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 			writeOAuthError(w, http.StatusBadRequest, "invalid_request", "organization must be the ID of one, or empty.")
 			return
 		}
-		granted.Tokens, err = p.SignIns.Refresh(r.Context(), a.ID(), form.Get("refresh_token"), options...) //nolint:contextcheck // caller's request derives from r's.
+		if from.authenticated {
+			options = append(options, sessions.Authenticated())
+		}
+		granted.Tokens, err = p.SignIns.Refresh(r.Context(), from.app.ID(), form.Get("refresh_token"), options...) //nolint:contextcheck // caller's request derives from r's.
 	default:
 		writeOAuthError(w, http.StatusBadRequest, "unsupported_grant_type", "grant_type must be authorization_code or refresh_token.")
 		return
@@ -145,6 +156,8 @@ func (p *Provider) tokenError(w http.ResponseWriter, r *http.Request, err error)
 	switch {
 	case errors.Is(err, oauth.ErrInvalidGrant):
 		writeOAuthError(w, http.StatusBadRequest, "invalid_grant", "The code, redirect_uri or code_verifier does not fit, or has expired.")
+	case errors.Is(err, session.ErrClientRequired):
+		writeOAuthError(w, http.StatusUnauthorized, "invalid_client", "Authenticate with the secret key that the session was got with.")
 	case errors.Is(err, session.ErrInvalidToken):
 		writeOAuthError(w, http.StatusBadRequest, "invalid_grant", "Invalid or expired refresh token.")
 	default:
@@ -160,11 +173,11 @@ func (p *Provider) tokenError(w http.ResponseWriter, r *http.Request, err error)
 // revoke signs out the session of a refresh token of the app. Any other token
 // is revoked already, as far as the app is concerned.
 func (p *Provider) revoke(w http.ResponseWriter, r *http.Request) {
-	r, a, ok := p.caller(w, r)
+	r, from, ok := p.caller(w, r)
 	if !ok {
 		return
 	}
-	if err := p.SignIns.Logout(r.Context(), a.ID(), r.PostForm.Get("token")); err != nil { //nolint:contextcheck // caller's request derives from r's.
+	if err := p.SignIns.Logout(r.Context(), from.app.ID(), r.PostForm.Get("token")); err != nil { //nolint:contextcheck // caller's request derives from r's.
 		p.fail(w, r, err)
 		return
 	}

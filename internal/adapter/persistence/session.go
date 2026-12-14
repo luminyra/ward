@@ -36,6 +36,8 @@ type sessionPO struct {
 	SignOn      bool       `db:"sign_on"`
 	SignOnID    *uuid.UUID `db:"sign_on_id"`
 	OrgID       *uuid.UUID `db:"organization_id"`
+	// Confidential never changes after the session starts.
+	Confidential bool `db:"confidential"`
 }
 
 type sessionTokenPO struct {
@@ -62,7 +64,7 @@ func nullable(id uuid.UUID) *uuid.UUID {
 func newSessionPO(s *session.Session) sessionPO {
 	digest, used, device := s.Token(), s.LastUsedAt(), s.Device()
 	return sessionPO{
-		SignOn: s.IsSignOn(), SignOnID: nullable(s.SignOnID()), OrgID: nullable(s.Organization()),
+		SignOn: s.IsSignOn(), Confidential: s.IsConfidential(), SignOnID: nullable(s.SignOnID()), OrgID: nullable(s.Organization()),
 		IP: s.Client().IP, UserAgent: s.Client().UserAgent, LastUsedAt: &used,
 		ID: s.ID(), AppID: s.AppID(), UserID: s.UserID(), TokenDigest: digest[:], TokenExpiresAt: s.TokenExpiresAt(),
 		CreatedAt: s.CreatedAt(), ExpiresAt: s.ExpiresAt(), EndedAt: s.EndedAt(), EndReason: string(s.EndReason()),
@@ -87,6 +89,9 @@ func (po sessionPO) toDomain() *session.Session {
 	}
 	if po.SignOnID != nil {
 		s.StartFrom(*po.SignOnID)
+	}
+	if po.Confidential {
+		s.MakeConfidential()
 	}
 	if po.OrgID != nil {
 		s.SwitchOrganization(*po.OrgID)
