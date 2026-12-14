@@ -54,7 +54,7 @@ func newWorld(t *testing.T) *world {
 	a := app.Restore(uuid.NewV7(), "Shop", nil, app.EmailLinks{
 		VerifyEmail: "https://shop.example.com/verify", ResetPassword: "https://shop.example.com/reset?lang=en",
 		ChangeEmail: "https://shop.example.com/email",
-	}, now)
+	}, app.Webhook{}, now)
 	return &world{t: t, app: a, users: map[uuid.UUID]*user.User{}, open: map[uuid.UUID]*session.Session{}, tokens: map[token.Digest]*user.LinkToken{}, fail: map[string]error{}}
 }
 

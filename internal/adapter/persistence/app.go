@@ -16,6 +16,8 @@ type appPO struct {
 	VerifyEmailURL   string    `db:"verify_email_url"`
 	ResetPasswordURL string    `db:"reset_password_url"`
 	ChangeEmailURL   string    `db:"change_email_url"`
+	WebhookURL       string    `db:"webhook_url"`
+	WebhookSecret    string    `db:"webhook_secret"`
 	CreatedAt        time.Time `db:"created_at"`
 }
 
@@ -24,6 +26,7 @@ func newAppPO(a *app.App) appPO {
 	return appPO{
 		ID: a.ID(), Name: a.Name(), VerifyEmailURL: string(links.VerifyEmail),
 		ResetPasswordURL: string(links.ResetPassword), ChangeEmailURL: string(links.ChangeEmail), CreatedAt: a.CreatedAt(),
+		WebhookURL: a.Webhook().URL, WebhookSecret: a.Webhook().Secret,
 	}
 }
 
@@ -68,7 +71,7 @@ func (po appPO) toDomain(origins []appOriginPO) *app.App {
 		VerifyEmail: app.Link(po.VerifyEmailURL), ResetPassword: app.Link(po.ResetPasswordURL),
 		ChangeEmail: app.Link(po.ChangeEmailURL),
 	}
-	return app.Restore(po.ID, po.Name, allowed, links, po.CreatedAt)
+	return app.Restore(po.ID, po.Name, allowed, links, app.Webhook{URL: po.WebhookURL, Secret: po.WebhookSecret}, po.CreatedAt)
 }
 
 func (t appTables) writeOrigins(ctx context.Context, a *app.App) error {
@@ -120,7 +123,8 @@ func (r *AppRepository) Update(ctx context.Context, id uuid.UUID, fn func(*app.A
 			return err
 		}
 		po := newAppPO(a)
-		if err := r.apps.Update(ctx, &po, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL, &po.ChangeEmailURL); err != nil {
+		if err := r.apps.Update(ctx, &po, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL, &po.ChangeEmailURL,
+			&po.WebhookURL, &po.WebhookSecret); err != nil {
 			return err
 		}
 		if _, err := r.origins.DeleteWhere(ctx, cask.Args{"app_id": a.ID()}); err != nil {

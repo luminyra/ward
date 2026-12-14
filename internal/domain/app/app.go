@@ -15,6 +15,7 @@ type App struct {
 	name           string
 	allowedOrigins []Origin
 	emailLinks     EmailLinks
+	webhook        Webhook
 	createdAt      time.Time
 }
 
@@ -50,8 +51,8 @@ func (a *App) Rename(name string) error {
 
 // Restore rebuilds a stored app without validating it. Only repositories
 // call it.
-func Restore(id uuid.UUID, name string, allowedOrigins []Origin, emailLinks EmailLinks, createdAt time.Time) *App {
-	return &App{id: id, name: name, allowedOrigins: allowedOrigins, emailLinks: emailLinks, createdAt: createdAt}
+func Restore(id uuid.UUID, name string, allowedOrigins []Origin, emailLinks EmailLinks, webhook Webhook, createdAt time.Time) *App {
+	return &App{id: id, name: name, allowedOrigins: allowedOrigins, emailLinks: emailLinks, webhook: webhook, createdAt: createdAt}
 }
 
 // SetAllowedOrigins replaces the browser origins that may call ward for this
@@ -94,4 +95,5 @@ func (a *App) ID() uuid.UUID            { return a.id }
 func (a *App) Name() string             { return a.name }
 func (a *App) AllowedOrigins() []Origin { return slices.Clone(a.allowedOrigins) }
 func (a *App) EmailLinks() EmailLinks   { return a.emailLinks }
+func (a *App) Webhook() Webhook         { return a.webhook }
 func (a *App) CreatedAt() time.Time     { return a.createdAt }

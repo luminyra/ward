@@ -16,6 +16,7 @@ type Apps interface {
 	List(ctx context.Context) ([]*app.App, error)
 	SetAllowedOrigins(ctx context.Context, id uuid.UUID, origins []string) (*app.App, error)
 	SetEmailLinks(ctx context.Context, id uuid.UUID, links apps.EmailLinks) (*app.App, error)
+	SetWebhook(ctx context.Context, id uuid.UUID, url string) (*app.App, error)
 	Rename(ctx context.Context, id uuid.UUID, name string) (*app.App, error)
 	Delete(ctx context.Context, id uuid.UUID, confirmName string) error
 	MailTemplates(ctx context.Context, appID uuid.UUID) ([]apps.MailTemplate, error)
@@ -84,6 +85,18 @@ func (s *AppServer) SetEmailLinks(ctx context.Context, req *appv1.SetEmailLinksR
 		return nil, err
 	}
 	return appToProto(a), nil
+}
+
+func (s *AppServer) SetWebhook(ctx context.Context, req *appv1.SetWebhookRequest) (*appv1.SetWebhookResponse, error) {
+	id, err := app.ParseID(req.GetAppId())
+	if err != nil {
+		return nil, err
+	}
+	a, err := s.apps.SetWebhook(ctx, id, req.GetUrl())
+	if err != nil {
+		return nil, err
+	}
+	return &appv1.SetWebhookResponse{App: appToProto(a), Secret: a.Webhook().Secret}, nil
 }
 
 func (s *AppServer) RenameApp(ctx context.Context, req *appv1.RenameAppRequest) (*appv1.App, error) {

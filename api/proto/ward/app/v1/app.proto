@@ -52,6 +52,24 @@ service AppService {
     option (trans.v1.access) = {scopes: ["ward.admin"]};
   }
 
+  // SetWebhook sets where ward posts changes to the app's users, as
+  // https://www.standardwebhooks.com describes, and returns a new secret
+  // that signs them. An empty URL removes the webhook.
+  //
+  // The body is JSON: type, one of user.created, user.updated and
+  // user.deleted; timestamp; and data with appId and user, which holds
+  // userId, email, emailVerified, displayName and disabled as they are
+  // after the change. Any 2xx answer accepts it. Anything else is tried
+  // again with growing delays for about three days. A webhook may arrive
+  // more than once, with the same webhook-id.
+  rpc SetWebhook(SetWebhookRequest) returns (SetWebhookResponse) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}:setWebhook"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
   // RenameApp changes the name that emails show.
   rpc RenameApp(RenameAppRequest) returns (App) {
     option (google.api.http) = {
@@ -141,6 +159,8 @@ message App {
   // https://app.example.com/confirm-email. Empty when unset, which turns
   // changing addresses off.
   string change_email_url = 7;
+  // Where ward posts changes to the app's users. Empty when unset.
+  string webhook_url = 8;
 }
 
 message SecretKey {
@@ -177,6 +197,20 @@ message SetEmailLinksRequest {
   string verify_email_url = 2;
   string reset_password_url = 3;
   string change_email_url = 4;
+}
+
+message SetWebhookRequest {
+  string app_id = 1;
+  // An https URL, or an http one that only a private network can reach, such
+  // as http://shop-api.default.svc/hooks. Empty removes the webhook.
+  string url = 2;
+}
+
+message SetWebhookResponse {
+  App app = 1;
+  // The key that signs webhooks, such as whsec_.... It is shown only here;
+  // setting the webhook again replaces it.
+  string secret = 2;
 }
 
 message RenameAppRequest {

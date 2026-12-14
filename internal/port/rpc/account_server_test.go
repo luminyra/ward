@@ -307,6 +307,11 @@ type appsSpy struct {
 	*spy
 }
 
+func (r appsSpy) SetWebhook(_ context.Context, id uuid.UUID, url string) (*app.App, error) {
+	a := app.Restore(shop.ID(), shop.Name(), nil, app.EmailLinks{}, app.Webhook{URL: url, Secret: "whsec_c2VjcmV0"}, time.Now())
+	return a, r.record("SetWebhook", id, url)
+}
+
 func (r appsSpy) Rename(_ context.Context, id uuid.UUID, name string) (*app.App, error) {
 	return shop, r.record("Rename", id, name)
 }
@@ -317,6 +322,24 @@ func (r appsSpy) Delete(_ context.Context, id uuid.UUID, confirm string) error {
 
 func (r appsSpy) SetEmailLinks(_ context.Context, id uuid.UUID, links apps.EmailLinks) (*app.App, error) {
 	return shop, r.record("SetEmailLinks", id, links)
+}
+
+func TestAppServerSetsWebhook(t *testing.T) {
+	used := &spy{}
+	s := NewAppServer(appsSpy{spy: used})
+	const url = "https://shop.example.test/hooks"
+	set, err := s.SetWebhook(t.Context(), &appv1.SetWebhookRequest{AppId: shop.ID().String(), Url: url})
+	expect(t, used, "SetWebhook", err)
+	if set.GetSecret() != "whsec_c2VjcmV0" || set.GetApp().GetWebhookUrl() != url || used.args[1] != url {
+		t.Fatalf("got %v from %v", set, used.args)
+	}
+	if _, err := s.SetWebhook(t.Context(), &appv1.SetWebhookRequest{AppId: "nope"}); !errors.Is(err, app.ErrNotFound) {
+		t.Fatalf("a malformed app: %v", err)
+	}
+	used.err = errors.New("database down")
+	if _, err := s.SetWebhook(t.Context(), &appv1.SetWebhookRequest{AppId: shop.ID().String()}); !errors.Is(err, used.err) {
+		t.Fatalf("got %v", err)
+	}
 }
 
 func TestAppServerRenamesAndDeletes(t *testing.T) {

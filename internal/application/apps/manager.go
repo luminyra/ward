@@ -83,6 +83,17 @@ type EmailLinks struct {
 	ChangeEmail   string
 }
 
+// SetWebhook sets where the app's backend hears of changes to its users,
+// with a new signing secret. An empty url removes the webhook. It fails with
+// app.ErrNotFound for an unknown app, and reports an invalid URL as a
+// validation error.
+func (m *Manager) SetWebhook(ctx context.Context, id uuid.UUID, url string) (*app.App, error) {
+	return m.update(ctx, id, func(a *app.App) error {
+		_, err := a.SetWebhook(url)
+		return err
+	})
+}
+
 // Rename changes the name that the app's emails show. It fails with
 // app.ErrNotFound for an unknown app.
 func (m *Manager) Rename(ctx context.Context, id uuid.UUID, name string) (*app.App, error) {

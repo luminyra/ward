@@ -12,6 +12,7 @@ ward is an API, not a login page. Each app builds its own sign-up and sign-in sc
 - **Standard access tokens.** RFC 9068 JWTs signed with ES256, EdDSA or RS256 and published at `/.well-known/jwks.json`, so any JWT library can verify them.
 - **Self-service accounts.** Signed-in users rename themselves, change their password or email address, see and end their sessions, and delete their account.
 - **A record of what happened.** Sign-ins, failed ones, password changes and more are kept for each user, with the address and User-Agent.
+- **Webhooks.** Your backend is told, with a signed request, when a user is created, changed or deleted.
 - **Users you already have.** The operator creates accounts with their Argon2id or bcrypt password hashes, so nobody has to reset anything.
 - **Emails in your words.** Each app can reword any of ward's emails, in any language.
 - **No account enumeration.** Sign-up, verification resends and reset requests answer the same way, after the same time, whether or not an address is registered. The owner of an address gets an email instead.
@@ -22,7 +23,7 @@ ward is an API, not a login page. Each app builds its own sign-up and sign-in sc
 ## Contents
 
 - [When to use it](#when-to-use-it) · [Quick start](#quick-start) · [How it works](#how-it-works)
-- [Calling ward from a browser](#calling-ward-from-a-browser) · [Calling ward from a backend](#calling-ward-from-a-backend) · [Signed-in users](#signed-in-users) · [Verifying access tokens](#verifying-access-tokens) · [Managing users and apps](#managing-users-and-apps) · [Wording the emails](#wording-the-emails)
+- [Calling ward from a browser](#calling-ward-from-a-browser) · [Calling ward from a backend](#calling-ward-from-a-backend) · [Signed-in users](#signed-in-users) · [Verifying access tokens](#verifying-access-tokens) · [Hearing of changes](#hearing-of-changes) · [Managing users and apps](#managing-users-and-apps) · [Wording the emails](#wording-the-emails)
 - [API](#api) · [Configuration](#configuration) · [Operating ward](#operating-ward) · [Development](#development)
 
 ## When to use it
@@ -76,13 +77,14 @@ The **operator** holds the `admin_token` and manages apps and their users throug
 - an ID, a UUID that clients send and access tokens carry as their audience
 - the browser origins allowed to call ward for it
 - the pages that ward's emails link to: one to verify an address, one to reset a password and one to confirm a new address. ward sends no link for a page that is not set, and without the last one users cannot change their address
+- optionally a webhook, where its backend hears of changes to its users
 - any number of secret keys for its backend
 
 Each **user** belongs to one app and is identified by an email address, compared without regard to case. A user signs up, proves the address with a mailed link, and signs in to start a **session**. A session yields a short-lived access token and a refresh token. The refresh token keeps the session alive for `tokens.refresh_ttl` after each use, up to `tokens.session_ttl` in total.
 
 A password has 12 to 128 printable characters and differs from the address. Set `passwords.breach_check_url` to also refuse passwords known from data breaches, at sign-up, reset and change, with the validation reason `BREACHED`. ward then asks a range API such as [Pwned Passwords](https://haveibeenpwned.com/API/v3#PwnedPasswords), sending only the first five characters of the password's SHA-1 hash. Should the API not answer within 2 seconds, ward logs a warning and accepts the password.
 
-ward stores no password or credential in a form it could give back. Passwords are hashed with Argon2id, but for the bcrypt hashes of [moved users](#moving-users-in) until they first sign in. Secret keys, refresh tokens and the tokens in emailed links are stored as SHA-256 digests. Logs never contain request fields.
+ward stores no password or credential in a form it could give back. Passwords are hashed with Argon2id, but for the bcrypt hashes of [moved users](#moving-users-in) until they first sign in. The secrets that sign webhooks are stored as they are, since ward signs with them. Secret keys, refresh tokens and the tokens in emailed links are stored as SHA-256 digests. Logs never contain request fields.
 
 ## Calling ward from a browser
 
@@ -151,7 +153,7 @@ A wrong password on any of these counts against the same per-account limit as a 
 
 The address and User-Agent are what was reported, and are not proof of anything. For a backend that calls with its secret key they come from `X-Ward-Client-IP` and `X-Ward-Client-User-Agent`; send both. A backend that calls `/v1/me` with a user's access token is recorded as itself: ward ignores those headers there.
 
-ward sends your app no notice when a user is deleted or changes their address. Key your own data by the user ID, which never changes, and read the current state with `GET /v1/users/{user_id}` when you need it.
+Key your own data by the user ID, which never changes. To keep a copy of addresses or names current, or to clean up after a deleted account, [take webhooks](#hearing-of-changes).
 
 ## Verifying access tokens
 
@@ -196,6 +198,53 @@ userID := claims.Subject // key your app's own tables by it
 
 The token header has `typ: at+jwt`. ward lets users sign in before they verify their address; check `email_verified` where it matters.
 
+## Hearing of changes
+
+Give an app a webhook and ward posts to it whenever one of its users is created, changed or deleted:
+
+```sh
+curl -s "${admin[@]}" -d '{"url":"https://api.example.com/hooks/ward"}' "$base/v1/apps/${app}:setWebhook"
+# {"app":{...},"secret":"whsec_..."}
+```
+
+The URL is `https`, or `http` to a host that only a private network reaches: loopback, a private address, a name without a dot, or one ending in `.internal`, `.local` or `.svc`. The secret is shown only there; setting the webhook again makes a new one. An empty `url` removes the webhook.
+
+```json
+{
+  "type": "user.updated",
+  "timestamp": "2026-03-01T09:30:00Z",
+  "data": {
+    "appId": "…",
+    "user": {"userId": "…", "email": "ada@example.com", "emailVerified": true, "displayName": "Ada", "disabled": false}
+  }
+}
+```
+
+`type` is `user.created`, `user.updated` or `user.deleted`, and `user` is the user as they are after it, or were before being deleted, so store what you are given. `user.updated` means something in `user` changed; a new password or sign-in is not one. Deleting an app sends nothing for its users.
+
+Requests are signed as [Standard Webhooks](https://www.standardwebhooks.com) describes, so its libraries verify them. In Go:
+
+```go
+// verify reports whether body came from ward within the last five minutes.
+func verify(secret string, h http.Header, body []byte) bool {
+    id, at := h.Get("Webhook-Id"), h.Get("Webhook-Timestamp")
+    sent, err := strconv.ParseInt(at, 10, 64)
+    if err != nil || time.Since(time.Unix(sent, 0)).Abs() > 5*time.Minute {
+        return false
+    }
+    key, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(secret, "whsec_"))
+    if err != nil {
+        return false
+    }
+    mac := hmac.New(sha256.New, key)
+    fmt.Fprintf(mac, "%s.%s.%s", id, at, body)
+    want := "v1," + base64.StdEncoding.EncodeToString(mac.Sum(nil))
+    return hmac.Equal([]byte(h.Get("Webhook-Signature")), []byte(want))
+}
+```
+
+Answer with any 2xx status within 10 seconds; redirects are not followed. Otherwise ward tries again after 5 seconds, then twice as long each time up to an hour, and after about three days logs the webhook and drops it. A webhook is committed together with the change it tells of, so none is sent for a change that failed or forgotten when ward restarts, and those of one user arrive in order. One may arrive twice, with the same `Webhook-Id`.
+
 ## Managing users and apps
 
 The operator finds and manages any app's users:
@@ -218,7 +267,7 @@ curl -s "${admin[@]}" "$base/v1/apps/${app}/users" \
 
 `passwordHash` is an Argon2id PHC string (`$argon2id$v=19$m=…,t=…,p=…$salt$hash`) or a bcrypt hash (`$2a$`, `$2b$` or `$2y$`) of cost 4 to 14. Users sign in with the password they had, even one ward's policy would now refuse, and ward replaces the hash with its own at their first sign-in. Leave it out for hashes of other kinds: the user then sets a password with the reset link. Set `emailVerified` only for addresses the old system confirmed.
 
-No mail is sent. An address that already has an account is refused with `EMAIL_TAKEN` and left as it is, so a move that stopped half way can run again and skip those.
+No mail is sent. An address that already has an account is refused with `EMAIL_TAKEN` and left as it is, so a move that stopped half way can run again and skip those. A webhook set beforehand hears of every user created.
 
 A failed sign-in always takes at least 250 ms, so that its timing tells nothing. Checking a bcrypt hash of cost 12 or more can take longer, which could reveal that such an account exists until its owner has signed in once.
 
@@ -280,6 +329,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `GET /v1/apps/{app_id}/users/{user_id}/events` | Operator | List a user's security events. |
 | `POST /v1/apps/{app_id}:setAllowedOrigins` | Operator | Set the browser origins of an app. |
 | `POST /v1/apps/{app_id}:setEmailLinks` | Operator | Set the pages that emails link to. |
+| `POST /v1/apps/{app_id}:setWebhook` | Operator | Set where changes to the app's users are posted. |
 | `GET /v1/apps/{app_id}/mailTemplates` | Operator | List the app's emails as it sends them. |
 | `POST /v1/apps/{app_id}/mailTemplates/{name}:set`, `:reset` | Operator | Replace an email's wording, or return to ward's. |
 | `POST /v1/apps/{app_id}/secretKeys`, `GET` the same path | Operator | Issue and list secret keys. |
@@ -375,7 +425,7 @@ sudo chown 65532 ward.local.yaml && chmod 400 ward.local.yaml
 
 Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' site, and list the proxy in `http.trusted_proxies`. ward applies its database migrations at startup and deletes expired sessions, link tokens, rate limit counts and old security events every hour. Every call gets a deadline of 10 seconds unless the caller asks for less.
 
-**Logs, traces and metrics.** ward logs JSON to standard output: one record when it starts, with its configuration and the secrets masked; one per HTTP request, except health checks; one per RPC call, named `rpc call`, with its method, status code and duration, logged at `debug` when it succeeds, `info` when the caller made a mistake, `warn` when it ran out of time and `error` for a fault in ward; and one per email delivered, with its outbox ID and subject but not its recipient. Every record logged during a request carries its `trace_id` and `span_id`, and the calling app's `app.id`, so one search finds everything a request did; the email's record carries the trace of the request that sent it. A request's record logs the client's address as found through `http.trusted_proxies`, and durations are written as text, such as `1.5ms`. A 4xx response, such as a wrong password, logs at `info`, since it is the service working; only 5xx responses log at `error`. Values under keys such as `password`, `token` and `secret` are masked even if they reach a log call by mistake. Set `telemetry.otlp_endpoint` to send traces and metrics to an OpenTelemetry collector. A request's trace covers the HTTP request, the RPC it becomes, each SQL statement, and the email it sends, including its delivery by the relay.
+**Logs, traces and metrics.** ward logs JSON to standard output: one record when it starts, with its configuration and the secrets masked; one per HTTP request, except health checks; one per webhook delivered, with its ID; one per RPC call, named `rpc call`, with its method, status code and duration, logged at `debug` when it succeeds, `info` when the caller made a mistake, `warn` when it ran out of time and `error` for a fault in ward; and one per email delivered, with its outbox ID and subject but not its recipient. Every record logged during a request carries its `trace_id` and `span_id`, and the calling app's `app.id`, so one search finds everything a request did; an email's or webhook's record carries the trace of the request that caused it. A request's record logs the client's address as found through `http.trusted_proxies`, and durations are written as text, such as `1.5ms`. A 4xx response, such as a wrong password, logs at `info`, since it is the service working; only 5xx responses log at `error`. Values under keys such as `password`, `token` and `secret` are masked even if they reach a log call by mistake. Set `telemetry.otlp_endpoint` to send traces and metrics to an OpenTelemetry collector. A request's trace covers the HTTP request, the RPC it becomes, each SQL statement, and the email or webhook it causes, including its delivery by a relay.
 
 **Rotating the signing key.** ward reads its keys at startup, and only the first key signs. To rotate without rejecting valid tokens:
 
@@ -405,7 +455,7 @@ api/proto                  gRPC services with their HTTP bindings and access rul
 cmd/ward                   the program
 internal/domain            aggregates, value objects and repository interfaces
 internal/application       use cases in apps, accounts and sessions, declaring what they need from adapters
-internal/adapter           requests going out: PostgreSQL repositories and migrations, Argon2id, mail staged in the outbox, access tokens
+internal/adapter           requests going out: PostgreSQL repositories and migrations, Argon2id, mail and webhooks staged in outboxes, access tokens
 internal/port              requests coming in: gRPC servers, authentication, and the HTTP gateway's cross-origin policy and cookies
 internal/ward              configuration and wiring with ioc, and the logger
 pkg/clock, pkg/token       the clock, and opaque tokens stored as digests

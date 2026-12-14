@@ -144,6 +144,19 @@ func TestManager(t *testing.T) {
 	}
 	c.forgot()
 
+	got, err = manager.SetWebhook(ctx, a.ID(), "https://shop.example.com/hooks")
+	if err != nil || got.Webhook().URL != "https://shop.example.com/hooks" || got.Webhook().Secret == "" {
+		t.Fatalf("set webhook: %v", err)
+	}
+	forgot("app " + a.ID().String())
+	if _, err := manager.SetWebhook(ctx, a.ID(), "http://shop.example.com/hooks"); err == nil {
+		t.Fatal("a webhook in the clear was accepted")
+	}
+	if _, err := manager.SetWebhook(ctx, unknown, ""); !errors.Is(err, app.ErrNotFound) {
+		t.Fatal("a webhook was set on an unknown app")
+	}
+	c.forgot()
+
 	created, err := manager.CreateSecretKey(ctx, a.ID())
 	if err != nil || created.Key.AppID() != a.ID() {
 		t.Fatalf("create key: %v", err)

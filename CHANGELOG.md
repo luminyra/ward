@@ -8,8 +8,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Webhooks: `AppService.SetWebhook` sets where ward posts `user.created`, `user.updated` and `user.deleted`, signed as Standard Webhooks describes and retried for about three days. Apps have a `webhook_url`.
 - `UserAdminService.CreateUser` creates a user, without mail, optionally with an Argon2id or bcrypt password hash from another system, which ward replaces at the first sign-in. It refuses a taken address with `EMAIL_TAKEN`.
 - The `created` security event, for accounts the operator creates.
+
+### Upgrading
+
+- Migration 0012 runs at startup and adds the webhook columns and a second outbox. ward needs to reach the webhook URLs that apps set.
 
 ## [0.2.0] - 2026-12-14
 

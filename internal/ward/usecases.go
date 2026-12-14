@@ -12,6 +12,7 @@ import (
 	"github.com/luminyra/ward/internal/adapter/mail"
 	"github.com/luminyra/ward/internal/adapter/password"
 	"github.com/luminyra/ward/internal/adapter/persistence"
+	"github.com/luminyra/ward/internal/adapter/webhook"
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/application/apps"
 	"github.com/luminyra/ward/internal/application/sessions"
@@ -33,7 +34,7 @@ func registerUseCases(c *ioc.Container) {
 	})
 	c.Provide(func(c *ioc.Container) (*accounts.Service, error) {
 		return &accounts.Service{
-			Users:    c.Need[*persistence.UserRepository](),
+			Users:    c.Need[*webhook.Users](),
 			Apps:     c.Need[*persistence.AppRepository](),
 			Tokens:   c.Need[*persistence.LinkTokenRepository](),
 			Sessions: c.Need[*persistence.SessionRepository](),
@@ -50,7 +51,7 @@ func registerUseCases(c *ioc.Container) {
 	})
 	c.Provide(func(c *ioc.Container) (*accounts.Operator, error) {
 		return &accounts.Operator{
-			Users:    c.Need[*persistence.UserRepository](),
+			Users:    c.Need[*webhook.Users](),
 			Apps:     c.Need[*persistence.AppRepository](),
 			Sessions: c.Need[*persistence.SessionRepository](),
 			Tokens:   c.Need[*persistence.LinkTokenRepository](),
@@ -67,7 +68,7 @@ func registerUseCases(c *ioc.Container) {
 			return nil, err
 		}
 		return &sessions.Service{
-			Users:    c.Need[*persistence.UserRepository](),
+			Users:    c.Need[*webhook.Users](),
 			Sessions: c.Need[*persistence.SessionRepository](),
 			Hasher:   c.Need[*password.Argon2Hasher](),
 			Issuer:   issuer,

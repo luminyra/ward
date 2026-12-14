@@ -50,7 +50,7 @@ func TestRegister(t *testing.T) {
 
 func TestRegisterWithoutVerifyPage(t *testing.T) {
 	w := newWorld(t)
-	w.app = app.Restore(w.app.ID(), "Shop", nil, app.EmailLinks{}, now)
+	w.app = app.Restore(w.app.ID(), "Shop", nil, app.EmailLinks{}, app.Webhook{}, now)
 	if err := register(w).Register(t.Context(), accounts.Registration{
 		AppID: w.app.ID(), Email: "ada@example.test", Password: "correct horse battery",
 	}); err != nil {

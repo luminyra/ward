@@ -15,6 +15,8 @@ import (
 	"github.com/luminyra/ward/internal/adapter/mail"
 	"github.com/luminyra/ward/internal/adapter/password"
 	"github.com/luminyra/ward/internal/adapter/persistence"
+	"github.com/luminyra/ward/internal/adapter/webhook"
+	"github.com/luminyra/ward/pkg/clock"
 )
 
 func registerAdapters(c *ioc.Container) {
@@ -36,6 +38,17 @@ func registerAdapters(c *ioc.Container) {
 		publisher := oteldove.Publisher(c.Need[*telemetry.Instruments](), box.TxPublisher(db.TxOf))
 		return mail.NewOutbox(db, publisher, c.Need[*persistence.MailTemplateRepository]()), nil
 	})
+	// Webhooks of an app's users are staged likewise, by the repository every
+	// change to a user goes through, in an outbox of their own.
+	c.Provide(func(c *ioc.Container) (webhookBox, error) {
+		box, err := outbox.New(c.Need[*cask.DB]().Pool(), outbox.Config{Dialect: outbox.Postgres, Table: "webhook_outbox"})
+		return webhookBox{box}, err
+	})
+	c.Provide(func(c *ioc.Container) (*webhook.Users, error) {
+		db := c.Need[*cask.DB]()
+		publisher := oteldove.Publisher(c.Need[*telemetry.Instruments](), c.Need[webhookBox]().TxPublisher(db.TxOf))
+		return webhook.NewUsers(persistence.NewUserRepository(db), db, publisher, c.Need[clock.Clock]()), nil
+	})
 	c.Provide(func(c *ioc.Container) (*seal.KeyRing, error) {
 		return seal.ParseKeyRing([]byte(c.Need[Config]().Tokens.SigningKeys))
 	})
@@ -44,12 +57,15 @@ func registerAdapters(c *ioc.Container) {
 	})
 	// The repositories that several use cases share.
 	repository(c, persistence.NewAppRepository)
-	repository(c, persistence.NewUserRepository)
 	repository(c, persistence.NewSessionRepository)
 	repository(c, persistence.NewLinkTokenRepository)
 	repository(c, persistence.NewEventRepository)
 	repository(c, persistence.NewMailTemplateRepository)
 }
+
+// webhookBox is the outbox of webhooks, apart from that of mail so that a
+// slow backend holds up no email.
+type webhookBox struct{ *outbox.Outbox }
 
 // repository registers the repository that newRepo builds on the database.
 func repository[R any](c *ioc.Container, newRepo func(*cask.DB) R) {
