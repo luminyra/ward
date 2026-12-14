@@ -136,7 +136,14 @@ func TestReadsFailWithTheDatabase(t *testing.T) {
 		"token find":      second(tokens.Find(ctx, token.Hash("x"), user.VerifyEmail)),
 		"token cleanup":   second(tokens.DeleteExpired(ctx, time.Now())),
 		"session update":  sessions.UpdateByToken(ctx, token.Hash("x"), func(context.Context, *session.Session, session.Presented) error { return nil }),
-		"session end":     sessions.EndAllOfUser(ctx, uuid.NewV7(), time.Now()),
+		"session end":     sessions.EndAllOfUser(ctx, uuid.NewV7(), uuid.UUID{}, time.Now()),
+		"session end one": sessions.End(ctx, uuid.NewV7(), uuid.NewV7(), time.Now()),
+		"session get":     second(sessions.Get(ctx, uuid.NewV7())),
+		"sessions open":   second(sessions.OpenOfUser(ctx, uuid.NewV7(), time.Now())),
+		"user list":       second(users.List(ctx, uuid.NewV7(), user.Page{Limit: 1})),
+		"user delete":     users.Delete(ctx, uuid.NewV7()),
+		"tokens delete":   tokens.DeleteAllOfUser(ctx, uuid.NewV7()),
+		"app delete":      persistence.NewAppRepository(db).Delete(ctx, uuid.NewV7(), func(*app.App) error { return nil }),
 		"session cleanup": second(sessions.DeleteExpired(ctx, time.Now())),
 	} {
 		if err == nil || errors.Is(err, user.ErrNotFound) || errors.Is(err, user.ErrInvalidLinkToken) || errors.Is(err, session.ErrInvalidToken) {
@@ -152,11 +159,14 @@ func TestEmailLinksPersist(t *testing.T) {
 	a := newApp(t, db)
 	repo := persistence.NewAppRepository(db)
 	if err := repo.Update(t.Context(), a.ID(), func(a *app.App) error {
-		return a.SetEmailLinks("https://shop.example.com/verify", "https://shop.example.com/reset")
+		return a.SetEmailLinks("https://shop.example.com/verify", "https://shop.example.com/reset", "https://shop.example.com/email")
 	}); err != nil {
 		t.Fatal(err)
 	}
-	want := app.EmailLinks{VerifyEmail: "https://shop.example.com/verify", ResetPassword: "https://shop.example.com/reset"}
+	want := app.EmailLinks{
+		VerifyEmail: "https://shop.example.com/verify", ResetPassword: "https://shop.example.com/reset",
+		ChangeEmail: "https://shop.example.com/email",
+	}
 	got, err := persistence.NewAppReadModel(db).AppByID(t.Context(), a.ID())
 	if err != nil || got.EmailLinks() != want {
 		t.Fatalf("got %+v, %v", got.EmailLinks(), err)

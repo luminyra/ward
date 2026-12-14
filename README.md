@@ -2,7 +2,7 @@
 
 # ward
 
-ward signs users in for your apps. Each app gets its own pool of end users who sign up with an email address and a password. ward verifies their addresses, resets forgotten passwords, and issues short-lived access tokens that your app's API checks against ward's public keys.
+ward signs users in for your apps. Each app gets its own pool of end users who sign up with an email address and a password. ward verifies their addresses, resets forgotten passwords, lets signed-in users manage their accounts, and issues short-lived access tokens that your app's API checks against ward's public keys.
 
 ward is an API, not a login page. Each app builds its own sign-up and sign-in screens and calls ward over gRPC or HTTP/JSON, either from the browser or from its own backend.
 
@@ -10,6 +10,7 @@ ward is an API, not a login page. Each app builds its own sign-up and sign-in sc
 - **Browser or backend.** A browser names its app in a header and is held to the app's allowed origins. A backend authenticates with the app's secret key.
 - **Refresh tokens that rotate.** Each refresh issues a new token. Replaying a used one ends the session, unless it was replaced within the last `tokens.refresh_reuse_grace`, 10 seconds by default, as when a response was lost or two tabs refreshed at once. Browsers keep the token in an `HttpOnly` cookie that page scripts cannot read.
 - **Standard access tokens.** RFC 9068 JWTs signed with ES256, EdDSA or RS256 and published at `/.well-known/jwks.json`, so any JWT library can verify them.
+- **Self-service accounts.** Signed-in users rename themselves, change their password or email address, see and end their sessions, and delete their account.
 - **No account enumeration.** Sign-up, verification resends and reset requests answer the same way, after the same time, whether or not an address is registered. The owner of an address gets an email instead.
 - **Mail only for changes that happened.** Emails are written in the same transaction as the change that needs them, and delivered over SMTP, with retries, after it commits.
 
@@ -18,7 +19,7 @@ ward is an API, not a login page. Each app builds its own sign-up and sign-in sc
 ## Contents
 
 - [When to use it](#when-to-use-it) · [Quick start](#quick-start) · [How it works](#how-it-works)
-- [Calling ward from a browser](#calling-ward-from-a-browser) · [Calling ward from a backend](#calling-ward-from-a-backend) · [Verifying access tokens](#verifying-access-tokens)
+- [Calling ward from a browser](#calling-ward-from-a-browser) · [Calling ward from a backend](#calling-ward-from-a-backend) · [Signed-in users](#signed-in-users) · [Verifying access tokens](#verifying-access-tokens) · [Managing users and apps](#managing-users-and-apps)
 - [API](#api) · [Configuration](#configuration) · [Operating ward](#operating-ward) · [Development](#development)
 
 ## When to use it
@@ -47,7 +48,7 @@ admin=(-H "Authorization: Bearer $admin_token" -H 'Content-Type: application/jso
 app=$(curl -s "${admin[@]}" -d '{"name":"Demo"}' "$base/v1/apps" | jq -r .appId)
 curl -s "${admin[@]}" -d '{"allowedOrigins":["http://localhost:3000"]}' "$base/v1/apps/${app}:setAllowedOrigins"
 curl -s "${admin[@]}" "$base/v1/apps/${app}:setEmailLinks" \
-  -d '{"verifyEmailUrl":"http://localhost:3000/verify-email","resetPasswordUrl":"http://localhost:3000/reset-password"}'
+  -d '{"verifyEmailUrl":"http://localhost:3000/verify-email","resetPasswordUrl":"http://localhost:3000/reset-password","changeEmailUrl":"http://localhost:3000/change-email"}'
 ```
 
 Sign up a user, confirm the address with the token from the mailed link, and sign in:
@@ -65,11 +66,11 @@ The login response carries the access token in its body and the refresh token in
 
 ## How it works
 
-The **operator** holds the `admin_token` and manages apps through the admin API. An **app** has:
+The **operator** holds the `admin_token` and manages apps and their users through the admin API. An **app** has:
 
 - an ID, a UUID that clients send and access tokens carry as their audience
 - the browser origins allowed to call ward for it
-- the pages that ward's emails link to
+- the pages that ward's emails link to: one to verify an address, one to reset a password and one to confirm a new address. ward sends no link for a page that is not set, and without the last one users cannot change their address
 - any number of secret keys for its backend
 
 Each **user** belongs to one app and is identified by an email address, compared without regard to case. A user signs up, proves the address with a mailed link, and signs in to start a **session**. A session yields a short-lived access token and a refresh token. The refresh token keeps the session alive for `tokens.refresh_ttl` after each use, up to `tokens.session_ttl` in total.
@@ -120,6 +121,27 @@ curl -s -H "Authorization: Bearer $secret" -H "X-Ward-Client-IP: 203.0.113.7" -H
 
 Over gRPC, send the same values as `authorization` and `x-ward-client-ip` metadata. Backends get the refresh token in the response body and send it back in the `refreshToken` field of Refresh and Logout.
 
+## Signed-in users
+
+A user manages their own account with their access token, sent to the `/v1/me` methods as `Authorization: Bearer <access token>`. A browser adds it to the headers it already sends:
+
+```js
+const res = await fetch(`${ward}/v1/me`, {
+  headers: { ...headers, Authorization: `Bearer ${accessToken}` }, credentials: "include",
+});
+```
+
+Unlike your API, which verifies a token on its own, ward also checks that the token's session is still open and the account enabled. Signing out, a password reset or disabling the account therefore takes effect here at once. Send the token only to `/v1/me`: every other method rejects an expired one, except the browser's login, refresh and logout, which ignore it.
+
+- **Change password** takes the current one. It ends every other session, voids emailed links and mails a notice.
+- **Change email** takes the password and mails a link to the new address and a notice to the current one. Nothing changes until your page posts the link's token to `POST /v1/users:confirmEmailChange`. A new request cancels the link of an earlier one. Asking for an address that already has an account is answered the same way, and its owner is told instead.
+- **Delete account** takes the password and removes the user and their sessions for good.
+- **Sessions** are listed with when they started and expire, and which one is asking. ward records no device or address. Revoking one, or all, stops their refresh tokens at once; access tokens already issued stay valid at your API until they expire.
+
+A wrong password on any of these counts against the same per-account limit as a failed sign-in.
+
+ward sends your app no notice when a user is deleted or changes their address. Key your own data by the user ID, which never changes, and read the current state with `GET /v1/users/{user_id}` when you need it.
+
 ## Verifying access tokens
 
 Your app's API checks each request's access token with ward's public keys; it does not call ward per request. With [seal](https://github.com/luminyra/seal), build one verifier at startup. It caches the keys and fetches them again when a token names a new one, so key rotation needs nothing from your app:
@@ -163,9 +185,22 @@ userID := claims.Subject // key your app's own tables by it
 
 The token header has `typ: at+jwt`. ward lets users sign in before they verify their address; check `email_verified` where it matters.
 
+## Managing users and apps
+
+The operator finds and manages any app's users:
+
+```sh
+curl -s "${admin[@]}" "$base/v1/apps/${app}/users?email=ada@example.test"
+curl -s "${admin[@]}" -d '{}' "$base/v1/apps/${app}/users/${user_id}:disable"
+```
+
+The list is oldest first, 50 users a page unless `pageSize` says otherwise, at most 200; pass `nextPageToken` as `pageToken` for the next. Disabling a user ends their sessions, voids their emailed links and stops them signing in until they are enabled again. Deleting removes them for good, without mailing them.
+
+`POST /v1/apps/{app_id}:delete` removes an app with every user, session and key it has. It cannot be undone, so the request repeats the app's name as `confirmName`.
+
 ## API
 
-The HTTP paths below map one to one onto three gRPC services in [`api/proto`](api/proto): `ward.user.v1.UserService` (`/v1/users:*`), `ward.session.v1.SessionService` (`/v1/sessions:*`) and `ward.app.v1.AppService` (`/v1/apps…`). Requests and responses are JSON with camelCase field names.
+The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/proto): `ward.user.v1.UserService` (`/v1/users…`) and `UserAdminService` (`/v1/apps/{app_id}/users…`), `ward.account.v1.AccountService` (`/v1/me…`), `ward.session.v1.SessionService` (`/v1/sessions:*`) and `ward.app.v1.AppService` (the rest of `/v1/apps…`). Requests and responses are JSON with camelCase field names.
 
 | Method and path | Who may call | Purpose |
 |---|---|---|
@@ -174,10 +209,22 @@ The HTTP paths below map one to one onto three gRPC services in [`api/proto`](ap
 | `POST /v1/users:resendVerificationEmail` | Browser, backend | Mail a new verification link. |
 | `POST /v1/users:requestPasswordReset` | Browser, backend | Mail a password reset link. |
 | `POST /v1/users:resetPassword` | Browser, backend | Set a new password with the token from the link, ending every session. |
+| `POST /v1/users:confirmEmailChange` | Browser, backend | Move an account to its new address with the token from the link. |
+| `GET /v1/users/{user_id}` | Backend | Read one of the app's users. |
 | `POST /v1/sessions:login` | Browser, backend | Sign in with an email address and a password. |
 | `POST /v1/sessions:refresh` | Browser, backend | Exchange a refresh token for new tokens. |
 | `POST /v1/sessions:logout` | Browser, backend | End the session of a refresh token. |
+| `GET /v1/me` | Signed-in user | Read their profile. |
+| `POST /v1/me:update` | Signed-in user | Change their display name. |
+| `POST /v1/me:changePassword` | Signed-in user | Set a new password, ending their other sessions. |
+| `POST /v1/me:changeEmail` | Signed-in user | Ask to move to another address. |
+| `POST /v1/me:delete` | Signed-in user | Delete their account. |
+| `GET /v1/me/sessions` | Signed-in user | List their open sessions. |
+| `POST /v1/me/sessions/{session_id}:revoke`, `POST /v1/me/sessions:revokeAll` | Signed-in user | End one session, or all of them. |
 | `POST /v1/apps`, `GET /v1/apps`, `GET /v1/apps/{app_id}` | Operator | Create, list and read apps. |
+| `POST /v1/apps/{app_id}:rename`, `POST /v1/apps/{app_id}:delete` | Operator | Rename an app, or delete it with everything it has. |
+| `GET /v1/apps/{app_id}/users`, `GET /v1/apps/{app_id}/users/{user_id}` | Operator | List and read an app's users. |
+| `POST /v1/apps/{app_id}/users/{user_id}:disable`, `:enable`, `:delete` | Operator | Disable, enable or delete a user. |
 | `POST /v1/apps/{app_id}:setAllowedOrigins` | Operator | Set the browser origins of an app. |
 | `POST /v1/apps/{app_id}:setEmailLinks` | Operator | Set the pages that emails link to. |
 | `POST /v1/apps/{app_id}/secretKeys`, `GET` the same path | Operator | Issue and list secret keys. |
@@ -192,14 +239,17 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 400 | | A field failed validation. Each violation names the field and its own reason, such as `TOO_SHORT`. |
 | 400 | `UNKNOWN_APP` | The request names no app, or an unknown one. |
 | 400 | `INVALID_TOKEN` | An emailed link is unknown, used or expired. |
+| 400 | `INVALID_PASSWORD` | The password that confirms a change to one's own account is wrong. |
+| 400 | `EMAIL_CHANGE_UNAVAILABLE` | The app has no page to confirm a new address. |
 | 401 | `INVALID_LOGIN` | Wrong address or password, or a disabled account. |
 | 401 | `INVALID_REFRESH_TOKEN` | The refresh token is unknown, used, expired, or its session ended. |
-| 401 | `INVALID_CREDENTIALS` | A bearer token that is neither a valid secret key nor the admin token. |
+| 401 | `INVALID_ACCESS_TOKEN` | The access token is not ward's or has expired, its session ended, or the account may not be used. |
+| 401 | `INVALID_CREDENTIALS` | A method needs a credential that is missing, or the bearer token is not a valid secret key or admin token. |
 | 403 | | The caller may not use the method, or a browser origin is not allowed. |
-| 404 | `APP_NOT_FOUND`, `SECRET_KEY_NOT_FOUND` | The operator named an app or key that does not exist. |
+| 404 | `APP_NOT_FOUND`, `SECRET_KEY_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND` | The request names something that does not exist, or is not the caller's. |
 | 429 | `RATE_LIMITED` | Too many requests. Try again later. |
 
-ward limits each client address to 60 requests a minute after a burst of 30, sign-in attempts to 10 an hour per account, and mail to 5 an hour per address after a burst of 3. Each instance keeps its own counts.
+ward limits each client address to 60 requests a minute after a burst of 30, or each user instead for calls to `/v1/me`; sign-in attempts to 10 an hour per account, and mail to 5 an hour per address after a burst of 3. Each instance keeps its own counts.
 
 ## Configuration
 
@@ -247,8 +297,8 @@ The file holds ward's secrets too, so make it readable by ward's user alone. war
 | `smtp.username`, `smtp.password` | Empty | SMTP login. The password is secret. |
 | `smtp.timeout` | `30s` | Time allowed for one delivery. |
 | `smtp.local_name` | The host name | The name ward gives in `EHLO`. In a container the host name is the container ID; set a name that resolves to the sending address if the server checks it. |
-| `rate_limits.client_ip` | `60/1m burst=30` | Calls per end-user address, an IPv6 address counting by its /64, written `rate/period burst=n`. |
-| `rate_limits.login.per_source`, `per_account` | `10/1h burst=10`, `50/1h burst=50` | Sign-in attempts per account from one client address, and from all of them. A source stopped by `per_source` spends nothing more of `per_account`, so the owner signing in from elsewhere is locked out only when several sources join in. Calls with no client address count against `per_account` alone. |
+| `rate_limits.client_ip` | `60/1m burst=30` | Calls per end-user address, an IPv6 address counting by its /64, written `rate/period burst=n`. A signed-in user's calls to `/v1/me` count per user instead. |
+| `rate_limits.login.per_source`, `per_account` | `10/1h burst=10`, `50/1h burst=50` | Sign-in attempts per account from one client address, and from all of them, counting the passwords a signed-in user enters to change or delete their account. A source stopped by `per_source` spends nothing more of `per_account`, so the owner signing in from elsewhere is locked out only when several sources join in. Calls with no client address count against `per_account` alone. |
 | `rate_limits.mail.per_source`, `per_account` | `5/1h burst=3`, `10/1h burst=6` | Emails per address requested from one client address, and from all of them. |
 | `rate_limits.max_keys` | `100000` | Keys each limit remembers. |
 | `auth_cache.ttl`, `secret_key_ttl`, `capacity` | `30s`, `5s`, `10000` | How long apps and origin checks, and secret keys, are reused to identify callers, and how many entries each cache holds, unknown ones included. Changes made through one instance apply there at once and on the others after the TTL: a revoked key keeps working elsewhere for up to `secret_key_ttl`. |
@@ -296,7 +346,7 @@ The code is organized by layer, with each layer split by what it serves: apps, e
 api/proto                  gRPC services with their HTTP bindings and access rules
 cmd/ward                   the program
 internal/domain            aggregates, value objects and repository interfaces
-internal/application       use cases, one service each in apps, accounts and sessions, declaring what they need from adapters
+internal/application       use cases in apps, accounts and sessions, declaring what they need from adapters
 internal/adapter           requests going out: PostgreSQL repositories and migrations, Argon2id, mail staged in the outbox, access tokens
 internal/port              requests coming in: gRPC servers, authentication, and the HTTP gateway's cross-origin policy and cookies
 internal/ward              configuration and wiring with ioc, and the logger

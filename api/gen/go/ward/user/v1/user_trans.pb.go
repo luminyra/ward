@@ -24,6 +24,27 @@ func RegisterUserServiceTrans(gw *rest.Gateway, impl UserServiceServer) error {
 			rest.Unary("POST /v1/users:resendVerificationEmail", client.ResendVerificationEmail, rest.Body("*")),
 			rest.Unary("POST /v1/users:requestPasswordReset", client.RequestPasswordReset, rest.Body("*")),
 			rest.Unary("POST /v1/users:resetPassword", client.ResetPassword, rest.Body("*")),
+			rest.Unary("POST /v1/users:confirmEmailChange", client.ConfirmEmailChange, rest.Body("*")),
+			rest.Unary("GET /v1/users/{user_id}", client.GetUser),
+		},
+	})
+}
+
+// RegisterUserAdminServiceTrans registers ward.user.v1.UserAdminService and its declared HTTP bindings.
+func RegisterUserAdminServiceTrans(gw *rest.Gateway, impl UserAdminServiceServer) error {
+	if impl == nil {
+		return errors.New("rest: nil implementation for ward.user.v1.UserAdminService")
+	}
+	client := NewUserAdminServiceClient(gw.Conn())
+	return gw.Register(rest.Service{
+		Name:    "ward.user.v1.UserAdminService",
+		Install: func(s grpc.ServiceRegistrar) { RegisterUserAdminServiceServer(s, impl) },
+		Bindings: []rest.Binding{
+			rest.Unary("GET /v1/apps/{app_id}/users", client.ListUsers),
+			rest.Unary("GET /v1/apps/{app_id}/users/{user_id}", client.GetAppUser),
+			rest.Unary("POST /v1/apps/{app_id}/users/{user_id}:disable", client.DisableUser, rest.Body("*")),
+			rest.Unary("POST /v1/apps/{app_id}/users/{user_id}:enable", client.EnableUser, rest.Body("*")),
+			rest.Unary("POST /v1/apps/{app_id}/users/{user_id}:delete", client.DeleteUser, rest.Body("*")),
 		},
 	})
 }

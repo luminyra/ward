@@ -111,6 +111,37 @@ func (r *UserRepository) Update(ctx context.Context, id uuid.UUID, fn func(*user
 		}
 		next := newUserPO(u)
 		next.UpdatedAt, next.Version = po.UpdatedAt, po.Version
-		return r.users.Update(ctx, &next, &next.DisplayName, &next.PasswordHash, &next.Status, &next.EmailVerifiedAt)
+		err = r.users.Update(ctx, &next, &next.Email, &next.DisplayName, &next.PasswordHash, &next.Status, &next.EmailVerifiedAt)
+		if errors.Is(err, cask.ErrConflict) {
+			return user.ErrEmailTaken
+		}
+		return err
 	})
+}
+
+func (r *UserRepository) List(ctx context.Context, appID uuid.UUID, page user.Page) ([]*user.User, error) {
+	pos, err := r.db.List[userPO](ctx, `
+		SELECT * FROM users
+		WHERE app_id = @app_id AND id > @after AND (@email = '' OR lower(email) = lower(@email))
+		ORDER BY id LIMIT @limit`,
+		cask.Args{"app_id": appID, "after": page.After, "email": page.Email, "limit": page.Limit})
+	if err != nil {
+		return nil, err
+	}
+	users := make([]*user.User, len(pos))
+	for i, po := range pos {
+		users[i] = po.toDomain()
+	}
+	return users, nil
+}
+
+func (r *UserRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	res, err := r.db.Exec(ctx, `DELETE FROM users WHERE id = @id`, cask.Args{"id": id})
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n > 0 {
+		return err
+	}
+	return user.ErrNotFound
 }

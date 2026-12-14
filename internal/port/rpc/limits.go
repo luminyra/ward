@@ -17,17 +17,37 @@ type Limiter interface {
 	Allow(key string) bool
 }
 
+// accountMethods prefixes the methods of a signed-in user's own account.
+const accountMethods = "/ward.account.v1."
+
 // ClientLimit limits each end user's address across every method except the
 // operator's. An IPv6 address counts by its /64 prefix, which is usually
-// what one subscriber or host holds. It runs after Auth's middleware, which
-// finds the caller and the client address. A nil Limiter allows everything.
+// what one subscriber or host holds. A signed-in user's calls on their own
+// account count against the user instead, wherever they come from, so that
+// a backend forwarding many users' calls does not share one budget among
+// them. It runs after Auth's middleware, which finds the caller and the
+// client address. A nil Limiter allows everything.
 func ClientLimit(l Limiter) mw.Server {
-	return mw.Server{Unary: func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
-		if ip := ClientIP(ctx); ip.IsValid() && callerOf(ctx).kind != operator && !allow(l, ipKey(ip)) {
-			return nil, errs.Wrap(errRateLimited, "client address over its limit")
+	return mw.Server{Unary: func(ctx context.Context, req any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
+		if key := clientKey(ctx, info.FullMethod); key != "" && !allow(l, key) {
+			return nil, errs.Wrap(errRateLimited, "client over its limit")
 		}
 		return next(ctx, req)
 	}}
+}
+
+// clientKey names who a call counts against, or "" for no one.
+func clientKey(ctx context.Context, method string) string {
+	switch c := callerOf(ctx); {
+	case c.kind == operator:
+		return ""
+	case c.kind == signedIn && strings.HasPrefix(method, accountMethods):
+		return "user/" + c.userID.String()
+	}
+	if ip := ClientIP(ctx); ip.IsValid() {
+		return ipKey(ip)
+	}
+	return ""
 }
 
 // AccountLimit limits the calls that act on one account in two buckets.

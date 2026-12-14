@@ -20,6 +20,13 @@ type Policy struct {
 	ReuseGrace time.Duration
 }
 
+// Identity is who an access token speaks for.
+type Identity struct {
+	AppID     uuid.UUID
+	UserID    uuid.UUID
+	SessionID uuid.UUID
+}
+
 // Presented is a refresh token as the repository found it.
 type Presented struct {
 	Digest token.Digest
@@ -57,6 +64,15 @@ func Restore(id, appID, userID uuid.UUID, createdAt, expiresAt time.Time, endedA
 		id: id, appID: appID, userID: userID, createdAt: createdAt, expiresAt: expiresAt,
 		endedAt: endedAt, token: current, tokenExpiresAt: tokenExpiresAt,
 	}
+}
+
+// ParseID parses a session ID. A malformed one names no session.
+func ParseID(s string) (uuid.UUID, error) {
+	id, err := uuid.Parse(s)
+	if err != nil {
+		return uuid.UUID{}, ErrNotFound
+	}
+	return id, nil
 }
 
 func (s *Session) issue(now time.Time, p Policy) string {
@@ -126,6 +142,12 @@ func (s *Session) End(now time.Time) {
 	if s.endedAt == nil {
 		s.endedAt = &now
 	}
+}
+
+// Open reports whether the session can still be used: it has not ended,
+// and its newest refresh token has not expired.
+func (s *Session) Open(now time.Time) bool {
+	return s.endedAt == nil && now.Before(s.tokenExpiresAt) && now.Before(s.expiresAt)
 }
 
 func (s *Session) ID() uuid.UUID             { return s.id }

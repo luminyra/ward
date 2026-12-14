@@ -29,7 +29,7 @@ func TestLinkToken(t *testing.T) {
 	if err := reset.Redeem(now.Add(time.Hour)); !errors.Is(err, ErrInvalidLinkToken) {
 		t.Fatal("an expired token was redeemed")
 	}
-	restored := RestoreLinkToken(reset.Digest(), userID, ResetPassword, reset.ExpiresAt())
+	restored := RestoreLinkToken(reset.Digest(), userID, ResetPassword, reset.ExpiresAt(), Email{})
 	if *restored != *reset {
 		t.Fatal("RestoreLinkToken did not keep its inputs")
 	}

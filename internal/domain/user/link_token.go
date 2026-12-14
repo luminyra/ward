@@ -13,6 +13,7 @@ type Purpose string
 const (
 	VerifyEmail   Purpose = "verify_email"
 	ResetPassword Purpose = "reset_password"
+	ChangeEmail   Purpose = "change_email"
 )
 
 // Lifetime returns how long a token for the purpose stays valid. A reset
@@ -31,6 +32,9 @@ type LinkToken struct {
 	userID    uuid.UUID
 	purpose   Purpose
 	expiresAt time.Time
+	// newEmail is the address a ChangeEmail token moves the account to,
+	// and the zero Email for other purposes.
+	newEmail Email
 }
 
 // IssueLinkToken creates a token for the user and returns it with the
@@ -40,9 +44,17 @@ func IssueLinkToken(userID uuid.UUID, purpose Purpose, now time.Time) (*LinkToke
 	return &LinkToken{digest: digest, userID: userID, purpose: purpose, expiresAt: now.Add(purpose.Lifetime())}, plain
 }
 
+// IssueEmailChangeToken creates the token that moves the user to newEmail
+// and returns it with the plaintext to mail there.
+func IssueEmailChangeToken(userID uuid.UUID, newEmail Email, now time.Time) (*LinkToken, string) {
+	t, plain := IssueLinkToken(userID, ChangeEmail, now)
+	t.newEmail = newEmail
+	return t, plain
+}
+
 // RestoreLinkToken rebuilds a stored token. Only repositories call it.
-func RestoreLinkToken(digest token.Digest, userID uuid.UUID, purpose Purpose, expiresAt time.Time) *LinkToken {
-	return &LinkToken{digest: digest, userID: userID, purpose: purpose, expiresAt: expiresAt}
+func RestoreLinkToken(digest token.Digest, userID uuid.UUID, purpose Purpose, expiresAt time.Time, newEmail Email) *LinkToken {
+	return &LinkToken{digest: digest, userID: userID, purpose: purpose, expiresAt: expiresAt, newEmail: newEmail}
 }
 
 // Redeem checks that the token is still valid at now.
@@ -53,6 +65,7 @@ func (t *LinkToken) Redeem(now time.Time) error {
 	return nil
 }
 
+func (t *LinkToken) NewEmail() Email      { return t.newEmail }
 func (t *LinkToken) Digest() token.Digest { return t.digest }
 func (t *LinkToken) UserID() uuid.UUID    { return t.userID }
 func (t *LinkToken) Purpose() Purpose     { return t.purpose }

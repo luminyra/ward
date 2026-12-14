@@ -1,0 +1,266 @@
+//go:build integration
+
+package persistence_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+	"uuid"
+
+	"github.com/luminyra/ward/internal/adapter/persistence"
+	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/session"
+	"github.com/luminyra/ward/internal/domain/user"
+	"github.com/luminyra/ward/pkg/token"
+)
+
+func TestUsersListChangeAddressAndDelete(t *testing.T) {
+	db := dbtest.DB(t)
+	ctx := t.Context()
+	shop, blog := newApp(t, db), newApp(t, db)
+	ada := newUser(t, db, shop.ID(), "ada@example.test")
+	bob := newUser(t, db, shop.ID(), "bob@example.test")
+	newUser(t, db, blog.ID(), "cat@example.test")
+	repo := persistence.NewUserRepository(db)
+
+	ids := func(page user.Page) []uuid.UUID {
+		t.Helper()
+		users, err := repo.List(ctx, shop.ID(), page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []uuid.UUID
+		for _, u := range users {
+			ids = append(ids, u.ID())
+		}
+		return ids
+	}
+	for name, tc := range map[string]struct {
+		page user.Page
+		want []uuid.UUID
+	}{
+		"all":             {user.Page{Limit: 10}, []uuid.UUID{ada.ID(), bob.ID()}},
+		"first":           {user.Page{Limit: 1}, []uuid.UUID{ada.ID()}},
+		"after the first": {user.Page{Limit: 10, After: ada.ID()}, []uuid.UUID{bob.ID()}},
+		"by address":      {user.Page{Limit: 10, Email: "BOB@example.test"}, []uuid.UUID{bob.ID()}},
+		"another app's":   {user.Page{Limit: 10, Email: "cat@example.test"}, nil},
+	} {
+		if got := ids(tc.page); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: got %v, want %v", name, got, tc.want)
+		}
+	}
+
+	move := func(id uuid.UUID, address string) error {
+		email, _ := user.ParseEmail(address)
+		return repo.Update(ctx, id, func(u *user.User) error {
+			u.ChangeEmail(email, time.Now())
+			return nil
+		})
+	}
+	if err := move(ada.ID(), "BOB@example.test"); !errors.Is(err, user.ErrEmailTaken) {
+		t.Fatalf("got %v, want ErrEmailTaken", err)
+	}
+	if err := move(ada.ID(), "countess@example.test"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := repo.Get(ctx, ada.ID()); err != nil || got.Email().String() != "countess@example.test" || !got.EmailVerified() {
+		t.Fatalf("got %v, %v", got, err)
+	}
+
+	// Deleting a user takes their sessions and links along.
+	sessions, tokens := persistence.NewSessionRepository(db), persistence.NewLinkTokenRepository(db)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	s, _ := session.Start(uuid.NewV7(), shop.ID(), ada.ID(), now, session.Policy{Idle: time.Hour, Lifetime: time.Hour})
+	if err := sessions.Add(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	link, plain := user.IssueLinkToken(ada.ID(), user.ResetPassword, now)
+	if err := tokens.Replace(ctx, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Delete(ctx, ada.ID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.Get(ctx, ada.ID()); !errors.Is(err, user.ErrNotFound) {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := sessions.Get(ctx, s.ID()); !errors.Is(err, session.ErrNotFound) {
+		t.Fatalf("the session survived: %v", err)
+	}
+	if _, err := tokens.Find(ctx, token.Hash(plain), user.ResetPassword); !errors.Is(err, user.ErrInvalidLinkToken) {
+		t.Fatalf("the link survived: %v", err)
+	}
+	if err := repo.Delete(ctx, ada.ID()); !errors.Is(err, user.ErrNotFound) {
+		t.Fatalf("deleting twice: %v", err)
+	}
+}
+
+func TestEmailChangeTokens(t *testing.T) {
+	db := dbtest.DB(t)
+	ctx := t.Context()
+	ada := newUser(t, db, newApp(t, db).ID(), "ada@example.test")
+	repo := persistence.NewLinkTokenRepository(db)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	email, _ := user.ParseEmail("countess@example.test")
+
+	change, plain := user.IssueEmailChangeToken(ada.ID(), email, now)
+	reset, resetPlain := user.IssueLinkToken(ada.ID(), user.ResetPassword, now)
+	for _, tok := range []*user.LinkToken{change, reset} {
+		if err := repo.Replace(ctx, tok); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := repo.Find(ctx, token.Hash(plain), user.ChangeEmail)
+	if err != nil || got.NewEmail().String() != "countess@example.test" {
+		t.Fatalf("got %v, %v", got, err)
+	}
+	if err := repo.DeleteAllOfUser(ctx, ada.ID()); err != nil {
+		t.Fatal(err)
+	}
+	for p, purpose := range map[string]user.Purpose{plain: user.ChangeEmail, resetPlain: user.ResetPassword} {
+		if _, err := repo.Find(ctx, token.Hash(p), purpose); !errors.Is(err, user.ErrInvalidLinkToken) {
+			t.Errorf("a %s link survived: %v", purpose, err)
+		}
+	}
+}
+
+func TestOwnSessionQueries(t *testing.T) {
+	db := dbtest.DB(t)
+	ctx := t.Context()
+	shop := newApp(t, db)
+	ada := newUser(t, db, shop.ID(), "ada@example.test")
+	bob := newUser(t, db, shop.ID(), "bob@example.test")
+	repo := persistence.NewSessionRepository(db)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	policy := session.Policy{Idle: time.Hour, Lifetime: 2 * time.Hour}
+	start := func(userID uuid.UUID, at time.Time) uuid.UUID {
+		t.Helper()
+		s, _ := session.Start(uuid.NewV7(), shop.ID(), userID, at, policy)
+		if err := repo.Add(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+		return s.ID()
+	}
+	start(ada.ID(), now.Add(-3*time.Hour)) // expired
+	first, second, third := start(ada.ID(), now), start(ada.ID(), now), start(ada.ID(), now)
+	bobs := start(bob.ID(), now)
+	open := func() []uuid.UUID {
+		t.Helper()
+		found, err := repo.OpenOfUser(ctx, ada.ID(), now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []uuid.UUID
+		for _, s := range found {
+			ids = append(ids, s.ID())
+		}
+		return ids
+	}
+	if got := open(); !slices.Equal(got, []uuid.UUID{first, second, third}) {
+		t.Fatalf("open %v", got)
+	}
+	if got, err := repo.Get(ctx, first); err != nil || got.UserID() != ada.ID() || !got.Open(now) {
+		t.Fatalf("get: %v", err)
+	}
+	if _, err := repo.Get(ctx, uuid.NewV7()); !errors.Is(err, session.ErrNotFound) {
+		t.Fatalf("got %v", err)
+	}
+	if err := repo.End(ctx, ada.ID(), bobs, now); !errors.Is(err, session.ErrNotFound) {
+		t.Fatalf("ending another user's session: %v", err)
+	}
+	if err := repo.End(ctx, ada.ID(), first, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.End(ctx, ada.ID(), first, now); !errors.Is(err, session.ErrNotFound) {
+		t.Fatalf("ending twice: %v", err)
+	}
+	if err := repo.EndAllOfUser(ctx, ada.ID(), third, now); err != nil {
+		t.Fatal(err)
+	}
+	if got := open(); !slices.Equal(got, []uuid.UUID{third}) {
+		t.Fatalf("open %v, want only the kept one", got)
+	}
+}
+
+// Deleting an app removes everything it owns, and only when confirmed.
+func TestAppDelete(t *testing.T) {
+	db := dbtest.DB(t)
+	ctx := t.Context()
+	shop, blog := newApp(t, db, "https://shop.example.com"), newApp(t, db)
+	ada := newUser(t, db, shop.ID(), "ada@example.test")
+	cat := newUser(t, db, blog.ID(), "cat@example.test")
+	apps, users := persistence.NewAppRepository(db), persistence.NewUserRepository(db)
+
+	refused := errors.New("not confirmed")
+	if err := apps.Delete(ctx, shop.ID(), func(*app.App) error { return refused }); !errors.Is(err, refused) {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := users.Get(ctx, ada.ID()); err != nil {
+		t.Fatalf("a refused delete removed users: %v", err)
+	}
+	confirm := func(a *app.App) error {
+		if a.Name() != "Shop" {
+			return refused
+		}
+		return nil
+	}
+	if err := apps.Delete(ctx, shop.ID(), confirm); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := apps.Get(ctx, shop.ID()); !errors.Is(err, app.ErrNotFound) {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := users.Get(ctx, ada.ID()); !errors.Is(err, user.ErrNotFound) {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := users.Get(context.WithoutCancel(ctx), cat.ID()); err != nil {
+		t.Fatalf("another app lost a user: %v", err)
+	}
+	if err := apps.Delete(ctx, shop.ID(), confirm); !errors.Is(err, app.ErrNotFound) {
+		t.Fatalf("deleting twice: %v", err)
+	}
+}
+
+// A sign-in holds its user while it stores a session, which needs the app. A
+// delete that took the app first would deadlock with it.
+func TestAppDeleteWaitsForASignIn(t *testing.T) {
+	db := dbtest.DB(t)
+	ctx := t.Context()
+	shop := newApp(t, db)
+	ada := newUser(t, db, shop.ID(), "ada@example.test")
+	apps, users := persistence.NewAppRepository(db), persistence.NewUserRepository(db)
+	sessions := persistence.NewSessionRepository(db)
+
+	deleted := make(chan error, 1)
+	signIns, confirms := 0, 0
+	err := db.Tx(ctx, func(txCtx context.Context) error {
+		signIns++
+		if _, err := users.Lock(txCtx, ada.ID()); err != nil {
+			return err
+		}
+		if signIns == 1 {
+			go func() {
+				deleted <- apps.Delete(ctx, shop.ID(), func(*app.App) error {
+					confirms++
+					return nil
+				})
+			}()
+			time.Sleep(300 * time.Millisecond) // for the delete to block
+		}
+		s, _ := session.Start(uuid.NewV7(), shop.ID(), ada.ID(), time.Now(), session.Policy{Idle: time.Hour, Lifetime: time.Hour})
+		return sessions.Add(txCtx, s)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-deleted; err != nil {
+		t.Fatal(err)
+	}
+	if signIns != 1 || confirms != 1 {
+		t.Fatalf("the sign-in ran %d times and the delete %d: they deadlocked", signIns, confirms)
+	}
+}

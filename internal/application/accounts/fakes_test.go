@@ -13,6 +13,7 @@ import (
 
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
 	"github.com/luminyra/ward/pkg/token"
@@ -29,6 +30,10 @@ type world struct {
 	tokens map[token.Digest]*user.LinkToken
 	mail   []accounts.Mail
 	ended  []uuid.UUID
+	// open holds the sessions that signedIn started.
+	open map[uuid.UUID]*session.Session
+	// kept is the session the last end spared.
+	kept   uuid.UUID
 	hashes int
 	// inTx is true while a transaction runs, and hashedInTx records a hash
 	// made during one.
@@ -37,6 +42,8 @@ type world struct {
 	onHash func()
 	// throttled records the accounts the use cases asked about.
 	throttled []string
+	// guessed records the accounts whose password was tried.
+	guessed []string
 	// fail makes the named operation return its error.
 	fail map[string]error
 }
@@ -44,8 +51,9 @@ type world struct {
 func newWorld(t *testing.T) *world {
 	a := app.Restore(uuid.NewV7(), "Shop", nil, app.EmailLinks{
 		VerifyEmail: "https://shop.example.com/verify", ResetPassword: "https://shop.example.com/reset?lang=en",
+		ChangeEmail: "https://shop.example.com/email",
 	}, now)
-	return &world{t: t, app: a, users: map[uuid.UUID]*user.User{}, tokens: map[token.Digest]*user.LinkToken{}, fail: map[string]error{}}
+	return &world{t: t, app: a, users: map[uuid.UUID]*user.User{}, open: map[uuid.UUID]*session.Session{}, tokens: map[token.Digest]*user.LinkToken{}, fail: map[string]error{}}
 }
 
 func (w *world) service() *accounts.Service { return w.serviceAt(now) }
@@ -54,8 +62,12 @@ func (w *world) service() *accounts.Service { return w.serviceAt(now) }
 func (w *world) serviceAt(t time.Time) *accounts.Service {
 	return &accounts.Service{
 		Users: users{w}, Apps: apps{w}, Tokens: tokens{w}, Sessions: sessions{w}, Hasher: hasher{w},
-		Mailer: mailer{w}, Throttle: throttle{w}, Tx: w, Clock: clock.Fixed(t),
+		Mailer: mailer{w}, Throttle: throttle{w}, Guesses: guesses{w}, Tx: w, Clock: clock.Fixed(t),
 	}
+}
+
+func (w *world) operator() *accounts.Operator {
+	return &accounts.Operator{Users: users{w}, Apps: apps{w}, Sessions: sessions{w}, Tokens: tokens{w}, Tx: w, Clock: clock.Fixed(now)}
 }
 
 func (w *world) Tx(ctx context.Context, fn func(context.Context) error) error {
@@ -137,7 +149,12 @@ func (r users) FindByEmail(_ context.Context, appID uuid.UUID, email user.Email)
 }
 
 // Update works on a copy, so a failed fn changes nothing.
-func (r users) Lock(ctx context.Context, id uuid.UUID) (*user.User, error) { return r.Get(ctx, id) }
+func (r users) Lock(ctx context.Context, id uuid.UUID) (*user.User, error) {
+	if err := r.fail["users.lock"]; err != nil {
+		return nil, err
+	}
+	return r.Get(ctx, id)
+}
 
 func (r users) Update(ctx context.Context, id uuid.UUID, fn func(*user.User) error) error {
 	u, err := r.Get(ctx, id)
@@ -148,7 +165,37 @@ func (r users) Update(ctx context.Context, id uuid.UUID, fn func(*user.User) err
 	if err := fn(&c); err != nil {
 		return err
 	}
+	for other, o := range r.users {
+		if other != id && o.AppID() == c.AppID() && strings.EqualFold(o.Email().String(), c.Email().String()) {
+			return user.ErrEmailTaken
+		}
+	}
 	r.users[id] = &c
+	return nil
+}
+
+// List returns users by ID, which is by age for UUIDv7.
+func (r users) List(_ context.Context, appID uuid.UUID, page user.Page) ([]*user.User, error) {
+	if err := r.fail["users.list"]; err != nil {
+		return nil, err
+	}
+	var found []*user.User
+	for _, u := range r.users {
+		if u.AppID() == appID && u.ID().Compare(page.After) > 0 &&
+			(page.Email == "" || strings.EqualFold(u.Email().String(), page.Email)) {
+			found = append(found, u)
+		}
+	}
+	slices.SortFunc(found, func(a, b *user.User) int { return a.ID().Compare(b.ID()) })
+	return found[:min(len(found), page.Limit)], nil
+}
+
+func (r users) Delete(_ context.Context, id uuid.UUID) error {
+	if _, ok := r.users[id]; !ok {
+		return user.ErrNotFound
+	}
+	delete(r.users, id)
+	maps.DeleteFunc(r.tokens, func(_ token.Digest, t *user.LinkToken) bool { return t.UserID() == id })
 	return nil
 }
 
@@ -180,6 +227,14 @@ func (r tokens) Take(ctx context.Context, digest token.Digest, purpose user.Purp
 	return t, err
 }
 
+func (r tokens) DeleteAllOfUser(_ context.Context, userID uuid.UUID) error {
+	if err := r.fail["tokens.delete"]; err != nil {
+		return err
+	}
+	maps.DeleteFunc(r.tokens, func(_ token.Digest, t *user.LinkToken) bool { return t.UserID() == userID })
+	return nil
+}
+
 type apps struct{ *world }
 
 func (r apps) Add(context.Context, *app.App) error { return errors.New("not used") }
@@ -195,6 +250,10 @@ func (r apps) Get(_ context.Context, id uuid.UUID) (*app.App, error) {
 }
 
 func (r apps) Update(context.Context, uuid.UUID, func(*app.App) error) error {
+	return errors.New("not used")
+}
+
+func (r apps) Delete(context.Context, uuid.UUID, func(*app.App) error) error {
 	return errors.New("not used")
 }
 
@@ -222,14 +281,43 @@ func (h hasher) Hash(_ context.Context, password string) (string, error) {
 	return "hashed:" + password, nil
 }
 
+func (h hasher) Verify(_ context.Context, password, encoded string) (bool, bool, error) {
+	if h.onHash != nil {
+		h.onHash()
+	}
+	if err := h.fail["verify"]; err != nil {
+		return false, false, err
+	}
+	return encoded == "hashed:"+password, false, nil
+}
+
 type sessions struct{ *world }
 
-func (s sessions) EndAllOfUser(_ context.Context, userID uuid.UUID, _ time.Time) error {
+func (s sessions) EndAllOfUser(_ context.Context, userID, keep uuid.UUID, _ time.Time) error {
 	if err := s.fail["sessions"]; err != nil {
 		return err
 	}
 	s.ended = append(s.ended, userID)
+	s.kept = keep
 	return nil
+}
+
+func (s sessions) Get(_ context.Context, id uuid.UUID) (*session.Session, error) {
+	if err := s.fail["sessions.get"]; err != nil {
+		return nil, err
+	}
+	if found, ok := s.open[id]; ok {
+		return found, nil
+	}
+	return nil, session.ErrNotFound
+}
+
+// guesses allows every try, unless "guesses" is to fail.
+type guesses struct{ *world }
+
+func (l guesses) Allow(_ context.Context, _ uuid.UUID, email user.Email) error {
+	l.guessed = append(l.guessed, email.String())
+	return l.fail["guesses"]
 }
 
 // throttle allows every call, unless "throttle" is to fail.

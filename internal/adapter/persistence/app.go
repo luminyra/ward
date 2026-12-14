@@ -15,6 +15,7 @@ type appPO struct {
 	Name             string    `db:"name"`
 	VerifyEmailURL   string    `db:"verify_email_url"`
 	ResetPasswordURL string    `db:"reset_password_url"`
+	ChangeEmailURL   string    `db:"change_email_url"`
 	CreatedAt        time.Time `db:"created_at"`
 }
 
@@ -22,7 +23,7 @@ func newAppPO(a *app.App) appPO {
 	links := a.EmailLinks()
 	return appPO{
 		ID: a.ID(), Name: a.Name(), VerifyEmailURL: string(links.VerifyEmail),
-		ResetPasswordURL: string(links.ResetPassword), CreatedAt: a.CreatedAt(),
+		ResetPasswordURL: string(links.ResetPassword), ChangeEmailURL: string(links.ChangeEmail), CreatedAt: a.CreatedAt(),
 	}
 }
 
@@ -63,7 +64,10 @@ func (po appPO) toDomain(origins []appOriginPO) *app.App {
 	for i, o := range origins {
 		allowed[i] = app.Origin(o.Origin)
 	}
-	links := app.EmailLinks{VerifyEmail: app.Link(po.VerifyEmailURL), ResetPassword: app.Link(po.ResetPasswordURL)}
+	links := app.EmailLinks{
+		VerifyEmail: app.Link(po.VerifyEmailURL), ResetPassword: app.Link(po.ResetPasswordURL),
+		ChangeEmail: app.Link(po.ChangeEmailURL),
+	}
 	return app.Restore(po.ID, po.Name, allowed, links, po.CreatedAt)
 }
 
@@ -116,13 +120,40 @@ func (r *AppRepository) Update(ctx context.Context, id uuid.UUID, fn func(*app.A
 			return err
 		}
 		po := newAppPO(a)
-		if err := r.apps.Update(ctx, &po, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL); err != nil {
+		if err := r.apps.Update(ctx, &po, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL, &po.ChangeEmailURL); err != nil {
 			return err
 		}
 		if _, err := r.origins.DeleteWhere(ctx, cask.Args{"app_id": a.ID()}); err != nil {
 			return err
 		}
 		return r.writeOrigins(ctx, a)
+	})
+}
+
+// Delete locks the app's users and then the app, so that no one signs up
+// while it goes. That is the order in which a sign-in, which holds its user
+// while storing a session of the app, takes them. Users are deleted on their
+// own, as their foreign key does not cascade; their sessions and tokens, and
+// the app's origins and keys, do.
+func (r *AppRepository) Delete(ctx context.Context, id uuid.UUID, confirm func(*app.App) error) error {
+	return r.db.Tx(ctx, func(ctx context.Context) error {
+		if _, err := r.db.Exec(ctx, `SELECT 1 FROM users WHERE app_id = @id ORDER BY id FOR UPDATE`, cask.Args{"id": id}); err != nil {
+			return err
+		}
+		a, err := r.find(ctx, func() (appPO, error) {
+			return r.apps.First(ctx, cask.Args{"id": id}, cask.ForUpdate())
+		})
+		if err != nil {
+			return err
+		}
+		if err := confirm(a); err != nil {
+			return err
+		}
+		if _, err := r.db.Exec(ctx, `DELETE FROM users WHERE app_id = @id`, cask.Args{"id": id}); err != nil {
+			return err
+		}
+		_, err = r.db.Exec(ctx, `DELETE FROM apps WHERE id = @id`, cask.Args{"id": id})
+		return err
 	})
 }
 

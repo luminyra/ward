@@ -9,4 +9,7 @@ var (
 	ErrSecretKeyNotFound = errors.New("app: secret key not found")
 	// ErrMalformedSecretKey reports a string that is not a secret key.
 	ErrMalformedSecretKey = errors.New("app: malformed secret key")
+	// ErrNoEmailChange reports that the app has no page to confirm a new
+	// address on, so its users cannot change theirs.
+	ErrNoEmailChange = errors.New("app: changing email addresses is off")
 )

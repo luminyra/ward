@@ -6,6 +6,7 @@ import (
 	"context"
 	"uuid"
 
+	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/pkg/clock"
 )
@@ -64,11 +65,51 @@ func (m *Manager) SetAllowedOrigins(ctx context.Context, id uuid.UUID, origins [
 	return m.update(ctx, id, func(a *app.App) error { return a.SetAllowedOrigins(origins) })
 }
 
-// SetEmailLinks sets the app pages that emails link to. It fails with
-// app.ErrNotFound for an unknown app, and reports invalid links as a
-// validation error.
-func (m *Manager) SetEmailLinks(ctx context.Context, id uuid.UUID, verifyEmail, resetPassword string) (*app.App, error) {
-	return m.update(ctx, id, func(a *app.App) error { return a.SetEmailLinks(verifyEmail, resetPassword) })
+// SetEmailLinks sets the app pages that emails link to; empty ones are
+// unset. It fails with app.ErrNotFound for an unknown app, and reports
+// invalid links as a validation error.
+func (m *Manager) SetEmailLinks(ctx context.Context, id uuid.UUID, links EmailLinks) (*app.App, error) {
+	return m.update(ctx, id, func(a *app.App) error {
+		return a.SetEmailLinks(links.VerifyEmail, links.ResetPassword, links.ChangeEmail)
+	})
+}
+
+// EmailLinks are the page URLs as the operator gives them.
+type EmailLinks struct {
+	VerifyEmail   string
+	ResetPassword string
+	ChangeEmail   string
+}
+
+// Rename changes the name that the app's emails show. It fails with
+// app.ErrNotFound for an unknown app.
+func (m *Manager) Rename(ctx context.Context, id uuid.UUID, name string) (*app.App, error) {
+	return m.update(ctx, id, func(a *app.App) error { return a.Rename(name) })
+}
+
+// Delete removes the app with its users, sessions and keys for good.
+// confirmName must be the app's name. It fails with app.ErrNotFound for an
+// unknown app.
+func (m *Manager) Delete(ctx context.Context, id uuid.UUID, confirmName string) error {
+	keys, err := m.Reads.SecretKeysOfApp(ctx, id)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		m.Cache.ForgetApp(id)
+		m.Cache.ForgetOrigins()
+		for _, k := range keys {
+			m.Cache.ForgetSecretKey(k.Digest())
+		}
+	}()
+	return m.Apps.Delete(ctx, id, func(a *app.App) error {
+		return veto.Field("confirm_name", confirmName, func(name string) error {
+			if name != a.Name() {
+				return veto.Fail("NAME_MISMATCH", "must be the name of the app")
+			}
+			return nil
+		})
+	})
 }
 
 func (m *Manager) update(ctx context.Context, id uuid.UUID, change func(*app.App) error) (*app.App, error) {

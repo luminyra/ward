@@ -127,19 +127,22 @@ func TestParseLink(t *testing.T) {
 
 func TestSetEmailLinks(t *testing.T) {
 	a, _ := New(uuid.NewV7(), "Shop", time.Now())
-	if err := a.SetEmailLinks("https://shop.example.com/verify", "https://shop.example.com/reset"); err != nil {
+	if err := a.SetEmailLinks("https://shop.example.com/verify", "https://shop.example.com/reset", "https://shop.example.com/email"); err != nil {
 		t.Fatal(err)
 	}
-	want := EmailLinks{VerifyEmail: "https://shop.example.com/verify", ResetPassword: "https://shop.example.com/reset"}
+	want := EmailLinks{
+		VerifyEmail: "https://shop.example.com/verify", ResetPassword: "https://shop.example.com/reset",
+		ChangeEmail: "https://shop.example.com/email",
+	}
 	if a.EmailLinks() != want {
 		t.Fatalf("got %+v", a.EmailLinks())
 	}
-	err := a.SetEmailLinks("nope", "also nope")
+	err := a.SetEmailLinks("nope", "also nope", "")
 	var ve *veto.Error
 	if !errors.As(err, &ve) || len(ve.Violations) != 2 || a.EmailLinks() != want {
 		t.Fatalf("got %v; want two violations and no change", err)
 	}
-	if err := a.SetEmailLinks("", ""); err != nil || a.EmailLinks() != (EmailLinks{}) {
+	if err := a.SetEmailLinks("", "", ""); err != nil || a.EmailLinks() != (EmailLinks{}) {
 		t.Fatal("links could not be cleared")
 	}
 }

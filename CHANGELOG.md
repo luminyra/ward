@@ -6,6 +6,29 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Signed-in users manage their own account with their access token, through the new `ward.account.v1.AccountService` (`/v1/me…`): read and rename their profile, change their password or email address, list and revoke their sessions, and delete their account.
+- `UserService.ConfirmEmailChange` completes a change of address from the mailed link, and `UserService.GetUser` lets an app's backend read one of its users.
+- `ward.user.v1.UserAdminService`: the operator lists, reads, disables, enables and deletes an app's users.
+- `AppService.RenameApp` and `AppService.DeleteApp`.
+- Apps have a `change_email_url`, set with `SetEmailLinks`. Users can change their address only when it is set.
+- Mail for a requested and a completed change of address, and for a deleted account.
+
+### Changed
+
+- Browsers may now send `Authorization` with a user's access token; CORS preflights allow the header. A browser request with any other credential is refused with `CREDENTIAL_NOT_ALLOWED`.
+- A bearer token shaped like a JWT is read as a user's access token. A rejected one answers `INVALID_ACCESS_TOKEN`.
+- The login, refresh and logout methods ignore an access token sent from a browser, and keep handling the refresh cookie.
+- `SetEmailLinks` replaces all three links, so a call that omits `changeEmailUrl` unsets it.
+- A password reset now also voids the user's other mailed links.
+- The notice of a changed password no longer says that it was reset.
+
+### Upgrading
+
+- ward applies migration `0007_self_service` at startup.
+- To let users change their address, set `changeEmailUrl` with `SetEmailLinks`, together with the other two links.
+
 ## [0.1.2] - 2026-12-14
 
 ### Fixed

@@ -1,0 +1,332 @@
+package rpc
+
+import (
+	"context"
+	"errors"
+	"net/netip"
+	"slices"
+	"testing"
+	"time"
+	"uuid"
+
+	accountv1 "github.com/luminyra/ward/api/gen/go/ward/account/v1"
+	appv1 "github.com/luminyra/ward/api/gen/go/ward/app/v1"
+	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
+	"github.com/luminyra/ward/internal/application/accounts"
+	"github.com/luminyra/ward/internal/application/apps"
+	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/session"
+	"github.com/luminyra/ward/internal/domain/user"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
+)
+
+var ada = user.Restore(uuid.NewV7(), shop.ID(), user.RestoreEmail("ada@example.test"), "Ada", "hash", user.Active, nil, time.Now())
+
+// ownAccount implements OwnAccount, OwnSessions and UserAdmin over a spy.
+type ownAccount struct {
+	*spy
+	sessions []*session.Session
+}
+
+func (o ownAccount) Profile(_ context.Context, who session.Identity) (*user.User, error) {
+	return ada, o.record("Profile", who)
+}
+
+func (o ownAccount) Rename(_ context.Context, who session.Identity, name string) (*user.User, error) {
+	return ada, o.record("Rename", who, name)
+}
+
+func (o ownAccount) ChangePassword(_ context.Context, who session.Identity, c accounts.PasswordChange) error {
+	return o.record("ChangePassword", who, c)
+}
+
+func (o ownAccount) ChangeEmail(_ context.Context, who session.Identity, c accounts.EmailChange) error {
+	return o.record("ChangeEmail", who, c)
+}
+
+func (o ownAccount) Delete(ctx context.Context, who session.Identity, password string) error {
+	return o.record("Delete", who, password)
+}
+
+func (o ownAccount) Open(_ context.Context, who session.Identity) ([]*session.Session, error) {
+	return o.sessions, o.record("Open", who)
+}
+
+func (o ownAccount) Revoke(_ context.Context, who session.Identity, id uuid.UUID) error {
+	return o.record("Revoke", who, id)
+}
+
+func (o ownAccount) RevokeAll(_ context.Context, who session.Identity) error {
+	return o.record("RevokeAll", who)
+}
+
+// operatorUsers implements UserAdmin over a spy.
+type operatorUsers struct {
+	*spy
+	next uuid.UUID
+}
+
+func (o operatorUsers) List(_ context.Context, q accounts.UserQuery) ([]*user.User, uuid.UUID, error) {
+	return []*user.User{ada}, o.next, o.record("List", q)
+}
+
+func (o operatorUsers) Get(_ context.Context, appID, userID uuid.UUID) (*user.User, error) {
+	return ada, o.record("Get", appID, userID)
+}
+
+func (o operatorUsers) Disable(_ context.Context, appID, userID uuid.UUID) (*user.User, error) {
+	return ada, o.record("Disable", appID, userID)
+}
+
+func (o operatorUsers) Enable(_ context.Context, appID, userID uuid.UUID) (*user.User, error) {
+	return ada, o.record("Enable", appID, userID)
+}
+
+func (o operatorUsers) Delete(_ context.Context, appID, userID uuid.UUID) error {
+	return o.record("DeleteUser", appID, userID)
+}
+
+// expect checks that call reached the use case named want.
+func expect(t *testing.T, used *spy, want string, err error) {
+	t.Helper()
+	if err != nil || used.call != want {
+		t.Errorf("got %v after calling %q, want %q", err, used.call, want)
+	}
+}
+
+func TestAccountServer(t *testing.T) {
+	used := &spy{}
+	current := session.Restore(signedInAs.SessionID, signedInAs.AppID, signedInAs.UserID, time.Now(), time.Now().Add(time.Hour), nil, [32]byte{}, time.Now())
+	other := session.Restore(uuid.NewV7(), signedInAs.AppID, signedInAs.UserID, time.Now(), time.Now().Add(time.Hour), nil, [32]byte{1}, time.Now())
+	own := ownAccount{spy: used, sessions: []*session.Session{current, other}}
+	s := NewAccountServer(own, own)
+	md := bearer(userToken)
+
+	got, err := serve(t, md, accountv1.AccountService_GetProfile_FullMethodName, s.GetProfile, &accountv1.GetProfileRequest{})
+	expect(t, used, "Profile", err)
+	if got.GetUserId() != ada.ID().String() || got.GetEmail() != "ada@example.test" || got.GetDisplayName() != "Ada" || got.GetDisabled() {
+		t.Fatalf("profile %v", got)
+	}
+	_, err = serve(t, md, accountv1.AccountService_UpdateProfile_FullMethodName, s.UpdateProfile, &accountv1.UpdateProfileRequest{DisplayName: "A"})
+	expect(t, used, "Rename", err)
+	_, err = serve(t, md, accountv1.AccountService_ChangePassword_FullMethodName, s.ChangePassword,
+		&accountv1.ChangePasswordRequest{CurrentPassword: "old", NewPassword: "new"})
+	expect(t, used, "ChangePassword", err)
+	if !slices.Equal(used.args, []any{signedInAs, accounts.PasswordChange{Current: "old", New: "new"}}) {
+		t.Fatalf("args %v", used.args)
+	}
+	_, err = serve(t, md, accountv1.AccountService_ChangeEmail_FullMethodName, s.ChangeEmail,
+		&accountv1.ChangeEmailRequest{NewEmail: "new@example.test", Password: "pw"})
+	expect(t, used, "ChangeEmail", err)
+	_, err = serve(t, md, accountv1.AccountService_DeleteAccount_FullMethodName, s.DeleteAccount, &accountv1.DeleteAccountRequest{Password: "pw"})
+	expect(t, used, "Delete", err)
+	listed, err := serve(t, md, accountv1.AccountService_ListSessions_FullMethodName, s.ListSessions, &accountv1.ListSessionsRequest{})
+	expect(t, used, "Open", err)
+	if len(listed.GetSessions()) != 2 || !listed.GetSessions()[0].GetCurrent() || listed.GetSessions()[1].GetCurrent() {
+		t.Fatalf("sessions %v", listed)
+	}
+	_, err = serve(t, md, accountv1.AccountService_RevokeSession_FullMethodName, s.RevokeSession,
+		&accountv1.RevokeSessionRequest{SessionId: other.ID().String()})
+	expect(t, used, "Revoke", err)
+	_, err = serve(t, md, accountv1.AccountService_RevokeSession_FullMethodName, s.RevokeSession,
+		&accountv1.RevokeSessionRequest{SessionId: "nope"})
+	if code(err) != codes.NotFound {
+		t.Fatalf("a malformed session: %v", err)
+	}
+	_, err = serve(t, md, accountv1.AccountService_RevokeAllSessions_FullMethodName, s.RevokeAllSessions, &accountv1.RevokeAllSessionsRequest{})
+	expect(t, used, "RevokeAll", err)
+
+	for domain, public := range map[error]error{
+		user.ErrWrongPassword:         errPassword,
+		user.ErrNotFound:              errUserNotFound,
+		session.ErrNotFound:           errNoSession,
+		session.ErrInvalidAccessToken: errAccessToken,
+		app.ErrNoEmailChange:          errNoEmailChange,
+	} {
+		used.err = domain
+		_, err := serve(t, md, accountv1.AccountService_GetProfile_FullMethodName, s.GetProfile, &accountv1.GetProfileRequest{})
+		if !errors.Is(err, public) {
+			t.Errorf("%v: got %v", domain, err)
+		}
+	}
+
+	// Every method passes its use case's failure on, and refuses a caller
+	// who is not signed in even without the middleware.
+	used.err = errors.New("database down")
+	calls := map[string]func(context.Context) error{
+		"GetProfile":     func(ctx context.Context) error { _, err := s.GetProfile(ctx, nil); return err },
+		"UpdateProfile":  func(ctx context.Context) error { _, err := s.UpdateProfile(ctx, nil); return err },
+		"ChangePassword": func(ctx context.Context) error { _, err := s.ChangePassword(ctx, nil); return err },
+		"ChangeEmail":    func(ctx context.Context) error { _, err := s.ChangeEmail(ctx, nil); return err },
+		"DeleteAccount":  func(ctx context.Context) error { _, err := s.DeleteAccount(ctx, nil); return err },
+		"ListSessions":   func(ctx context.Context) error { _, err := s.ListSessions(ctx, nil); return err },
+		"RevokeSession": func(ctx context.Context) error {
+			_, err := s.RevokeSession(ctx, &accountv1.RevokeSessionRequest{SessionId: uuid.NewV7().String()})
+			return err
+		},
+		"RevokeAllSessions": func(ctx context.Context) error { _, err := s.RevokeAllSessions(ctx, nil); return err },
+	}
+	ctx, err := testAuth("").identify(t.Context(), "Bearer "+userToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, call := range calls {
+		if err := call(ctx); !errors.Is(err, used.err) {
+			t.Errorf("%s: got %v", name, err)
+		}
+		before := used.calls
+		if err := call(t.Context()); !errors.Is(err, errCredentials) || used.calls != before {
+			t.Errorf("%s anonymously: got %v", name, err)
+		}
+	}
+}
+
+func TestGetUser(t *testing.T) {
+	used := &spy{}
+	s := NewUserServer(used, operatorUsers{spy: used})
+	id := uuid.NewV7()
+	get := func(md metadata.MD, userID string) (*userv1.User, error) {
+		return serve(t, md, userv1.UserService_GetUser_FullMethodName, s.GetUser, &userv1.GetUserRequest{UserId: userID})
+	}
+	got, err := get(bearer("sk_backend"), id.String())
+	expect(t, used, "Get", err)
+	if got.GetUserId() != ada.ID().String() || !slices.Equal(used.args, []any{backendApp.ID(), id}) {
+		t.Fatalf("got %v from %v", got, used.args)
+	}
+	if _, err := get(bearer("sk_backend"), "nope"); !errors.Is(err, errUserNotFound) {
+		t.Fatalf("a malformed ID: %v", err)
+	}
+	used.err = user.ErrNotFound
+	if _, err := get(bearer("sk_backend"), id.String()); !errors.Is(err, errUserNotFound) {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := s.GetUser(t.Context(), &userv1.GetUserRequest{UserId: id.String()}); !errors.Is(err, errUnknownApp) {
+		t.Fatalf("without an app: %v", err)
+	}
+	if _, err := s.ConfirmEmailChange(t.Context(), nil); !errors.Is(err, errUnknownApp) {
+		t.Fatalf("without an app: %v", err)
+	}
+}
+
+func TestUserAdminServer(t *testing.T) {
+	used := &spy{}
+	next := uuid.NewV7()
+	s := NewUserAdminServer(operatorUsers{spy: used, next: next})
+	ctx := t.Context()
+	appID, userID := shop.ID().String(), ada.ID().String()
+
+	listed, err := s.ListUsers(ctx, &userv1.ListUsersRequest{AppId: appID, Email: "ada@example.test", PageSize: 10, PageToken: next.String()})
+	expect(t, used, "List", err)
+	want := accounts.UserQuery{AppID: shop.ID(), Email: "ada@example.test", Size: 10, After: next}
+	if len(listed.GetUsers()) != 1 || listed.GetNextPageToken() != next.String() || used.args[0] != want {
+		t.Fatalf("got %v from %v", listed, used.args)
+	}
+	last, err := NewUserAdminServer(operatorUsers{spy: used}).ListUsers(ctx, &userv1.ListUsersRequest{AppId: appID})
+	if err != nil || last.GetNextPageToken() != "" {
+		t.Fatalf("the last page: %v, %v", last, err)
+	}
+	if _, err := s.ListUsers(ctx, &userv1.ListUsersRequest{AppId: appID, PageToken: "nope"}); err == nil {
+		t.Fatal("a garbled page token was accepted")
+	}
+
+	_, err = s.GetAppUser(ctx, &userv1.GetAppUserRequest{AppId: appID, UserId: userID})
+	expect(t, used, "Get", err)
+	_, err = s.DisableUser(ctx, &userv1.DisableUserRequest{AppId: appID, UserId: userID})
+	expect(t, used, "Disable", err)
+	_, err = s.EnableUser(ctx, &userv1.EnableUserRequest{AppId: appID, UserId: userID})
+	expect(t, used, "Enable", err)
+	_, err = s.DeleteUser(ctx, &userv1.DeleteUserRequest{AppId: appID, UserId: userID})
+	expect(t, used, "DeleteUser", err)
+
+	used.err = errors.New("database down")
+	for name, call := range map[string]func(app, user string) error{
+		"ListUsers": func(a, _ string) error { _, err := s.ListUsers(ctx, &userv1.ListUsersRequest{AppId: a}); return err },
+		"GetAppUser": func(a, u string) error {
+			_, err := s.GetAppUser(ctx, &userv1.GetAppUserRequest{AppId: a, UserId: u})
+			return err
+		},
+		"DeleteUser": func(a, u string) error {
+			_, err := s.DeleteUser(ctx, &userv1.DeleteUserRequest{AppId: a, UserId: u})
+			return err
+		},
+	} {
+		if err := call(appID, userID); !errors.Is(err, used.err) {
+			t.Errorf("%s: got %v", name, err)
+		}
+		if err := call("nope", userID); !errors.Is(err, app.ErrNotFound) {
+			t.Errorf("%s of a malformed app: got %v", name, err)
+		}
+		if name != "ListUsers" {
+			if err := call(appID, "nope"); !errors.Is(err, user.ErrNotFound) {
+				t.Errorf("%s of a malformed user: got %v", name, err)
+			}
+		}
+	}
+}
+
+// renamer implements the app management that TestAppServerParsesIDs and the
+// end-to-end tests do not reach.
+type renamer struct {
+	Apps
+	*spy
+}
+
+func (r renamer) Rename(_ context.Context, id uuid.UUID, name string) (*app.App, error) {
+	return shop, r.record("Rename", id, name)
+}
+
+func (r renamer) Delete(_ context.Context, id uuid.UUID, confirm string) error {
+	return r.record("DeleteApp", id, confirm)
+}
+
+func (r renamer) SetEmailLinks(_ context.Context, id uuid.UUID, links apps.EmailLinks) (*app.App, error) {
+	return shop, r.record("SetEmailLinks", id, links)
+}
+
+func TestAppServerRenamesAndDeletes(t *testing.T) {
+	used := &spy{}
+	s := NewAppServer(renamer{spy: used})
+	ctx, id := t.Context(), shop.ID().String()
+
+	_, err := s.RenameApp(ctx, &appv1.RenameAppRequest{AppId: id, Name: "Store"})
+	expect(t, used, "Rename", err)
+	_, err = s.DeleteApp(ctx, &appv1.DeleteAppRequest{AppId: id, ConfirmName: "Shop"})
+	expect(t, used, "DeleteApp", err)
+	_, err = s.SetEmailLinks(ctx, &appv1.SetEmailLinksRequest{AppId: id, ChangeEmailUrl: "https://x.example/c"})
+	expect(t, used, "SetEmailLinks", err)
+	if used.args[1] != (apps.EmailLinks{ChangeEmail: "https://x.example/c"}) {
+		t.Fatalf("args %v", used.args)
+	}
+	used.err = errors.New("database down")
+	for _, call := range []func(id string) error{
+		func(id string) error { _, err := s.RenameApp(ctx, &appv1.RenameAppRequest{AppId: id}); return err },
+		func(id string) error { _, err := s.DeleteApp(ctx, &appv1.DeleteAppRequest{AppId: id}); return err },
+	} {
+		if err := call(id); !errors.Is(err, used.err) {
+			t.Errorf("got %v", err)
+		}
+		if err := call("nope"); !errors.Is(err, app.ErrNotFound) {
+			t.Errorf("a malformed app: %v", err)
+		}
+	}
+}
+
+// A signed-in user's calls on their own account count against them, wherever
+// they come from.
+func TestClientLimitKeysUsersOnTheirAccount(t *testing.T) {
+	ctx, err := testAuth("").identify(t.Context(), "Bearer "+userToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := "user/" + signedInAs.UserID.String()
+	limit := ClientLimit(limiter{key: true})
+	for method, allowed := range map[string]bool{profileMethod: true, registerMethod: false} {
+		withIP := context.WithValue(ctx, clientIPKey{}, netip.MustParseAddr("203.0.113.7"))
+		_, err := limit.Unary(withIP, nil, &grpc.UnaryServerInfo{FullMethod: method}, pass)
+		if (err == nil) != allowed {
+			t.Errorf("%s: got %v", method, err)
+		}
+	}
+}

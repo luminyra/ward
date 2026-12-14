@@ -47,10 +47,14 @@ func CookieName(appID uuid.UUID) string { return "__Host-ward_rt_" + appID.Strin
 
 // SessionCookies keeps browsers' refresh tokens in HttpOnly cookies, out of
 // reach of page scripts. For a browser call to SessionService, one that
-// names an app and sends no Authorization, it moves the refresh token from
-// the response body into the app's cookie, and from the cookie into the
-// body of Refresh and Logout requests that do not carry one. Logout and
-// rejected refreshes clear the cookie. Other requests pass through.
+// names an app and sends no secret key, it moves the refresh token from the
+// response body into the app's cookie, and from the cookie into the body of
+// Refresh and Logout requests that do not carry one. Logout and rejected
+// refreshes clear the cookie. Other requests pass through.
+//
+// These methods take no access token, so one that a page attaches to every
+// request is dropped: left in, an expired one would fail the refresh that is
+// meant to replace it, and end the browser's session.
 //
 // The cookie is SameSite=Strict, so only pages on the same site as ward,
 // which all apps share, send it; the CORS check then holds those pages to
@@ -58,11 +62,13 @@ func CookieName(appID uuid.UUID) string { return "__Host-ward_rt_" + appID.Strin
 func SessionCookies(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		appID, err := uuid.Parse(r.Header.Get(rpc.AppHeader))
-		if r.Method != http.MethodPost || err != nil || r.Header.Get("Authorization") != "" ||
+		authorization := r.Header.Get("Authorization")
+		if r.Method != http.MethodPost || err != nil || authorization != "" && !rpc.IsAccessToken(authorization) ||
 			(r.URL.Path != loginPath && r.URL.Path != refreshPath && r.URL.Path != logoutPath) {
 			next.ServeHTTP(w, r)
 			return
 		}
+		r.Header.Del("Authorization")
 		name := CookieName(appID)
 		if r.URL.Path != loginPath {
 			if err := fillRefreshToken(w, r, name); err != nil {

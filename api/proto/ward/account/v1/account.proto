@@ -1,0 +1,139 @@
+syntax = "proto3";
+
+package ward.account.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+import "trans/v1/access.proto";
+import "ward/user/v1/user.proto";
+
+option go_package = "github.com/luminyra/ward/api/gen/go/ward/account/v1;accountv1";
+
+// AccountService lets a signed-in end user manage their own account. Call
+// it with Authorization: Bearer <access token>; a browser names the app in
+// X-Ward-App too.
+//
+// Ward checks on every call that the token's session is still open and the
+// account enabled, so signing out, a password reset or disabling the account
+// ends access here at once, before the token expires.
+service AccountService {
+  // GetProfile returns the signed-in user.
+  rpc GetProfile(GetProfileRequest) returns (ward.user.v1.User) {
+    option (google.api.http) = {get: "/v1/me"};
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
+  rpc UpdateProfile(UpdateProfileRequest) returns (ward.user.v1.User) {
+    option (google.api.http) = {
+      post: "/v1/me:update"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
+  // ChangePassword replaces the password and ends every other session. It
+  // mails a notice.
+  rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse) {
+    option (google.api.http) = {
+      post: "/v1/me:changePassword"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
+  // ChangeEmail mails a confirmation link to the new address and a notice to
+  // the current one. The address changes when the link's token reaches
+  // UserService.ConfirmEmailChange. It succeeds the same way when the new
+  // address has an account, whose owner is told instead.
+  rpc ChangeEmail(ChangeEmailRequest) returns (ChangeEmailResponse) {
+    option (google.api.http) = {
+      post: "/v1/me:changeEmail"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
+  // DeleteAccount removes the account and its sessions for good.
+  rpc DeleteAccount(DeleteAccountRequest) returns (DeleteAccountResponse) {
+    option (google.api.http) = {
+      post: "/v1/me:delete"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
+  // ListSessions returns the open sessions, oldest first.
+  rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse) {
+    option (google.api.http) = {get: "/v1/me/sessions"};
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
+  // RevokeSession signs one session out.
+  rpc RevokeSession(RevokeSessionRequest) returns (RevokeSessionResponse) {
+    option (google.api.http) = {
+      post: "/v1/me/sessions/{session_id}:revoke"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
+  // RevokeAllSessions signs every device out, this one included.
+  rpc RevokeAllSessions(RevokeAllSessionsRequest) returns (RevokeAllSessionsResponse) {
+    option (google.api.http) = {
+      post: "/v1/me/sessions:revokeAll"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+}
+
+message GetProfileRequest {}
+
+message UpdateProfileRequest {
+  string display_name = 1;
+}
+
+message ChangePasswordRequest {
+  string current_password = 1;
+  string new_password = 2;
+}
+
+message ChangePasswordResponse {}
+
+message ChangeEmailRequest {
+  string new_email = 1;
+  string password = 2;
+}
+
+message ChangeEmailResponse {}
+
+message DeleteAccountRequest {
+  string password = 1;
+}
+
+message DeleteAccountResponse {}
+
+message Session {
+  string session_id = 1;
+  google.protobuf.Timestamp create_time = 2;
+  // When the session ends unless it is refreshed again.
+  google.protobuf.Timestamp expire_time = 3;
+  // True for the session of the calling token.
+  bool current = 4;
+}
+
+message ListSessionsRequest {}
+
+message ListSessionsResponse {
+  repeated Session sessions = 1;
+}
+
+message RevokeSessionRequest {
+  string session_id = 1;
+}
+
+message RevokeSessionResponse {}
+
+message RevokeAllSessionsRequest {}
+
+message RevokeAllSessionsResponse {}

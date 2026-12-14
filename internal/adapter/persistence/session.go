@@ -110,9 +110,49 @@ func (r *SessionRepository) UpdateByToken(ctx context.Context, digest token.Dige
 	return fnErr
 }
 
-func (r *SessionRepository) EndAllOfUser(ctx context.Context, userID uuid.UUID, now time.Time) error {
-	_, err := r.db.Exec(ctx, `UPDATE sessions SET ended_at = @now WHERE user_id = @user_id AND ended_at IS NULL`,
-		cask.Args{"now": now, "user_id": userID})
+func (r *SessionRepository) Get(ctx context.Context, id uuid.UUID) (*session.Session, error) {
+	po, err := r.sessions.First(ctx, cask.Args{"id": id})
+	if errors.Is(err, cask.ErrNotFound) {
+		return nil, session.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return po.toDomain(), nil
+}
+
+func (r *SessionRepository) OpenOfUser(ctx context.Context, userID uuid.UUID, now time.Time) ([]*session.Session, error) {
+	pos, err := r.db.List[sessionPO](ctx, `
+		SELECT * FROM sessions
+		WHERE user_id = @user_id AND ended_at IS NULL AND token_expires_at > @now AND expires_at > @now
+		ORDER BY created_at, id`, cask.Args{"user_id": userID, "now": now})
+	if err != nil {
+		return nil, err
+	}
+	sessions := make([]*session.Session, len(pos))
+	for i, po := range pos {
+		sessions[i] = po.toDomain()
+	}
+	return sessions, nil
+}
+
+func (r *SessionRepository) End(ctx context.Context, userID, id uuid.UUID, now time.Time) error {
+	res, err := r.db.Exec(ctx, `
+		UPDATE sessions SET ended_at = @now WHERE id = @id AND user_id = @user_id AND ended_at IS NULL`,
+		cask.Args{"now": now, "id": id, "user_id": userID})
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n > 0 {
+		return err
+	}
+	return session.ErrNotFound
+}
+
+func (r *SessionRepository) EndAllOfUser(ctx context.Context, userID, keep uuid.UUID, now time.Time) error {
+	_, err := r.db.Exec(ctx, `
+		UPDATE sessions SET ended_at = @now WHERE user_id = @user_id AND id <> @keep AND ended_at IS NULL`,
+		cask.Args{"now": now, "user_id": userID, "keep": keep})
 	return err
 }
 

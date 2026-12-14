@@ -15,16 +15,19 @@ import (
 	"github.com/luminyra/sl"
 	"github.com/luminyra/trans/rpc/mw"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/session"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
 )
 
-// A request carries one of three credentials:
+// A request carries one of four credentials:
 //
 //   - Authorization: Bearer sk_... from an app's backend, which acts for
 //     that app.
 //   - Authorization: Bearer <admin_token> from the operator, who
-//     manages apps.
+//     manages apps and their users.
+//   - Authorization: Bearer <access token> from a signed-in user, who
+//     manages their own account.
 //   - X-Ward-App: <app ID> from a browser, which names an app but proves
 //     nothing. Only public methods accept it.
 
@@ -37,8 +40,18 @@ const AppHeader = "x-ward-app"
 // only with a secret key.
 const ClientIPHeader = "x-ward-client-ip"
 
-// ScopeAdmin is required by the operator's management methods.
-const ScopeAdmin = "ward.admin"
+// The scopes of methods that are not public, each naming who may call.
+const (
+	// ScopeAdmin is required by the operator's management methods.
+	ScopeAdmin = "ward.admin"
+	// ScopeBackend is required by methods for an app's backend.
+	ScopeBackend = "ward.backend"
+	// ScopeUser is required by a signed-in user's methods.
+	ScopeUser = "ward.user"
+)
+
+// scopeCallers is who holds each scope.
+var scopeCallers = map[string]callerKind{ScopeAdmin: operator, ScopeBackend: backend, ScopeUser: signedIn}
 
 // secretKeyPrefix tells an app's key from the admin token.
 const secretKeyPrefix = "sk_"
@@ -51,12 +64,15 @@ const (
 	browser
 	backend
 	operator
+	signedIn
 )
 
 // caller is who sent a request. The zero caller is anonymous.
 type caller struct {
 	kind  callerKind
 	appID uuid.UUID
+	// userID and sessionID are set for a signed-in user.
+	userID, sessionID uuid.UUID
 }
 
 // callerOf returns the caller identify found, or the anonymous caller.
@@ -78,18 +94,26 @@ type Directory interface {
 	BySecretKey(ctx context.Context, secret string) (*app.App, error)
 }
 
+// Authenticator identifies the user of an access token.
+type Authenticator interface {
+	// Authenticate fails with session.ErrInvalidAccessToken for a token
+	// that no longer, or never did, speak for a user.
+	Authenticate(ctx context.Context, accessToken string) (session.Identity, error)
+}
+
 // Auth identifies callers and enforces method scopes.
 type Auth struct {
 	apps  Directory
+	users Authenticator
 	admin [sha256.Size]byte
 	// adminEnabled is false when no admin token is configured.
 	adminEnabled bool
 }
 
-// NewAuth checks app credentials in apps. An empty
-// adminToken disables the operator credential.
-func NewAuth(apps Directory, adminToken string) *Auth {
-	return &Auth{apps: apps, admin: sha256.Sum256([]byte(adminToken)), adminEnabled: adminToken != ""}
+// NewAuth checks app credentials in apps and access tokens with users. An
+// empty adminToken disables the operator credential.
+func NewAuth(apps Directory, users Authenticator, adminToken string) *Auth {
+	return &Auth{apps: apps, users: users, admin: sha256.Sum256([]byte(adminToken)), adminEnabled: adminToken != ""}
 }
 
 // Middleware returns ward's RPC middleware in the order the server must
@@ -145,10 +169,13 @@ func (a *Auth) caller(ctx context.Context, authorization string) (caller, error)
 			return caller{kind: backend, appID: found.ID()}, nil
 		}
 		given := sha256.Sum256([]byte(token))
-		if !a.adminEnabled || subtle.ConstantTimeCompare(given[:], a.admin[:]) != 1 {
+		if a.adminEnabled && subtle.ConstantTimeCompare(given[:], a.admin[:]) == 1 {
+			return caller{kind: operator}, nil
+		}
+		if !isJWT(token) {
 			return caller{}, errs.Wrap(errCredentials, "wrong or disabled admin token")
 		}
-		return caller{kind: operator}, nil
+		return a.user(ctx, token)
 	}
 	values := metadata.ValueFromIncomingContext(ctx, AppHeader)
 	if len(values) == 0 {
@@ -170,6 +197,35 @@ func (a *Auth) caller(ctx context.Context, authorization string) (caller, error)
 	}
 	return caller{kind: browser, appID: found.ID()}, nil
 }
+
+// user identifies the signed-in user of an access token. An app named in
+// the request must be the token's.
+func (a *Auth) user(ctx context.Context, token string) (caller, error) {
+	who, err := a.users.Authenticate(ctx, token)
+	if errors.Is(err, session.ErrInvalidAccessToken) {
+		return caller{}, errs.Wrap(errAccessToken, "rejected access token")
+	}
+	if err != nil {
+		return caller{}, err
+	}
+	for _, named := range metadata.ValueFromIncomingContext(ctx, AppHeader) {
+		if id, err := app.ParseID(named); err != nil || id != who.AppID {
+			return caller{}, errs.Wrap(errAccessToken, "access token of another app")
+		}
+	}
+	return caller{kind: signedIn, appID: who.AppID, userID: who.UserID, sessionID: who.SessionID}, nil
+}
+
+// IsAccessToken reports whether an Authorization header carries something
+// shaped like a user's access token, as opposed to a secret key or the
+// admin token. It does not verify it.
+func IsAccessToken(authorization string) bool {
+	scheme, token, ok := strings.Cut(authorization, " ")
+	return ok && strings.EqualFold(scheme, "bearer") && !strings.HasPrefix(token, secretKeyPrefix) && isJWT(token)
+}
+
+// isJWT reports whether token has the three parts of a JWT.
+func isJWT(token string) bool { return strings.Count(token, ".") == 2 }
 
 // clientIP finds the end user's address: the one a backend reports, or
 // else the address the request came from, which for a call through the
@@ -211,37 +267,54 @@ func ClientIP(ctx context.Context) netip.Addr {
 	return ip
 }
 
-// authorize admits backends and the operator to methods that are not
-// public, and only the operator to ScopeAdmin. A browser proves nothing,
-// so it counts as anonymous.
+// authorize admits each method's scope to the caller who holds it. A method
+// with no scope that is not public admits backends and the operator. A
+// browser proves nothing, so it counts as anonymous.
 func (a *Auth) authorize(ctx context.Context, scopes ...string) error {
 	c := callerOf(ctx)
 	if c.kind == anonymous || c.kind == browser {
 		return errCredentials
 	}
+	// mw.Authorize answers PermissionDenied for seal.ErrForbidden.
+	if len(scopes) == 0 && c.kind == signedIn {
+		return seal.ErrForbidden
+	}
 	for _, s := range scopes {
-		if s != ScopeAdmin || c.kind != operator {
-			// mw.Authorize answers PermissionDenied for this error.
+		if holder, ok := scopeCallers[s]; !ok || c.kind != holder {
 			return seal.ErrForbidden
 		}
 	}
 	return nil
 }
 
-// LogAttrs returns the calling app's ID as app.id for log records, or nil
-// for the operator and anonymous callers.
+// LogAttrs returns the calling app's ID as app.id, and a signed-in user's as
+// user.id, for log records. It returns nil for the operator and anonymous
+// callers.
 func LogAttrs(ctx context.Context) []slog.Attr {
-	if c := callerOf(ctx); c.kind == browser || c.kind == backend {
+	c := callerOf(ctx)
+	switch c.kind {
+	case browser, backend:
 		return []slog.Attr{slog.String("app.id", c.appID.String())}
+	case signedIn:
+		return []slog.Attr{slog.String("app.id", c.appID.String()), slog.String("user.id", c.userID.String())}
 	}
 	return nil
 }
 
-// CallerApp returns the app a browser named or a backend key belongs to. It
-// fails for anonymous and operator callers.
+// CallerApp returns the app a browser named, a backend key belongs to or a
+// user signed in to. It fails for anonymous and operator callers.
 func CallerApp(ctx context.Context) (uuid.UUID, error) {
-	if c := callerOf(ctx); c.kind == browser || c.kind == backend {
+	if c := callerOf(ctx); c.kind == browser || c.kind == backend || c.kind == signedIn {
 		return c.appID, nil
 	}
 	return uuid.UUID{}, errs.Wrap(errUnknownApp, "the caller names no app")
+}
+
+// signedInUser returns the signed-in caller, or errCredentials.
+func signedInUser(ctx context.Context) (session.Identity, error) {
+	c := callerOf(ctx)
+	if c.kind != signedIn {
+		return session.Identity{}, errs.Wrap(errCredentials, "the caller is not signed in")
+	}
+	return session.Identity{AppID: c.appID, UserID: c.userID, SessionID: c.sessionID}, nil
 }

@@ -85,7 +85,7 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	cors := gateway.CORS(directory, logger)
 	server := rest.NewServer(rest.ServerOptions{
 		GRPCAddr: cfg.GRPC.Addr, HTTPAddr: cfg.HTTP.Addr, Logger: logger,
-		Middleware: rpc.Middleware(rpc.NewAuth(directory, cfg.AdminToken), c.Need[limits]().client, logger),
+		Middleware: rpc.Middleware(rpc.NewAuth(directory, c.Need[*sessions.Service](), cfg.AdminToken), c.Need[limits]().client, logger),
 		// The cross-origin policy is the apps' own, enforced by cors.
 		Gateway:         rest.Options{ForwardHeaders: []string{rpc.AppHeader, rpc.ClientIPHeader}, AllowCrossOrigin: true},
 		WrapGateway:     func(h http.Handler) http.Handler { return cors(gateway.SessionCookies(h)) },
@@ -95,10 +95,13 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 		Instrumentation: oteltrans.Instrumentation(c.Need[*telemetry.Instruments]()),
 		TrustedProxies:  cfg.HTTP.TrustedProxies,
 	})
+	account, signIns, operator := c.Need[*accounts.Service](), c.Need[*sessions.Service](), c.Need[*accounts.Operator]()
 	return server, rpc.RegisterServices(server.Gateway(), rpc.Servers{
-		User:    rpc.NewUserServer(c.Need[*accounts.Service]()),
-		Session: rpc.NewSessionServer(c.Need[*sessions.Service]()),
-		App:     rpc.NewAppServer(c.Need[*apps.Manager]()),
+		User:      rpc.NewUserServer(account, operator),
+		Account:   rpc.NewAccountServer(account, signIns),
+		Session:   rpc.NewSessionServer(signIns),
+		App:       rpc.NewAppServer(c.Need[*apps.Manager]()),
+		UserAdmin: rpc.NewUserAdminServer(operator),
 	})
 }
 

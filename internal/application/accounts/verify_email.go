@@ -12,11 +12,11 @@ import (
 // token, or one from another app.
 func (s *Service) VerifyEmail(ctx context.Context, appID uuid.UUID, token string) error {
 	return s.Tx.Tx(ctx, func(ctx context.Context) error {
-		id, err := s.redeem(ctx, appID, token, user.VerifyEmail)
+		found, _, err := s.redeem(ctx, appID, token, user.VerifyEmail)
 		if err != nil {
 			return err
 		}
-		return s.Users.Update(ctx, id, func(u *user.User) error {
+		return s.Users.Update(ctx, found.ID(), func(u *user.User) error {
 			u.VerifyEmail(s.Clock.Now())
 			return nil
 		})

@@ -31,11 +31,21 @@ func ParseID(s string) (uuid.UUID, error) {
 // New creates an app with no allowed origins. Clients use the ID as the
 // public app ID, so the caller passes a fresh random one.
 func New(id uuid.UUID, name string, now time.Time) (*App, error) {
-	name = strings.TrimSpace(name)
-	if err := veto.Field("name", name, veto.Required, veto.MaxRunes(100)); err != nil {
+	a := &App{id: id, createdAt: now}
+	if err := a.Rename(name); err != nil {
 		return nil, err
 	}
-	return &App{id: id, name: name, createdAt: now}, nil
+	return a, nil
+}
+
+// Rename sets the name that the app's emails show.
+func (a *App) Rename(name string) error {
+	name = strings.TrimSpace(name)
+	if err := veto.Field("name", name, veto.Required, veto.MaxRunes(100)); err != nil {
+		return err
+	}
+	a.name = name
+	return nil
 }
 
 // Restore rebuilds a stored app without validating it. Only repositories
@@ -64,17 +74,19 @@ func (a *App) SetAllowedOrigins(origins []string) error {
 
 // SetEmailLinks replaces the pages the app's emails point to. Empty strings
 // clear them.
-func (a *App) SetEmailLinks(verifyEmail, resetPassword string) error {
+func (a *App) SetEmailLinks(verifyEmail, resetPassword, changeEmail string) error {
 	link := func(s string) error { _, err := ParseLink(s); return err }
 	if err := veto.All(
 		veto.Field("verify_email_url", verifyEmail, link),
 		veto.Field("reset_password_url", resetPassword, link),
+		veto.Field("change_email_url", changeEmail, link),
 	); err != nil {
 		return err
 	}
 	verify, _ := ParseLink(verifyEmail)
 	reset, _ := ParseLink(resetPassword)
-	a.emailLinks = EmailLinks{VerifyEmail: verify, ResetPassword: reset}
+	change, _ := ParseLink(changeEmail)
+	a.emailLinks = EmailLinks{VerifyEmail: verify, ResetPassword: reset, ChangeEmail: change}
 	return nil
 }
 

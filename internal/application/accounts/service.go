@@ -1,5 +1,6 @@
-// Package accounts holds the use cases for the accounts of end users: signing
-// up, proving an address and replacing a password.
+// Package accounts holds the use cases for the accounts of end users: what
+// users do with their own, in Service, and what the operator does with
+// anyone's, in Operator.
 package accounts
 
 import (
@@ -8,12 +9,16 @@ import (
 	"uuid"
 
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
 )
 
 // Service is what an app's end users do with their accounts. All fields are
 // required.
+//
+// Whatever changes a user's one-time tokens locks the user first, so that
+// such changes apply one after another.
 type Service struct {
 	Users    user.Repository
 	Apps     app.Repository
@@ -21,7 +26,10 @@ type Service struct {
 	Sessions Sessions
 	Hasher   PasswordHasher
 	Mailer   Mailer
+	// Throttle limits the mail sent to an address, and Guesses how often a
+	// signed-in user's password may be tried, together with sign-ins.
 	Throttle Throttle
+	Guesses  Throttle
 	Tx       Transactor
 	Clock    clock.Clock
 }
@@ -29,11 +37,18 @@ type Service struct {
 // PasswordHasher turns a password that meets the policy into a stored hash.
 type PasswordHasher interface {
 	Hash(ctx context.Context, password string) (string, error)
+	// Verify reports whether password matches the encoding.
+	Verify(ctx context.Context, password, encoded string) (matched, rehash bool, err error)
 }
 
-// Sessions ends the sessions of a user whose password changed.
+// Sessions reads the session a signed-in user acts through, and ends the
+// sessions of a user whose credentials changed.
 type Sessions interface {
-	EndAllOfUser(ctx context.Context, userID uuid.UUID, now time.Time) error
+	// Get fails with session.ErrNotFound for an unknown session.
+	Get(ctx context.Context, id uuid.UUID) (*session.Session, error)
+	// EndAllOfUser ends every session of the user but keep, which may be
+	// zero.
+	EndAllOfUser(ctx context.Context, userID, keep uuid.UUID, now time.Time) error
 }
 
 // Mailer queues mail. Inside a Transactor's transaction the mail is sent

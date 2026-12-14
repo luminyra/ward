@@ -1,0 +1,152 @@
+package rpc
+
+import (
+	"context"
+	"uuid"
+
+	accountv1 "github.com/luminyra/ward/api/gen/go/ward/account/v1"
+	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
+	"github.com/luminyra/ward/internal/application/accounts"
+	"github.com/luminyra/ward/internal/domain/session"
+	"github.com/luminyra/ward/internal/domain/user"
+	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+// OwnAccount are the use cases of a signed-in user's account; see
+// accounts.Service.
+type OwnAccount interface {
+	Profile(ctx context.Context, who session.Identity) (*user.User, error)
+	Rename(ctx context.Context, who session.Identity, displayName string) (*user.User, error)
+	ChangePassword(ctx context.Context, who session.Identity, c accounts.PasswordChange) error
+	ChangeEmail(ctx context.Context, who session.Identity, c accounts.EmailChange) error
+	Delete(ctx context.Context, who session.Identity, password string) error
+}
+
+// OwnSessions are the use cases of a signed-in user's sessions; see
+// sessions.Service.
+type OwnSessions interface {
+	Open(ctx context.Context, who session.Identity) ([]*session.Session, error)
+	Revoke(ctx context.Context, who session.Identity, id uuid.UUID) error
+	RevokeAll(ctx context.Context, who session.Identity) error
+}
+
+// AccountServer implements AccountService for signed-in users.
+type AccountServer struct {
+	accountv1.UnimplementedAccountServiceServer
+	account  OwnAccount
+	sessions OwnSessions
+}
+
+// NewAccountServer serves AccountService with the account and session use
+// cases.
+func NewAccountServer(account OwnAccount, sessions OwnSessions) *AccountServer {
+	return &AccountServer{account: account, sessions: sessions}
+}
+
+func (s *AccountServer) GetProfile(ctx context.Context, _ *accountv1.GetProfileRequest) (*userv1.User, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	u, err := s.account.Profile(ctx, who)
+	if err != nil {
+		return nil, err
+	}
+	return userToProto(u), nil
+}
+
+func (s *AccountServer) UpdateProfile(ctx context.Context, req *accountv1.UpdateProfileRequest) (*userv1.User, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	u, err := s.account.Rename(ctx, who, req.GetDisplayName())
+	if err != nil {
+		return nil, err
+	}
+	return userToProto(u), nil
+}
+
+func (s *AccountServer) ChangePassword(ctx context.Context, req *accountv1.ChangePasswordRequest) (*accountv1.ChangePasswordResponse, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.account.ChangePassword(ctx, who, accounts.PasswordChange{
+		Current: req.GetCurrentPassword(), New: req.GetNewPassword(),
+	}); err != nil {
+		return nil, err
+	}
+	return &accountv1.ChangePasswordResponse{}, nil
+}
+
+func (s *AccountServer) ChangeEmail(ctx context.Context, req *accountv1.ChangeEmailRequest) (*accountv1.ChangeEmailResponse, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.account.ChangeEmail(ctx, who, accounts.EmailChange{
+		NewEmail: req.GetNewEmail(), Password: req.GetPassword(),
+	}); err != nil {
+		return nil, err
+	}
+	return &accountv1.ChangeEmailResponse{}, nil
+}
+
+func (s *AccountServer) DeleteAccount(ctx context.Context, req *accountv1.DeleteAccountRequest) (*accountv1.DeleteAccountResponse, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.account.Delete(ctx, who, req.GetPassword()); err != nil {
+		return nil, err
+	}
+	return &accountv1.DeleteAccountResponse{}, nil
+}
+
+func (s *AccountServer) ListSessions(ctx context.Context, _ *accountv1.ListSessionsRequest) (*accountv1.ListSessionsResponse, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	open, err := s.sessions.Open(ctx, who)
+	if err != nil {
+		return nil, err
+	}
+	resp := &accountv1.ListSessionsResponse{Sessions: make([]*accountv1.Session, len(open))}
+	for i, o := range open {
+		resp.Sessions[i] = &accountv1.Session{
+			SessionId:  o.ID().String(),
+			CreateTime: timestamppb.New(o.CreatedAt()),
+			ExpireTime: timestamppb.New(o.ExpiresAt()),
+			Current:    o.ID() == who.SessionID,
+		}
+	}
+	return resp, nil
+}
+
+func (s *AccountServer) RevokeSession(ctx context.Context, req *accountv1.RevokeSessionRequest) (*accountv1.RevokeSessionResponse, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := session.ParseID(req.GetSessionId())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.sessions.Revoke(ctx, who, id); err != nil {
+		return nil, err
+	}
+	return &accountv1.RevokeSessionResponse{}, nil
+}
+
+func (s *AccountServer) RevokeAllSessions(ctx context.Context, _ *accountv1.RevokeAllSessionsRequest) (*accountv1.RevokeAllSessionsResponse, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.sessions.RevokeAll(ctx, who); err != nil {
+		return nil, err
+	}
+	return &accountv1.RevokeAllSessionsResponse{}, nil
+}

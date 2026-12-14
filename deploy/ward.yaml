@@ -56,7 +56,9 @@ smtp:
   timeout: 30s       # time allowed for one delivery
   local_name: ""     # host name sent in EHLO; empty uses the machine's, a container ID in Compose
 
-# Limits per end user, written rate/period burst=n. Each ward instance
+# Limits per end user, written rate/period burst=n. client_ip counts a
+# signed-in user's calls on their own account per user instead, and login
+# counts the passwords they enter to change that account. Each ward instance
 # counts on its own, remembering up to max_keys keys per limit. An IPv6
 # client address counts by its /64.
 #

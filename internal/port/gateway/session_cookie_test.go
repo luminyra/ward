@@ -188,3 +188,31 @@ func TestSessionPaths(t *testing.T) {
 	}()
 	sessionPath("Missing")
 }
+
+// An access token on a session call, expired or not, must not fail the
+// refresh that replaces it.
+func TestSessionCookiesDropTheAccessToken(t *testing.T) {
+	appID := uuid.NewV7()
+	var sawAuthorization string
+	handler := SessionCookies(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sawAuthorization = r.Header.Get("Authorization")
+		(&echo{}).ServeHTTP(w, r)
+	}))
+	send := func(authorization string) *httptest.ResponseRecorder {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, refreshPath, strings.NewReader("{}"))
+		r.Header.Set(rpc.AppHeader, appID.String())
+		r.Header.Set("Authorization", authorization)
+		r.AddCookie(&http.Cookie{Name: CookieName(appID), Value: "rt"})
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		return w
+	}
+	w := send("Bearer header.claims.signature")
+	if sawAuthorization != "" || len(w.Result().Cookies()) != 1 || strings.Contains(w.Body.String(), "rt-new") {
+		t.Fatalf("with an access token: saw %q, %s", sawAuthorization, w.Body)
+	}
+	// A backend's call is left alone.
+	if w := send("Bearer sk_backend"); sawAuthorization != "Bearer sk_backend" || len(w.Result().Cookies()) != 0 {
+		t.Fatalf("with a secret key: saw %q", sawAuthorization)
+	}
+}

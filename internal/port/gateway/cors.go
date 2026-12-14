@@ -24,8 +24,8 @@ type Origins interface {
 //
 // A preflight cannot carry X-Ward-App, so it succeeds when any app allows
 // the origin; the request that follows is checked against the app it names.
-// Browsers may not send Authorization: secret keys and the admin token never
-// belong in a browser.
+// The only Authorization a browser may send is a signed-in user's access
+// token: secret keys and the admin token never belong in a browser.
 func CORS(origins Origins, logger *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -45,6 +45,10 @@ func CORS(origins Origins, logger *slog.Logger) func(http.Handler) http.Handler 
 					return
 				}
 				appID = id
+				if a := r.Header.Get("Authorization"); a != "" && !rpc.IsAccessToken(a) {
+					trans.WriteError(w, r, errBrowserCredential)
+					return
+				}
 			}
 			ok, err := origins.OriginAllowed(r.Context(), appID, origin)
 			if err != nil {
@@ -65,7 +69,7 @@ func CORS(origins Origins, logger *slog.Logger) func(http.Handler) http.Handler 
 			}
 			h.Add("Vary", "Access-Control-Request-Method, Access-Control-Request-Headers")
 			h.Set("Access-Control-Allow-Methods", "GET, POST")
-			h.Set("Access-Control-Allow-Headers", "Content-Type, X-Ward-App")
+			h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Ward-App")
 			h.Set("Access-Control-Max-Age", "600")
 			w.WriteHeader(http.StatusNoContent)
 		})

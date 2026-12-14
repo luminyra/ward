@@ -29,11 +29,20 @@ type User struct {
 	createdAt       time.Time
 }
 
+// ParseID parses a user ID. A malformed one names no user.
+func ParseID(s string) (uuid.UUID, error) {
+	id, err := uuid.Parse(s)
+	if err != nil {
+		return uuid.UUID{}, ErrNotFound
+	}
+	return id, nil
+}
+
 // Register creates an active user whose email address is not yet verified.
 // passwordHash is the hasher's encoding of a valid Password.
 func Register(id, appID uuid.UUID, email Email, displayName, passwordHash string, now time.Time) (*User, error) {
-	displayName = strings.TrimSpace(displayName)
-	if err := veto.Field("display_name", displayName, veto.MaxRunes(100), veto.Printable); err != nil {
+	displayName, err := parseDisplayName(displayName)
+	if err != nil {
 		return nil, err
 	}
 	if passwordHash == "" {
@@ -43,6 +52,11 @@ func Register(id, appID uuid.UUID, email Email, displayName, passwordHash string
 		id: id, appID: appID, email: email, displayName: displayName,
 		passwordHash: passwordHash, status: Active, createdAt: now,
 	}, nil
+}
+
+func parseDisplayName(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	return s, veto.Field("display_name", s, veto.MaxRunes(100), veto.Printable)
 }
 
 // Restore rebuilds a stored user without validating it. Only repositories
@@ -77,6 +91,27 @@ func (u *User) ChangePassword(passwordHash string) error {
 	u.passwordHash = passwordHash
 	return nil
 }
+
+// Rename sets the name the user goes by, which may be empty.
+func (u *User) Rename(displayName string) error {
+	name, err := parseDisplayName(displayName)
+	if err != nil {
+		return err
+	}
+	u.displayName = name
+	return nil
+}
+
+// ChangeEmail moves the account to an address the user proved they own.
+func (u *User) ChangeEmail(email Email, now time.Time) {
+	u.email, u.emailVerifiedAt = email, &now
+}
+
+// Disable stops the user signing in.
+func (u *User) Disable() { u.status = Disabled }
+
+// Enable lets a disabled user sign in again.
+func (u *User) Enable() { u.status = Active }
 
 func (u *User) ID() uuid.UUID               { return u.id }
 func (u *User) AppID() uuid.UUID            { return u.appID }

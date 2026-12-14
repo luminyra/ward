@@ -1,4 +1,4 @@
-// Package sessions holds the use cases that start, refresh and end
+// Package sessions holds the use cases that start, refresh, check and end
 // sessions.
 package sessions
 
@@ -18,6 +18,7 @@ type Service struct {
 	Sessions session.Repository
 	Hasher   PasswordHasher
 	Issuer   AccessTokenIssuer
+	Verifier AccessTokenVerifier
 	Throttle Throttle
 	Tx       Transactor
 	Policy   session.Policy

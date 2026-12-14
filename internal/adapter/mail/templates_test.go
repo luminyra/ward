@@ -12,7 +12,7 @@ import (
 func TestRender(t *testing.T) {
 	for template := range layouts {
 		m, err := render(accounts.Mail{Template: template, To: "ada@example.test", AppName: "Shop\r\nBcc: evil@example.test",
-			Link: "https://shop.example.com/x?token=abc", LinkLifetime: time.Hour})
+			Link: "https://shop.example.com/x?token=abc", LinkLifetime: time.Hour, NewEmail: "countess@example.test"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -23,7 +23,10 @@ func TestRender(t *testing.T) {
 		if strings.ContainsAny(m.Subject, "\r\n") || !strings.Contains(m.Subject, "Shop Bcc") {
 			t.Errorf("%s: subject %q kept a line break", template, m.Subject)
 		}
-		wantsLink := template == accounts.VerifyEmailMail || template == accounts.ResetPasswordMail
+		if wants := template == accounts.EmailChangeRequestedMail || template == accounts.EmailChangedMail; strings.Contains(m.Text, "countess@example.test") != wants {
+			t.Errorf("%s: the new address is wrongly present or missing:\n%s", template, m.Text)
+		}
+		wantsLink := template == accounts.VerifyEmailMail || template == accounts.ResetPasswordMail || template == accounts.ChangeEmailMail
 		if strings.Contains(m.Text, "https://shop.example.com/x?token=abc") != wantsLink ||
 			strings.Contains(m.Text, "expires in 1 hour.") != wantsLink {
 			t.Errorf("%s: the link or its lifetime is wrongly present or missing:\n%s", template, m.Text)

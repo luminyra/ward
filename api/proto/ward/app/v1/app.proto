@@ -52,6 +52,25 @@ service AppService {
     option (trans.v1.access) = {scopes: ["ward.admin"]};
   }
 
+  // RenameApp changes the name that emails show.
+  rpc RenameApp(RenameAppRequest) returns (App) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}:rename"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // DeleteApp removes the app with its users, sessions and keys for good.
+  // confirm_name must be the app's name.
+  rpc DeleteApp(DeleteAppRequest) returns (DeleteAppResponse) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}:delete"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
   // CreateSecretKey issues a backend credential. The response is the only
   // place the key appears: ward stores a digest.
   rpc CreateSecretKey(CreateSecretKeyRequest) returns (CreateSecretKeyResponse) {
@@ -92,6 +111,10 @@ message App {
   // The app page that sets a new password, such as
   // https://app.example.com/reset-password. Empty when unset.
   string reset_password_url = 6;
+  // The app page that confirms a new email address, such as
+  // https://app.example.com/confirm-email. Empty when unset, which turns
+  // changing addresses off.
+  string change_email_url = 7;
 }
 
 message SecretKey {
@@ -127,7 +150,20 @@ message SetEmailLinksRequest {
   // Empty clears the link.
   string verify_email_url = 2;
   string reset_password_url = 3;
+  string change_email_url = 4;
 }
+
+message RenameAppRequest {
+  string app_id = 1;
+  string name = 2;
+}
+
+message DeleteAppRequest {
+  string app_id = 1;
+  string confirm_name = 2;
+}
+
+message DeleteAppResponse {}
 
 message CreateSecretKeyRequest {
   string app_id = 1;

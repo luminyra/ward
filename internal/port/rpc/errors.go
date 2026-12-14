@@ -23,6 +23,11 @@ var (
 	errLogin          = ErrorDomain.Error(trans.Unauthenticated, "INVALID_LOGIN", "Invalid email or password.")
 	errRefreshToken   = ErrorDomain.Error(trans.Unauthenticated, "INVALID_REFRESH_TOKEN", "Invalid or expired refresh token.")
 	errLinkToken      = ErrorDomain.Error(trans.InvalidArgument, "INVALID_TOKEN", "Invalid or expired link.")
+	errAccessToken    = ErrorDomain.Error(trans.Unauthenticated, "INVALID_ACCESS_TOKEN", "Invalid or expired access token.")
+	errPassword       = ErrorDomain.Error(trans.InvalidArgument, "INVALID_PASSWORD", "Wrong password.")
+	errUserNotFound   = ErrorDomain.Error(trans.NotFound, "USER_NOT_FOUND", "User not found.")
+	errNoSession      = ErrorDomain.Error(trans.NotFound, "SESSION_NOT_FOUND", "Session not found.")
+	errNoEmailChange  = ErrorDomain.Error(trans.FailedPrecondition, "EMAIL_CHANGE_UNAVAILABLE", "This app does not support changing the email address.")
 	errRateLimited    = ErrorDomain.Error(trans.ResourceExhausted, "RATE_LIMITED", "Too many requests. Try again later.")
 )
 
@@ -38,8 +43,18 @@ func toPublic(err error) error {
 		return errLogin
 	case errors.Is(err, session.ErrInvalidToken):
 		return errRefreshToken
+	case errors.Is(err, session.ErrInvalidAccessToken):
+		return errAccessToken
 	case errors.Is(err, user.ErrInvalidLinkToken):
 		return errLinkToken
+	case errors.Is(err, user.ErrWrongPassword):
+		return errPassword
+	case errors.Is(err, user.ErrNotFound):
+		return errUserNotFound
+	case errors.Is(err, session.ErrNotFound):
+		return errNoSession
+	case errors.Is(err, app.ErrNoEmailChange):
+		return errNoEmailChange
 	}
 	return err
 }

@@ -20,8 +20,24 @@ type Repository interface {
 	// until the transaction ends.
 	Lock(ctx context.Context, id uuid.UUID) (*User, error)
 	// Update loads the user, applies fn, and saves the result. It returns
-	// ErrNotFound for an unknown ID.
+	// ErrNotFound for an unknown ID, and ErrEmailTaken when fn moved the
+	// user to an address another has.
 	Update(ctx context.Context, id uuid.UUID, fn func(u *User) error) error
+	// List returns a page of the app's users in the order of their IDs.
+	List(ctx context.Context, appID uuid.UUID, page Page) ([]*User, error)
+	// Delete removes the user with their sessions and tokens. It returns
+	// ErrNotFound for an unknown ID.
+	Delete(ctx context.Context, id uuid.UUID) error
+}
+
+// Page selects users for Repository.List.
+type Page struct {
+	// After is the ID of the last user of the previous page, or zero.
+	After uuid.UUID
+	Limit int
+	// Email, unless empty, selects the user with the address, compared
+	// case-insensitively.
+	Email string
 }
 
 // LinkTokenRepository stores one-time tokens.
@@ -36,4 +52,6 @@ type LinkTokenRepository interface {
 	// Take deletes and returns the token with the digest and purpose, or
 	// returns ErrInvalidLinkToken. The caller checks that it has not expired.
 	Take(ctx context.Context, digest token.Digest, purpose Purpose) (*LinkToken, error)
+	// DeleteAllOfUser deletes the user's tokens of every purpose.
+	DeleteAllOfUser(ctx context.Context, userID uuid.UUID) error
 }

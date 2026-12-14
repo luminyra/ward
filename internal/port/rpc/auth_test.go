@@ -12,6 +12,7 @@ import (
 
 	"github.com/luminyra/trans/rpc"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/session"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -55,7 +56,25 @@ func (directory) BySecretKey(_ context.Context, secret string) (*app.App, error)
 	return nil, app.ErrNotFound
 }
 
-func testAuth(token string) *Auth { return NewAuth(directory{}, token) }
+// signedInAs is whom the access token userToken speaks for; broken.jwt.x
+// fails to be looked up.
+var signedInAs = session.Identity{AppID: shop.ID(), UserID: uuid.NewV7(), SessionID: uuid.NewV7()}
+
+const userToken = "header.claims.signature"
+
+type authenticator struct{}
+
+func (authenticator) Authenticate(_ context.Context, token string) (session.Identity, error) {
+	switch token {
+	case userToken:
+		return signedInAs, nil
+	case "broken.jwt.x":
+		return session.Identity{}, errBroken
+	}
+	return session.Identity{}, session.ErrInvalidAccessToken
+}
+
+func testAuth(token string) *Auth { return NewAuth(directory{}, authenticator{}, token) }
 
 // code reads the gRPC code a client would see.
 func code(err error) codes.Code { return status.Code(rpc.Public(err)) }
@@ -186,5 +205,84 @@ func TestErrorsRevealNoCredential(t *testing.T) {
 	_, err := call(t, testAuth(testAdminToken), registerMethod, metadata.Pairs("authorization", "Bearer sk_secret-value"))
 	if err == nil || strings.Contains(err.Error(), "secret-value") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+const (
+	profileMethod = "/ward.account.v1.AccountService/GetProfile"
+	getUserMethod = "/ward.user.v1.UserService/GetUser"
+)
+
+func bearer(token string) metadata.MD { return metadata.Pairs("authorization", "Bearer "+token) }
+
+func TestSignedInUsers(t *testing.T) {
+	a := testAuth(testAdminToken)
+	for name, md := range map[string]metadata.MD{
+		"a token alone":   bearer(userToken),
+		"a token and app": metadata.Pairs("authorization", "Bearer "+userToken, AppHeader, signedInAs.AppID.String()),
+	} {
+		if id, err := call(t, a, profileMethod, md); err != nil || id != signedInAs.AppID {
+			t.Errorf("%s: %v, %v", name, id, err)
+		}
+	}
+	for name, md := range map[string]metadata.MD{
+		"a rejected token": bearer("a.b.c"),
+		"another app":      metadata.Pairs("authorization", "Bearer "+userToken, AppHeader, uuid.NewV7().String()),
+		"a malformed app":  metadata.Pairs("authorization", "Bearer "+userToken, AppHeader, "shop"),
+	} {
+		if _, err := call(t, a, registerMethod, md); !errors.Is(err, errAccessToken) {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+	if _, err := call(t, a, profileMethod, bearer("broken.jwt.x")); !errors.Is(err, errBroken) {
+		t.Errorf("a lookup failure was hidden: %v", err)
+	}
+	ctx, err := a.identify(t.Context(), "Bearer "+userToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if attrs := LogAttrs(ctx); len(attrs) != 2 || attrs[1].Value.String() != signedInAs.UserID.String() {
+		t.Fatalf("log attributes %v", attrs)
+	}
+}
+
+func TestEachScopeAdmitsItsCallerOnly(t *testing.T) {
+	a := testAuth(testAdminToken)
+	callers := map[string]metadata.MD{
+		"anonymous": {},
+		"browser":   metadata.Pairs(AppHeader, shop.ID().String()),
+		"backend":   bearer("sk_backend"),
+		"operator":  bearer(testAdminToken),
+		"user":      bearer(userToken),
+	}
+	for method, admitted := range map[string]string{adminMethod: "operator", getUserMethod: "backend", profileMethod: "user"} {
+		for name, md := range callers {
+			_, err := call(t, a, method, md)
+			want := codes.PermissionDenied
+			switch name {
+			case admitted:
+				want = codes.OK
+			case "anonymous", "browser":
+				want = codes.Unauthenticated
+			}
+			if code(err) != want {
+				t.Errorf("%s calling %s: got %v, want %v", name, method, err, want)
+			}
+		}
+	}
+	// A method with no access rule is closed to users too.
+	if _, err := call(t, a, "/ward.app.v1.AppService/Nope", bearer(userToken)); code(err) != codes.PermissionDenied {
+		t.Fatal("a method without an access rule was admitted")
+	}
+}
+
+func TestIsAccessToken(t *testing.T) {
+	for header, want := range map[string]bool{
+		"Bearer a.b.c": true, "bearer a.b.c": true, "Bearer sk_a.b.c": false,
+		"Bearer abc": false, "Basic a.b.c": false, "a.b.c": false, "": false,
+	} {
+		if got := IsAccessToken(header); got != want {
+			t.Errorf("IsAccessToken(%q) = %v", header, got)
+		}
 	}
 }

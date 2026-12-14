@@ -15,7 +15,9 @@ type Apps interface {
 	Get(ctx context.Context, id uuid.UUID) (*app.App, error)
 	List(ctx context.Context) ([]*app.App, error)
 	SetAllowedOrigins(ctx context.Context, id uuid.UUID, origins []string) (*app.App, error)
-	SetEmailLinks(ctx context.Context, id uuid.UUID, verifyEmail, resetPassword string) (*app.App, error)
+	SetEmailLinks(ctx context.Context, id uuid.UUID, links apps.EmailLinks) (*app.App, error)
+	Rename(ctx context.Context, id uuid.UUID, name string) (*app.App, error)
+	Delete(ctx context.Context, id uuid.UUID, confirmName string) error
 	CreateSecretKey(ctx context.Context, appID uuid.UUID) (apps.CreatedSecretKey, error)
 	ListSecretKeys(ctx context.Context, appID uuid.UUID) ([]*app.SecretKey, error)
 	RevokeSecretKey(ctx context.Context, appID, keyID uuid.UUID) (*app.SecretKey, error)
@@ -70,11 +72,38 @@ func (s *AppServer) SetEmailLinks(ctx context.Context, req *appv1.SetEmailLinksR
 	if err != nil {
 		return nil, err
 	}
-	a, err := s.apps.SetEmailLinks(ctx, id, req.GetVerifyEmailUrl(), req.GetResetPasswordUrl())
+	a, err := s.apps.SetEmailLinks(ctx, id, apps.EmailLinks{
+		VerifyEmail:   req.GetVerifyEmailUrl(),
+		ResetPassword: req.GetResetPasswordUrl(),
+		ChangeEmail:   req.GetChangeEmailUrl(),
+	})
 	if err != nil {
 		return nil, err
 	}
 	return appToProto(a), nil
+}
+
+func (s *AppServer) RenameApp(ctx context.Context, req *appv1.RenameAppRequest) (*appv1.App, error) {
+	id, err := app.ParseID(req.GetAppId())
+	if err != nil {
+		return nil, err
+	}
+	a, err := s.apps.Rename(ctx, id, req.GetName())
+	if err != nil {
+		return nil, err
+	}
+	return appToProto(a), nil
+}
+
+func (s *AppServer) DeleteApp(ctx context.Context, req *appv1.DeleteAppRequest) (*appv1.DeleteAppResponse, error) {
+	id, err := app.ParseID(req.GetAppId())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.apps.Delete(ctx, id, req.GetConfirmName()); err != nil {
+		return nil, err
+	}
+	return &appv1.DeleteAppResponse{}, nil
 }
 
 func (s *AppServer) SetAllowedOrigins(ctx context.Context, req *appv1.SetAllowedOriginsRequest) (*appv1.App, error) {

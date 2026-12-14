@@ -21,6 +21,15 @@ type Repository interface {
 	// a second database connection. It returns ErrInvalidToken when no
 	// session issued the token.
 	UpdateByToken(ctx context.Context, digest token.Digest, fn func(ctx context.Context, s *Session, presented Presented) error) error
-	// EndAllOfUser ends every open session of the user.
-	EndAllOfUser(ctx context.Context, userID uuid.UUID, now time.Time) error
+	// Get returns the session with the ID, ended or not, or ErrNotFound.
+	Get(ctx context.Context, id uuid.UUID) (*Session, error)
+	// OpenOfUser returns the sessions of the user that are Open at now,
+	// oldest first.
+	OpenOfUser(ctx context.Context, userID uuid.UUID, now time.Time) ([]*Session, error)
+	// End ends the user's session, or returns ErrNotFound when the user has
+	// no such session that has not ended.
+	End(ctx context.Context, userID, id uuid.UUID, now time.Time) error
+	// EndAllOfUser ends every session of the user but keep, which may be
+	// zero to keep none.
+	EndAllOfUser(ctx context.Context, userID, keep uuid.UUID, now time.Time) error
 }

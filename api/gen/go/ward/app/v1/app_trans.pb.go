@@ -24,6 +24,8 @@ func RegisterAppServiceTrans(gw *rest.Gateway, impl AppServiceServer) error {
 			rest.Unary("GET /v1/apps/{app_id}", client.GetApp),
 			rest.Unary("POST /v1/apps/{app_id}:setAllowedOrigins", client.SetAllowedOrigins, rest.Body("*")),
 			rest.Unary("POST /v1/apps/{app_id}:setEmailLinks", client.SetEmailLinks, rest.Body("*")),
+			rest.Unary("POST /v1/apps/{app_id}:rename", client.RenameApp, rest.Body("*")),
+			rest.Unary("POST /v1/apps/{app_id}:delete", client.DeleteApp, rest.Body("*")),
 			rest.Unary("POST /v1/apps/{app_id}/secretKeys", client.CreateSecretKey, rest.Body("*")),
 			rest.Unary("GET /v1/apps/{app_id}/secretKeys", client.ListSecretKeys),
 			rest.Unary("POST /v1/apps/{app_id}/secretKeys/{key_id}:revoke", client.RevokeSecretKey, rest.Body("*")),

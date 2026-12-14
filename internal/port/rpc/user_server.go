@@ -6,6 +6,8 @@ import (
 
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
 	"github.com/luminyra/ward/internal/application/accounts"
+	"github.com/luminyra/ward/internal/domain/user"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // Accounts are the use cases of UserService; see accounts.Service.
@@ -15,17 +17,25 @@ type Accounts interface {
 	ResendVerificationEmail(ctx context.Context, appID uuid.UUID, email string) error
 	RequestPasswordReset(ctx context.Context, appID uuid.UUID, email string) error
 	ResetPassword(ctx context.Context, r accounts.PasswordReset) error
+	ConfirmEmailChange(ctx context.Context, appID uuid.UUID, token string) error
 }
 
-// UserServer implements UserService for the calling app's end users.
+// UserReader reads an app's users; see accounts.Operator.
+type UserReader interface {
+	Get(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
+}
+
+// UserServer implements UserService for the calling app's end users and
+// backend.
 type UserServer struct {
 	userv1.UnimplementedUserServiceServer
 	accounts Accounts
+	users    UserReader
 }
 
 // NewUserServer serves UserService with the account use cases.
-func NewUserServer(accounts Accounts) *UserServer {
-	return &UserServer{accounts: accounts}
+func NewUserServer(accounts Accounts, users UserReader) *UserServer {
+	return &UserServer{accounts: accounts, users: users}
 }
 
 func (s *UserServer) Register(ctx context.Context, req *userv1.RegisterRequest) (*userv1.RegisterResponse, error) {
@@ -85,4 +95,42 @@ func (s *UserServer) ResetPassword(ctx context.Context, req *userv1.ResetPasswor
 		return nil, err
 	}
 	return &userv1.ResetPasswordResponse{}, nil
+}
+
+func (s *UserServer) ConfirmEmailChange(ctx context.Context, req *userv1.ConfirmEmailChangeRequest) (*userv1.ConfirmEmailChangeResponse, error) {
+	appID, err := CallerApp(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.accounts.ConfirmEmailChange(ctx, appID, req.GetToken()); err != nil {
+		return nil, err
+	}
+	return &userv1.ConfirmEmailChangeResponse{}, nil
+}
+
+func (s *UserServer) GetUser(ctx context.Context, req *userv1.GetUserRequest) (*userv1.User, error) {
+	appID, err := CallerApp(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := user.ParseID(req.GetUserId())
+	if err != nil {
+		return nil, err
+	}
+	u, err := s.users.Get(ctx, appID, id)
+	if err != nil {
+		return nil, err
+	}
+	return userToProto(u), nil
+}
+
+func userToProto(u *user.User) *userv1.User {
+	return &userv1.User{
+		UserId:        u.ID().String(),
+		Email:         u.Email().String(),
+		EmailVerified: u.EmailVerified(),
+		DisplayName:   u.DisplayName(),
+		CreateTime:    timestamppb.New(u.CreatedAt()),
+		Disabled:      !u.CanSignIn(),
+	}
 }

@@ -3,6 +3,8 @@ package sessions_test
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -55,6 +57,12 @@ func (r users) Update(ctx context.Context, id uuid.UUID, fn func(*user.User) err
 
 func (r users) Lock(ctx context.Context, id uuid.UUID) (*user.User, error) { return r.Get(ctx, id) }
 
+func (r users) List(context.Context, uuid.UUID, user.Page) ([]*user.User, error) {
+	return nil, errors.New("not used")
+}
+
+func (r users) Delete(context.Context, uuid.UUID) error { return errors.New("not used") }
+
 // Tx runs fn without rolling anything back.
 func (r users) Tx(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
 
@@ -71,6 +79,7 @@ type repo struct {
 	byToken  map[token.Digest]*session.Session
 	replaced map[token.Digest]time.Time
 	holding  bool
+	broken   bool
 }
 
 type inUpdate struct{}
@@ -106,7 +115,46 @@ func (r *repo) UpdateByToken(ctx context.Context, digest token.Digest, fn func(c
 	return err
 }
 
-func (r *repo) EndAllOfUser(context.Context, uuid.UUID, time.Time) error { return nil }
+// all returns each session once.
+func (r *repo) all() []*session.Session {
+	all := slices.Collect(maps.Values(r.byToken))
+	slices.SortFunc(all, func(a, b *session.Session) int { return a.ID().Compare(b.ID()) })
+	return slices.CompactFunc(all, func(a, b *session.Session) bool { return a.ID() == b.ID() })
+}
+
+func (r *repo) Get(_ context.Context, id uuid.UUID) (*session.Session, error) {
+	if r.broken {
+		return nil, errors.New("database down")
+	}
+	for _, s := range r.all() {
+		if s.ID() == id {
+			return s, nil
+		}
+	}
+	return nil, session.ErrNotFound
+}
+
+func (r *repo) OpenOfUser(_ context.Context, userID uuid.UUID, now time.Time) ([]*session.Session, error) {
+	return slices.DeleteFunc(r.all(), func(s *session.Session) bool { return s.UserID() != userID || !s.Open(now) }), nil
+}
+
+func (r *repo) End(ctx context.Context, userID, id uuid.UUID, now time.Time) error {
+	s, err := r.Get(ctx, id)
+	if err != nil || s.UserID() != userID || !s.Open(now) {
+		return session.ErrNotFound
+	}
+	s.End(now)
+	return nil
+}
+
+func (r *repo) EndAllOfUser(_ context.Context, userID, keep uuid.UUID, now time.Time) error {
+	for _, s := range r.all() {
+		if s.UserID() == userID && s.ID() != keep {
+			s.End(now)
+		}
+	}
+	return nil
+}
 
 // hasher accepts "hashed:" + password, and asks for a rehash of "old:" +
 // password.

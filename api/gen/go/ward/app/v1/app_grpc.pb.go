@@ -24,6 +24,8 @@ const (
 	AppService_GetApp_FullMethodName            = "/ward.app.v1.AppService/GetApp"
 	AppService_SetAllowedOrigins_FullMethodName = "/ward.app.v1.AppService/SetAllowedOrigins"
 	AppService_SetEmailLinks_FullMethodName     = "/ward.app.v1.AppService/SetEmailLinks"
+	AppService_RenameApp_FullMethodName         = "/ward.app.v1.AppService/RenameApp"
+	AppService_DeleteApp_FullMethodName         = "/ward.app.v1.AppService/DeleteApp"
 	AppService_CreateSecretKey_FullMethodName   = "/ward.app.v1.AppService/CreateSecretKey"
 	AppService_ListSecretKeys_FullMethodName    = "/ward.app.v1.AppService/ListSecretKeys"
 	AppService_RevokeSecretKey_FullMethodName   = "/ward.app.v1.AppService/RevokeSecretKey"
@@ -48,6 +50,11 @@ type AppServiceClient interface {
 	// appends a token query parameter to each URL. Until a URL is set, ward
 	// sends no email that needs it.
 	SetEmailLinks(ctx context.Context, in *SetEmailLinksRequest, opts ...grpc.CallOption) (*App, error)
+	// RenameApp changes the name that emails show.
+	RenameApp(ctx context.Context, in *RenameAppRequest, opts ...grpc.CallOption) (*App, error)
+	// DeleteApp removes the app with its users, sessions and keys for good.
+	// confirm_name must be the app's name.
+	DeleteApp(ctx context.Context, in *DeleteAppRequest, opts ...grpc.CallOption) (*DeleteAppResponse, error)
 	// CreateSecretKey issues a backend credential. The response is the only
 	// place the key appears: ward stores a digest.
 	CreateSecretKey(ctx context.Context, in *CreateSecretKeyRequest, opts ...grpc.CallOption) (*CreateSecretKeyResponse, error)
@@ -116,6 +123,26 @@ func (c *appServiceClient) SetEmailLinks(ctx context.Context, in *SetEmailLinksR
 	return out, nil
 }
 
+func (c *appServiceClient) RenameApp(ctx context.Context, in *RenameAppRequest, opts ...grpc.CallOption) (*App, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(App)
+	err := c.cc.Invoke(ctx, AppService_RenameApp_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *appServiceClient) DeleteApp(ctx context.Context, in *DeleteAppRequest, opts ...grpc.CallOption) (*DeleteAppResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteAppResponse)
+	err := c.cc.Invoke(ctx, AppService_DeleteApp_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *appServiceClient) CreateSecretKey(ctx context.Context, in *CreateSecretKeyRequest, opts ...grpc.CallOption) (*CreateSecretKeyResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CreateSecretKeyResponse)
@@ -165,6 +192,11 @@ type AppServiceServer interface {
 	// appends a token query parameter to each URL. Until a URL is set, ward
 	// sends no email that needs it.
 	SetEmailLinks(context.Context, *SetEmailLinksRequest) (*App, error)
+	// RenameApp changes the name that emails show.
+	RenameApp(context.Context, *RenameAppRequest) (*App, error)
+	// DeleteApp removes the app with its users, sessions and keys for good.
+	// confirm_name must be the app's name.
+	DeleteApp(context.Context, *DeleteAppRequest) (*DeleteAppResponse, error)
 	// CreateSecretKey issues a backend credential. The response is the only
 	// place the key appears: ward stores a digest.
 	CreateSecretKey(context.Context, *CreateSecretKeyRequest) (*CreateSecretKeyResponse, error)
@@ -197,6 +229,12 @@ func (UnimplementedAppServiceServer) SetAllowedOrigins(context.Context, *SetAllo
 }
 func (UnimplementedAppServiceServer) SetEmailLinks(context.Context, *SetEmailLinksRequest) (*App, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetEmailLinks not implemented")
+}
+func (UnimplementedAppServiceServer) RenameApp(context.Context, *RenameAppRequest) (*App, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RenameApp not implemented")
+}
+func (UnimplementedAppServiceServer) DeleteApp(context.Context, *DeleteAppRequest) (*DeleteAppResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteApp not implemented")
 }
 func (UnimplementedAppServiceServer) CreateSecretKey(context.Context, *CreateSecretKeyRequest) (*CreateSecretKeyResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateSecretKey not implemented")
@@ -318,6 +356,42 @@ func _AppService_SetEmailLinks_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AppService_RenameApp_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RenameAppRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AppServiceServer).RenameApp(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AppService_RenameApp_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AppServiceServer).RenameApp(ctx, req.(*RenameAppRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AppService_DeleteApp_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteAppRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AppServiceServer).DeleteApp(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AppService_DeleteApp_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AppServiceServer).DeleteApp(ctx, req.(*DeleteAppRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AppService_CreateSecretKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CreateSecretKeyRequest)
 	if err := dec(in); err != nil {
@@ -398,6 +472,14 @@ var AppService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetEmailLinks",
 			Handler:    _AppService_SetEmailLinks_Handler,
+		},
+		{
+			MethodName: "RenameApp",
+			Handler:    _AppService_RenameApp_Handler,
+		},
+		{
+			MethodName: "DeleteApp",
+			Handler:    _AppService_DeleteApp_Handler,
 		},
 		{
 			MethodName: "CreateSecretKey",

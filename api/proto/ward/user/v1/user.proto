@@ -3,6 +3,7 @@ syntax = "proto3";
 package ward.user.v1;
 
 import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
 import "trans/v1/access.proto";
 
 option go_package = "github.com/luminyra/ward/api/gen/go/ward/user/v1;userv1";
@@ -68,7 +69,67 @@ service UserService {
     };
     option (trans.v1.access) = {public: true};
   }
+
+  // ConfirmEmailChange moves the account to the address whose mailed link
+  // carried the token; see AccountService.ChangeEmail. A token works once
+  // and expires after a day.
+  rpc ConfirmEmailChange(ConfirmEmailChangeRequest) returns (ConfirmEmailChangeResponse) {
+    option (google.api.http) = {
+      post: "/v1/users:confirmEmailChange"
+      body: "*"
+    };
+    option (trans.v1.access) = {public: true};
+  }
+
+  // GetUser lets an app's backend look one of its users up, such as to learn
+  // whether an account was deleted. It takes a secret key.
+  rpc GetUser(GetUserRequest) returns (User) {
+    option (google.api.http) = {get: "/v1/users/{user_id}"};
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
 }
+
+// UserAdminService lets the operator manage an app's users. Every method
+// takes Authorization: Bearer <WARD_ADMIN_TOKEN>.
+service UserAdminService {
+  // ListUsers returns a page of the app's users, oldest first.
+  rpc ListUsers(ListUsersRequest) returns (ListUsersResponse) {
+    option (google.api.http) = {get: "/v1/apps/{app_id}/users"};
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  rpc GetAppUser(GetAppUserRequest) returns (User) {
+    option (google.api.http) = {get: "/v1/apps/{app_id}/users/{user_id}"};
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // DisableUser stops the user signing in and ends their sessions.
+  rpc DisableUser(DisableUserRequest) returns (User) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}/users/{user_id}:disable"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  rpc EnableUser(EnableUserRequest) returns (User) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}/users/{user_id}:enable"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // DeleteUser removes the user and their sessions for good.
+  rpc DeleteUser(DeleteUserRequest) returns (DeleteUserResponse) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}/users/{user_id}:delete"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+}
+
 
 message RegisterRequest {
   string email = 1;
@@ -102,3 +163,62 @@ message ResetPasswordRequest {
 }
 
 message ResetPasswordResponse {}
+
+message User {
+  // The sub claim of the user's access tokens.
+  string user_id = 1;
+  string email = 2;
+  bool email_verified = 3;
+  string display_name = 4;
+  google.protobuf.Timestamp create_time = 5;
+  // A disabled user cannot sign in.
+  bool disabled = 6;
+}
+
+message ConfirmEmailChangeRequest {
+  string token = 1;
+}
+
+message ConfirmEmailChangeResponse {}
+
+message GetUserRequest {
+  string user_id = 1;
+}
+
+message ListUsersRequest {
+  string app_id = 1;
+  // Only the user with this address, compared ignoring case.
+  string email = 2;
+  // At most this many users; 50 when zero, and never more than 200.
+  int32 page_size = 3;
+  // The next_page_token of the previous page.
+  string page_token = 4;
+}
+
+message ListUsersResponse {
+  repeated User users = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+message GetAppUserRequest {
+  string app_id = 1;
+  string user_id = 2;
+}
+
+message DisableUserRequest {
+  string app_id = 1;
+  string user_id = 2;
+}
+
+message EnableUserRequest {
+  string app_id = 1;
+  string user_id = 2;
+}
+
+message DeleteUserRequest {
+  string app_id = 1;
+  string user_id = 2;
+}
+
+message DeleteUserResponse {}

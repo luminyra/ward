@@ -13,6 +13,10 @@ type Repository interface {
 	// Update loads the app, applies fn, and saves the result in one
 	// transaction. It returns ErrNotFound for an unknown ID.
 	Update(ctx context.Context, id uuid.UUID, fn func(a *App) error) error
+	// Delete removes the app with its users, sessions, keys and origins, if
+	// confirm accepts it, all in one transaction. It returns ErrNotFound
+	// for an unknown ID.
+	Delete(ctx context.Context, id uuid.UUID, confirm func(a *App) error) error
 }
 
 // SecretKeyRepository stores secret keys.

@@ -17,8 +17,8 @@ type PasswordReset struct {
 // ResetPassword applies a PasswordReset. It fails with user.ErrInvalidLinkToken for an unknown, used or expired
 // token, or one from another app, and with a validation error for a weak
 // password, which leaves the token usable. Success verifies the address,
-// since the link reached its inbox, ends the user's sessions and mails a
-// notice.
+// since the link reached its inbox, ends the user's sessions, voids their
+// other links and mails a notice.
 //
 // The password is checked and hashed before the transaction, so the slow
 // hash holds no database connection or lock; the transaction then takes
@@ -37,10 +37,11 @@ func (s *Service) ResetPassword(ctx context.Context, r PasswordReset) error {
 		return err
 	}
 	return s.Tx.Tx(ctx, func(ctx context.Context) error {
-		id, err := s.redeem(ctx, r.AppID, r.Token, user.ResetPassword)
+		found, _, err := s.redeem(ctx, r.AppID, r.Token, user.ResetPassword)
 		if err != nil {
 			return err
 		}
+		id := found.ID()
 		var changed *user.User
 		err = s.Users.Update(ctx, id, func(u *user.User) error {
 			if err := u.ChangePassword(hash); err != nil {
@@ -53,7 +54,7 @@ func (s *Service) ResetPassword(ctx context.Context, r PasswordReset) error {
 		if err != nil {
 			return err
 		}
-		if err := s.Sessions.EndAllOfUser(ctx, id, s.Clock.Now()); err != nil {
+		if err := s.revoke(ctx, id, uuid.UUID{}); err != nil {
 			return err
 		}
 		a, err := s.Apps.Get(ctx, r.AppID)

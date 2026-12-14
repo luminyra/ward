@@ -31,8 +31,8 @@ not sign up, you can ignore this email.
 	accounts.AccountExistsMail: parse("Sign-up attempt for {{.AppName}}", `
 Hello,
 
-Someone tried to sign up for {{.AppName}} with this email address, which
-already has an account.
+Someone tried to sign up for {{.AppName}} with this email address, or to
+move another account to it. It already has an account.
 
 If it was you, sign in instead, or reset your password if you forgot it.
 If it was not you, you can ignore this email: your account is unchanged.
@@ -50,10 +50,41 @@ not ask for it, you can ignore this email: your password is unchanged.
 	accounts.PasswordChangedMail: parse("Your {{.AppName}} password was changed", `
 Hello,
 
-The password of your {{.AppName}} account was just reset, and every device
-was signed out.
+The password of your {{.AppName}} account was just changed, and your other
+devices were signed out.
 
-If you did not do this, reset your password again right away.
+If you did not do this, reset your password right away.
+`),
+	accounts.ChangeEmailMail: parse("Confirm your new email address for {{.AppName}}", `
+Hello,
+
+Open this link to move your {{.AppName}} account to this email address:
+
+{{.Link}}
+
+The link works once and expires in {{lifetime .LinkLifetime}}. If you did
+not ask for it, you can ignore this email: nothing changes.
+`),
+	accounts.EmailChangeRequestedMail: parse("Email change requested for {{.AppName}}", `
+Hello,
+
+Someone signed in to your {{.AppName}} account asked to move it to
+{{.NewEmail}}. Nothing changes until that address is confirmed.
+
+If it was not you, change your password right away: that cancels the request.
+`),
+	accounts.EmailChangedMail: parse("Your {{.AppName}} email address was changed", `
+Hello,
+
+Your {{.AppName}} account now signs in with {{.NewEmail}}. This address no
+longer does.
+
+If you did not do this, contact the people who run {{.AppName}} right away.
+`),
+	accounts.AccountDeletedMail: parse("Your {{.AppName}} account was deleted", `
+Hello,
+
+Your {{.AppName}} account was deleted at your request.
 `),
 }
 

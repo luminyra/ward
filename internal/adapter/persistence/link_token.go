@@ -16,10 +16,12 @@ type linkTokenPO struct {
 	UserID    uuid.UUID `db:"user_id"`
 	Purpose   string    `db:"purpose"`
 	ExpiresAt time.Time `db:"expires_at"`
+	NewEmail  string    `db:"new_email"`
 }
 
 func (po linkTokenPO) toDomain() *user.LinkToken {
-	return user.RestoreLinkToken(token.Digest(po.Digest), po.UserID, user.Purpose(po.Purpose), po.ExpiresAt)
+	return user.RestoreLinkToken(token.Digest(po.Digest), po.UserID, user.Purpose(po.Purpose), po.ExpiresAt,
+		user.RestoreEmail(po.NewEmail))
 }
 
 // LinkTokenRepository implements user.LinkTokenRepository.
@@ -41,6 +43,7 @@ func (r *LinkTokenRepository) Replace(ctx context.Context, t *user.LinkToken) er
 		digest := t.Digest()
 		return r.tokens.Insert(ctx, &linkTokenPO{
 			Digest: digest[:], UserID: t.UserID(), Purpose: string(t.Purpose()), ExpiresAt: t.ExpiresAt(),
+			NewEmail: t.NewEmail().String(),
 		})
 	})
 }
@@ -69,6 +72,11 @@ func (r *LinkTokenRepository) Take(ctx context.Context, digest token.Digest, pur
 		return nil, err
 	}
 	return po.toDomain(), nil
+}
+
+func (r *LinkTokenRepository) DeleteAllOfUser(ctx context.Context, userID uuid.UUID) error {
+	_, err := r.tokens.DeleteWhere(ctx, cask.Args{"user_id": userID})
+	return err
 }
 
 // DeleteExpired removes tokens that expired before now.

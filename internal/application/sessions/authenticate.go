@@ -1,0 +1,65 @@
+package sessions
+
+import (
+	"context"
+	"errors"
+	"uuid"
+
+	"github.com/luminyra/ward/internal/domain/session"
+	"github.com/luminyra/ward/internal/domain/user"
+)
+
+// AccessTokenVerifier reads the access tokens that an AccessTokenIssuer
+// signed.
+type AccessTokenVerifier interface {
+	// Verify returns whom the token speaks for, or
+	// session.ErrInvalidAccessToken for one that is not ward's or has
+	// expired.
+	Verify(ctx context.Context, token string) (session.Identity, error)
+}
+
+// Authenticate identifies the user of an access token on ward's own API.
+// Beyond the token itself, it requires the token's session to be open and
+// the account enabled, so that signing out, a password reset or disabling
+// the account takes effect at once. It fails with
+// session.ErrInvalidAccessToken.
+func (s *Service) Authenticate(ctx context.Context, accessToken string) (session.Identity, error) {
+	who, err := s.Verifier.Verify(ctx, accessToken)
+	if err != nil {
+		return session.Identity{}, err
+	}
+	found, err := s.Sessions.Get(ctx, who.SessionID)
+	if errors.Is(err, session.ErrNotFound) {
+		return session.Identity{}, session.ErrInvalidAccessToken
+	}
+	if err != nil {
+		return session.Identity{}, err
+	}
+	if found.UserID() != who.UserID || found.AppID() != who.AppID || !found.Open(s.Clock.Now()) {
+		return session.Identity{}, session.ErrInvalidAccessToken
+	}
+	u, err := s.Users.Get(ctx, who.UserID)
+	if errors.Is(err, user.ErrNotFound) || (err == nil && !u.CanSignIn()) {
+		return session.Identity{}, session.ErrInvalidAccessToken
+	}
+	if err != nil {
+		return session.Identity{}, err
+	}
+	return who, nil
+}
+
+// Open lists the user's open sessions, oldest first.
+func (s *Service) Open(ctx context.Context, who session.Identity) ([]*session.Session, error) {
+	return s.Sessions.OpenOfUser(ctx, who.UserID, s.Clock.Now())
+}
+
+// Revoke signs one of the user's sessions out, or fails with
+// session.ErrNotFound.
+func (s *Service) Revoke(ctx context.Context, who session.Identity, id uuid.UUID) error {
+	return s.Sessions.End(ctx, who.UserID, id, s.Clock.Now())
+}
+
+// RevokeAll signs every device of the user out.
+func (s *Service) RevokeAll(ctx context.Context, who session.Identity) error {
+	return s.Sessions.EndAllOfUser(ctx, who.UserID, uuid.UUID{}, s.Clock.Now())
+}

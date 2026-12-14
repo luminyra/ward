@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"uuid"
+
+	"github.com/luminyra/ward/internal/port/rpc"
 )
 
 type origins func(appID uuid.UUID, origin string) (bool, error)
@@ -54,7 +56,7 @@ func TestCORS(t *testing.T) {
 	}
 	w := serve(http.MethodOptions, site, "", http.MethodPost)
 	if w.Code != http.StatusNoContent || w.Header().Get("Access-Control-Allow-Origin") != site ||
-		w.Header().Get("Access-Control-Allow-Headers") != "Content-Type, X-Ward-App" ||
+		w.Header().Get("Access-Control-Allow-Headers") != "Authorization, Content-Type, X-Ward-App" ||
 		w.Header().Get("Access-Control-Allow-Credentials") != "true" {
 		t.Fatalf("preflight: %d %v", w.Code, w.Header())
 	}
@@ -91,4 +93,30 @@ func TestCORS(t *testing.T) {
 // isProblem reports whether w holds problem details with the reason.
 func isProblem(w *httptest.ResponseRecorder, reason string) bool {
 	return w.Header().Get("Content-Type") == "application/problem+json" && strings.Contains(w.Body.String(), `"`+reason+`"`)
+}
+
+// A browser may carry a user's access token and no other credential.
+func TestCORSCredentials(t *testing.T) {
+	policy := origins(func(uuid.UUID, string) (bool, error) { return true, nil })
+	h := CORS(policy, slog.New(slog.DiscardHandler))(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	for authorization, code := range map[string]int{
+		"Bearer header.claims.signature": http.StatusOK,
+		"bearer header.claims.signature": http.StatusOK,
+		"Bearer sk_secret":               http.StatusForbidden,
+		"Bearer sk_a.b.c":                http.StatusForbidden,
+		"Bearer operator-token":          http.StatusForbidden,
+		"Basic header.claims.signature":  http.StatusForbidden,
+	} {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/me", nil)
+		r.Header.Set("Origin", "https://shop.example.com")
+		r.Header.Set(rpc.AppHeader, uuid.NewV7().String())
+		r.Header.Set("Authorization", authorization)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != code || code == http.StatusForbidden && !isProblem(w, "CREDENTIAL_NOT_ALLOWED") {
+			t.Errorf("%s: got %d %s", authorization, w.Code, w.Body)
+		}
+	}
 }

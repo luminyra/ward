@@ -49,6 +49,18 @@ func (s *store) Update(ctx context.Context, id uuid.UUID, fn func(*app.App) erro
 	return fn(a)
 }
 
+func (s *store) Delete(ctx context.Context, id uuid.UUID, confirm func(*app.App) error) error {
+	a, err := s.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := confirm(a); err != nil {
+		return err
+	}
+	delete(s.apps, id)
+	return nil
+}
+
 type keyStore struct{ *store }
 
 func (s keyStore) Add(_ context.Context, k *app.SecretKey) error {
@@ -118,16 +130,16 @@ func TestManager(t *testing.T) {
 	}
 	forgot("app "+a.ID().String(), "origins")
 
-	got, err = manager.SetEmailLinks(ctx, a.ID(), "https://shop.example.com/verify", "")
+	got, err = manager.SetEmailLinks(ctx, a.ID(), apps.EmailLinks{VerifyEmail: "https://shop.example.com/verify"})
 	if err != nil || got.EmailLinks() != (app.EmailLinks{VerifyEmail: "https://shop.example.com/verify"}) {
 		t.Fatalf("set links: %v", err)
 	}
 	forgot("app " + a.ID().String())
-	if _, err := manager.SetEmailLinks(ctx, a.ID(), "", "ftp://x"); err == nil {
+	if _, err := manager.SetEmailLinks(ctx, a.ID(), apps.EmailLinks{ResetPassword: "ftp://x"}); err == nil {
 		t.Fatal("an invalid link was accepted")
 	}
 	unknown := uuid.NewV7()
-	if _, err := manager.SetEmailLinks(ctx, unknown, "", ""); !errors.Is(err, app.ErrNotFound) {
+	if _, err := manager.SetEmailLinks(ctx, unknown, apps.EmailLinks{}); !errors.Is(err, app.ErrNotFound) {
 		t.Fatal("links were set on an unknown app")
 	}
 	c.forgot()
@@ -177,3 +189,64 @@ func TestManager(t *testing.T) {
 }
 
 func second[T any](_ T, err error) error { return err }
+
+// reads answers the secret keys of an app from the store.
+type reads struct {
+	apps.ReadModel
+	*store
+	err error
+}
+
+func (r reads) SecretKeysOfApp(_ context.Context, appID uuid.UUID) ([]*app.SecretKey, error) {
+	var keys []*app.SecretKey
+	for _, k := range r.keys {
+		if k.AppID() == appID {
+			keys = append(keys, k)
+		}
+	}
+	return keys, r.err
+}
+
+func TestRenameAndDelete(t *testing.T) {
+	s := newStore()
+	ctx := t.Context()
+	c := &cache{}
+	manager := &apps.Manager{Apps: s, Keys: keyStore{s}, Reads: reads{store: s}, Cache: c, Clock: clock.Fixed(now)}
+	a, _ := manager.Create(ctx, "Shop")
+	created, err := manager.CreateSecretKey(ctx, a.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.forgot()
+
+	if got, err := manager.Rename(ctx, a.ID(), " Store "); err != nil || got.Name() != "Store" {
+		t.Fatalf("rename: %v", err)
+	}
+	if !slices.Equal(c.forgot(), []string{"app " + a.ID().String()}) {
+		t.Fatal("the renamed app stayed cached")
+	}
+	if _, err := manager.Rename(ctx, a.ID(), " "); err == nil {
+		t.Fatal("an app lost its name")
+	}
+	c.forgot()
+
+	if err := manager.Delete(ctx, a.ID(), "Shop"); err == nil || s.apps[a.ID()] == nil {
+		t.Fatal("an app was deleted under another name")
+	}
+	c.forgot()
+	if err := manager.Delete(ctx, a.ID(), "Store"); err != nil || s.apps[a.ID()] != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	digest := created.Key.Digest()
+	if got := c.forgot(); !slices.Equal(got, []string{"app " + a.ID().String(), "origins", "key " + string(digest[:])}) {
+		t.Fatalf("forgot %q", got)
+	}
+	if err := manager.Delete(ctx, a.ID(), "Store"); !errors.Is(err, app.ErrNotFound) {
+		t.Fatalf("deleting twice: %v", err)
+	}
+	broken := errors.New("database down")
+	manager.Reads = reads{store: s, err: broken}
+	if err := manager.Delete(ctx, a.ID(), "Store"); !errors.Is(err, broken) {
+		t.Fatalf("got %v", err)
+	}
+}

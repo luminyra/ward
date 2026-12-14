@@ -16,6 +16,7 @@ type Link string
 type EmailLinks struct {
 	VerifyEmail   Link
 	ResetPassword Link
+	ChangeEmail   Link
 }
 
 const maxLinkLength = 2000

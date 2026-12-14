@@ -65,7 +65,7 @@ func TestSessionRepository(t *testing.T) {
 	if err := repo.Add(ctx, open); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.EndAllOfUser(ctx, ada.ID(), now); err != nil {
+	if err := repo.EndAllOfUser(ctx, ada.ID(), uuid.UUID{}, now); err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.UpdateByToken(ctx, token.Hash(openToken), func(_ context.Context, found *session.Session, presented session.Presented) error {

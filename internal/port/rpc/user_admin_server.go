@@ -1,0 +1,105 @@
+package rpc
+
+import (
+	"context"
+	"uuid"
+
+	"github.com/luminyra/veto"
+	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
+	"github.com/luminyra/ward/internal/application/accounts"
+	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/user"
+)
+
+// UserAdmin are the operator's use cases on users; see accounts.Operator.
+type UserAdmin interface {
+	List(ctx context.Context, q accounts.UserQuery) ([]*user.User, uuid.UUID, error)
+	Get(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
+	Disable(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
+	Enable(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
+	Delete(ctx context.Context, appID, userID uuid.UUID) error
+}
+
+// UserAdminServer implements UserAdminService, the operator's management of
+// users. Malformed IDs are reported as unknown apps and users.
+type UserAdminServer struct {
+	userv1.UnimplementedUserAdminServiceServer
+	users UserAdmin
+}
+
+// NewUserAdminServer serves UserAdminService with the operator's use cases.
+func NewUserAdminServer(users UserAdmin) *UserAdminServer {
+	return &UserAdminServer{users: users}
+}
+
+func (s *UserAdminServer) ListUsers(ctx context.Context, req *userv1.ListUsersRequest) (*userv1.ListUsersResponse, error) {
+	appID, err := app.ParseID(req.GetAppId())
+	if err != nil {
+		return nil, err
+	}
+	q := accounts.UserQuery{AppID: appID, Email: req.GetEmail(), Size: int(req.GetPageSize())}
+	if t := req.GetPageToken(); t != "" {
+		if q.After, err = uuid.Parse(t); err != nil {
+			return nil, veto.Field("page_token", t, func(string) error {
+				return veto.Fail("INVALID", "must be a next_page_token from an earlier call")
+			})
+		}
+	}
+	users, next, err := s.users.List(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	resp := &userv1.ListUsersResponse{Users: make([]*userv1.User, len(users))}
+	for i, u := range users {
+		resp.Users[i] = userToProto(u)
+	}
+	if next != (uuid.UUID{}) {
+		resp.NextPageToken = next.String()
+	}
+	return resp, nil
+}
+
+func (s *UserAdminServer) GetAppUser(ctx context.Context, req *userv1.GetAppUserRequest) (*userv1.User, error) {
+	return oneUser(ctx, req.GetAppId(), req.GetUserId(), s.users.Get)
+}
+
+func (s *UserAdminServer) DisableUser(ctx context.Context, req *userv1.DisableUserRequest) (*userv1.User, error) {
+	return oneUser(ctx, req.GetAppId(), req.GetUserId(), s.users.Disable)
+}
+
+func (s *UserAdminServer) EnableUser(ctx context.Context, req *userv1.EnableUserRequest) (*userv1.User, error) {
+	return oneUser(ctx, req.GetAppId(), req.GetUserId(), s.users.Enable)
+}
+
+func (s *UserAdminServer) DeleteUser(ctx context.Context, req *userv1.DeleteUserRequest) (*userv1.DeleteUserResponse, error) {
+	appID, userID, err := userIDs(req.GetAppId(), req.GetUserId())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.users.Delete(ctx, appID, userID); err != nil {
+		return nil, err
+	}
+	return &userv1.DeleteUserResponse{}, nil
+}
+
+// oneUser answers a method that acts on one user with the user it returns.
+func oneUser(ctx context.Context, rawApp, rawUser string,
+	act func(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)) (*userv1.User, error) {
+	appID, userID, err := userIDs(rawApp, rawUser)
+	if err != nil {
+		return nil, err
+	}
+	u, err := act(ctx, appID, userID)
+	if err != nil {
+		return nil, err
+	}
+	return userToProto(u), nil
+}
+
+func userIDs(rawApp, rawUser string) (appID, userID uuid.UUID, err error) {
+	if appID, err = app.ParseID(rawApp); err != nil {
+		return appID, userID, err
+	}
+	userID, err = user.ParseID(rawUser)
+	return appID, userID, err
+}
