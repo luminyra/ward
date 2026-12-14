@@ -1,4 +1,4 @@
-<img align="right" src="https://images.luminyra.dev/luminyra/github/ward/logo.webp" alt="A brass lock cylinder with a grooved keyway and a matching teal-inlaid key." width="96" height="96">
+<img align="right" src="https://images.luminyra.dev/luminyra/github/ward/logo-v4.webp" alt="A padlock." width="96" height="96">
 
 # ward
 
@@ -28,7 +28,7 @@ An app builds its own screens and calls ward over gRPC or HTTP/JSON, from the br
 - **No account enumeration.** Sign-up, verification resends and reset requests answer the same way, after the same time, whether or not an address is registered. The owner of an address gets an email instead.
 - **Mail only for changes that happened.** Emails are written in the same transaction as the change that needs them, and delivered over SMTP, with retries, after it commits.
 
-<p align="center"><img src="https://images.luminyra.dev/luminyra/github/ward/cover.webp" alt="A brass lock cylinder and its matching teal-inlaid key rest on a walnut tray." width="640"></p>
+<p align="center"><img src="https://images.luminyra.dev/luminyra/github/ward/cover-v4.webp" alt="An open padlock rests above two identity cards." width="640"></p>
 
 ## Contents
 
@@ -80,7 +80,7 @@ The login response carries the access token in its body and the refresh token in
 
 ## How it works
 
-<p align="center"><a href="https://images.luminyra.dev/luminyra/github/ward/demo-v2.webp"><img src="https://images.luminyra.dev/luminyra/github/ward/demo-v2.webp" alt="A user signs in with an email and password. The access token names the app as its audience. The app’s API verifies the token." width="760"></a></p>
+<p align="center"><a href="https://images.luminyra.dev/luminyra/github/ward/demo-v4.webp"><img src="https://images.luminyra.dev/luminyra/github/ward/demo-v4.webp" alt="After sign-in, ward issues an access token for the notes app. The notes API accepts it and the photos API rejects the audience." width="760"></a></p>
 
 The **operator** holds the `admin_token` and manages apps and their users through the admin API. An **app** has:
 
