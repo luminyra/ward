@@ -133,6 +133,9 @@ func (o *Operator) History(ctx context.Context, appID, userID, before uuid.UUID,
 	return activity.List(ctx, o.Events, userID, before, size)
 }
 
+// record stores what the operator did to the user. It carries no address or
+// User-Agent: they would be the operator's, and the user reads these events.
 func (o *Operator) record(ctx context.Context, userID uuid.UUID, kind activity.Kind) error {
+	ctx = activity.WithClient(ctx, activity.Client{})
 	return o.Events.Add(ctx, activity.NewEvent(ctx, userID, kind, o.Clock.Now()))
 }

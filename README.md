@@ -146,9 +146,9 @@ Unlike your API, which verifies a token on its own, ward also checks that the to
 
 A wrong password on any of these counts against the same per-account limit as a failed sign-in.
 
-**Security events.** `GET /v1/me/events` lists what happened to the account, newest first, with the time, address and User-Agent: `registered`, `email_verified`, `signed_in`, `sign_in_failed`, `signed_out`, `token_reused`, `password_rejected`, `password_changed`, `password_reset`, `email_change_requested`, `email_changed`, `session_revoked`, `sessions_revoked`, `disabled` and `enabled`. The operator reads the same list at `GET /v1/apps/{app_id}/users/{user_id}/events`. Events are kept for `events.retention`, 90 days by default, and go with the account.
+**Security events.** `GET /v1/me/events` lists what happened to the account, newest first, with the time, address and User-Agent: `registered`, `email_verified`, `signed_in`, `sign_in_failed`, `signed_out`, `token_reused`, `password_rejected`, `password_changed`, `password_reset`, `email_change_requested`, `email_changed`, `session_revoked`, `sessions_revoked`, `disabled` and `enabled`. The last two are the operator's doing and carry no address or User-Agent. The operator reads the same list at `GET /v1/apps/{app_id}/users/{user_id}/events`. Events are kept for `events.retention`, 90 days by default, and go with the account.
 
-The address and User-Agent are what was reported, and are not proof of anything. For a backend they come from `X-Ward-Client-IP` and `X-Ward-Client-User-Agent`; send both.
+The address and User-Agent are what was reported, and are not proof of anything. For a backend that calls with its secret key they come from `X-Ward-Client-IP` and `X-Ward-Client-User-Agent`; send both. A backend that calls `/v1/me` with a user's access token is recorded as itself: ward ignores those headers there.
 
 ward sends your app no notice when a user is deleted or changes their address. Key your own data by the user ID, which never changes, and read the current state with `GET /v1/users/{user_id}` when you need it.
 

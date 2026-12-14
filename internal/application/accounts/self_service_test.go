@@ -518,8 +518,15 @@ func TestAccountHistory(t *testing.T) {
 	if !slices.Equal(w.happened(), want) {
 		t.Fatalf("recorded %v, want %v", w.happened(), want)
 	}
+	// The user reads these, so the operator's own carry nothing of the
+	// operator's request.
+	client := activity.ClientFrom(ctx)
 	for _, e := range w.events {
-		if e.UserID != ada.ID() || e.Client.IP != "203.0.113.7" || !e.At.Equal(now) {
+		want := client
+		if e.Kind == activity.Disabled || e.Kind == activity.Enabled {
+			want = activity.Client{}
+		}
+		if e.UserID != ada.ID() || e.Client != want || !e.At.Equal(now) {
 			t.Fatalf("event %+v", e)
 		}
 	}
