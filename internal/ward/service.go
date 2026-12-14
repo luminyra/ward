@@ -90,9 +90,14 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	messages, err := rpc.Translations()
+	if err != nil {
+		return nil, err
+	}
 	server := rest.NewServer(rest.ServerOptions{
-		GRPCAddr: cfg.GRPC.Addr, HTTPAddr: cfg.HTTP.Addr, Logger: logger,
-		Middleware: rpc.Middleware(rpc.NewAuth(directory, users, cfg.AdminToken), c.Need[limits]().client, logger),
+		Translator: messages,
+		GRPCAddr:   cfg.GRPC.Addr, HTTPAddr: cfg.HTTP.Addr, Logger: logger,
+		Middleware: rpc.Middleware(rpc.NewAuth(directory, users, cfg.AdminToken), c.Need[limits]().client, logger, messages),
 		// The cross-origin policy is the apps' own, enforced by cors.
 		Gateway: rest.Options{
 			ForwardHeaders:   []string{rpc.AppHeader, rpc.ClientIPHeader, rpc.ClientUserAgentHeader, rpc.UserAgentHeader},

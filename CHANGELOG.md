@@ -8,6 +8,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Languages: errors, validation messages and ward's emails come in English or Simplified Chinese, as the request's `Accept-Language` header or `accept-language` metadata asks. An app's own email templates are sent as written.
 - Webhooks: `AppService.SetWebhook` sets where ward posts `user.created`, `user.updated` and `user.deleted`, signed as Standard Webhooks describes and retried for about three days. Apps have a `webhook_url`.
 - `UserAdminService.CreateUser` creates a user, without mail, optionally with an Argon2id or bcrypt password hash from another system, which ward replaces at the first sign-in. It refuses a taken address with `EMAIL_TAKEN`.
 - The `created` security event, for accounts the operator creates.

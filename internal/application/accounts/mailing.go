@@ -39,6 +39,21 @@ const (
 	AccountDeletedMail Template = "account_deleted"
 )
 
+// languageKey is the context key of WithLanguage.
+type languageKey struct{}
+
+// WithLanguage returns a context whose mail is written in the language, a
+// BCP 47 tag such as zh-CN.
+func WithLanguage(ctx context.Context, language string) context.Context {
+	return context.WithValue(ctx, languageKey{}, language)
+}
+
+// LanguageFrom returns the language of WithLanguage, or "".
+func LanguageFrom(ctx context.Context) string {
+	language, _ := ctx.Value(languageKey{}).(string)
+	return language
+}
+
 // Mail is one email to one user.
 type Mail struct {
 	// AppID is the app the mail is from, whose template it may use.

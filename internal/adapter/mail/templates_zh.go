@@ -1,0 +1,65 @@
+package mail
+
+import (
+	"github.com/luminyra/ward/internal/application/accounts"
+	"github.com/luminyra/ward/internal/domain/app"
+)
+
+// translated are ward's emails in other languages than English, by the tags
+// of the bundle of rpc.Translations.
+var translated = map[string]map[accounts.Template]app.MailTemplate{
+	"zh-CN": {
+		accounts.VerifyEmailMail: {Subject: "请确认你在 {{.AppName}} 的邮箱地址", Text: `你好，
+
+请打开下面的链接，确认你在 {{.AppName}} 的邮箱地址：
+
+{{.Link}}
+
+链接只能使用一次，{{.LinkHours}} 小时后失效。如果你没有注册过，请忽略这封邮件。
+`},
+		accounts.AccountExistsMail: {Subject: "有人尝试注册 {{.AppName}}", Text: `你好，
+
+有人尝试用这个邮箱地址注册 {{.AppName}}，或把另一个账号改到这个邮箱。该邮箱已经有账号了。
+
+如果是你本人，请直接登录；忘记密码可以重置。如果不是你，请忽略这封邮件，你的账号没有任何变化。
+`},
+		accounts.ResetPasswordMail: {Subject: "重置你的 {{.AppName}} 密码", Text: `你好，
+
+请打开下面的链接，为 {{.AppName}} 设置新密码：
+
+{{.Link}}
+
+链接只能使用一次，{{.LinkHours}} 小时后失效。如果不是你发起的，请忽略这封邮件，你的密码没有变化。
+`},
+		accounts.PasswordChangedMail: {Subject: "你的 {{.AppName}} 密码已修改", Text: `你好，
+
+你的 {{.AppName}} 账号密码刚刚被修改，其他设备已退出登录。
+
+如果不是你本人操作，请立即重置密码。
+`},
+		accounts.ChangeEmailMail: {Subject: "请确认你在 {{.AppName}} 的新邮箱地址", Text: `你好，
+
+请打开下面的链接，把你的 {{.AppName}} 账号换到这个邮箱地址：
+
+{{.Link}}
+
+链接只能使用一次，{{.LinkHours}} 小时后失效。如果不是你发起的，请忽略这封邮件，什么都不会改变。
+`},
+		accounts.EmailChangeRequestedMail: {Subject: "{{.AppName}} 收到了更换邮箱的请求", Text: `你好，
+
+有人登录了你的 {{.AppName}} 账号，请求把邮箱换成 {{.NewEmail}}。新邮箱确认之前不会有任何变化。
+
+如果不是你本人操作，请立即修改密码，这会取消该请求。
+`},
+		accounts.EmailChangedMail: {Subject: "你的 {{.AppName}} 邮箱地址已更换", Text: `你好，
+
+你的 {{.AppName}} 账号现在使用 {{.NewEmail}} 登录，本邮箱不再可用于登录。
+
+如果不是你本人操作，请立即联系 {{.AppName}} 的运营方。
+`},
+		accounts.AccountDeletedMail: {Subject: "你的 {{.AppName}} 账号已删除", Text: `你好，
+
+按照你的请求，你的 {{.AppName}} 账号已删除。
+`},
+	},
+}

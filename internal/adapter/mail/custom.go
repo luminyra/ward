@@ -53,9 +53,10 @@ func (Layouts) Check(t app.MailTemplate) error {
 	for _, name := range names {
 		clear[name] = ""
 	}
-	onlyKnown := veto.NewRule("UNKNOWN_PLACEHOLDER", "may hold no other {{ than "+strings.Join(names, ", "), func(s string) bool {
-		return !strings.Contains(replacer(clear).Replace(s), "{{")
-	})
+	onlyKnown := veto.NewRuleParams("UNKNOWN_PLACEHOLDER", "may hold no other {{ than "+strings.Join(names, ", "),
+		map[string]any{"placeholders": names}, func(s string) bool {
+			return !strings.Contains(replacer(clear).Replace(s), "{{")
+		})
 	text := []veto.Rule[string]{veto.Required[string], veto.MaxRunes(maxText), onlyKnown}
 	if sample.Link != "" {
 		text = append(text, veto.NewRule("MISSING_LINK", "must include {{.Link}}", func(s string) bool {

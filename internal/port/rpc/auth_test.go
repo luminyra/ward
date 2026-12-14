@@ -10,6 +10,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/glot"
 	"github.com/luminyra/trans/rpc"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
@@ -76,6 +77,14 @@ func (authenticator) Authenticate(_ context.Context, token string) (session.Iden
 
 func testAuth(token string) *Auth { return NewAuth(directory{}, authenticator{}, token) }
 
+func translations() *glot.Bundle {
+	messages, err := Translations()
+	if err != nil {
+		panic(err)
+	}
+	return messages
+}
+
 // code reads the gRPC code a client would see.
 func code(err error) codes.Code { return status.Code(rpc.Public(err)) }
 
@@ -83,7 +92,7 @@ func code(err error) codes.Code { return status.Code(rpc.Public(err)) }
 // with the metadata md reaches it.
 func chain(ctx context.Context, a *Auth, clients Limiter, method string, md metadata.MD, req any, handler grpc.UnaryHandler) (any, error) {
 	info := &grpc.UnaryServerInfo{FullMethod: method}
-	for _, m := range slices.Backward(Middleware(a, clients, slog.New(slog.DiscardHandler))) {
+	for _, m := range slices.Backward(Middleware(a, clients, slog.New(slog.DiscardHandler), translations())) {
 		next := handler
 		handler = func(ctx context.Context, req any) (any, error) { return m.Unary(ctx, req, info, next) }
 	}

@@ -49,7 +49,7 @@ const MaxSessionsLimit = 1000
 // the fields as requests do.
 func (p LoginPolicy) Validate() error {
 	seen := map[Platform]bool{}
-	unique := veto.NewRule("DUPLICATE", "has another rule", func(platform Platform) bool {
+	unique := veto.NewRule("DUPLICATE_PLATFORM", "has another rule", func(platform Platform) bool {
 		duplicate := seen[platform]
 		seen[platform] = true
 		return !duplicate

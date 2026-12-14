@@ -42,12 +42,12 @@ func (o *Outbox) Send(ctx context.Context, m accounts.Mail) error {
 	})
 }
 
-// message renders m with the app's template, or with ward's when the app has
-// none.
+// message renders m with the app's template, or, when the app has none, with
+// ward's in the language of ctx.
 func (o *Outbox) message(ctx context.Context, m accounts.Mail) (dove.Message, error) {
 	template, err := o.templates.Get(ctx, m.AppID, string(m.Template))
 	if errors.Is(err, app.ErrNoMailTemplate) {
-		builtin, ok := builtins[m.Template]
+		builtin, ok := builtinFor(accounts.LanguageFrom(ctx), m.Template)
 		if !ok {
 			return dove.Message{}, fmt.Errorf("mail: unknown template %q", m.Template)
 		}

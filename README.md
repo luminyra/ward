@@ -16,6 +16,7 @@ ward is an API, not a login page. Each app builds its own sign-up and sign-in sc
 - **A record of what happened.** Sign-ins, failed ones, password changes and more are kept for each user, with the address and User-Agent.
 - **Webhooks.** Your backend is told, with a signed request, when a user is created, changed or deleted, and when a session ends, for whatever reason.
 - **Users you already have.** The operator creates accounts with their Argon2id or bcrypt password hashes, so nobody has to reset anything.
+- **In the reader's language.** Errors and emails come in English or Simplified Chinese, as the request's `Accept-Language` asks.
 - **Emails in your words.** Each app can reword any of ward's emails, in any language.
 - **No account enumeration.** Sign-up, verification resends and reset requests answer the same way, after the same time, whether or not an address is registered. The owner of an address gets an email instead.
 - **Mail only for changes that happened.** Emails are written in the same transaction as the change that needs them, and delivered over SMTP, with retries, after it commits.
@@ -25,7 +26,7 @@ ward is an API, not a login page. Each app builds its own sign-up and sign-in sc
 ## Contents
 
 - [When to use it](#when-to-use-it) · [Quick start](#quick-start) · [How it works](#how-it-works)
-- [Calling ward from a browser](#calling-ward-from-a-browser) · [Calling ward from a backend](#calling-ward-from-a-backend) · [Devices and push](#devices-and-push) · [Signed-in users](#signed-in-users) · [Verifying access tokens](#verifying-access-tokens) · [Hearing of changes](#hearing-of-changes) · [Managing users and apps](#managing-users-and-apps) · [Wording the emails](#wording-the-emails)
+- [Calling ward from a browser](#calling-ward-from-a-browser) · [Calling ward from a backend](#calling-ward-from-a-backend) · [Devices and push](#devices-and-push) · [Signed-in users](#signed-in-users) · [Verifying access tokens](#verifying-access-tokens) · [Hearing of changes](#hearing-of-changes) · [Managing users and apps](#managing-users-and-apps) · [Wording the emails](#wording-the-emails) · [Languages](#languages)
 - [API](#api) · [Configuration](#configuration) · [Operating ward](#operating-ward) · [Development](#development)
 
 ## When to use it
@@ -358,7 +359,7 @@ A failed sign-in always takes at least 250 ms, so that its timing tells nothing.
 
 ### Wording the emails
 
-ward's emails are in English. An app can replace the subject and text of any of them, in any language:
+ward writes its emails in English and in Simplified Chinese, in the [language of the request](#languages) that causes them. An app can replace the subject and text of any of them, in any language:
 
 ```sh
 curl -s "${admin[@]}" "$base/v1/apps/${app}/mailTemplates"
@@ -378,7 +379,13 @@ A subject, of at most 200 characters, and a text, of at most 10,000, are plain t
 | `{{.LinkHours}}` | For how many hours that link works, in the same three |
 | `{{.NewEmail}}` | The requested or new address, in `email_change_requested` and `email_changed` |
 
-A template that holds any other `{{` is refused when it is set.
+A template that holds any other `{{` is refused when it is set. A replaced email is sent as written, whatever the language of the request, and the list shows ward's own wording in English.
+
+### Languages
+
+ward answers in the language of the request's `Accept-Language` header, or, over gRPC, of its `accept-language` metadata: error messages, validation messages and emails. It speaks English, the default, and Simplified Chinese (`zh-CN`); Traditional Chinese readers get English. Only the messages change: the `code`, `reason` and `field` of an error stay the same, so programs should read those.
+
+A backend that calls ward for a user should pass on the user's `Accept-Language`, or their emails arrive in English.
 
 ## API
 

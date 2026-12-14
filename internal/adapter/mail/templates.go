@@ -11,7 +11,17 @@ import (
 	"github.com/luminyra/ward/internal/domain/app"
 )
 
-// builtins are ward's emails, written as an app writes its own.
+// builtinFor returns ward's email of the name in the language, or in English
+// when ward has not written it in that language.
+func builtinFor(language string, name accounts.Template) (app.MailTemplate, bool) {
+	if t, ok := translated[language][name]; ok {
+		return t, true
+	}
+	t, ok := builtins[name]
+	return t, ok
+}
+
+// builtins are ward's emails in English, written as an app writes its own.
 var builtins = map[accounts.Template]app.MailTemplate{
 	accounts.VerifyEmailMail: {Subject: "Confirm your email address for {{.AppName}}", Text: `Hello,
 

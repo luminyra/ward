@@ -11,6 +11,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/errs"
+	"github.com/luminyra/glot"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/sl"
 	"github.com/luminyra/trans/rpc/mw"
@@ -128,14 +129,15 @@ func NewAuth(apps Directory, users Authenticator, adminToken string) *Auth {
 // Middleware returns ward's RPC middleware in the order the server must
 // run it: identify the caller, on public methods too, which need the
 // caller's app and address; log the call, with the caller known; check
-// access; limit the client; and turn domain errors into ward's public ones,
+// access; limit the client; note the language of the call; and turn domain errors into ward's public ones,
 // so the servers return them as they are.
-func Middleware(auth *Auth, clients Limiter, logger *slog.Logger) []mw.Server {
+func Middleware(auth *Auth, clients Limiter, logger *slog.Logger, messages *glot.Bundle) []mw.Server {
 	return []mw.Server{
 		mw.Identify(auth.identify),
 		mw.Log(logger, mw.LogConfig{}),
 		mw.Authorize(auth.authorize),
 		ClientLimit(clients),
+		Language(messages),
 		mw.MapErrors(toPublic),
 	}
 }

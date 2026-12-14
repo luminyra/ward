@@ -12,6 +12,7 @@ require (
 	github.com/luminyra/dove/outbox v0.2.0
 	github.com/luminyra/dove/smtp v0.1.0
 	github.com/luminyra/errs v0.2.0
+	github.com/luminyra/glot v0.0.0
 	github.com/luminyra/ioc v0.2.0
 	github.com/luminyra/memo v0.2.0
 	github.com/luminyra/obs/otelcask v0.1.0
@@ -74,3 +75,6 @@ require (
 )
 
 tool github.com/luminyra/cask/caskvet/cmd/caskvet
+
+// glot is not released yet.
+replace github.com/luminyra/glot v0.0.0 => ../glot
