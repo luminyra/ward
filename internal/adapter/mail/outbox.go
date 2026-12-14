@@ -3,7 +3,7 @@ package mail
 import (
 	"context"
 	"errors"
-	"log/slog"
+	"fmt"
 
 	"github.com/luminyra/cask"
 	"github.com/luminyra/dove"
@@ -21,15 +21,14 @@ type Outbox struct {
 	db        *cask.DB
 	publisher dove.Publisher
 	templates app.MailTemplateRepository
-	logger    *slog.Logger
 }
 
 // NewOutbox stages mail with publisher, which must stage in the
 // transaction of the publishing context, as the outbox's TxPublisher does
 // with db.TxOf. An app's own template for an email, from templates, is used
 // in place of ward's.
-func NewOutbox(db *cask.DB, publisher dove.Publisher, templates app.MailTemplateRepository, logger *slog.Logger) *Outbox {
-	return &Outbox{db: db, publisher: publisher, templates: templates, logger: logger}
+func NewOutbox(db *cask.DB, publisher dove.Publisher, templates app.MailTemplateRepository) *Outbox {
+	return &Outbox{db: db, publisher: publisher, templates: templates}
 }
 
 // Send stages m in the context's transaction, or in one of its own.
@@ -44,36 +43,18 @@ func (o *Outbox) Send(ctx context.Context, m accounts.Mail) error {
 }
 
 // message renders m with the app's template, or with ward's when the app has
-// none. A template of the app's that no longer works, say after an upgrade,
-// is logged and ward's sent instead, so that no one is locked out by it.
+// none.
 func (o *Outbox) message(ctx context.Context, m accounts.Mail) (dove.Message, error) {
-	custom, err := o.templates.Get(ctx, m.AppID, string(m.Template))
-	switch {
-	case err == nil:
-		msg, err := renderCustom(custom, m)
-		if err == nil {
-			return msg, nil
+	template, err := o.templates.Get(ctx, m.AppID, string(m.Template))
+	if errors.Is(err, app.ErrNoMailTemplate) {
+		builtin, ok := builtins[m.Template]
+		if !ok {
+			return dove.Message{}, fmt.Errorf("mail: unknown template %q", m.Template)
 		}
-		o.logger.WarnContext(ctx, "app's mail template failed; ward's is sent",
-			slog.String("app.id", m.AppID.String()), slog.String("template", custom.Name), slog.Any("error", err))
-	case !errors.Is(err, app.ErrNoMailTemplate):
-		return dove.Message{}, err
+		template, err = builtin, nil
 	}
-	rendered, err := render(m)
 	if err != nil {
 		return dove.Message{}, err
 	}
-	return smtp.Message(Topic, rendered)
-}
-
-func renderCustom(t app.MailTemplate, m accounts.Mail) (dove.Message, error) {
-	l, err := compile(t)
-	if err != nil {
-		return dove.Message{}, err
-	}
-	rendered, err := l.render(m)
-	if err != nil {
-		return dove.Message{}, err
-	}
-	return smtp.Message(Topic, rendered)
+	return smtp.Message(Topic, render(template, m))
 }

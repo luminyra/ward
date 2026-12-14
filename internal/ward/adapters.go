@@ -34,7 +34,7 @@ func registerAdapters(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (*mail.Outbox, error) {
 		db, box := c.Need[*cask.DB](), c.Need[*outbox.Outbox]()
 		publisher := oteldove.Publisher(c.Need[*telemetry.Instruments](), box.TxPublisher(db.TxOf))
-		return mail.NewOutbox(db, publisher, c.Need[*persistence.MailTemplateRepository](), c.Need[*slog.Logger]()), nil
+		return mail.NewOutbox(db, publisher, c.Need[*persistence.MailTemplateRepository]()), nil
 	})
 	c.Provide(func(c *ioc.Container) (*seal.KeyRing, error) {
 		return seal.ParseKeyRing([]byte(c.Need[Config]().Tokens.SigningKeys))

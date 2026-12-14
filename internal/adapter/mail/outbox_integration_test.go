@@ -29,7 +29,7 @@ func TestOutboxDeliversCommittedMail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mailer := mail.NewOutbox(db, box.TxPublisher(db.TxOf), persistence.NewMailTemplateRepository(db), slog.New(slog.DiscardHandler))
+	mailer := mail.NewOutbox(db, box.TxPublisher(db.TxOf), persistence.NewMailTemplateRepository(db))
 	ctx := t.Context()
 	welcome := accounts.Mail{Template: accounts.VerifyEmailMail, To: "ada@example.test", AppName: "Shop", Link: "https://shop.example.test/v?token=t"}
 

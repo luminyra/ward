@@ -220,17 +220,17 @@ curl -s "${admin[@]}" -d '{"subject":"欢迎加入 {{.AppName}}","text":"请打�
 
 The list gives each email as the app sends it now, with `custom` set on the replaced ones, so ward's own wording is there to start from. `:reset` returns to it. The emails are `verify_email`, `account_exists`, `reset_password`, `password_changed`, `change_email`, `email_change_requested`, `email_changed` and `account_deleted`.
 
-Templates are plain text in Go's [`text/template`](https://pkg.go.dev/text/template) syntax, with these values:
+A subject, of at most 200 characters, and a text, of at most 10,000, are plain text with these placeholders:
 
-| Value | Meaning |
+| Placeholder | Stands for |
 |---|---|
 | `{{.AppName}}` | The app's name |
 | `{{.To}}` | The address the email goes to |
-| `{{.Link}}` | The link to open, in `verify_email`, `reset_password` and `change_email`, which must include it |
-| `{{.LinkLifetime}}`, `{{lifetime .LinkLifetime}}` | How long the link works: as a duration, or in English words such as `24 hours` |
+| `{{.Link}}` | The link to open, in `verify_email`, `reset_password` and `change_email`, whose text must include it |
+| `{{.LinkHours}}` | For how many hours that link works, in the same three |
 | `{{.NewEmail}}` | The requested or new address, in `email_change_requested` and `email_changed` |
 
-Besides these values a template may use `if`, `with`, the comparisons, `and`, `or`, `not`, `len` and `lifetime`; loops, variables, other templates and functions such as `printf` are not allowed. A template that breaks this, or cannot be rendered, is refused when it is set. A subject may have 200 characters and a text 10,000. Should a stored template fail later, say after an upgrade, ward sends its own email instead and logs a warning.
+A template that holds any other `{{` is refused when it is set.
 
 ## API
 
@@ -283,7 +283,7 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 401 | `INVALID_REFRESH_TOKEN` | The refresh token is unknown, used, expired, or its session ended. |
 | 401 | `INVALID_ACCESS_TOKEN` | The access token is not ward's or has expired, its session ended, or the account may not be used. |
 | 401 | `INVALID_CREDENTIALS` | A method needs a credential that is missing, or the bearer token is not a valid secret key or admin token. |
-| 403 | | The caller may not use the method, or a browser origin is not allowed. |
+| 403 | `ORIGIN_NOT_ALLOWED`, `CREDENTIAL_NOT_ALLOWED`, or none | A browser's origin is not one of the app's, it sent a credential that is not a user's access token, or the caller may not use the method. |
 | 404 | `APP_NOT_FOUND`, `SECRET_KEY_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND`, `MAIL_TEMPLATE_NOT_FOUND` | The request names something that does not exist, or is not the caller's. |
 | 429 | `RATE_LIMITED` | Too many requests. Try again later. |
 

@@ -5,7 +5,6 @@ package mail_test
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +18,7 @@ import (
 	"github.com/luminyra/ward/internal/domain/app"
 )
 
-// An app's template replaces ward's, and ward's is sent when it fails.
+// An app's template replaces ward's for that email alone.
 func TestOutboxUsesTheAppsTemplate(t *testing.T) {
 	db := dbtest.DB(t)
 	ctx := t.Context()
@@ -28,9 +27,8 @@ func TestOutboxUsesTheAppsTemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 	templates := persistence.NewMailTemplateRepository(db)
-	logs := &syncBuffer{}
 	published := &captured{}
-	mailer := mail.NewOutbox(db, published, templates, slog.New(slog.NewTextHandler(logs, nil)))
+	mailer := mail.NewOutbox(db, published, templates)
 	send := func(template accounts.Template) string {
 		t.Helper()
 		err := mailer.Send(ctx, accounts.Mail{AppID: shop.ID(), Template: template, To: "ada@example.test", AppName: "Shop"})
@@ -51,25 +49,15 @@ func TestOutboxUsesTheAppsTemplate(t *testing.T) {
 		}
 	}
 	put("old", "old text")
-	put("{{.AppName}} changed", "custom text for {{.AppName}}")
-	if got := send(accounts.PasswordChangedMail); !strings.Contains(got, "custom text for Shop") || !strings.Contains(got, "Shop changed") {
+	put("{{.AppName}} changed", "custom text for {{.AppName}}, {{.To}}")
+	if got := send(accounts.PasswordChangedMail); !strings.Contains(got, "custom text for Shop, ada@example.test") || !strings.Contains(got, "Shop changed") {
 		t.Fatalf("the app's template: %s", got)
 	}
 	if got := send(accounts.AccountDeletedMail); !strings.Contains(got, "was deleted") {
 		t.Fatalf("another email: %s", got)
 	}
-	for _, broken := range []string{"{{.Gone}}", "{{"} {
-		put("subject", broken)
-		if got := send(accounts.PasswordChangedMail); !strings.Contains(got, "was just changed") {
-			t.Fatalf("a broken template: %s", got)
-		}
-	}
-	if !strings.Contains(logs.String(), "mail template failed") {
-		t.Fatalf("log: %s", logs.String())
-	}
-
 	all, err := templates.List(ctx, shop.ID())
-	if err != nil || len(all) != 1 || all[0].Text != "{{" {
+	if err != nil || len(all) != 1 || all[0].Text != "custom text for {{.AppName}}, {{.To}}" {
 		t.Fatalf("got %v, %v", all, err)
 	}
 	if err := templates.Delete(ctx, shop.ID(), "password_changed"); err != nil {

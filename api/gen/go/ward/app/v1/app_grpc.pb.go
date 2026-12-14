@@ -39,7 +39,7 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
 // AppService manages apps and their credentials. Every method is the
-// operator's: call it with Authorization: Bearer <WARD_ADMIN_TOKEN>.
+// operator's: call it with Authorization: Bearer <admin_token>.
 type AppServiceClient interface {
 	// CreateApp creates an app with no allowed origins and no keys.
 	CreateApp(ctx context.Context, in *CreateAppRequest, opts ...grpc.CallOption) (*App, error)
@@ -219,7 +219,7 @@ func (c *appServiceClient) RevokeSecretKey(ctx context.Context, in *RevokeSecret
 // for forward compatibility.
 //
 // AppService manages apps and their credentials. Every method is the
-// operator's: call it with Authorization: Bearer <WARD_ADMIN_TOKEN>.
+// operator's: call it with Authorization: Bearer <admin_token>.
 type AppServiceServer interface {
 	// CreateApp creates an app with no allowed origins and no keys.
 	CreateApp(context.Context, *CreateAppRequest) (*App, error)

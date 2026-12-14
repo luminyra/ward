@@ -29,7 +29,7 @@ func TestRelayKeepsNoMailInTheTable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mailer := mail.NewOutbox(db, box.TxPublisher(db.TxOf), persistence.NewMailTemplateRepository(db), slog.New(slog.DiscardHandler))
+	mailer := mail.NewOutbox(db, box.TxPublisher(db.TxOf), persistence.NewMailTemplateRepository(db))
 	ctx := t.Context()
 	for _, to := range []string{"ada@example.test", "bounce@example.test"} {
 		if err := mailer.Send(ctx, accounts.Mail{Template: accounts.ResetPasswordMail, To: to, AppName: "Shop",

@@ -861,9 +861,10 @@ func (x *RevokeSecretKeyRequest) GetKeyId() string {
 	return ""
 }
 
-// MailTemplate is the subject and text of one email, in Go's text/template
-// syntax, with .AppName, .To, .Link, .NewEmail, .LinkLifetime (a duration)
-// and the function lifetime, which writes a duration in English.
+// MailTemplate is the subject and text of one email, in plain text with the
+// placeholders {{.AppName}} and {{.To}}, {{.Link}} and {{.LinkHours}} in the
+// emails that carry a link, and {{.NewEmail}} in those about a change of
+// address.
 type MailTemplate struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// verify_email, account_exists, reset_password, password_changed,

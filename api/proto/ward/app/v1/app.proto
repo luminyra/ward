@@ -9,7 +9,7 @@ import "trans/v1/access.proto";
 option go_package = "github.com/luminyra/ward/api/gen/go/ward/app/v1;appv1";
 
 // AppService manages apps and their credentials. Every method is the
-// operator's: call it with Authorization: Bearer <WARD_ADMIN_TOKEN>.
+// operator's: call it with Authorization: Bearer <admin_token>.
 service AppService {
   // CreateApp creates an app with no allowed origins and no keys.
   rpc CreateApp(CreateAppRequest) returns (App) {
@@ -214,9 +214,10 @@ message RevokeSecretKeyRequest {
   string key_id = 2;
 }
 
-// MailTemplate is the subject and text of one email, in Go's text/template
-// syntax, with .AppName, .To, .Link, .NewEmail, .LinkLifetime (a duration)
-// and the function lifetime, which writes a duration in English.
+// MailTemplate is the subject and text of one email, in plain text with the
+// placeholders {{.AppName}} and {{.To}}, {{.Link}} and {{.LinkHours}} in the
+// emails that carry a link, and {{.NewEmail}} in those about a change of
+// address.
 message MailTemplate {
   // verify_email, account_exists, reset_password, password_changed,
   // change_email, email_change_requested, email_changed or account_deleted.
