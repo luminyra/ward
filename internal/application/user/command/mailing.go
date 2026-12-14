@@ -94,14 +94,32 @@ func (m Mailing) sendToken(ctx context.Context, a *app.App, u *user.User, purpos
 	})
 }
 
+// lookupFloor is the least time mailUser takes for a well-formed address.
+// Mailing a user takes a transaction that an unknown address does not, and
+// waiting out the floor hides the difference.
+const lookupFloor = 250 * time.Millisecond
+
 // mailUser sends a token for purpose to the app's user with the address
-// when want accepts the user. Unknown addresses succeed silently.
+// when want accepts the user. Unknown addresses succeed silently, and take
+// as long.
 func (m Mailing) mailUser(ctx context.Context, users user.Repository, appID uuid.UUID, address string,
 	purpose user.Purpose, want func(*user.User) bool) error {
 	email, err := user.ParseEmail(address)
 	if err != nil {
 		return err
 	}
+	floor := time.After(lookupFloor)
+	err = m.mailKnownUser(ctx, users, appID, email, purpose, want)
+	select {
+	case <-floor:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (m Mailing) mailKnownUser(ctx context.Context, users user.Repository, appID uuid.UUID, email user.Email,
+	purpose user.Purpose, want func(*user.User) bool) error {
 	u, err := users.FindByEmail(ctx, appID, email)
 	if errors.Is(err, user.ErrNotFound) {
 		return nil

@@ -9,6 +9,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - A sign-in that was checking the old password while a password reset committed could leave a session that the reset did not end. If the stored hash was outdated, the sign-in could also write the old password back over the new one. A session is now stored only if the password that matched is still the user's, under a lock that a reset also takes.
+- How long a password reset request or a verification resend took told whether the address was registered. Both now take at least 250ms.
 
 ## [0.1.1] - 2026-12-14
 
