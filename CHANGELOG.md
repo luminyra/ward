@@ -6,6 +6,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-14
+
 ### Fixed
 
 - A sign-in that was checking the old password while a password reset committed could leave a session that the reset did not end. If the stored hash was outdated, the sign-in could also write the old password back over the new one. A session is now stored only if the password that matched is still the user's, under a lock that a reset also takes.
