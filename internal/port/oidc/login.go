@@ -38,13 +38,20 @@ func (p *Provider) loginRequest(w http.ResponseWriter, r *http.Request) *request
 
 // newView is the login page of a request at its first step.
 func (p *Provider) newView(req *request) view {
-	return view{
+	v := view{
 		Step: stepIdentify, App: req.app.Name(), Action: p.issuer + loginPath + "?" + req.query.Encode(),
 		Identifier: req.query.Get("login_hint"),
 		Password:   req.app.SignsIn(app.Password), Code: req.app.SignsIn(app.Code),
 		// The browser uses passkeys only of the page's own domain.
 		Passkey: slices.Contains(req.app.PasskeyOriginsWith(p.origin), p.origin),
 	}
+	if v.Password {
+		v.ForgotURL = p.issuer + forgotPath + "?" + req.query.Encode()
+		if signsUp(req.app) {
+			v.SignUpURL = p.issuer + signUpPath + "?" + req.query.Encode()
+		}
+	}
+	return v
 }
 
 func (p *Provider) loginPage(w http.ResponseWriter, r *http.Request) {
@@ -56,14 +63,7 @@ func (p *Provider) loginPage(w http.ResponseWriter, r *http.Request) {
 // login takes the forms of the login page. A sign-in that succeeds sets the
 // browser's sign-on and goes back to the authorization request.
 func (p *Provider) login(w http.ResponseWriter, r *http.Request) {
-	// Only ward's own page may sign a browser in, or another site could sign
-	// it in to an account of theirs.
-	if !p.sameOrigin(r) {
-		p.errorPage(w, r, http.StatusForbidden, "page/invalid_request")
-		return
-	}
-	if err := parseForm(w, r); err != nil {
-		p.errorPage(w, r, http.StatusBadRequest, "page/invalid_request")
+	if !p.posted(w, r) {
 		return
 	}
 	req := p.loginRequest(w, r)
@@ -121,24 +121,30 @@ func (p *Provider) login(w http.ResponseWriter, r *http.Request) {
 		v.Step, v.ChallengeID = stepFactor, tokens.SecondFactor.ChallengeID.String()
 		p.render(w, r, http.StatusOK, v)
 	default:
-		// The cookie lasts as long as the sign-on may, idle or not, so that
-		// signing out still finds what was started from it.
-		signOn, err := p.SignIns.ReplaceSignOn(ctx, req.app, p.signOnToken(r, req.app), tokens.RefreshToken)
-		if err != nil {
-			p.failPage(w, r, err)
-			return
-		}
-		p.keep(w, req.app, tokens.RefreshToken, signOn.ExpiresAt())
-		seeOther(w, p.signedIn(req))
+		p.signedOn(w, r, req, tokens)
 	}
 }
 
-// renderError shows the page again with why the sign-in failed, back at the
-// first step when this one is over.
+// signedOn gives the browser the sign-on of a sign-in that succeeded, and
+// goes back to the authorization request.
+func (p *Provider) signedOn(w http.ResponseWriter, r *http.Request, req *request, tokens sessions.Tokens) {
+	// The cookie lasts as long as the sign-on may, idle or not, so that
+	// signing out still finds what was started from it.
+	signOn, err := p.SignIns.ReplaceSignOn(r.Context(), req.app, p.signOnToken(r, req.app), tokens.RefreshToken)
+	if err != nil {
+		p.failPage(w, r, err)
+		return
+	}
+	p.keep(w, req.app, tokens.RefreshToken, signOn.ExpiresAt())
+	seeOther(w, p.signedIn(req))
+}
+
+// renderError shows the page again with why its form failed, back at the
+// first step of signing in when this one is over.
 func (p *Provider) renderError(w http.ResponseWriter, r *http.Request, v view, err error) {
 	problem, localized := p.problem(r, err)
 	if problem.Status >= http.StatusInternalServerError {
-		p.Logger.ErrorContext(r.Context(), "sign-in failed", "error", err)
+		p.Logger.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "error", err)
 	}
 	// The sign-in waiting for a second factor, or the passkey challenge, is
 	// gone: only the start can help.

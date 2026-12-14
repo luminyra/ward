@@ -52,6 +52,7 @@ func registerUseCases(c *ioc.Container) {
 			PasskeyChallenges: c.Need[*persistence.PasskeyChallengeRepository](),
 
 			Breaches: breaches(c.Need[Config]().Passwords, c.Need[*slog.Logger]()),
+			Pages:    oidc.Pages(c.Need[Config]().Issuer),
 			Throttle: c.Need[limits]().mail,
 			// A signed-in user's password guesses and sign-ins share a budget.
 			Guesses: c.Need[limits]().login,

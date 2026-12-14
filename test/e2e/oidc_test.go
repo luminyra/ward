@@ -68,7 +68,7 @@ func (b *browser) send(target string, form url.Values, header ...string) pageRes
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		// A browser says where a form of ward's was; the other posts are of
 		// an app's backend.
-		if strings.Contains(target, "/oauth2/login") || strings.Contains(target, "/oauth2/logout") {
+		if !strings.Contains(target, "/oauth2/token") && !strings.Contains(target, "/oauth2/revoke") {
 			req.Header.Set("Origin", issuer)
 		}
 	}

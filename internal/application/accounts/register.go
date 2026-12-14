@@ -80,7 +80,8 @@ func signUpIdentifier(a *app.App, email, username string) (user.Identifier, erro
 		id  user.Identifier
 		err error
 	)
-	if username != "" {
+	// With neither given, the missing one is the one the app asks for.
+	if username != "" || email == "" && !a.SignsUp(user.EmailKind) && a.SignsUp(user.UsernameKind) {
 		id, err = user.ParseUsername(username)
 	} else {
 		var address user.Email

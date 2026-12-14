@@ -51,6 +51,12 @@
   }
 </script>
 {{end}}
+{{if or .SignUpURL .ForgotURL}}
+<nav>
+  {{if .SignUpURL}}<a href="{{.SignUpURL}}">{{.L.T "page/sign_up"}}</a>{{end}}
+  {{if .ForgotURL}}<a href="{{.ForgotURL}}">{{.L.T "page/forgot"}}</a>{{end}}
+</nav>
+{{end}}
 {{end}}
 
 {{define "code"}}
@@ -82,5 +88,66 @@
 <p>{{.L.T "page/logout_confirm"}}</p>
 <form method="post" action="{{.Action}}">
   <button name="action" value="logout">{{.L.T "page/sign_out"}}</button>
+</form>
+{{end}}
+
+{{define "signup"}}
+<form method="post" action="{{.Action}}">
+  <label>{{.L.T .IdentifierLabel}}
+    <input name="identifier" value="{{.Identifier}}" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+  </label>
+  {{template "new_password" .}}
+  <button>{{.L.T "page/sign_up"}}</button>
+</form>
+{{end}}
+
+{{define "new_password"}}
+<label>{{.L.T "page/new_password"}}
+  <input name="password" type="password" autocomplete="new-password" required>
+</label>
+<label>{{.L.T "page/repeat_password"}}
+  <input name="repeat_password" type="password" autocomplete="new-password" required>
+</label>
+{{end}}
+
+{{define "forgot"}}
+<p>{{.L.T "page/forgot_help"}}</p>
+<form method="post" action="{{.Action}}">
+  <label>{{.L.T "page/email"}}
+    <input name="email" type="email" value="{{.Identifier}}" autocomplete="email" required autofocus>
+  </label>
+  <button>{{.L.T "page/send_link"}}</button>
+</form>
+{{end}}
+
+{{define "reset"}}
+<form method="post" action="{{.Action}}">
+  <input type="hidden" name="token" value="{{.Token}}">
+  {{template "new_password" .}}
+  <button>{{.L.T "page/set_password"}}</button>
+</form>
+{{end}}
+
+{{define "verify"}}
+<form method="post" action="{{.Action}}">
+  <input type="hidden" name="token" value="{{.Token}}">
+  <button>{{.L.T "page/verify"}}</button>
+</form>
+{{end}}
+
+{{define "resend"}}
+<p>{{.L.T "page/resend_help"}}</p>
+<form method="post" action="{{.Action}}">
+  <label>{{.L.T "page/email"}}
+    <input name="email" type="email" value="{{.Identifier}}" autocomplete="email" required autofocus>
+  </label>
+  <button name="action" value="resend">{{.L.T "page/send_link"}}</button>
+</form>
+{{end}}
+
+{{define "confirm_email"}}
+<form method="post" action="{{.Action}}">
+  <input type="hidden" name="token" value="{{.Token}}">
+  <button>{{.L.T "page/confirm_email"}}</button>
 </form>
 {{end}}

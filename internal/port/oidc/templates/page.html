@@ -28,6 +28,7 @@
   [role=alert]:empty { display: none; }
   a { color: var(--accent); }
   .back { display: block; margin-top: 16px; font-size: .875rem; }
+  nav { display: flex; justify-content: space-between; gap: 12px; margin-top: 16px; font-size: .875rem; }
 </style>
 </head>
 <body>
@@ -39,12 +40,19 @@
 {{- else if eq .Step "code"}}{{template "code" .}}
 {{- else if eq .Step "factor"}}{{template "factor" .}}
 {{- else if eq .Step "logout"}}{{template "logout" .}}
+{{- else if eq .Step "signup"}}{{template "signup" .}}
+{{- else if eq .Step "forgot"}}{{template "forgot" .}}
+{{- else if eq .Step "reset"}}{{template "reset" .}}
+{{- else if eq .Step "verify"}}{{template "verify" .}}
+{{- else if eq .Step "resend"}}{{template "resend" .}}
+{{- else if eq .Step "confirm_email"}}{{template "confirm_email" .}}
 {{- end}}
+{{- if .BackURL}}<a class="back" href="{{.BackURL}}">{{.L.T "page/to_sign_in"}}</a>{{end}}
 </main>
 </body>
 </html>
 {{define "heading"}}
-{{- if eq .Step "logout"}}{{.L.T "page/sign_out"}}
+{{- if .Title}}{{.L.T .Title}}
 {{- else if .App}}{{.L.T "page/title" "app" .App}}
 {{- else}}ward{{end}}
 {{- end}}

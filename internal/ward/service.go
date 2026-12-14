@@ -154,7 +154,8 @@ func newProvider(c *ioc.Container, directory apps.Directory, messages *glot.Bund
 	}
 	provider, err := oidc.New(oidc.Config{
 		Issuer: cfg.Issuer, Apps: directory, SignIns: c.Need[*sessions.Service](),
-		Hints: jwt.NewVerifier(cfg.Issuer, keys, clk), PublicKeys: published, Lifetime: cfg.Tokens.SessionTTL,
+		Accounts: c.Need[*accounts.Service](),
+		Hints:    jwt.NewVerifier(cfg.Issuer, keys, clk), PublicKeys: published, Lifetime: cfg.Tokens.SessionTTL,
 		Messages: messages, Clients: c.Need[limits]().client, Clock: clk, Logger: c.Need[*slog.Logger](),
 	})
 	if err != nil {

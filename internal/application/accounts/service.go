@@ -33,6 +33,9 @@ type Service struct {
 	Sessions Sessions
 	Hasher   PasswordHasher
 	Mailer   Mailer
+	// Pages, if set, serves the links of apps that sign in on ward's login
+	// page and have no page of their own.
+	Pages Pages
 	// Codes sends and checks the codes that prove a phone number.
 	Codes Codes
 	// Factors are the second factors of users.

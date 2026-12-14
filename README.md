@@ -38,7 +38,7 @@ An app builds its own screens and calls ward over gRPC or HTTP/JSON, from the br
 
 ward suits a handful of apps run by one owner that need user accounts without each app storing passwords or sending codes. Apps whose pages call ward's API must be served from subdomains of one site, such as `app.example.com` and `shop.example.com` next to ward at `auth.example.com`, because browsers send the cookie that keeps them signed in only to same-site requests. Apps that [sign users in at ward](#signing-in-at-ward) may be anywhere.
 
-ward does not provide social login, hosted sign-up or password reset pages, consent screens for third-party apps, or roles and permissions. If you need those, use a full identity provider such as Keycloak, Zitadel or Ory.
+ward does not provide social login, consent screens for third-party apps, or roles and permissions. If you need those, use a full identity provider such as Keycloak, Zitadel or Ory.
 
 ## Quick start
 
@@ -86,7 +86,7 @@ The **operator** holds the `admin_token` and manages apps and their users throug
 - a [pool of users](#accounts), its own or shared with other apps, and the kinds of identifier that new users sign up with
 - how users [sign in](#signing-in-with-codes): with a password, a one-time code or either
 - the browser origins allowed to call ward for it
-- the pages that ward's emails link to: one to verify an address, one to reset a password and one to confirm a new address. ward sends no link for a page that is not set, and without the last one users cannot change their address
+- the pages that ward's emails link to: one to verify an address, one to reset a password and one to confirm a new address. for a page that is not set, an app that [signs its users in at ward](#signing-in-at-ward) gets ward's own, and any other sends no such link and, without the last one, cannot change addresses
 - optionally a webhook, where its backend hears of changes to its users and of ended sessions
 - optionally redirect URIs, which let it sign users in at [ward's login page](#signing-in-at-ward)
 - a login policy, which says what a sign-in on another device does to the user's other sessions
@@ -262,7 +262,8 @@ Then give any OpenID Connect library the `issuer`, the `client_id` and one of th
 | `POST /oauth2/revoke` | Sign out the app's session of a refresh token. |
 | `GET /oauth2/logout` | Sign the browser out of ward, with `id_token_hint` or `client_id`, and optionally `post_logout_redirect_uri` and `state`. |
 
-- **The page** offers what the app takes: a password, a [code](#signing-in-with-codes), which also signs up a new address or number that the app signs up, and a [passkey](#passkeys) when ward's own domain is the app's `rp_id` or below it. It asks for the second factor of accounts that have one. It is in the browser's language, and has no sign-up or password reset form of its own.
+- **The page** offers what the app takes: a password, a [code](#signing-in-with-codes), which also signs up a new address or number that the app signs up, and a [passkey](#passkeys) when ward's own domain is the app's `rp_id` or below it. It asks for the second factor of accounts that have one. It is in the browser's language.
+- **Accounts.** For an app that takes passwords, the page links to one that asks for a reset link and, when the app signs up email addresses or usernames, to one that signs up. A new username signs straight in; a new address is told to read its mail, which says the same whether or not the address had an account. Where the app has set no [email link](#how-it-works) of its own, the verification, reset and new-address emails open ward's pages, whose work waits for a button, so that a mail scanner opening the link uses nothing up.
 - **Single sign-on.** Signing in leaves a cookie on ward for the pool. While it lasts, every app of the pool that asks gets its code at once, without the page. It lasts as a session does: `tokens.refresh_ttl` after its last use, up to `tokens.session_ttl`; the apps' own sessions may go on after it. `prompt=login` or `max_age` ask for the sign-in again, and `prompt=none` for none, answering `login_required` if there is no sign-on.
 - **Sessions.** Each code gives the app a session of its own, like any other: listed, revocable, and told of by `session.ended`. Its access token is the same as from the API, and works at `/v1/me`. No device is named, so of the app's [login policy](#devices-and-push) only `max_sessions` applies.
 - **Refreshing** takes the `client_id` and the refresh token alone, as ward's API does, also for an app with a secret key: the tokens rotate, and reuse ends the session.
@@ -378,7 +379,7 @@ Unlike your API, which verifies a token on its own, ward also checks that the to
 - **Set username** takes the password. A username another account of the pool has is refused with `USERNAME_TAKEN`. An [account without a password](#signing-in-with-codes) confirms this and the changes below by having signed in lately instead.
 - **Change phone** takes the password and texts a code to the new number, which `POST /v1/me:confirmPhoneChange` takes.
 - **Change password** takes the current one. It ends every other session, voids emailed links and mails a notice.
-- **Change email** takes the password and mails a link to the new address, and a notice to the current one if there is one; it is also how an account without an address gets its first. Nothing changes until your page posts the link's token to `POST /v1/users:confirmEmailChange`. A new request cancels the link of an earlier one. Asking for an address that already has an account is answered the same way, and its owner is told instead.
+- **Change email** takes the password and mails a link to the new address, and a notice to the current one if there is one; it is also how an account without an address gets its first. Nothing changes until your page posts the link's token to `POST /v1/users:confirmEmailChange`, or ward's page does it. A new request cancels the link of an earlier one. Asking for an address that already has an account is answered the same way, and its owner is told instead.
 - **Delete account** takes the password and removes the user and their sessions for good.
 - **Sessions** are listed with when they started, were last used and expire, the address and User-Agent they were last used from, the device they run on, the providers of their push tokens, and which one is asking. A browser's sign-on [at ward](#signing-in-at-ward) is one too, marked `singleSignOn`, and revoking it ends the sessions started from it. Revoking one, or all, stops their refresh tokens at once; access tokens already issued stay valid at your API until they expire, unless it [hears of the end](#hearing-of-changes).
 

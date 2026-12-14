@@ -34,7 +34,7 @@ func (s *Service) ChangeEmail(ctx context.Context, who session.Identity, c Email
 	if err != nil {
 		return err
 	}
-	if a.EmailLinks().ChangeEmail == "" {
+	if s.pageFor(a, user.ChangeEmail) == "" {
 		return app.ErrNoEmailChange
 	}
 	email, emailErr := user.ParseEmail(c.NewEmail)
@@ -67,7 +67,7 @@ func (s *Service) ChangeEmail(ctx context.Context, who session.Identity, c Email
 		}
 		mail := notice(a, AccountExistsMail, email)
 		if !taken {
-			mail = linkMail(a, t, plain, email)
+			mail = s.linkMail(a, t, plain, email)
 		}
 		if err := s.Mailer.Send(ctx, mail); err != nil {
 			return err

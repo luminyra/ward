@@ -18,6 +18,8 @@ var page = template.Must(template.ParseFS(templates, "templates/*.html"))
 // view is what a page shows. Step picks its content.
 type view struct {
 	Step string
+	// Title is the key of the page's heading, or "" for signing in.
+	Title string
 	// App names the app being signed in to or out of.
 	App string
 	// Action is where the page's forms post.
@@ -26,6 +28,13 @@ type view struct {
 	ChallengeID string
 	// The ways the app signs in.
 	Password, Code, Passkey bool
+	// SignUpURL and ForgotURL lead to the pages of those, and BackURL to the
+	// login page; each is "" when there is none to offer.
+	SignUpURL, ForgotURL, BackURL string
+	// IdentifierLabel is the key of what to sign up with.
+	IdentifierLabel string
+	// Token is that of an email's link.
+	Token string
 	// Message says something, and Error that something went wrong.
 	Message, Error string
 
@@ -39,6 +48,12 @@ type view struct {
 const (
 	stepMessage = "message"
 	stepLogout  = "logout"
+	stepSignUp  = "signup"
+	stepForgot  = "forgot"
+	stepReset   = "reset"
+	stepVerify  = "verify"
+	stepResend  = "resend"
+	stepConfirm = "confirm_email"
 )
 
 // render writes a page that nothing but itself may script, style, frame or

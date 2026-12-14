@@ -1,6 +1,7 @@
 // Package oidc makes ward an OpenID Provider: the OAuth 2.1 authorization
-// code flow with PKCE, and the login page where a browser signs on once for
-// the apps of a pool.
+// code flow with PKCE, the login page where a browser signs on once for the
+// apps of a pool, and the pages around it to sign up, reset a password and
+// confirm an address.
 package oidc
 
 import (
@@ -15,6 +16,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/glot"
+	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/app"
@@ -36,6 +38,11 @@ const (
 	revokePath    = "/oauth2/revoke"
 	logoutPath    = "/oauth2/logout"
 	loginPath     = "/oauth2/login"
+	signUpPath    = "/oauth2/signup"
+	forgotPath    = "/oauth2/forgot-password"
+	resetPath     = "/oauth2/reset-password"
+	verifyPath    = "/oauth2/verify-email"
+	confirmPath   = "/oauth2/confirm-email"
 )
 
 // maxForm bounds the body of a form post.
@@ -70,6 +77,16 @@ type SignIns interface {
 	UserOf(ctx context.Context, accessToken string) (*user.User, uuid.UUID, error)
 }
 
+// Accounts are the use cases of the account pages; see accounts.Service.
+type Accounts interface {
+	Register(ctx context.Context, r accounts.Registration) error
+	RequestPasswordReset(ctx context.Context, appID uuid.UUID, email string) error
+	ResetPassword(ctx context.Context, r accounts.PasswordReset) error
+	VerifyEmail(ctx context.Context, appID uuid.UUID, token string) error
+	ResendVerificationEmail(ctx context.Context, appID uuid.UUID, email string) error
+	ConfirmEmailChange(ctx context.Context, appID uuid.UUID, token string) error
+}
+
 // Hints reads the ID tokens apps send back to say whom they mean.
 type Hints interface {
 	// Hint fails with session.ErrInvalidAccessToken for a token that is not
@@ -80,10 +97,11 @@ type Hints interface {
 // Config is what a Provider is made of. Every field is required.
 type Config struct {
 	// Issuer is ward's public URL.
-	Issuer  string
-	Apps    Apps
-	SignIns SignIns
-	Hints   Hints
+	Issuer   string
+	Apps     Apps
+	SignIns  SignIns
+	Accounts Accounts
+	Hints    Hints
 	// PublicKeys is the JWK Set of every key ward signs with.
 	PublicKeys []byte
 	// Lifetime is how long sessions last at most.
@@ -138,6 +156,16 @@ func (p *Provider) Handlers() map[string]http.Handler {
 		"POST " + loginPath:     p.login,
 		"GET " + logoutPath:     p.logout,
 		"POST " + logoutPath:    p.logout,
+		"GET " + signUpPath:     p.signUpPage,
+		"POST " + signUpPath:    p.signUp,
+		"GET " + forgotPath:     p.forgotPage,
+		"POST " + forgotPath:    p.forgot,
+		"GET " + resetPath:      p.linked(resetPath, resetView),
+		"POST " + resetPath:     p.reset,
+		"GET " + verifyPath:     p.linked(verifyPath, verifyView),
+		"POST " + verifyPath:    p.verify,
+		"GET " + confirmPath:    p.linked(confirmPath, confirmView),
+		"POST " + confirmPath:   p.confirmEmail,
 	}
 	apps := map[string]http.HandlerFunc{
 		"POST " + tokenPath:    p.token,

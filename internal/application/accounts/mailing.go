@@ -89,29 +89,42 @@ var tokenMail = map[user.Purpose]Template{
 	user.ChangeEmail:   ChangeEmailMail,
 }
 
-func pageFor(a *app.App, purpose user.Purpose) app.Link {
+// Pages gives ward's own page for the links of an app's emails of the
+// purpose.
+type Pages func(appID uuid.UUID, purpose user.Purpose) app.Link
+
+// pageFor returns the page that the links of the purpose open: the app's, or
+// else ward's for an app that signs in on ward's login page. It is empty when
+// there is neither.
+func (s *Service) pageFor(a *app.App, purpose user.Purpose) app.Link {
+	var page app.Link
 	switch purpose {
 	case user.ResetPassword:
-		return a.EmailLinks().ResetPassword
+		page = a.EmailLinks().ResetPassword
 	case user.ChangeEmail:
-		return a.EmailLinks().ChangeEmail
+		page = a.EmailLinks().ChangeEmail
+	default:
+		page = a.EmailLinks().VerifyEmail
 	}
-	return a.EmailLinks().VerifyEmail
+	if page == "" && s.Pages != nil && len(a.Redirects().URIs) > 0 {
+		page = s.Pages(a.ID(), purpose)
+	}
+	return page
 }
 
 // sendToken issues a token for purpose and mails a link with it. It does
-// nothing for a user without an address, and when the app has not set the
-// page the link would open. Call it inside a transaction that holds the
+// nothing for a user without an address, and when there is no page for the
+// link to open. Call it inside a transaction that holds the
 // user's lock.
 func (s *Service) sendToken(ctx context.Context, a *app.App, u *user.User, purpose user.Purpose) error {
-	if u.Email().IsZero() || pageFor(a, purpose) == "" {
+	if u.Email().IsZero() || s.pageFor(a, purpose) == "" {
 		return nil
 	}
 	t, plain := user.IssueLinkToken(u.ID(), purpose, s.Clock.Now())
 	if err := s.Tokens.Replace(ctx, t); err != nil {
 		return err
 	}
-	return s.Mailer.Send(ctx, linkMail(a, t, plain, u.Email()))
+	return s.Mailer.Send(ctx, s.linkMail(a, t, plain, u.Email()))
 }
 
 // notice is a mail from the app to the address.
@@ -136,9 +149,9 @@ func emailOf(id user.Identifier) user.Email {
 }
 
 // linkMail is the mail that carries t's link to the address.
-func linkMail(a *app.App, t *user.LinkToken, plain string, to user.Email) Mail {
+func (s *Service) linkMail(a *app.App, t *user.LinkToken, plain string, to user.Email) Mail {
 	m := notice(a, tokenMail[t.Purpose()], to)
-	m.Link, m.LinkLifetime = pageFor(a, t.Purpose()).With(plain), t.Purpose().Lifetime()
+	m.Link, m.LinkLifetime = s.pageFor(a, t.Purpose()).With(plain), t.Purpose().Lifetime()
 	return m
 }
 
