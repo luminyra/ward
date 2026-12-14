@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-14
+
+Released as `v0.3.0`.
+
 ### Added
 
 - Languages: errors, validation messages and ward's emails come in English or Simplified Chinese, as the request's `Accept-Language` header or `accept-language` metadata asks. An app's own email templates are sent as written.
@@ -34,7 +38,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Dependencies
 
-- Requires libraries that are not released yet: hail (first release; `go.mod` names `v0.1.0` and replaces it with `../hail`), resil after v0.4.0 (`SharedLimiter`, `SQLCounterStore`), seal after v0.2.0 (`GenerateOpaqueToken`, `HashOpaqueToken`, `TimingFloor`), and trans after v0.4.0 (`Guard`, which hail needs). `go.mod` still names resil v0.4.0, seal v0.2.0 and trans v0.4.0, and the workspace provides the newer code. Before releasing, require their releases and drop the hail `replace`.
+- Requires hail v0.1.0, resil v0.5.0 (`SharedLimiter`, `SQLCounterStore`), seal v0.3.0 (`GenerateOpaqueToken`, `HashOpaqueToken`, `TimingFloor`), trans v0.5.0 and glot v0.1.0.
 
 ## [0.2.0] - 2026-12-14
 
