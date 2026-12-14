@@ -132,8 +132,6 @@ func (m *ReadModel) ForgetOrigins() { m.origins.Purge() }
 // ForgetSecretKey drops the cached app of the key, after its revocation.
 func (m *ReadModel) ForgetSecretKey(digest app.Digest) { m.keys.Delete(digest) }
 
-// Close stops the lookups that are running. The ReadModel must not be used
-// afterwards.
 // Cache is what Caches reports of each cache, as a memo.Cache has it.
 type Cache interface {
 	Stats() memo.Stats
@@ -147,6 +145,8 @@ func (m *ReadModel) Caches() (apps, keys, origins Cache) {
 	return m.apps, m.keys, m.origins
 }
 
+// Close stops the lookups that are running. The ReadModel must not be used
+// afterwards.
 func (m *ReadModel) Close() error {
 	return errors.Join(m.apps.Close(), m.keys.Close(), m.origins.Close())
 }
