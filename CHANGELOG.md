@@ -6,6 +6,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-14
+
+### Changed
+
+- Requires trans `rest` v0.2.1 and `proto` v0.3.1, and `obs/oteltrans` v0.1.1. They fix a kept-alive connection spoiled by a rejected client stream; ward has no client-streaming method.
+
 ## [0.1.0] - 2026-12-14
 
 The first release. It replaces the unreleased design built around tenants,
