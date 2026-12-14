@@ -49,9 +49,12 @@ func (q *Queue) add(ctx context.Context, m dove.Message) error {
 	if _, err := q.db.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(@key, 0))`, cask.Args{"key": m.Key}); err != nil {
 		return err
 	}
+	// Behind one that waits for a retry, this one waits with it.
 	_, err = q.db.Exec(ctx, `
-		INSERT INTO webhooks (id, app_id, subject, headers, body)
-		SELECT @id, id, @subject, @headers, @body FROM apps WHERE id = @app AND webhook_url <> ''`,
+		INSERT INTO webhooks (id, app_id, subject, headers, body, due_at)
+		SELECT @id, id, @subject, @headers, @body,
+		       GREATEST(now(), (SELECT due_at FROM webhooks WHERE subject = @subject ORDER BY seq DESC LIMIT 1))
+		FROM apps WHERE id = @app AND webhook_url <> ''`,
 		cask.Args{"id": m.ID, "app": appID, "subject": m.Key, "headers": string(headers), "body": m.Payload})
 	return err
 }
@@ -151,11 +154,25 @@ func (q *Queue) remove(ctx context.Context, seq int64) error {
 	return err
 }
 
-// postpone counts a failed attempt and makes the webhook due after wait.
-func (q *Queue) postpone(ctx context.Context, seq int64, wait time.Duration) error {
+// postpone counts a failed attempt at w and makes it due after wait, and with
+// it the later ones of its subject: none can go before it, and one that is
+// due costs every look for work.
+func (q *Queue) postpone(ctx context.Context, w queued, wait time.Duration) error {
 	_, err := q.db.Exec(ctx, `
-		UPDATE webhooks SET attempts = attempts + 1, due_at = now() + @wait * interval '1 microsecond'
-		WHERE seq = @seq`,
-		cask.Args{"seq": seq, "wait": wait.Microseconds()})
+		UPDATE webhooks SET
+			attempts = attempts + CASE WHEN seq = @seq THEN 1 ELSE 0 END,
+			due_at = now() + @wait * interval '1 microsecond'
+		WHERE subject = @subject AND seq >= @seq`,
+		cask.Args{"seq": w.Seq, "subject": w.Subject, "wait": wait.Microseconds()})
 	return err
+}
+
+// expire forgets the webhooks older than age, and returns how many.
+func (q *Queue) expire(ctx context.Context, age time.Duration) (int64, error) {
+	result, err := q.db.Exec(ctx, `DELETE FROM webhooks WHERE created_at <= now() - @age * interval '1 microsecond'`,
+		cask.Args{"age": age.Microseconds()})
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

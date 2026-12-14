@@ -63,12 +63,13 @@ func registerService(c *ioc.Container) {
 		if err != nil {
 			return nil, err
 		}
+		webhooks := newWebhookDispatcher(c)
 		lifecycle.Check("postgres", db.Ping)
 		lifecycle.Add(
 			srv.Hook("migrations", func(ctx context.Context) error { return db.Migrate(ctx, migrations.FS) }, nil),
 			srv.Serve("mail-relay", relay),
-			srv.Serve("webhooks", newWebhookDispatcher(c)),
-			srv.Serve("housekeeping", newHousekeeping(c)),
+			srv.Serve("webhooks", webhooks),
+			srv.Serve("housekeeping", newHousekeeping(c, webhooks)),
 			srv.Serve("server", server),
 		)
 		return &Service{lifecycle: lifecycle, server: server}, nil
@@ -183,8 +184,9 @@ const expiredBatch = 500
 
 // newHousekeeping ends the sessions whose refresh token expired, telling
 // apps of each, and deletes expired sessions, one-time tokens and rate limit
-// counts, and security events past their retention, hourly.
-func newHousekeeping(c *ioc.Container) *tick.Scheduler {
+// counts, security events past their retention and webhooks long past theirs,
+// hourly.
+func newHousekeeping(c *ioc.Container, webhooks *webhook.Dispatcher) *tick.Scheduler {
 	sessions, tokens := c.Need[*persistence.SessionRepository](), c.Need[*persistence.LinkTokenRepository]()
 	ending := c.Need[*webhook.Sessions]()
 	clk, db := c.Need[clock.Clock](), c.Need[*cask.DB]()
@@ -200,7 +202,7 @@ func newHousekeeping(c *ioc.Container) *tick.Scheduler {
 			_, tokenErr := tokens.DeleteExpired(ctx, clk.Now())
 			_, limitErr := persistence.DeleteExpiredRateLimits(ctx, db)
 			_, eventErr := events.DeleteBefore(ctx, clk.Now().Add(-retention))
-			return errors.Join(sessionErr, tokenErr, limitErr, eventErr)
+			return errors.Join(sessionErr, tokenErr, limitErr, eventErr, webhooks.Sweep(ctx))
 		},
 	})
 	return s

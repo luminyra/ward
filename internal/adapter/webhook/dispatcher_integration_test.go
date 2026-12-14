@@ -379,3 +379,48 @@ func TestQueueStagesOnlyForAWebhookAndACommit(t *testing.T) {
 		t.Fatal("a message with no app was staged")
 	}
 }
+
+// What stands behind a webhook that waits for its retry waits with it, so
+// that a backend long down leaves nothing due to be looked through.
+func TestBlockedSubjectHasNothingDue(t *testing.T) {
+	f := setUp(t)
+	id := f.app(&backend{answer: func(string) int { return http.StatusServiceUnavailable }})
+	f.stage(id, "ada", "ada 1")
+	f.stage(id, "ada", "ada 2")
+	f.start(webhook.DispatcherConfig{Retry: resil.Retry{Delay: time.Hour}})
+	eventually(t, "the refusal", func() bool { return f.rows("SELECT count(*) FROM webhooks WHERE attempts = 1") == 1 })
+	f.stage(id, "ada", "ada 3")
+	if due := f.rows("SELECT count(*) FROM webhooks WHERE due_at <= now()"); due != 0 {
+		t.Fatalf("%d are due", due)
+	}
+	if n := f.rows("SELECT count(*) FROM webhooks WHERE attempts = 0"); n != 2 {
+		t.Fatalf("%d untried", n)
+	}
+}
+
+// A backlog is not kept for longer than a day past its lifetime, tried or
+// not.
+func TestSweepDropsStaleWebhooks(t *testing.T) {
+	f := setUp(t)
+	id := f.app(&backend{})
+	f.stage(id, "ada", "old")
+	f.stage(id, "bob", "older than its lifetime")
+	f.stage(id, "cat", "new")
+	for subject, age := range map[string]string{"ada": "97 hours", "bob": "73 hours"} {
+		if _, err := f.db.Exec(t.Context(), "UPDATE webhooks SET created_at = now() - @age::interval WHERE subject = @subject",
+			cask.Args{"age": age, "subject": subject}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	logger := slog.New(slog.NewTextHandler(f.logs, nil))
+	d := webhook.NewDispatcher(f.queue, webhook.NewSender(f.apps, clock.System{}, logger), logger, webhook.DispatcherConfig{})
+	if err := d.Sweep(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if f.rows("SELECT count(*) FROM webhooks") != 2 || f.rows("SELECT count(*) FROM webhooks WHERE subject = 'ada'") != 0 {
+		t.Fatal("the wrong ones were dropped")
+	}
+	if !strings.Contains(f.logs.String(), "count=1") {
+		t.Fatalf("logged %s", f.logs.String())
+	}
+}

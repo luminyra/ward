@@ -27,6 +27,9 @@ const (
 	// last attempt, so that nothing is sent or recorded once another ward may
 	// have taken the app over.
 	roundTimeout = leaseFor - recordTimeout - 5*time.Second
+	// staleGrace is how long past its lifetime a webhook may still wait for
+	// the attempt that gives it up, before Sweep drops it without one.
+	staleGrace = 24 * time.Hour
 )
 
 // DispatcherConfig says when webhooks are tried. The zero value is what
@@ -117,6 +120,17 @@ func (d *Dispatcher) Shutdown(ctx context.Context) error {
 
 // Close is Shutdown with all the time it takes.
 func (d *Dispatcher) Close() error { return d.Shutdown(context.Background()) }
+
+// Sweep drops the webhooks that are a day past their lifetime, which only a
+// backlog too long to work through leaves behind, so that it does not grow
+// without limit.
+func (d *Dispatcher) Sweep(ctx context.Context) error {
+	n, err := d.queue.expire(ctx, d.cfg.Lifetime+staleGrace)
+	if n > 0 {
+		d.logger.ErrorContext(ctx, "webhooks not delivered and dropped", slog.Int64("count", n))
+	}
+	return err
+}
 
 // dispatch sets to work on every app that has webhooks due and no one
 // sending them.
@@ -231,6 +245,6 @@ func (d *Dispatcher) send(ctx context.Context, appID uuid.UUID, w queued) (accep
 		return false, d.queue.remove(record, w.Seq)
 	default:
 		d.logger.WarnContext(ctx, "webhook not accepted", append(attrs, slog.String("error", err.Error()))...)
-		return false, d.queue.postpone(record, w.Seq, d.cfg.Retry.Backoff(w.Attempts+1))
+		return false, d.queue.postpone(record, w, d.cfg.Retry.Backoff(w.Attempts+1))
 	}
 }
