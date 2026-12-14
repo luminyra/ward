@@ -6,6 +6,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [sdk 0.2.0] - 2026-12-15
+
+### Changed
+
+- **Breaking:** the package of `sdk` is named `ward` rather than `sdk`, so that calls read `ward.Dial` and `ward.NewVerifier`. Its path is unchanged: import it as `ward "github.com/luminyra/ward/sdk"`. Its errors start with `ward:`.
+
+### Added
+
+- `sdk`: `RequireRole` and `RequireOrganizationRole` guard `net/http` handlers, `Authorize` lets trans methods declare roles as `role:` scopes, and `Identity` has `HasRole` and `HasOrganizationRole`.
+
 ## [0.4.0] - 2026-12-15
 
 Released as `v0.4.0`, `api/v0.1.0` and `sdk/v0.1.0`.

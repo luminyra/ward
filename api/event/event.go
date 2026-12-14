@@ -1,6 +1,6 @@
 // Package event is what ward's webhooks say: the body that ward posts to an
-// app's backend when one of its users changes or a session ends. Package sdk
-// receives them.
+// app's backend when one of its users changes or a session ends. The sdk
+// module receives them.
 package event
 
 import "time"

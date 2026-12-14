@@ -1,4 +1,4 @@
-package sdk
+package ward
 
 import (
 	"context"
@@ -54,10 +54,10 @@ type Client struct {
 // used. opts add to the connection, such as interceptors.
 func Dial(cfg ClientConfig, opts ...grpc.DialOption) (*Client, error) {
 	if cfg.Address == "" {
-		return nil, errors.New("sdk: Address is required")
+		return nil, errors.New("ward: Address is required")
 	}
 	if !strings.HasPrefix(cfg.SecretKey, "sk_") {
-		return nil, errors.New("sdk: SecretKey must be one that ward issued, starting with sk_")
+		return nil, errors.New("ward: SecretKey must be one that ward issued, starting with sk_")
 	}
 	transport := credentials.NewTLS(&tls.Config{MinVersion: tls.VersionTLS12})
 	if cfg.Insecure {

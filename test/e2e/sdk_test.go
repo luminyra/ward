@@ -16,7 +16,7 @@ import (
 	accountv1 "github.com/luminyra/ward/api/gen/go/ward/account/v1"
 	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
-	"github.com/luminyra/ward/sdk"
+	ward "github.com/luminyra/ward/sdk"
 )
 
 // received waits for a message of the channel.
@@ -53,7 +53,7 @@ func TestBackendWithTheSDK(t *testing.T) {
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { (*hooks.Load()).ServeHTTP(w, r) }))
 	t.Cleanup(backend.Close)
 	secret, _ := h.c.do("POST", "/v1/apps/"+appID+":setWebhook", admin(), `{"url":"`+backend.URL+`"}`).body["secret"].(string)
-	handler, err := sdk.Webhook{
+	handler, err := ward.Webhook{
 		Secret:       secret,
 		User:         func(_ context.Context, m event.Message[event.UserData]) error { users <- m; return nil },
 		SessionEnded: func(_ context.Context, m event.Message[event.SessionData]) error { ended <- m; return nil },
@@ -63,7 +63,7 @@ func TestBackendWithTheSDK(t *testing.T) {
 	}
 	hooks.Store(&handler)
 
-	client, err := sdk.Dial(sdk.ClientConfig{Address: h.svc.GRPCAddr().String(), SecretKey: key, Insecure: true})
+	client, err := ward.Dial(ward.ClientConfig{Address: h.svc.GRPCAddr().String(), SecretKey: key, Insecure: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestBackendWithTheSDK(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	ctx := sdk.ForEndUser(t.Context(), "203.0.113.9", "shop browser")
+	ctx := ward.ForEndUser(t.Context(), "203.0.113.9", "shop browser")
 	if _, err := client.Users.Register(ctx, &userv1.RegisterRequest{Email: "ada@example.test", Password: password}); err != nil {
 		t.Fatal(err)
 	}
@@ -85,12 +85,12 @@ func TestBackendWithTheSDK(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	verifier, err := sdk.NewVerifier(public.URL, appID)
+	verifier, err := ward.NewVerifier(public.URL, appID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var who sdk.Identity
-	api := verifier.HTTP(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { who, _ = sdk.FromContext(r.Context()) }))
+	var who ward.Identity
+	api := verifier.HTTP(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { who, _ = ward.FromContext(r.Context()) }))
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/orders", nil)
 	req.Header.Set("Authorization", "Bearer "+tokens.GetAccessToken())
 	answer := httptest.NewRecorder()
@@ -99,7 +99,7 @@ func TestBackendWithTheSDK(t *testing.T) {
 		t.Fatalf("identified: %d %+v", answer.Code, who)
 	}
 
-	profile, err := client.Accounts.GetProfile(sdk.AsUser(t.Context(), tokens.GetAccessToken()), &accountv1.GetProfileRequest{})
+	profile, err := client.Accounts.GetProfile(ward.AsUser(t.Context(), tokens.GetAccessToken()), &accountv1.GetProfileRequest{})
 	if err != nil || profile.GetUserId() != who.UserID {
 		t.Fatalf("profile as the user: %v %v", profile, err)
 	}

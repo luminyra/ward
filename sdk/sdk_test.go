@@ -1,4 +1,4 @@
-package sdk_test
+package ward_test
 
 import (
 	"context"
@@ -17,7 +17,7 @@ import (
 	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/api/event"
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
-	"github.com/luminyra/ward/sdk"
+	ward "github.com/luminyra/ward/sdk"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 )
@@ -33,10 +33,10 @@ func TestVerifierAndIdentity(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /.well-known/jwks.json", ring.Handler(time.Minute))
-	ward := httptest.NewServer(mux)
-	t.Cleanup(ward.Close)
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
 	// An issuer may be written with a trailing slash.
-	issuer := ward.URL + "/"
+	issuer := server.URL + "/"
 	signer, err := seal.NewSigner(seal.SignerConfig{Issuer: issuer, Keys: ring, Type: "at+jwt"})
 	if err != nil {
 		t.Fatal(err)
@@ -49,7 +49,7 @@ func TestVerifierAndIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	verifier, err := sdk.NewVerifier(issuer, "shop")
+	verifier, err := ward.NewVerifier(issuer, "shop")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,16 +57,16 @@ func TestVerifierAndIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, ok := sdk.FromContext(ctx)
+	got, ok := ward.FromContext(ctx)
 	if !ok || got.UserID != "user-1" || got.SessionID != "session-1" || got.Email != "ada@example.test" || !got.EmailVerified ||
 		got.Username != "ada" || got.Phone != "+15550100" || !got.PhoneVerified || got.DeviceID != "phone-1" || got.Platform != "ios" ||
 		len(got.Roles) != 1 || got.Roles[0] != "admin" || got.OrganizationID != "org-1" || got.OrganizationRoles != nil {
 		t.Fatalf("identity: %v %+v", ok, got)
 	}
-	if _, ok := sdk.FromContext(t.Context()); ok {
+	if _, ok := ward.FromContext(t.Context()); ok {
 		t.Error("an unverified request has an identity")
 	}
-	other, err := sdk.NewVerifier(issuer, "another-app")
+	other, err := ward.NewVerifier(issuer, "another-app")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestWebhook(t *testing.T) {
 	secret := hail.NewSecret()
 	var got []string
 	fail := false
-	handler, err := sdk.Webhook{
+	handler, err := ward.Webhook{
 		Secret: secret.Encode(),
 		User: func(_ context.Context, m event.Message[event.UserData]) error {
 			got = append(got, m.ID+" "+string(m.Type)+" "+m.Data.User.Email)
@@ -135,11 +135,11 @@ func TestWebhook(t *testing.T) {
 	if answer.Code != http.StatusMethodNotAllowed || answer.Header().Get("Allow") != http.MethodPost {
 		t.Errorf("GET: %d", answer.Code)
 	}
-	if _, err := (sdk.Webhook{Secret: "short"}).Handler(); err == nil {
+	if _, err := (ward.Webhook{Secret: "short"}).Handler(); err == nil {
 		t.Error("a bad secret was accepted")
 	}
 	// The zero Logger logs to the default.
-	if _, err := (sdk.Webhook{Secret: secret.Encode()}).Handler(); err != nil {
+	if _, err := (ward.Webhook{Secret: secret.Encode()}).Handler(); err != nil {
 		t.Error(err)
 	}
 }
@@ -167,7 +167,7 @@ func TestClient(t *testing.T) {
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(server.Stop)
 
-	client, err := sdk.Dial(sdk.ClientConfig{Address: listener.Addr().String(), SecretKey: "sk_test", Insecure: true})
+	client, err := ward.Dial(ward.ClientConfig{Address: listener.Addr().String(), SecretKey: "sk_test", Insecure: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,9 +185,9 @@ func TestClient(t *testing.T) {
 		userAgent         string
 	}{
 		"the backend":   {t.Context(), "Bearer sk_test", "", ""},
-		"for a user":    {sdk.ForEndUser(t.Context(), "203.0.113.7", "browser"), "Bearer sk_test", "203.0.113.7", "browser"},
-		"nothing known": {sdk.ForEndUser(t.Context(), "", ""), "Bearer sk_test", "", ""},
-		"as a user":     {sdk.AsUser(t.Context(), "token"), "Bearer token", "", ""},
+		"for a user":    {ward.ForEndUser(t.Context(), "203.0.113.7", "browser"), "Bearer sk_test", "203.0.113.7", "browser"},
+		"nothing known": {ward.ForEndUser(t.Context(), "", ""), "Bearer sk_test", "", ""},
+		"as a user":     {ward.AsUser(t.Context(), "token"), "Bearer token", "", ""},
 	} {
 		md := call(c.ctx)
 		first := func(key string) string {
@@ -201,17 +201,17 @@ func TestClient(t *testing.T) {
 		}
 	}
 
-	for name, cfg := range map[string]sdk.ClientConfig{
+	for name, cfg := range map[string]ward.ClientConfig{
 		"no address":  {SecretKey: "sk_test"},
 		"not a key":   {Address: "ward:9090", SecretKey: "password"},
 		"bad address": {Address: "unknown-scheme:///\x7f", SecretKey: "sk_test"},
 	} {
-		if _, err := sdk.Dial(cfg); err == nil {
+		if _, err := ward.Dial(cfg); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
 	// Without Insecure the connection is TLS.
-	secure, err := sdk.Dial(sdk.ClientConfig{Address: listener.Addr().String(), SecretKey: "sk_test"})
+	secure, err := ward.Dial(ward.ClientConfig{Address: listener.Addr().String(), SecretKey: "sk_test"})
 	if err != nil {
 		t.Fatal(err)
 	}

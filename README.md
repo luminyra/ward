@@ -261,7 +261,7 @@ A backend in Go uses [`sdk`](https://pkg.go.dev/github.com/luminyra/ward/sdk), a
 go get github.com/luminyra/ward/sdk
 ```
 
-It verifies tokens (`sdk.NewVerifier`), receives webhooks (`sdk.Webhook`) and calls the API over gRPC (`sdk.Dial`). Other languages generate their clients from [`api/proto`](api/proto).
+Its package is `ward`: `import ward "github.com/luminyra/ward/sdk"`. It verifies tokens (`ward.NewVerifier`), checks [roles](#organizations-and-roles), receives webhooks (`ward.Webhook`) and calls the API over gRPC (`ward.Dial`). Other languages generate their clients from [`api/proto`](api/proto).
 
 ## Signing in at ward
 
@@ -365,20 +365,20 @@ curl -s -H "Authorization: Bearer $secret" -H "X-Ward-Client-IP: 203.0.113.7" -H
 
 Over gRPC, send the same values as `authorization` and `x-ward-client-ip` metadata. Backends get the refresh token in the response body and send it back in the `refreshToken` field of Refresh and Logout.
 
-In Go, `sdk.Dial` returns a client that sends the secret key with every call. `ward` serves gRPC without TLS, so connect to the TLS of your reverse proxy, or set `Insecure` inside a private network:
+In Go, `ward.Dial` returns a client that sends the secret key with every call. `ward` serves gRPC without TLS, so connect to the TLS of your reverse proxy, or set `Insecure` inside a private network:
 
 ```go
-client, err := sdk.Dial(sdk.ClientConfig{Address: "ward.internal:9090", SecretKey: secret, Insecure: true})
+client, err := ward.Dial(ward.ClientConfig{Address: "ward.internal:9090", SecretKey: secret, Insecure: true})
 if err != nil {
     return err
 }
 defer client.Close()
 
 // The end user's address and User-Agent, from the request being served.
-ctx = sdk.ForEndUser(ctx, ip, userAgent)
+ctx = ward.ForEndUser(ctx, ip, userAgent)
 tokens, err := client.Sessions.Login(ctx, &sessionv1.LoginRequest{Identifier: identifier, Password: password})
 // What a user does with their own account takes their token.
-profile, err := client.Accounts.GetProfile(sdk.AsUser(ctx, accessToken), &accountv1.GetProfileRequest{})
+profile, err := client.Accounts.GetProfile(ward.AsUser(ctx, accessToken), &accountv1.GetProfileRequest{})
 ```
 
 `Sessions`, `Users`, `Access` and `Accounts` are the generated clients of the services of those names, from `github.com/luminyra/ward/api`.
@@ -488,12 +488,33 @@ The new access token and those after it carry `org_id` and `org_roles`; an empty
 
 Who may invite or remove members is for your app to decide: its backend checks the caller's roles, then calls ward.
 
+In Go, [`sdk`](#using-ward-from-an-app) guards with the roles, inside the middleware that [verifies the token](#verifying-access-tokens):
+
+```go
+mux.Handle("POST /articles", ward.RequireRole("editor", "admin")(createArticle)) // any of them
+
+org := func(r *http.Request) string { return r.PathValue("org") }
+mux.Handle("POST /orgs/{org}/invitations", ward.RequireOrganizationRole(org, "owner")(invite))
+
+handler := verifier.HTTP(mux)
+```
+
+A gRPC or trans service declares roles on its methods, as scopes that start with `role:`, and passes `mw.Authorize(ward.Authorize)` in place of `mw.Authorize(seal.RequireScopes)`:
+
+```proto
+rpc DeleteArticle(DeleteArticleRequest) returns (DeleteArticleResponse) {
+  option (trans.v1.access) = {scopes: ["role:editor"]};
+}
+```
+
+Where only the data tells which organization owns it, load it and then ask `who.HasOrganizationRole(order.OrgID, "owner")`, which is false for a session that speaks for another organization.
+
 ## Verifying access tokens
 
 Your app's API checks each request's access token with ward's public keys; it does not call ward per request. In Go, build one verifier at startup. It caches the keys and fetches them again when a token names a new one, so key rotation needs nothing from your app:
 
 ```go
-verifier, err := sdk.NewVerifier("https://auth.example.com", appID) // tokens of your other apps are rejected
+verifier, err := ward.NewVerifier("https://auth.example.com", appID) // tokens of your other apps are rejected
 if err != nil {
     return err
 }
@@ -510,7 +531,7 @@ unary, stream := mw.ServerChain(mw.Recover(logger),
     mw.Authenticate(verifier.Authenticate), mw.Authorize(seal.RequireScopes))
 
 // In the handler:
-who, _ := sdk.FromContext(ctx)
+who, _ := ward.FromContext(ctx)
 orders := ordersOf(who.UserID) // key your app's own tables by it
 ```
 
@@ -586,10 +607,10 @@ The URL is `https`, or `http` to a host that only a private network reaches: loo
 
 The other ends are told within a second or so of the change, with the retries below should the receiver fail. One webhook URL serves each app: a gateway that needs these events either takes the webhook itself and passes the rest on, or hears of them from the app's backend.
 
-Requests are signed as [Standard Webhooks](https://www.standardwebhooks.com) describes, so its libraries verify them. In Go, `sdk.Webhook` verifies and decodes them, with the types of [`api/event`](https://pkg.go.dev/github.com/luminyra/ward/api/event):
+Requests are signed as [Standard Webhooks](https://www.standardwebhooks.com) describes, so its libraries verify them. In Go, `ward.Webhook` verifies and decodes them, with the types of [`api/event`](https://pkg.go.dev/github.com/luminyra/ward/api/event):
 
 ```go
-handler, err := sdk.Webhook{
+handler, err := ward.Webhook{
     Secret: secret, // whsec_..., as setWebhook returned it
     User: func(ctx context.Context, m event.Message[event.UserData]) error {
         if m.Type == event.UserDeleted {

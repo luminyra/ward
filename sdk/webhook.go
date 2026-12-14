@@ -1,4 +1,4 @@
-package sdk
+package ward
 
 import (
 	"context"
@@ -36,7 +36,7 @@ type Webhook struct {
 func (w Webhook) Handler() (http.Handler, error) {
 	secret, err := hail.ParseSecret(w.Secret)
 	if err != nil {
-		return nil, fmt.Errorf("sdk: webhook secret: %w", err)
+		return nil, fmt.Errorf("ward: webhook secret: %w", err)
 	}
 	if w.Logger == nil {
 		w.Logger = slog.Default()
@@ -72,7 +72,7 @@ func (w Webhook) receive(ctx context.Context, id string, body []byte) error {
 		Type event.Type `json:"type"`
 	}
 	if err := json.Unmarshal(body, &head); err != nil {
-		return fmt.Errorf("sdk: webhook body: %w", err)
+		return fmt.Errorf("ward: webhook body: %w", err)
 	}
 	switch head.Type {
 	case event.UserCreated, event.UserUpdated, event.UserDeleted:
@@ -89,7 +89,7 @@ func deliver[D any](ctx context.Context, id string, body []byte, fn func(context
 	}
 	var m event.Message[D]
 	if err := json.Unmarshal(body, &m); err != nil {
-		return fmt.Errorf("sdk: webhook body: %w", err)
+		return fmt.Errorf("ward: webhook body: %w", err)
 	}
 	m.ID = id
 	return fn(ctx, m)

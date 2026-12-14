@@ -1,4 +1,4 @@
-package sdk
+package ward
 
 import (
 	"context"
