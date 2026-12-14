@@ -2,6 +2,7 @@ package webhook
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -12,7 +13,6 @@ import (
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/pkg/clock"
-	"github.com/luminyra/ward/pkg/token"
 )
 
 // sessionEnded is the type of event of an ended session.
@@ -71,7 +71,7 @@ func NewSessions(repo SessionStore, tx accounts.Transactor, publisher dove.Publi
 
 // UpdateByToken tells of a session that fn ended, also when fn ends it and
 // reports session.ErrInvalidToken, which the repository keeps.
-func (r *Sessions) UpdateByToken(ctx context.Context, digest token.Digest,
+func (r *Sessions) UpdateByToken(ctx context.Context, digest [sha256.Size]byte,
 	fn func(context.Context, *session.Session, session.Presented) error) error {
 	return r.SessionStore.UpdateByToken(ctx, digest, func(ctx context.Context, s *session.Session, p session.Presented) error {
 		return r.telling(ctx, s, func() error { return fn(ctx, s, p) })
@@ -166,6 +166,6 @@ func (r *Sessions) stage(ctx context.Context, s *session.Session) error {
 	}
 	return r.publisher.Publish(ctx, dove.Message{
 		Topic: Topic, Key: s.UserID().String(), Payload: body,
-		Headers: map[string]string{appHeader: s.AppID().String()},
+		Headers: map[string]string{appHeader: s.AppID().String(), typeHeader: sessionEnded},
 	})
 }

@@ -1,6 +1,7 @@
 package migrations_test
 
 import (
+	"database/sql"
 	"io/fs"
 	"maps"
 	"regexp"
@@ -9,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/luminyra/dove/outbox"
+	"github.com/luminyra/hail"
+	"github.com/luminyra/resil"
 	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 )
 
@@ -70,5 +73,25 @@ func TestOutboxTablesMatchDove(t *testing.T) {
 	}
 	if !slices.Equal(gotIndexes, wantIndexes) {
 		t.Errorf("indexes:\n got  %q\n want %q", gotIndexes, wantIndexes)
+	}
+}
+
+// The webhook queue and the rate limit counters are hail's and resil's
+// tables, written out so that the migrations stay as they were applied. A
+// change to either library's schema needs a migration of its own.
+func TestQueueAndCounterTablesMatchTheirLibraries(t *testing.T) {
+	b, err := fs.ReadFile(migrations.FS, "0014_hail_resil.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	counters, err := resil.NewSQLCounterStore(new(sql.DB), "rate_limits")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ours := strings.Join(strings.Fields(string(b)), " ")
+	for _, stmt := range append(hail.Schema("webhooks"), counters.Schema()) {
+		if want := strings.Join(strings.Fields(stmt), " ") + ";"; !strings.Contains(ours, want) {
+			t.Errorf("missing %s", want)
+		}
 	}
 }

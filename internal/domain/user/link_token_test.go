@@ -6,14 +6,14 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/luminyra/ward/pkg/token"
+	"github.com/luminyra/seal"
 )
 
 func TestLinkToken(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	userID := uuid.NewV7()
 	verify, plain := IssueLinkToken(userID, VerifyEmail, now)
-	if verify.Digest() != token.Hash(plain) || verify.UserID() != userID || verify.Purpose() != VerifyEmail {
+	if verify.Digest() != seal.HashOpaqueToken(plain) || verify.UserID() != userID || verify.Purpose() != VerifyEmail {
 		t.Fatal("IssueLinkToken did not keep its inputs")
 	}
 	if !verify.ExpiresAt().Equal(now.Add(24 * time.Hour)) {

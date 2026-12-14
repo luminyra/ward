@@ -8,10 +8,12 @@ import (
 	"github.com/luminyra/cask"
 	"github.com/luminyra/dove"
 	"github.com/luminyra/dove/outbox"
+	"github.com/luminyra/hail"
 	"github.com/luminyra/ioc"
 	"github.com/luminyra/obs/otelcask"
 	"github.com/luminyra/obs/oteldove"
 	"github.com/luminyra/obs/telemetry"
+	"github.com/luminyra/resil"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/adapter/mail"
 	"github.com/luminyra/ward/internal/adapter/password"
@@ -41,9 +43,9 @@ func registerAdapters(c *ioc.Container) {
 	})
 	// Webhooks are staged likewise, in a queue of their own, by the
 	// repository every change to a user goes through.
-	c.Provide(func(c *ioc.Container) (*webhook.Queue, error) { return webhook.NewQueue(c.Need[*cask.DB]()), nil })
+	c.Provide(func(c *ioc.Container) (*hail.Queue, error) { return webhook.NewQueue(c.Need[*cask.DB]()) })
 	c.Provide(func(c *ioc.Container) (webhookPublisher, error) {
-		return oteldove.Publisher(c.Need[*telemetry.Instruments](), c.Need[*webhook.Queue]()), nil
+		return oteldove.Publisher(c.Need[*telemetry.Instruments](), webhook.NewPublisher(c.Need[*hail.Queue]())), nil
 	})
 	c.Provide(func(c *ioc.Container) (*webhook.Users, error) {
 		db := c.Need[*cask.DB]()
@@ -54,6 +56,11 @@ func registerAdapters(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (*webhook.Sessions, error) {
 		db := c.Need[*cask.DB]()
 		return webhook.NewSessions(c.Need[*persistence.SessionRepository](), db, c.Need[webhookPublisher](), c.Need[clock.Clock]()), nil
+	})
+	// The per-account rate limits are counted in the database, so that
+	// every instance counts against the same ones.
+	c.Provide(func(c *ioc.Container) (*resil.SQLCounterStore, error) {
+		return resil.NewSQLCounterStore(c.Need[*cask.DB]().Pool(), "rate_limits")
 	})
 	c.Provide(func(c *ioc.Container) (*seal.KeyRing, error) {
 		return seal.ParseKeyRing([]byte(c.Need[Config]().Tokens.SigningKeys))

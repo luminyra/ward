@@ -8,13 +8,13 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/seal"
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
-	"github.com/luminyra/ward/pkg/token"
 )
 
 // claims records the access tokens issued.
@@ -32,7 +32,7 @@ func (f *fixture) signIn(t *testing.T, d session.Device) (*session.Session, sess
 	if err != nil {
 		return nil, tokens, err
 	}
-	return f.sessions.byToken[token.Hash(tokens.RefreshToken)], tokens, nil
+	return f.sessions.byToken[seal.HashOpaqueToken(tokens.RefreshToken)], tokens, nil
 }
 
 func TestLoginOnADevice(t *testing.T) {

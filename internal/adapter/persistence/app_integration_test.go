@@ -11,12 +11,12 @@ import (
 	"uuid"
 
 	"github.com/luminyra/cask"
+	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/adapter/persistence"
 	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
-	"github.com/luminyra/ward/pkg/token"
 )
 
 func newApp(t *testing.T, db *cask.DB, origins ...string) *app.App {
@@ -167,10 +167,10 @@ func TestReadsFailWithTheDatabase(t *testing.T) {
 		"user get":        second(users.Get(ctx, uuid.NewV7())),
 		"user find":       second(users.FindByEmail(ctx, uuid.NewV7(), email)),
 		"user update":     users.Update(ctx, uuid.NewV7(), func(*user.User) error { return nil }),
-		"token take":      second(tokens.Take(ctx, token.Hash("x"), user.VerifyEmail)),
-		"token find":      second(tokens.Find(ctx, token.Hash("x"), user.VerifyEmail)),
+		"token take":      second(tokens.Take(ctx, seal.HashOpaqueToken("x"), user.VerifyEmail)),
+		"token find":      second(tokens.Find(ctx, seal.HashOpaqueToken("x"), user.VerifyEmail)),
 		"token cleanup":   second(tokens.DeleteExpired(ctx, time.Now())),
-		"session update":  sessions.UpdateByToken(ctx, token.Hash("x"), func(context.Context, *session.Session, session.Presented) error { return nil }),
+		"session update":  sessions.UpdateByToken(ctx, seal.HashOpaqueToken("x"), func(context.Context, *session.Session, session.Presented) error { return nil }),
 		"session end":     second(sessions.EndAllOfUser(ctx, uuid.NewV7(), uuid.UUID{}, time.Now(), session.Revoked)),
 		"session end one": second(sessions.End(ctx, uuid.NewV7(), uuid.NewV7(), time.Now(), session.Revoked)),
 		"session lock":    sessions.Update(ctx, uuid.NewV7(), func(context.Context, *session.Session) error { return nil }),

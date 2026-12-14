@@ -2,6 +2,7 @@ package accounts_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"maps"
 	"net/url"
@@ -17,7 +18,6 @@ import (
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
-	"github.com/luminyra/ward/pkg/token"
 )
 
 var now = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
@@ -28,7 +28,7 @@ type world struct {
 	t      *testing.T
 	app    *app.App
 	users  map[uuid.UUID]*user.User
-	tokens map[token.Digest]*user.LinkToken
+	tokens map[[sha256.Size]byte]*user.LinkToken
 	mail   []accounts.Mail
 	events []*activity.Event
 	ended  []uuid.UUID
@@ -57,7 +57,7 @@ func newWorld(t *testing.T) *world {
 		VerifyEmail: "https://shop.example.com/verify", ResetPassword: "https://shop.example.com/reset?lang=en",
 		ChangeEmail: "https://shop.example.com/email",
 	}, app.Webhook{}, now)
-	return &world{t: t, app: a, users: map[uuid.UUID]*user.User{}, open: map[uuid.UUID]*session.Session{}, tokens: map[token.Digest]*user.LinkToken{}, fail: map[string]error{}}
+	return &world{t: t, app: a, users: map[uuid.UUID]*user.User{}, open: map[uuid.UUID]*session.Session{}, tokens: map[[sha256.Size]byte]*user.LinkToken{}, fail: map[string]error{}}
 }
 
 func (w *world) service() *accounts.Service { return w.serviceAt(now) }
@@ -206,7 +206,7 @@ func (r users) Delete(_ context.Context, id uuid.UUID) error {
 		return user.ErrNotFound
 	}
 	delete(r.users, id)
-	maps.DeleteFunc(r.tokens, func(_ token.Digest, t *user.LinkToken) bool { return t.UserID() == id })
+	maps.DeleteFunc(r.tokens, func(_ [sha256.Size]byte, t *user.LinkToken) bool { return t.UserID() == id })
 	return nil
 }
 
@@ -222,7 +222,7 @@ func (r tokens) Replace(_ context.Context, t *user.LinkToken) error {
 	return nil
 }
 
-func (r tokens) Find(_ context.Context, digest token.Digest, purpose user.Purpose) (*user.LinkToken, error) {
+func (r tokens) Find(_ context.Context, digest [sha256.Size]byte, purpose user.Purpose) (*user.LinkToken, error) {
 	t, ok := r.tokens[digest]
 	if !ok || t.Purpose() != purpose {
 		return nil, user.ErrInvalidLinkToken
@@ -230,7 +230,7 @@ func (r tokens) Find(_ context.Context, digest token.Digest, purpose user.Purpos
 	return t, nil
 }
 
-func (r tokens) Take(ctx context.Context, digest token.Digest, purpose user.Purpose) (*user.LinkToken, error) {
+func (r tokens) Take(ctx context.Context, digest [sha256.Size]byte, purpose user.Purpose) (*user.LinkToken, error) {
 	t, err := r.Find(ctx, digest, purpose)
 	if err == nil {
 		delete(r.tokens, digest)
@@ -242,7 +242,7 @@ func (r tokens) DeleteAllOfUser(_ context.Context, userID uuid.UUID) error {
 	if err := r.fail["tokens.delete"]; err != nil {
 		return err
 	}
-	maps.DeleteFunc(r.tokens, func(_ token.Digest, t *user.LinkToken) bool { return t.UserID() == userID })
+	maps.DeleteFunc(r.tokens, func(_ [sha256.Size]byte, t *user.LinkToken) bool { return t.UserID() == userID })
 	return nil
 }
 

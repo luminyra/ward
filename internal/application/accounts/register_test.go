@@ -4,11 +4,11 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/luminyra/seal"
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/user"
-	"github.com/luminyra/ward/pkg/token"
 )
 
 func register(w *world) *accounts.Service { return w.service() }
@@ -30,7 +30,7 @@ func TestRegister(t *testing.T) {
 		t.Fatal("the stored user does not match the command")
 	}
 	plain := w.lastLinkToken(accounts.VerifyEmailMail)
-	if tok, ok := w.tokens[token.Hash(plain)]; !ok || tok.UserID() != u.ID() || tok.Purpose() != user.VerifyEmail {
+	if tok, ok := w.tokens[seal.HashOpaqueToken(plain)]; !ok || tok.UserID() != u.ID() || tok.Purpose() != user.VerifyEmail {
 		t.Fatal("the mailed link does not carry the stored token")
 	}
 

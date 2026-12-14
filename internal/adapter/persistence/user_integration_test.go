@@ -4,6 +4,7 @@ package persistence_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"testing"
@@ -11,11 +12,11 @@ import (
 	"uuid"
 
 	"github.com/luminyra/cask"
+	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/adapter/persistence"
 	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/user"
-	"github.com/luminyra/ward/pkg/token"
 )
 
 func TestUserRepository(t *testing.T) {
@@ -124,32 +125,32 @@ func TestLinkTokenRepository(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := repo.Take(ctx, token.Hash(firstPlain), user.ResetPassword); !errors.Is(err, user.ErrInvalidLinkToken) {
+	if _, err := repo.Take(ctx, seal.HashOpaqueToken(firstPlain), user.ResetPassword); !errors.Is(err, user.ErrInvalidLinkToken) {
 		t.Fatal("a replaced token survived")
 	}
-	if _, err := repo.Take(ctx, token.Hash(secondPlain), user.VerifyEmail); !errors.Is(err, user.ErrInvalidLinkToken) {
+	if _, err := repo.Take(ctx, seal.HashOpaqueToken(secondPlain), user.VerifyEmail); !errors.Is(err, user.ErrInvalidLinkToken) {
 		t.Fatal("a token was taken for the wrong purpose")
 	}
-	if _, err := repo.Find(ctx, token.Hash(secondPlain), user.VerifyEmail); !errors.Is(err, user.ErrInvalidLinkToken) {
+	if _, err := repo.Find(ctx, seal.HashOpaqueToken(secondPlain), user.VerifyEmail); !errors.Is(err, user.ErrInvalidLinkToken) {
 		t.Fatal("a token was found for the wrong purpose")
 	}
 	// Find leaves the token for Take.
-	for _, find := range []func(context.Context, token.Digest, user.Purpose) (*user.LinkToken, error){repo.Find, repo.Find, repo.Take} {
-		got, err := find(ctx, token.Hash(secondPlain), user.ResetPassword)
+	for _, find := range []func(context.Context, [sha256.Size]byte, user.Purpose) (*user.LinkToken, error){repo.Find, repo.Find, repo.Take} {
+		got, err := find(ctx, seal.HashOpaqueToken(secondPlain), user.ResetPassword)
 		if err != nil || got.UserID() != ada.ID() || got.Digest() != second.Digest() || !got.ExpiresAt().Equal(second.ExpiresAt()) {
 			t.Fatalf("Find or Take: %v", err)
 		}
 	}
-	if _, err := repo.Find(ctx, token.Hash(secondPlain), user.ResetPassword); !errors.Is(err, user.ErrInvalidLinkToken) {
+	if _, err := repo.Find(ctx, seal.HashOpaqueToken(secondPlain), user.ResetPassword); !errors.Is(err, user.ErrInvalidLinkToken) {
 		t.Fatal("a taken token was found")
 	}
-	if _, err := repo.Take(ctx, token.Hash(secondPlain), user.ResetPassword); !errors.Is(err, user.ErrInvalidLinkToken) {
+	if _, err := repo.Take(ctx, seal.HashOpaqueToken(secondPlain), user.ResetPassword); !errors.Is(err, user.ErrInvalidLinkToken) {
 		t.Fatal("a token was taken twice")
 	}
 	if n, err := repo.DeleteExpired(ctx, now); err != nil || n != 1 {
 		t.Fatalf("DeleteExpired removed %d: %v", n, err)
 	}
-	if _, err := repo.Take(ctx, token.Hash(verifyPlain), user.VerifyEmail); !errors.Is(err, user.ErrInvalidLinkToken) {
+	if _, err := repo.Take(ctx, seal.HashOpaqueToken(verifyPlain), user.VerifyEmail); !errors.Is(err, user.ErrInvalidLinkToken) {
 		t.Fatal("an expired token survived")
 	}
 }

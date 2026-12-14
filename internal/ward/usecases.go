@@ -4,7 +4,9 @@ import (
 	"log/slog"
 
 	"github.com/luminyra/cask"
+	"github.com/luminyra/hail"
 	"github.com/luminyra/ioc"
+	"github.com/luminyra/resil"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/adapter/appcache"
 	"github.com/luminyra/ward/internal/adapter/breach"
@@ -30,7 +32,7 @@ func breaches(cfg PasswordConfig, logger *slog.Logger) accounts.Breaches {
 
 func registerUseCases(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (limits, error) {
-		return newLimits(c.Need[Config]().RateLimits, c.Need[*cask.DB]())
+		return newLimits(c.Need[Config]().RateLimits, c.Need[*resil.SQLCounterStore](), c.Need[*slog.Logger]())
 	})
 	c.Provide(func(c *ioc.Container) (*accounts.Service, error) {
 		return &accounts.Service{
@@ -87,11 +89,12 @@ func registerUseCases(c *ioc.Container) {
 		return &apps.Manager{
 			Templates: c.Need[*persistence.MailTemplateRepository](),
 			Layouts:   mail.Layouts{},
-			Apps:      c.Need[*persistence.AppRepository](),
-			Keys:      persistence.NewSecretKeyRepository(db),
-			Reads:     persistence.NewAppReadModel(db),
-			Cache:     c.Need[*appcache.ReadModel](),
-			Clock:     c.Need[clock.Clock](),
+			// An app deleted goes with the webhooks it has yet to be sent.
+			Apps:  webhook.NewApps(c.Need[*persistence.AppRepository](), c.Need[*hail.Queue]()),
+			Keys:  persistence.NewSecretKeyRepository(db),
+			Reads: persistence.NewAppReadModel(db),
+			Cache: c.Need[*appcache.ReadModel](),
+			Clock: c.Need[clock.Clock](),
 		}, nil
 	})
 	c.Provide(func(c *ioc.Container) (*appcache.ReadModel, error) {

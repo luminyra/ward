@@ -11,11 +11,11 @@ import (
 	"uuid"
 
 	"github.com/luminyra/cask"
+	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/adapter/persistence"
 	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/session"
-	"github.com/luminyra/ward/pkg/token"
 )
 
 // A sign-out records an event while it holds the session, and a change to
@@ -59,7 +59,7 @@ func TestSessionRepositoryUpdateByTokenAlongsideChangesToTheUser(t *testing.T) {
 			})
 		}()
 		<-userLocked
-		signedOut = sessions.UpdateByToken(ctx, token.Hash(refresh), func(ctx context.Context, found *session.Session, _ session.Presented) error {
+		signedOut = sessions.UpdateByToken(ctx, seal.HashOpaqueToken(refresh), func(ctx context.Context, found *session.Session, _ session.Presented) error {
 			holdsSession()
 			return events.Add(ctx, activity.NewEvent(ctx, found.UserID(), activity.SignedOut, now))
 		})
@@ -70,7 +70,7 @@ func TestSessionRepositoryUpdateByTokenAlongsideChangesToTheUser(t *testing.T) {
 	ada := newUser(t, db, shop.ID(), "ada@example.test").ID()
 	s, refresh := signedIn(ada)
 	broken := errors.New("broken")
-	err := sessions.UpdateByToken(ctx, token.Hash(refresh), func(_ context.Context, found *session.Session, _ session.Presented) error {
+	err := sessions.UpdateByToken(ctx, seal.HashOpaqueToken(refresh), func(_ context.Context, found *session.Session, _ session.Presented) error {
 		found.End(now, session.Logout)
 		return broken
 	})

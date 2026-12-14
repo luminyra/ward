@@ -5,10 +5,10 @@ import (
 	"errors"
 	"uuid"
 
+	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
-	"github.com/luminyra/ward/pkg/token"
 )
 
 // Refresh exchanges an app's refresh token for new tokens. It fails with
@@ -19,7 +19,7 @@ func (s *Service) Refresh(ctx context.Context, appID uuid.UUID, refreshToken str
 	if refreshToken == "" {
 		return Tokens{}, session.ErrInvalidToken
 	}
-	digest := token.Hash(refreshToken)
+	digest := seal.HashOpaqueToken(refreshToken)
 	now := s.Clock.Now()
 	var (
 		current *session.Session

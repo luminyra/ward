@@ -1,6 +1,7 @@
 // Package webhook tells apps' backends of changes to their users and of
-// ended sessions. A change is staged in a queue in the transaction that
-// makes it, and a dispatcher posts it, signed as
+// ended sessions. A change is staged in the transaction that makes it, in a
+// github.com/luminyra/hail queue whose tenants are apps and whose keys are
+// users, and hail's dispatcher posts it, signed as
 // https://www.standardwebhooks.com describes.
 package webhook
 
@@ -19,8 +20,12 @@ import (
 // Topic is the topic of the messages that stage webhooks.
 const Topic = "ward.webhook"
 
-// appHeader names the app a staged message is for.
-const appHeader = "ward-app-id"
+// appHeader names the app a staged message is for, and typeHeader its type
+// of event. Publisher turns them into the tenant and type of a hail.Event.
+const (
+	appHeader  = "ward-app-id"
+	typeHeader = "ward-event-type"
+)
 
 // The types of event.
 const (
@@ -125,6 +130,6 @@ func (r *Users) stage(ctx context.Context, kind string, appID uuid.UUID, who sub
 	}
 	return r.publisher.Publish(ctx, dove.Message{
 		Topic: Topic, Key: who.UserID.String(), Payload: body,
-		Headers: map[string]string{appHeader: appID.String()},
+		Headers: map[string]string{appHeader: appID.String(), typeHeader: kind},
 	})
 }

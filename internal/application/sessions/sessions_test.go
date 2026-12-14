@@ -2,6 +2,7 @@ package sessions_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"maps"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/seal"
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/activity"
@@ -17,7 +19,6 @@ import (
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
-	"github.com/luminyra/ward/pkg/token"
 )
 
 var (
@@ -78,8 +79,8 @@ func (r users) add(address, hash string, status user.Status) *user.User {
 // like the real repository. fn runs with a context marked as inside the
 // update.
 type repo struct {
-	byToken  map[token.Digest]*session.Session
-	replaced map[token.Digest]time.Time
+	byToken  map[[sha256.Size]byte]*session.Session
+	replaced map[[sha256.Size]byte]time.Time
 	holding  bool
 	broken   bool
 }
@@ -91,7 +92,7 @@ func (r *repo) Add(_ context.Context, s *session.Session) error {
 	return nil
 }
 
-func (r *repo) UpdateByToken(ctx context.Context, digest token.Digest, fn func(context.Context, *session.Session, session.Presented) error) error {
+func (r *repo) UpdateByToken(ctx context.Context, digest [sha256.Size]byte, fn func(context.Context, *session.Session, session.Presented) error) error {
 	s, ok := r.byToken[digest]
 	if !ok {
 		return session.ErrInvalidToken
@@ -329,7 +330,7 @@ type fixture struct {
 }
 
 func setup(at time.Time) *fixture {
-	f := &fixture{users: users{}, sessions: &repo{byToken: map[token.Digest]*session.Session{}, replaced: map[token.Digest]time.Time{}}, hasher: &hasher{}, history: &history{}}
+	f := &fixture{users: users{}, sessions: &repo{byToken: map[[sha256.Size]byte]*session.Session{}, replaced: map[[sha256.Size]byte]time.Time{}}, hasher: &hasher{}, history: &history{}}
 	f.service = f.serviceWith(policy, clock.Fixed(at))
 	return f
 }
@@ -349,7 +350,7 @@ func TestLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := f.sessions.byToken[token.Hash(tokens.RefreshToken)]
+	s := f.sessions.byToken[seal.HashOpaqueToken(tokens.RefreshToken)]
 	if s == nil || s.UserID() != ada.ID() || s.AppID() != appID {
 		t.Fatal("the refresh token does not belong to a session of the user")
 	}
@@ -443,7 +444,7 @@ func TestRefreshAndLogout(t *testing.T) {
 	if _, err := refresh.Refresh(t.Context(), appID, third.RefreshToken); !errors.Is(err, session.ErrInvalidToken) {
 		t.Fatal("a disabled user refreshed a session")
 	}
-	if f.sessions.byToken[token.Hash(third.RefreshToken)].EndedAt() == nil {
+	if f.sessions.byToken[seal.HashOpaqueToken(third.RefreshToken)].EndedAt() == nil {
 		t.Fatal("the disabled user's session did not end")
 	}
 
@@ -460,7 +461,7 @@ func TestRefreshAndLogout(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := f.sessions.byToken[token.Hash(bob.RefreshToken)]
+	s := f.sessions.byToken[seal.HashOpaqueToken(bob.RefreshToken)]
 	if s.EndedAt() != nil {
 		t.Fatal("another app ended the session")
 	}
@@ -534,7 +535,7 @@ func TestRefreshReuseGrace(t *testing.T) {
 		return h.Refresh(t.Context(), appID, tokens.RefreshToken)
 	}
 	ended := func(f *fixture, tokens sessions.Tokens) bool {
-		return f.sessions.byToken[token.Hash(tokens.RefreshToken)].EndedAt() != nil
+		return f.sessions.byToken[seal.HashOpaqueToken(tokens.RefreshToken)].EndedAt() != nil
 	}
 
 	t.Run("a lost response is retried", func(t *testing.T) {
@@ -564,7 +565,7 @@ func TestRefreshReuseGrace(t *testing.T) {
 		}
 		// The shared cookie keeps either token; both work.
 		for _, cookie := range []sessions.Tokens{a, b} {
-			if f.sessions.replaced[token.Hash(cookie.RefreshToken)] != (time.Time{}) {
+			if f.sessions.replaced[seal.HashOpaqueToken(cookie.RefreshToken)] != (time.Time{}) {
 				t.Fatal("a token of the race is not current")
 			}
 		}

@@ -2,9 +2,8 @@ package user
 
 import (
 	"context"
+	"crypto/sha256"
 	"uuid"
-
-	"github.com/luminyra/ward/pkg/token"
 )
 
 // Repository stores users.
@@ -48,10 +47,10 @@ type LinkTokenRepository interface {
 	// Find returns the token with the digest and purpose without using it
 	// up, or returns ErrInvalidLinkToken. The caller checks that it has not
 	// expired.
-	Find(ctx context.Context, digest token.Digest, purpose Purpose) (*LinkToken, error)
+	Find(ctx context.Context, digest [sha256.Size]byte, purpose Purpose) (*LinkToken, error)
 	// Take deletes and returns the token with the digest and purpose, or
 	// returns ErrInvalidLinkToken. The caller checks that it has not expired.
-	Take(ctx context.Context, digest token.Digest, purpose Purpose) (*LinkToken, error)
+	Take(ctx context.Context, digest [sha256.Size]byte, purpose Purpose) (*LinkToken, error)
 	// DeleteAllOfUser deletes the user's tokens of every purpose.
 	DeleteAllOfUser(ctx context.Context, userID uuid.UUID) error
 }

@@ -1,11 +1,12 @@
 package session
 
 import (
+	"crypto/sha256"
 	"time"
 	"uuid"
 
+	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/domain/activity"
-	"github.com/luminyra/ward/pkg/token"
 )
 
 // Policy bounds how long sessions last.
@@ -30,7 +31,7 @@ type Identity struct {
 
 // Presented is a refresh token as the repository found it.
 type Presented struct {
-	Digest token.Digest
+	Digest [sha256.Size]byte
 	// ReplacedAt is when the token stopped being current, or nil while it
 	// is current.
 	ReplacedAt *time.Time
@@ -47,7 +48,7 @@ type Session struct {
 	// The newest refresh token and when the current tokens expire. The
 	// repository keeps every token the session issued, with when it was
 	// replaced, so that reuse can be detected.
-	token          token.Digest
+	token          [sha256.Size]byte
 	tokenExpiresAt time.Time
 	// rotatedAt is set by a Refresh that replaced every current token.
 	rotatedAt *time.Time
@@ -98,7 +99,7 @@ func Start(id, appID, userID uuid.UUID, now time.Time, p Policy) (*Session, stri
 }
 
 // Restore rebuilds a stored session. Only repositories call it.
-func Restore(id, appID, userID uuid.UUID, createdAt, expiresAt time.Time, endedAt *time.Time, current token.Digest, tokenExpiresAt time.Time) *Session {
+func Restore(id, appID, userID uuid.UUID, createdAt, expiresAt time.Time, endedAt *time.Time, current [sha256.Size]byte, tokenExpiresAt time.Time) *Session {
 	return &Session{
 		id: id, appID: appID, userID: userID, createdAt: createdAt, expiresAt: expiresAt,
 		endedAt: endedAt, token: current, tokenExpiresAt: tokenExpiresAt, lastUsedAt: createdAt,
@@ -127,7 +128,7 @@ func ParseID(s string) (uuid.UUID, error) {
 }
 
 func (s *Session) issue(now time.Time, p Policy) string {
-	plain, digest := token.New()
+	plain, digest := seal.GenerateOpaqueToken()
 	s.token = digest
 	s.tokenExpiresAt = now.Add(p.Idle)
 	if s.tokenExpiresAt.After(s.expiresAt) {
@@ -209,7 +210,7 @@ func (s *Session) CreatedAt() time.Time      { return s.createdAt }
 func (s *Session) ExpiresAt() time.Time      { return s.expiresAt }
 func (s *Session) EndedAt() *time.Time       { return s.endedAt }
 func (s *Session) EndReason() EndReason      { return s.endReason }
-func (s *Session) Token() token.Digest       { return s.token }
+func (s *Session) Token() [sha256.Size]byte  { return s.token }
 func (s *Session) TokenExpiresAt() time.Time { return s.tokenExpiresAt }
 func (s *Session) Client() activity.Client   { return s.client }
 func (s *Session) LastUsedAt() time.Time     { return s.lastUsedAt }

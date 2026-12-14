@@ -82,7 +82,10 @@ events:
 # burst over per_source's in sources: 5 for login, 2 for mail. per_account caps
 # what a distributed attack gets: 50 guesses an hour at one password, 10 emails
 # an hour to one inbox. Calls from a backend that reports no client address
-# count against per_account alone.
+# count against per_account alone. The database counts burst calls in the
+# time the burst takes to come back, burst over rate periods: 5/1h burst=3 is
+# 3 emails in any 36 minutes, and a spent burst comes back whole a window
+# later rather than one call at a time.
 rate_limits:
   client_ip: 60/1m burst=30 # calls per end-user address
   login:

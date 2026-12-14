@@ -21,12 +21,20 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Revoking a session that has expired answers `SESSION_NOT_FOUND`, as it is no longer listed, and ending all of a user's sessions leaves the expired ones for housekeeping to end as `expired`.
 - Deleting a user, by the operator or themselves, ends their sessions first, so that each is told of before `user.deleted`.
+- Webhooks are queued and sent by [hail](https://github.com/luminyra/hail) instead of ward's own queue. Receivers see the same event types, payloads and `Webhook-Id`, `Webhook-Timestamp` and `Webhook-Signature` headers, with `User-Agent: ward`, the same 10 seconds to answer and the same retries, now also honoring a longer `Retry-After`, and a backend that accepts none of a round is left alone for longer after each such round in a row. ward still dials whatever address a webhook URL leads to, private ones included, as only the operator sets them. Deleting an app drops the webhooks it had yet to be sent.
+- The limits per account, `rate_limits.login` and `rate_limits.mail`, are counted by resil's `SharedLimiter` instead of a token bucket in ward: `burst` calls in the time the burst takes to come back (`burst` over `rate` periods), estimated from two fixed windows. The defaults allow the same calls at once and on average, such as 10 sign-in attempts an hour and 3 emails in 36 minutes, but a spent burst now comes back whole a window later rather than one call at a time. While the database cannot be reached, each instance counts on its own and logs a warning, where the call failed before. The configuration is unchanged.
+- Internal: refresh tokens, emailed link tokens and the timing floor of failed sign-ins come from seal (`GenerateOpaqueToken`, `HashOpaqueToken`, `TimingFloor`) instead of `pkg/token` and `pkg/timing`, which are gone. Tokens and their stored SHA-256 digests are as before, so stored sessions and links stay valid.
 
 ### Upgrading
 
 - Migrations 0012 and 0013 run at startup. 0012 adds the webhook columns and a queue of webhooks; ward needs to reach the webhook URLs that apps set. 0013 adds the device, push tokens and end reason of sessions and the login policy of apps, and marks sessions that had already expired as ended, without telling of them.
 - While instances of 0.2.0 still run beside new ones, the sessions they end or clean up send no `session.ended`.
 - A webhook receiver is sent `session.ended` as well as the `user.*` types: answer 2xx to types you do not handle, or ward retries them for about three days.
+- Migration 0014 drops the webhook queue of 0012 and the rate limit counts of 0008, and creates hail's `webhooks` and `webhooks_leases` and resil's `rate_limits` tables. Webhooks still queued are not sent, and every account starts with its whole budget. Stop every older instance before it runs.
+
+### Dependencies
+
+- Requires libraries that are not released yet: hail (first release; `go.mod` names `v0.1.0` and replaces it with `../hail`), resil after v0.4.0 (`SharedLimiter`, `SQLCounterStore`), seal after v0.2.0 (`GenerateOpaqueToken`, `HashOpaqueToken`, `TimingFloor`), and trans after v0.4.0 (`Guard`, which hail needs). `go.mod` still names resil v0.4.0, seal v0.2.0 and trans v0.4.0, and the workspace provides the newer code. Before releasing, require their releases and drop the hail `replace`.
 
 ## [0.2.0] - 2026-12-14
 

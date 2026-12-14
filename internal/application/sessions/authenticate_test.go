@@ -8,12 +8,12 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
-	"github.com/luminyra/ward/pkg/token"
 )
 
 // verifier reads the token "good" as who, and no other.
@@ -169,7 +169,7 @@ func TestSessionHistoryAndClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := f.sessions.byToken[token.Hash(second.RefreshToken)]
+	s := f.sessions.byToken[seal.HashOpaqueToken(second.RefreshToken)]
 	if s.Client() != (activity.Client{IP: "198.51.100.9", UserAgent: "browser"}) || !s.LastUsedAt().Equal(now.Add(time.Hour)) {
 		t.Fatalf("got %+v at %v", s.Client(), s.LastUsedAt())
 	}
@@ -196,7 +196,7 @@ func TestSessionHistoryAndClient(t *testing.T) {
 
 	who := session.Identity{AppID: appID, UserID: s.UserID()}
 	fourth, _ := f.service.Login(t.Context(), login)
-	if err := f.service.Revoke(t.Context(), who, f.sessions.byToken[token.Hash(fourth.RefreshToken)].ID()); err != nil {
+	if err := f.service.Revoke(t.Context(), who, f.sessions.byToken[seal.HashOpaqueToken(fourth.RefreshToken)].ID()); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.service.RevokeAll(t.Context(), who); err != nil {

@@ -6,11 +6,11 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/seal"
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
-	"github.com/luminyra/ward/pkg/timing"
 )
 
 // errPasswordChanged means that the stored hash changed while the password
@@ -50,7 +50,7 @@ func (s *Service) Login(ctx context.Context, c Credentials) (Tokens, error) {
 	if err := s.Throttle.Allow(ctx, c.AppID, email); err != nil {
 		return Tokens{}, err
 	}
-	wait := timing.Floor(failureFloor)
+	wait := seal.TimingFloor(failureFloor)
 	t, err := s.signInRetrying(ctx, c, email)
 	if errors.Is(err, session.ErrInvalidCredentials) {
 		if cut := wait(ctx); cut != nil {

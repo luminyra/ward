@@ -1,10 +1,11 @@
 package user
 
 import (
+	"crypto/sha256"
 	"time"
 	"uuid"
 
-	"github.com/luminyra/ward/pkg/token"
+	"github.com/luminyra/seal"
 )
 
 // Purpose says what a one-time token allows.
@@ -28,7 +29,7 @@ func (p Purpose) Lifetime() time.Duration {
 // LinkToken is a one-time token mailed to a user inside a link. Only its
 // digest is stored.
 type LinkToken struct {
-	digest    token.Digest
+	digest    [sha256.Size]byte
 	userID    uuid.UUID
 	purpose   Purpose
 	expiresAt time.Time
@@ -40,7 +41,7 @@ type LinkToken struct {
 // IssueLinkToken creates a token for the user and returns it with the
 // plaintext to mail.
 func IssueLinkToken(userID uuid.UUID, purpose Purpose, now time.Time) (*LinkToken, string) {
-	plain, digest := token.New()
+	plain, digest := seal.GenerateOpaqueToken()
 	return &LinkToken{digest: digest, userID: userID, purpose: purpose, expiresAt: now.Add(purpose.Lifetime())}, plain
 }
 
@@ -53,7 +54,7 @@ func IssueEmailChangeToken(userID uuid.UUID, newEmail Email, now time.Time) (*Li
 }
 
 // RestoreLinkToken rebuilds a stored token. Only repositories call it.
-func RestoreLinkToken(digest token.Digest, userID uuid.UUID, purpose Purpose, expiresAt time.Time, newEmail Email) *LinkToken {
+func RestoreLinkToken(digest [sha256.Size]byte, userID uuid.UUID, purpose Purpose, expiresAt time.Time, newEmail Email) *LinkToken {
 	return &LinkToken{digest: digest, userID: userID, purpose: purpose, expiresAt: expiresAt, newEmail: newEmail}
 }
 
@@ -65,8 +66,8 @@ func (t *LinkToken) Redeem(now time.Time) error {
 	return nil
 }
 
-func (t *LinkToken) NewEmail() Email      { return t.newEmail }
-func (t *LinkToken) Digest() token.Digest { return t.digest }
-func (t *LinkToken) UserID() uuid.UUID    { return t.userID }
-func (t *LinkToken) Purpose() Purpose     { return t.purpose }
-func (t *LinkToken) ExpiresAt() time.Time { return t.expiresAt }
+func (t *LinkToken) NewEmail() Email           { return t.newEmail }
+func (t *LinkToken) Digest() [sha256.Size]byte { return t.digest }
+func (t *LinkToken) UserID() uuid.UUID         { return t.userID }
+func (t *LinkToken) Purpose() Purpose          { return t.purpose }
+func (t *LinkToken) ExpiresAt() time.Time      { return t.expiresAt }

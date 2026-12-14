@@ -5,9 +5,9 @@ import (
 	"errors"
 	"uuid"
 
+	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/session"
-	"github.com/luminyra/ward/pkg/token"
 )
 
 // Logout ends the session of an app's refresh token. It succeeds for
@@ -17,7 +17,7 @@ func (s *Service) Logout(ctx context.Context, appID uuid.UUID, refreshToken stri
 	if refreshToken == "" {
 		return nil
 	}
-	err := s.Sessions.UpdateByToken(ctx, token.Hash(refreshToken), func(ctx context.Context, found *session.Session, _ session.Presented) error {
+	err := s.Sessions.UpdateByToken(ctx, seal.HashOpaqueToken(refreshToken), func(ctx context.Context, found *session.Session, _ session.Presented) error {
 		if found.AppID() != appID || found.EndedAt() != nil {
 			return nil
 		}

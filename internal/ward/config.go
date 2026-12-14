@@ -85,7 +85,7 @@ type PasswordConfig struct {
 // RateLimitConfig limits end users, each written "rate/period burst=n".
 // Each ward instance counts the calls of a client address on its own, for up
 // to MaxKeys addresses; the database counts those on an account for all of
-// them.
+// them, as burst calls in the time the burst takes to come back.
 type RateLimitConfig struct {
 	ClientIP resil.LimiterConfig `yaml:"client_ip" default:"60/1m burst=30" usage:"calls per end-user address"`
 	Login    LoginLimitConfig    `yaml:"login"`

@@ -325,9 +325,11 @@ func verify(secret string, h http.Header, body []byte) bool {
 }
 ```
 
-Answer with any 2xx status within 10 seconds; redirects are not followed. Otherwise ward tries again after 5 seconds, then twice as long each time up to an hour, and logs and drops a webhook that still fails when it is three days old. A webhook is committed together with the change it tells of, so none is sent for a change that failed or forgotten when ward restarts. One may arrive twice, with the same `Webhook-Id`.
+Answer with any 2xx status within 10 seconds; redirects are not followed. Otherwise ward tries again after 5 seconds, then twice as long each time up to an hour, or after the wait a `Retry-After` header asks for if longer, and logs and drops a webhook that still fails when it is three days old. A backend that accepts none of a round of attempts is left alone for as long as a retry waits, longer after each such round in a row. A webhook is committed together with the change it tells of, so none is sent for a change that failed or forgotten when ward restarts. One may arrive twice, with the same `Webhook-Id`.
 
-Each app's webhooks are sent apart from the others', so a slow or failing backend delays no one else's. ward sends up to eight of an app's at a time: those of one user arrive in order, those of different users in any order. An undelivered one holds back that user's later ones, so after an outage some may take up to an hour to arrive.
+Each app's webhooks are sent apart from the others', so a slow or failing backend delays no one else's. ward sends up to eight of an app's at a time: those of one user arrive in order, those of different users in any order. An undelivered one holds back that user's later ones, so after an outage some may take up to an hour to arrive. ward queues and sends them with [hail](https://github.com/luminyra/hail).
+
+ward posts to whatever address the URL leads to, private ones included, since only the operator sets webhooks: unlike hail's default, it does not refuse internal addresses.
 
 ## Managing users and apps
 
@@ -450,7 +452,7 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 409 | `ALREADY_SIGNED_IN` | The app's login policy refuses a second device of the platform. |
 | 429 | `RATE_LIMITED` | Too many requests. Try again later. |
 
-ward limits each client address to 60 requests a minute after a burst of 30, or each user instead for calls to `/v1/me`; sign-in attempts to 10 an hour per account, and mail to 5 an hour per address after a burst of 3. The limits per account are counted in the database, so they hold however many instances run; each instance counts client addresses on its own.
+ward limits each client address to 60 requests a minute after a burst of 30, or each user instead for calls to `/v1/me`; sign-in attempts to 10 an hour per account, and mail to 3 in 36 minutes per address. The limits per account are counted in the database, so they hold however many instances run; each instance counts client addresses on its own.
 
 ## Configuration
 
@@ -499,7 +501,7 @@ The file holds ward's secrets too, so make it readable by ward's user alone. war
 | `smtp.timeout` | `30s` | Time allowed for one delivery. |
 | `smtp.local_name` | The host name | The name ward gives in `EHLO`. In a container the host name is the container ID; set a name that resolves to the sending address if the server checks it. |
 | `rate_limits.client_ip` | `60/1m burst=30` | Calls per end-user address, an IPv6 address counting by its /64, written `rate/period burst=n`. A signed-in user's calls to `/v1/me` count per user instead. |
-| `rate_limits.login.per_source`, `per_account` | `10/1h burst=10`, `50/1h burst=50` | Sign-in attempts per account from one client address, and from all of them, counting the passwords a signed-in user enters to change or delete their account. A source stopped by `per_source` spends nothing more of `per_account`, so the owner signing in from elsewhere is locked out only when several sources join in. Calls with no client address count against `per_account` alone. |
+| `rate_limits.login.per_source`, `per_account` | `10/1h burst=10`, `50/1h burst=50` | Sign-in attempts per account from one client address, and from all of them, counting the passwords a signed-in user enters to change or delete their account. A source stopped by `per_source` spends nothing more of `per_account`, so the owner signing in from elsewhere is locked out only when several sources join in. Calls with no client address count against `per_account` alone. The database counts these and the mail limits as `burst` calls in the time the burst takes to come back, `burst` over `rate` periods: `5/1h burst=3` is 3 calls in any 36 minutes, estimated from the counts of two fixed windows, and a spent burst comes back whole a window later. While the database cannot be reached, each instance counts them on its own and logs a warning. |
 | `rate_limits.mail.per_source`, `per_account` | `5/1h burst=3`, `10/1h burst=6` | Emails per address requested from one client address, and from all of them. |
 | `rate_limits.max_keys` | `100000` | Client addresses each instance remembers. |
 | `auth_cache.ttl`, `secret_key_ttl`, `capacity` | `30s`, `5s`, `10000` | How long apps and origin checks, and secret keys, are reused to identify callers, and how many entries each cache holds, unknown ones included. Changes made through one instance apply there at once and on the others after the TTL: a revoked key keeps working elsewhere for up to `secret_key_ttl`. |
@@ -550,10 +552,10 @@ api/proto                  gRPC services with their HTTP bindings and access rul
 cmd/ward                   the program
 internal/domain            aggregates, value objects and repository interfaces
 internal/application       use cases in apps, accounts and sessions, declaring what they need from adapters
-internal/adapter           requests going out: PostgreSQL repositories and migrations, Argon2id, mail staged in an outbox, webhooks queued and sent, access tokens
+internal/adapter           requests going out: PostgreSQL repositories and migrations, Argon2id, mail staged in an outbox, webhooks staged in hail's queue, access tokens
 internal/port              requests coming in: gRPC servers, authentication, and the HTTP gateway's cross-origin policy and cookies
 internal/ward              configuration and wiring with ioc, and the logger
-pkg/clock, pkg/token       the clock, and opaque tokens stored as digests
+pkg/clock, pkg/page        the clock, and lists cut into pages
 test/e2e                   end-to-end tests over HTTP and gRPC
 ```
 

@@ -3,6 +3,7 @@ package persistence
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"slices"
 	"time"
@@ -11,7 +12,6 @@ import (
 	"github.com/luminyra/cask"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/session"
-	"github.com/luminyra/ward/pkg/token"
 )
 
 type sessionPO struct {
@@ -61,7 +61,7 @@ func newSessionPO(s *session.Session) sessionPO {
 
 func (po sessionPO) toDomain() *session.Session {
 	s := session.Restore(po.ID, po.AppID, po.UserID, po.CreatedAt, po.ExpiresAt, nil,
-		token.Digest(po.TokenDigest), po.TokenExpiresAt)
+		[sha256.Size]byte(po.TokenDigest), po.TokenExpiresAt)
 	// A session from before uses were recorded has none to restore.
 	if po.LastUsedAt != nil {
 		s.Seen(activity.Client{IP: po.IP, UserAgent: po.UserAgent}, *po.LastUsedAt)
@@ -110,7 +110,7 @@ func (r *SessionRepository) Add(ctx context.Context, s *session.Session) error {
 // saves the session if fn accepts or refuses the token, then reports the
 // refusal. Another error of fn rolls back and reaches the transaction as it
 // is, so that a deadlock is retried.
-func (r *SessionRepository) UpdateByToken(ctx context.Context, digest token.Digest,
+func (r *SessionRepository) UpdateByToken(ctx context.Context, digest [sha256.Size]byte,
 	fn func(context.Context, *session.Session, session.Presented) error) error {
 	var fnErr error
 	err := r.db.Tx(ctx, func(ctx context.Context) error {
@@ -133,7 +133,7 @@ func (r *SessionRepository) UpdateByToken(ctx context.Context, digest token.Dige
 		if err := r.save(ctx, &next); err != nil {
 			return err
 		}
-		if s.Token() == token.Digest(po.TokenDigest) {
+		if s.Token() == [sha256.Size]byte(po.TokenDigest) {
 			return nil
 		}
 		if at, ok := s.Rotated(); ok {

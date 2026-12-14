@@ -2,6 +2,7 @@ package webhook_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -13,7 +14,6 @@ import (
 	"github.com/luminyra/ward/internal/adapter/webhook"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/pkg/clock"
-	"github.com/luminyra/ward/pkg/token"
 )
 
 // sessionStore holds sessions, and is the transaction and outbox around
@@ -36,7 +36,7 @@ func (s *sessionStore) Publish(_ context.Context, msgs ...dove.Message) error {
 	return nil
 }
 
-func (s *sessionStore) UpdateByToken(ctx context.Context, _ token.Digest, fn func(context.Context, *session.Session, session.Presented) error) error {
+func (s *sessionStore) UpdateByToken(ctx context.Context, _ [sha256.Size]byte, fn func(context.Context, *session.Session, session.Presented) error) error {
 	for _, found := range s.held {
 		return fn(ctx, found, session.Presented{})
 	}
@@ -141,7 +141,7 @@ func TestSessionsTellOfEveryEnd(t *testing.T) {
 	// A refresh that ends its session for reuse tells of it, though it fails.
 	s.held = map[uuid.UUID]*session.Session{}
 	reused := s.add(uuid.NewV7(), session.Device{})
-	err := sessions.UpdateByToken(ctx, token.Digest{}, func(_ context.Context, found *session.Session, _ session.Presented) error {
+	err := sessions.UpdateByToken(ctx, [sha256.Size]byte{}, func(_ context.Context, found *session.Session, _ session.Presented) error {
 		found.End(now, session.TokenReused)
 		return session.ErrTokenReused
 	})
@@ -149,7 +149,7 @@ func TestSessionsTellOfEveryEnd(t *testing.T) {
 		t.Fatalf("reuse: %v, %d staged", err, len(s.staged))
 	}
 	// An update that changes nothing else, or fails, tells nothing.
-	if err := sessions.UpdateByToken(ctx, token.Digest{}, func(context.Context, *session.Session, session.Presented) error { return nil }); err != nil {
+	if err := sessions.UpdateByToken(ctx, [sha256.Size]byte{}, func(context.Context, *session.Session, session.Presented) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	delete(s.held, reused.ID())

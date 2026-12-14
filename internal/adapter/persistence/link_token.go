@@ -2,13 +2,13 @@ package persistence
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"time"
 	"uuid"
 
 	"github.com/luminyra/cask"
 	"github.com/luminyra/ward/internal/domain/user"
-	"github.com/luminyra/ward/pkg/token"
 )
 
 type linkTokenPO struct {
@@ -20,7 +20,7 @@ type linkTokenPO struct {
 }
 
 func (po linkTokenPO) toDomain() *user.LinkToken {
-	return user.RestoreLinkToken(token.Digest(po.Digest), po.UserID, user.Purpose(po.Purpose), po.ExpiresAt,
+	return user.RestoreLinkToken([sha256.Size]byte(po.Digest), po.UserID, user.Purpose(po.Purpose), po.ExpiresAt,
 		user.RestoreEmail(po.NewEmail))
 }
 
@@ -48,7 +48,7 @@ func (r *LinkTokenRepository) Replace(ctx context.Context, t *user.LinkToken) er
 	})
 }
 
-func (r *LinkTokenRepository) Find(ctx context.Context, digest token.Digest, purpose user.Purpose) (*user.LinkToken, error) {
+func (r *LinkTokenRepository) Find(ctx context.Context, digest [sha256.Size]byte, purpose user.Purpose) (*user.LinkToken, error) {
 	po, err := r.tokens.First(ctx, cask.Args{"digest": digest[:], "purpose": string(purpose)})
 	if errors.Is(err, cask.ErrNotFound) {
 		return nil, user.ErrInvalidLinkToken
@@ -61,7 +61,7 @@ func (r *LinkTokenRepository) Find(ctx context.Context, digest token.Digest, pur
 
 // Take deletes the row as it reads it, so two requests cannot both use a
 // token.
-func (r *LinkTokenRepository) Take(ctx context.Context, digest token.Digest, purpose user.Purpose) (*user.LinkToken, error) {
+func (r *LinkTokenRepository) Take(ctx context.Context, digest [sha256.Size]byte, purpose user.Purpose) (*user.LinkToken, error) {
 	po, err := r.db.Get[linkTokenPO](ctx, `
 		DELETE FROM link_tokens WHERE digest = @digest AND purpose = @purpose RETURNING *`,
 		cask.Args{"digest": digest[:], "purpose": string(purpose)})

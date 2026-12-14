@@ -1,6 +1,7 @@
 package accounts_test
 
 import (
+	"crypto/sha256"
 	"errors"
 	"net/url"
 	"slices"
@@ -15,7 +16,6 @@ import (
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
-	"github.com/luminyra/ward/pkg/token"
 )
 
 // signedIn registers ada, whose password is "old password", and returns her
@@ -23,7 +23,7 @@ import (
 func (w *world) signedIn() (*user.User, session.Identity) {
 	u := w.register("ada@example.test", user.Active, true)
 	who := session.Identity{AppID: w.app.ID(), UserID: u.ID(), SessionID: uuid.NewV7()}
-	w.open[who.SessionID] = session.Restore(who.SessionID, who.AppID, who.UserID, now, now.Add(time.Hour), nil, token.Digest{}, now.Add(time.Hour))
+	w.open[who.SessionID] = session.Restore(who.SessionID, who.AppID, who.UserID, now, now.Add(time.Hour), nil, [sha256.Size]byte{}, now.Add(time.Hour))
 	return u, who
 }
 
@@ -534,7 +534,7 @@ func TestAccountHistory(t *testing.T) {
 	}
 	ada := w.ada()
 	who := session.Identity{AppID: w.app.ID(), UserID: ada.ID(), SessionID: uuid.NewV7()}
-	w.open[who.SessionID] = session.Restore(who.SessionID, who.AppID, who.UserID, now, now.Add(time.Hour), nil, token.Digest{}, now.Add(time.Hour))
+	w.open[who.SessionID] = session.Restore(who.SessionID, who.AppID, who.UserID, now, now.Add(time.Hour), nil, [sha256.Size]byte{}, now.Add(time.Hour))
 	if err := s.Delete(ctx, who, "wrong"); !errors.Is(err, user.ErrWrongPassword) {
 		t.Fatal(err)
 	}

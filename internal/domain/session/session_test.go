@@ -6,7 +6,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/luminyra/ward/pkg/token"
+	"github.com/luminyra/seal"
 )
 
 var (
@@ -20,7 +20,7 @@ func TestStart(t *testing.T) {
 	if s.AppID() != appID || s.UserID() != userID || !s.CreatedAt().Equal(t0) || s.EndedAt() != nil {
 		t.Fatal("Start did not keep its inputs")
 	}
-	if s.Token() != token.Hash(plain) || !s.TokenExpiresAt().Equal(t0.Add(policy.Idle)) || !s.ExpiresAt().Equal(t0.Add(policy.Lifetime)) {
+	if s.Token() != seal.HashOpaqueToken(plain) || !s.TokenExpiresAt().Equal(t0.Add(policy.Idle)) || !s.ExpiresAt().Equal(t0.Add(policy.Lifetime)) {
 		t.Fatal("Start set the wrong token or expiry")
 	}
 	r := Restore(s.ID(), appID, userID, s.CreatedAt(), s.ExpiresAt(), nil, s.Token(), s.TokenExpiresAt())
@@ -31,17 +31,17 @@ func TestStart(t *testing.T) {
 
 // current and replaced describe a presented token as the repository
 // finds it.
-func current(plain string) Presented { return Presented{Digest: token.Hash(plain)} }
+func current(plain string) Presented { return Presented{Digest: seal.HashOpaqueToken(plain)} }
 
 func replaced(plain string, at time.Time) Presented {
-	return Presented{Digest: token.Hash(plain), ReplacedAt: &at}
+	return Presented{Digest: seal.HashOpaqueToken(plain), ReplacedAt: &at}
 }
 
 func TestRefresh(t *testing.T) {
 	appID := uuid.NewV7()
 	s, first := Start(uuid.NewV7(), appID, uuid.NewV7(), t0, policy)
 	second, err := s.Refresh(appID, current(first), t0.Add(time.Hour), policy)
-	if err != nil || s.Token() != token.Hash(second) || !s.TokenExpiresAt().Equal(t0.Add(25*time.Hour)) {
+	if err != nil || s.Token() != seal.HashOpaqueToken(second) || !s.TokenExpiresAt().Equal(t0.Add(25*time.Hour)) {
 		t.Fatalf("refresh: %v", err)
 	}
 	if _, err := s.Refresh(uuid.NewV7(), current(second), t0.Add(time.Hour), policy); !errors.Is(err, ErrInvalidToken) || s.EndedAt() != nil {
@@ -91,7 +91,7 @@ func TestRefreshReuseGrace(t *testing.T) {
 	// Within the grace the replaced token gets a new token of its own and
 	// replaces nothing, so second still works.
 	third, err := s.Refresh(appID, replaced(first, rotation), rotation.Add(9*time.Second), grace)
-	if _, ok := s.Rotated(); err != nil || ok || third == second || s.Token() != token.Hash(third) || s.EndedAt() != nil {
+	if _, ok := s.Rotated(); err != nil || ok || third == second || s.Token() != seal.HashOpaqueToken(third) || s.EndedAt() != nil {
 		t.Fatalf("a retry within the grace failed or rotated: %v", err)
 	}
 	if !s.TokenExpiresAt().Equal(rotation.Add(9*time.Second + grace.Idle)) {

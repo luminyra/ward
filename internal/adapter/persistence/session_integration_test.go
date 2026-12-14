@@ -9,10 +9,10 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/adapter/persistence"
 	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
 	"github.com/luminyra/ward/internal/domain/session"
-	"github.com/luminyra/ward/pkg/token"
 )
 
 func TestSessionRepository(t *testing.T) {
@@ -29,7 +29,7 @@ func TestSessionRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	var second string
-	if err := repo.UpdateByToken(ctx, token.Hash(first), func(_ context.Context, found *session.Session, presented session.Presented) error {
+	if err := repo.UpdateByToken(ctx, seal.HashOpaqueToken(first), func(_ context.Context, found *session.Session, presented session.Presented) error {
 		if found.ID() != s.ID() || found.UserID() != ada.ID() || !found.ExpiresAt().Equal(s.ExpiresAt()) {
 			t.Fatal("the stored session does not match")
 		}
@@ -41,14 +41,14 @@ func TestSessionRepository(t *testing.T) {
 	}
 	// The replaced token still finds the session, and its reuse ends it
 	// even though fn fails.
-	err := repo.UpdateByToken(ctx, token.Hash(first), func(_ context.Context, found *session.Session, presented session.Presented) error {
+	err := repo.UpdateByToken(ctx, seal.HashOpaqueToken(first), func(_ context.Context, found *session.Session, presented session.Presented) error {
 		_, err := found.Refresh(shop.ID(), presented, now, policy)
 		return err
 	})
 	if !errors.Is(err, session.ErrInvalidToken) {
 		t.Fatalf("got %v, want ErrInvalidToken", err)
 	}
-	if err := repo.UpdateByToken(ctx, token.Hash(second), func(_ context.Context, found *session.Session, presented session.Presented) error {
+	if err := repo.UpdateByToken(ctx, seal.HashOpaqueToken(second), func(_ context.Context, found *session.Session, presented session.Presented) error {
 		if found.EndedAt() == nil || found.EndReason() != session.TokenReused {
 			t.Fatal("the end of the session was rolled back")
 		}
@@ -56,7 +56,7 @@ func TestSessionRepository(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.UpdateByToken(ctx, token.Hash("unknown"), func(context.Context, *session.Session, session.Presented) error { return nil }); !errors.Is(err, session.ErrInvalidToken) {
+	if err := repo.UpdateByToken(ctx, seal.HashOpaqueToken("unknown"), func(context.Context, *session.Session, session.Presented) error { return nil }); !errors.Is(err, session.ErrInvalidToken) {
 		t.Fatal("an unknown token found a session")
 	}
 
@@ -68,7 +68,7 @@ func TestSessionRepository(t *testing.T) {
 	if _, err := repo.EndAllOfUser(ctx, ada.ID(), uuid.UUID{}, now, session.PasswordReset); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.UpdateByToken(ctx, token.Hash(openToken), func(_ context.Context, found *session.Session, presented session.Presented) error {
+	if err := repo.UpdateByToken(ctx, seal.HashOpaqueToken(openToken), func(_ context.Context, found *session.Session, presented session.Presented) error {
 		if found.EndedAt() == nil {
 			t.Fatal("EndAllOfUser left a session open")
 		}
@@ -82,7 +82,7 @@ func TestSessionRepository(t *testing.T) {
 	if n, err := repo.DeleteExpired(ctx, now.Add(25*time.Hour)); err != nil || n != 2 {
 		t.Fatalf("DeleteExpired removed %d: %v", n, err)
 	}
-	if err := repo.UpdateByToken(ctx, token.Hash(second), func(context.Context, *session.Session, session.Presented) error { return nil }); !errors.Is(err, session.ErrInvalidToken) {
+	if err := repo.UpdateByToken(ctx, seal.HashOpaqueToken(second), func(context.Context, *session.Session, session.Presented) error { return nil }); !errors.Is(err, session.ErrInvalidToken) {
 		t.Fatal("a deleted session's token still works")
 	}
 }
@@ -102,7 +102,7 @@ func TestSessionRepositoryUpdateByTokenSharesItsConnection(t *testing.T) {
 	db.Pool().SetMaxOpenConns(1)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	if err := repo.UpdateByToken(ctx, token.Hash(refresh), func(ctx context.Context, found *session.Session, _ session.Presented) error {
+	if err := repo.UpdateByToken(ctx, seal.HashOpaqueToken(refresh), func(ctx context.Context, found *session.Session, _ session.Presented) error {
 		_, err := users.Get(ctx, found.UserID())
 		return err
 	}); err != nil {
@@ -127,7 +127,7 @@ func TestSessionRepositoryRecordsReplacedTokens(t *testing.T) {
 	refresh := func(plain string, at time.Time) (string, session.Presented, error) {
 		var next string
 		var seen session.Presented
-		err := repo.UpdateByToken(ctx, token.Hash(plain), func(_ context.Context, found *session.Session, presented session.Presented) error {
+		err := repo.UpdateByToken(ctx, seal.HashOpaqueToken(plain), func(_ context.Context, found *session.Session, presented session.Presented) error {
 			seen = presented
 			var err error
 			next, err = found.Refresh(shop.ID(), presented, at, policy)

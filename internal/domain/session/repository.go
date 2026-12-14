@@ -2,10 +2,9 @@ package session
 
 import (
 	"context"
+	"crypto/sha256"
 	"time"
 	"uuid"
-
-	"github.com/luminyra/ward/pkg/token"
 )
 
 // Repository stores sessions with every refresh token they issued.
@@ -21,7 +20,7 @@ type Repository interface {
 	// anything fn reads through it joins the update rather than waiting for
 	// a second database connection. It returns ErrInvalidToken when no
 	// session issued the token.
-	UpdateByToken(ctx context.Context, digest token.Digest, fn func(ctx context.Context, s *Session, presented Presented) error) error
+	UpdateByToken(ctx context.Context, digest [sha256.Size]byte, fn func(ctx context.Context, s *Session, presented Presented) error) error
 	// Update loads the session with the ID, ended or not, applies fn, and
 	// saves the result when fn succeeds. Concurrent updates of one session
 	// apply one after another, and fn runs inside the update, like that of

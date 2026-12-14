@@ -11,13 +11,13 @@ import (
 	"uuid"
 
 	"github.com/luminyra/cask"
+	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/adapter/persistence"
 	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
-	"github.com/luminyra/ward/pkg/token"
 )
 
 func TestUsersListChangeAddressAndDelete(t *testing.T) {
@@ -93,7 +93,7 @@ func TestUsersListChangeAddressAndDelete(t *testing.T) {
 	if _, err := sessions.Get(ctx, s.ID()); !errors.Is(err, session.ErrNotFound) {
 		t.Fatalf("the session survived: %v", err)
 	}
-	if _, err := tokens.Find(ctx, token.Hash(plain), user.ResetPassword); !errors.Is(err, user.ErrInvalidLinkToken) {
+	if _, err := tokens.Find(ctx, seal.HashOpaqueToken(plain), user.ResetPassword); !errors.Is(err, user.ErrInvalidLinkToken) {
 		t.Fatalf("the link survived: %v", err)
 	}
 	if err := repo.Delete(ctx, ada.ID()); !errors.Is(err, user.ErrNotFound) {
@@ -116,7 +116,7 @@ func TestEmailChangeTokens(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := repo.Find(ctx, token.Hash(plain), user.ChangeEmail)
+	got, err := repo.Find(ctx, seal.HashOpaqueToken(plain), user.ChangeEmail)
 	if err != nil || got.NewEmail().String() != "countess@example.test" {
 		t.Fatalf("got %v, %v", got, err)
 	}
@@ -124,7 +124,7 @@ func TestEmailChangeTokens(t *testing.T) {
 		t.Fatal(err)
 	}
 	for p, purpose := range map[string]user.Purpose{plain: user.ChangeEmail, resetPlain: user.ResetPassword} {
-		if _, err := repo.Find(ctx, token.Hash(p), purpose); !errors.Is(err, user.ErrInvalidLinkToken) {
+		if _, err := repo.Find(ctx, seal.HashOpaqueToken(p), purpose); !errors.Is(err, user.ErrInvalidLinkToken) {
 			t.Errorf("a %s link survived: %v", purpose, err)
 		}
 	}
@@ -320,7 +320,7 @@ func TestEventsAndSessionClients(t *testing.T) {
 		t.Fatal(err)
 	}
 	moved := activity.Client{IP: "198.51.100.9", UserAgent: "browser"}
-	if err := sessions.UpdateByToken(ctx, token.Hash(first), func(_ context.Context, found *session.Session, _ session.Presented) error {
+	if err := sessions.UpdateByToken(ctx, seal.HashOpaqueToken(first), func(_ context.Context, found *session.Session, _ session.Presented) error {
 		if found.Client() != client || !found.LastUsedAt().Equal(now) {
 			t.Fatalf("stored %+v", found.Client())
 		}

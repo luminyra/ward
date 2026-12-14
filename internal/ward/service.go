@@ -11,6 +11,7 @@ import (
 	"github.com/luminyra/cask"
 	"github.com/luminyra/dove/outbox"
 	"github.com/luminyra/dove/smtp"
+	"github.com/luminyra/hail"
 	"github.com/luminyra/ioc"
 	"github.com/luminyra/obs/oteldove"
 	"github.com/luminyra/obs/oteltrans"
@@ -63,7 +64,10 @@ func registerService(c *ioc.Container) {
 		if err != nil {
 			return nil, err
 		}
-		webhooks := newWebhookDispatcher(c)
+		webhooks, err := newWebhookDispatcher(c)
+		if err != nil {
+			return nil, err
+		}
 		lifecycle.Check("postgres", db.Ping)
 		lifecycle.Add(
 			srv.Hook("migrations", func(ctx context.Context) error { return db.Migrate(ctx, migrations.FS) }, nil),
@@ -120,41 +124,6 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	})
 }
 
-// limits are the rate limiters: of each client address, which each instance
-// counts on its own, and of each account for sign-in and for mail, which
-// the database counts for all of them.
-type limits struct {
-	client      rpc.Limiter
-	login, mail rpc.AccountLimit
-}
-
-// newLimits builds the rate limiters the configuration describes.
-func newLimits(cfg RateLimitConfig, db *cask.DB) (limits, error) {
-	var errs []error
-	shared := func(name string, c resil.LimiterConfig) rpc.Counter {
-		l, err := persistence.NewRateLimit(db, name, c)
-		errs = append(errs, err)
-		return l
-	}
-	client, err := resil.NewKeyedLimiter(cfg.ClientIP, cfg.MaxKeys)
-	errs = append(errs, err)
-	built := limits{
-		client: client,
-		login: rpc.AccountLimit{
-			PerSource:  shared("login/source", cfg.Login.PerSource),
-			PerAccount: shared("login/account", cfg.Login.PerAccount),
-		},
-		mail: rpc.AccountLimit{
-			PerSource:  shared("mail/source", cfg.Mail.PerSource),
-			PerAccount: shared("mail/account", cfg.Mail.PerAccount),
-		},
-	}
-	if err := errors.Join(errs...); err != nil {
-		return limits{}, err
-	}
-	return built, nil
-}
-
 // newRelay sends committed mail.
 func newRelay(c *ioc.Container) (*outbox.Relay, error) {
 	cfg, logger := c.Need[Config](), c.Need[*slog.Logger]()
@@ -175,12 +144,11 @@ func relayConfig(logger *slog.Logger) outbox.RelayConfig {
 	return outbox.RelayConfig{Interval: time.Second, Retention: -1, DeadLetter: mail.DeadLetters(logger), Logger: logger}
 }
 
-// newWebhookDispatcher posts committed webhooks to apps' backends.
-func newWebhookDispatcher(c *ioc.Container) *webhook.Dispatcher {
-	logger := c.Need[*slog.Logger]()
-	sender := webhook.NewSender(c.Need[*persistence.AppRepository](), c.Need[clock.Clock](), logger,
-		oteldove.Middleware(c.Need[*telemetry.Instruments]()))
-	return webhook.NewDispatcher(c.Need[*webhook.Queue](), sender, logger, webhook.DispatcherConfig{})
+// newWebhookDispatcher posts committed webhooks to apps' backends, each in
+// the trace of the request that caused it.
+func newWebhookDispatcher(c *ioc.Container) (*hail.Dispatcher, error) {
+	return webhook.NewDispatcher(c.Need[*hail.Queue](), c.Need[*persistence.AppRepository](), c.Need[*slog.Logger](),
+		hail.DispatcherConfig{Middleware: []hail.Middleware{webhook.Traced(oteldove.Middleware(c.Need[*telemetry.Instruments]()))}})
 }
 
 // expiredBatch is how many expired sessions housekeeping ends in one
@@ -191,10 +159,10 @@ const expiredBatch = 500
 // apps of each, and deletes expired sessions, one-time tokens and rate limit
 // counts, security events past their retention and webhooks long past theirs,
 // hourly.
-func newHousekeeping(c *ioc.Container, webhooks *webhook.Dispatcher) *tick.Scheduler {
+func newHousekeeping(c *ioc.Container, webhooks *hail.Dispatcher) *tick.Scheduler {
 	sessions, tokens := c.Need[*persistence.SessionRepository](), c.Need[*persistence.LinkTokenRepository]()
 	ending := c.Need[*webhook.Sessions]()
-	clk, db := c.Need[clock.Clock](), c.Need[*cask.DB]()
+	clk, counters := c.Need[clock.Clock](), c.Need[*resil.SQLCounterStore]()
 	events, retention := c.Need[*persistence.EventRepository](), c.Need[Config]().Events.Retention
 	s := &tick.Scheduler{Logger: c.Need[*slog.Logger]()}
 	s.Add(tick.Job{
@@ -205,7 +173,7 @@ func newHousekeeping(c *ioc.Container, webhooks *webhook.Dispatcher) *tick.Sched
 			}
 			_, sessionErr := sessions.DeleteExpired(ctx, clk.Now())
 			_, tokenErr := tokens.DeleteExpired(ctx, clk.Now())
-			_, limitErr := persistence.DeleteExpiredRateLimits(ctx, db)
+			_, limitErr := counters.DeleteExpired(ctx)
 			_, eventErr := events.DeleteBefore(ctx, clk.Now().Add(-retention))
 			return errors.Join(sessionErr, tokenErr, limitErr, eventErr, webhooks.Sweep(ctx))
 		},

@@ -7,10 +7,9 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/user"
-	"github.com/luminyra/ward/pkg/timing"
-	"github.com/luminyra/ward/pkg/token"
 )
 
 // Template names an email ward sends to users.
@@ -128,7 +127,7 @@ func (s *Service) mailUser(ctx context.Context, appID uuid.UUID, address string,
 	if err := s.Throttle.Allow(ctx, appID, email); err != nil {
 		return err
 	}
-	wait := timing.Floor(lookupFloor)
+	wait := seal.TimingFloor(lookupFloor)
 	err = s.mailKnownUser(ctx, appID, email, purpose, want)
 	if cut := wait(ctx); cut != nil {
 		return cut
@@ -178,7 +177,7 @@ func (s *Service) redeem(ctx context.Context, appID uuid.UUID, plain string, pur
 	if err != nil {
 		return nil, nil, err
 	}
-	t, err := s.Tokens.Take(ctx, token.Hash(plain), purpose)
+	t, err := s.Tokens.Take(ctx, seal.HashOpaqueToken(plain), purpose)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -191,7 +190,7 @@ func (s *Service) peek(ctx context.Context, appID uuid.UUID, plain string, purpo
 	if plain == "" {
 		return nil, user.ErrInvalidLinkToken
 	}
-	t, err := s.Tokens.Find(ctx, token.Hash(plain), purpose)
+	t, err := s.Tokens.Find(ctx, seal.HashOpaqueToken(plain), purpose)
 	if err != nil {
 		return nil, err
 	}
