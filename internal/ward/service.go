@@ -83,9 +83,13 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	// The lookups that identify callers and check origins are cached.
 	directory := apps.Directory{Reads: c.Need[*appcache.ReadModel]()}
 	cors := gateway.CORS(directory, logger)
+	users, err := rpc.RememberRejections(c.Need[*sessions.Service](), cfg.AuthCache.Capacity)
+	if err != nil {
+		return nil, err
+	}
 	server := rest.NewServer(rest.ServerOptions{
 		GRPCAddr: cfg.GRPC.Addr, HTTPAddr: cfg.HTTP.Addr, Logger: logger,
-		Middleware: rpc.Middleware(rpc.NewAuth(directory, c.Need[*sessions.Service](), cfg.AdminToken), c.Need[limits]().client, logger),
+		Middleware: rpc.Middleware(rpc.NewAuth(directory, users, cfg.AdminToken), c.Need[limits]().client, logger),
 		// The cross-origin policy is the apps' own, enforced by cors.
 		Gateway: rest.Options{
 			ForwardHeaders:   []string{rpc.AppHeader, rpc.ClientIPHeader, rpc.ClientUserAgentHeader, rpc.UserAgentHeader},

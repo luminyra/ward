@@ -11,6 +11,8 @@ ward is an API, not a login page. Each app builds its own sign-up and sign-in sc
 - **Refresh tokens that rotate.** Each refresh issues a new token. Replaying a used one ends the session, unless it was replaced within the last `tokens.refresh_reuse_grace`, 10 seconds by default, as when a response was lost or two tabs refreshed at once. Browsers keep the token in an `HttpOnly` cookie that page scripts cannot read.
 - **Standard access tokens.** RFC 9068 JWTs signed with ES256, EdDSA or RS256 and published at `/.well-known/jwks.json`, so any JWT library can verify them.
 - **Self-service accounts.** Signed-in users rename themselves, change their password or email address, see and end their sessions, and delete their account.
+- **A record of what happened.** Sign-ins, failed ones, password changes and more are kept for each user, with the address and User-Agent.
+- **Emails in your words.** Each app can reword any of ward's emails, in any language.
 - **No account enumeration.** Sign-up, verification resends and reset requests answer the same way, after the same time, whether or not an address is registered. The owner of an address gets an email instead.
 - **Mail only for changes that happened.** Emails are written in the same transaction as the change that needs them, and delivered over SMTP, with retries, after it commits.
 

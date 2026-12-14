@@ -21,6 +21,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- A rejected access token is refused for the next minute without another database lookup.
 - A failed sign-in takes at least 250ms, whether or not the address is registered.
 - The limits on sign-in attempts and mail per account are counted in the database, so they hold across instances. Before, each instance allowed them in full. `rate_limits.max_keys` now bounds only the client addresses.
 - Browsers may now send `Authorization` with a user's access token; CORS preflights allow the header. A browser request with any other credential is refused with `CREDENTIAL_NOT_ALLOWED`.
