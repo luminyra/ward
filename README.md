@@ -12,6 +12,7 @@ An app builds its own screens and calls ward over gRPC or HTTP/JSON, from the br
 - **Two-factor authentication.** Users turn on an authenticator app, and sign-ins then ask for its code, or one of the recovery codes that stand in for it.
 - **Passkeys.** Users sign in with their device's fingerprint, face or PIN, with no password to type or to steal.
 - **Single sign-on.** ward is an OpenID Provider: apps send users to its login page with the authorization code flow and PKCE, and a user signed in once is signed in to every app of the pool.
+- **Organizations and roles.** Your backend says which roles a user has in an app and in organizations such as your customers, and access tokens carry them. What a role allows stays your business.
 - **Browser or backend.** A browser names its app in a header and is held to the app's allowed origins. A backend authenticates with the app's secret key.
 - **Refresh tokens that rotate.** Each refresh issues a new token. Replaying a used one ends the session, unless it was replaced within the last `tokens.refresh_reuse_grace`, 10 seconds by default, as when a response was lost or two tabs refreshed at once. Browsers keep the token in an `HttpOnly` cookie that page scripts cannot read.
 - **Standard access tokens.** RFC 9068 JWTs signed with ES256, EdDSA or RS256 and published at `/.well-known/jwks.json`, so any JWT library can verify them.
@@ -31,14 +32,14 @@ An app builds its own screens and calls ward over gRPC or HTTP/JSON, from the br
 ## Contents
 
 - [When to use it](#when-to-use-it) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Accounts](#accounts) · [Signing in with codes](#signing-in-with-codes) · [Two-factor authentication](#two-factor-authentication) · [Passkeys](#passkeys) · [Signing in at ward](#signing-in-at-ward)
-- [Calling ward from a browser](#calling-ward-from-a-browser) · [Calling ward from a backend](#calling-ward-from-a-backend) · [Devices and push](#devices-and-push) · [Signed-in users](#signed-in-users) · [Verifying access tokens](#verifying-access-tokens) · [Hearing of changes](#hearing-of-changes) · [Managing users and apps](#managing-users-and-apps) · [Wording the emails](#wording-the-emails) · [Languages](#languages)
+- [Organizations and roles](#organizations-and-roles) · [Calling ward from a browser](#calling-ward-from-a-browser) · [Calling ward from a backend](#calling-ward-from-a-backend) · [Devices and push](#devices-and-push) · [Signed-in users](#signed-in-users) · [Verifying access tokens](#verifying-access-tokens) · [Hearing of changes](#hearing-of-changes) · [Managing users and apps](#managing-users-and-apps) · [Wording the emails](#wording-the-emails) · [Languages](#languages)
 - [API](#api) · [Configuration](#configuration) · [Operating ward](#operating-ward) · [Development](#development)
 
 ## When to use it
 
 ward suits a handful of apps run by one owner that need user accounts without each app storing passwords or sending codes. Apps whose pages call ward's API must be served from subdomains of one site, such as `app.example.com` and `shop.example.com` next to ward at `auth.example.com`, because browsers send the cookie that keeps them signed in only to same-site requests. Apps that [sign users in at ward](#signing-in-at-ward) may be anywhere.
 
-ward does not provide social login, consent screens for third-party apps, or roles and permissions. If you need those, use a full identity provider such as Keycloak, Zitadel or Ory.
+ward does not provide social login or consent screens for third-party apps, and it records who has which role without deciding what a role allows. If you need those, use a full identity provider such as Keycloak, Zitadel or Ory.
 
 ## Quick start
 
@@ -269,7 +270,7 @@ Then give any OpenID Connect library the `issuer`, the `client_id` and one of th
 - **Refreshing** takes the `client_id` and the refresh token alone, as ward's API does, also for an app with a secret key: the tokens rotate, and reuse ends the session.
 - **Limits.** A token request with a right secret key is not limited by address; others, and the pages, count against the address as `rate_limits.client_ip` says.
 - **Signing out.** Revoking or `sessions:logout` ends one app's session and keeps the browser signed on, so its next request is granted without asking. `/oauth2/logout` ends the sign-on and every session started from it, in every app, which hear of it by webhook; the same user signing in again in the browser keeps the earlier sessions in that group, and another user signing in there signs them out. With an `id_token_hint`, the sessions that came with that ID token end even after the sign-on has lapsed. ward asks the user first unless the app sends the ID token of the signed-in user. A password change or reset, a disabled account or revoking the sign-on among the user's sessions end it too.
-- **Tokens.** The ID token is for the app to read. It has `sub`, `sid`, `nonce`, `auth_time` and, as the scopes `email`, `profile` and `phone` ask, the user's identifiers and name. It is signed with keys of its own, derived from `tokens.signing_keys` and published at `/oauth2/jwks.json` with those of access tokens, so that it never passes for an access token at ward or with the keys of `/.well-known/jwks.json`. The scopes do not limit the access token or `userinfo`, which answer as `/v1/me` does: register only apps you trust with their users' accounts.
+- **Tokens.** The ID token is for the app to read. It has `sub`, `sid`, `nonce`, `auth_time`, the user's `roles` in the app and, as the scopes `email`, `profile` and `phone` ask, the user's identifiers and name. It is signed with keys of its own, derived from `tokens.signing_keys` and published at `/oauth2/jwks.json` with those of access tokens, so that it never passes for an access token at ward or with the keys of `/.well-known/jwks.json`. The scopes do not limit the access token or `userinfo`, which answer as `/v1/me` does: register only apps you trust with their users' accounts.
 
 ## Calling ward from a browser
 
@@ -391,6 +392,35 @@ The address and User-Agent are what was reported, and are not proof of anything.
 
 Key your own data by the user ID, which never changes. To keep a copy of addresses or names current, or to clean up after a deleted account, [take webhooks](#hearing-of-changes).
 
+## Organizations and roles
+
+ward says who a user is; your app decides what they may do. To help it decide, ward keeps two kinds of roles and puts them in access tokens. A role is a word your app chooses, of lowercase letters, digits and `_.:-`, such as `admin` or `billing:read`, at most 20 of them for a user in one place.
+
+- **Roles in an app** belong to the app alone.
+- **Organizations**, such as the customers of a business app, group the users of a pool, so apps that share a pool share them. A member has roles in each.
+
+Your backend decides who has what, with its [secret key](#calling-ward-from-a-backend):
+
+```sh
+backend=(-H "Authorization: Bearer ${secret}" -H 'Content-Type: application/json')
+
+curl -s "${backend[@]}" "$base/v1/users/${user}:setRoles" -d '{"roles":["editor"]}'
+curl -s "${backend[@]}" "$base/v1/organizations" -d '{"name":"Acme"}'
+# {"organizationId":"…","name":"Acme","createTime":"…"}
+curl -s "${backend[@]}" "$base/v1/organizations/${org}/members/${user}:set" -d '{"roles":["owner"]}'
+```
+
+A token speaks for one organization at a time. A signed-in user reads theirs from `GET /v1/me/organizations`, and the client switches by refreshing with the one it wants:
+
+```sh
+curl -s "${backend[@]}" "$base/v1/sessions:refresh" \
+  -d '{"refreshToken":"…","organizationId":"…"}'
+```
+
+The new access token and those after it carry `org_id` and `org_roles`; an empty `organizationId` leaves the organization. Asking for one the user is not in fails with `NOT_A_MEMBER` and keeps the refresh token good. At ward's token endpoint the parameter of a `refresh_token` grant is `organization`. Changes of roles and members show from the next refresh, so at most `tokens.access_ttl` later.
+
+Who may invite or remove members is for your app to decide: its backend checks the caller's roles, then calls ward.
+
 ## Verifying access tokens
 
 Your app's API checks each request's access token with ward's public keys; it does not call ward per request. With [seal](https://github.com/luminyra/seal), build one verifier at startup. It caches the keys and fetches them again when a token names a new one, so key rotation needs nothing from your app:
@@ -434,6 +464,8 @@ userID := claims.Subject // key your app's own tables by it
 | `preferred_username` | The username; absent without one |
 | `phone_number`, `phone_number_verified` | The number, and whether it was confirmed; absent without one |
 | `device_id`, `platform` | The session's device, as its client told at sign-in; absent when it told nothing |
+| `roles` | The user's [roles](#organizations-and-roles) in the app; absent without any |
+| `org_id`, `org_roles` | The organization the session speaks for and the user's roles in it; absent without one |
 
 The token header has `typ: at+jwt`. Verify with the keys of `/.well-known/jwks.json`, which are those of access tokens alone; a library that takes its keys from OpenID Connect discovery gets those of ID tokens too, and must then require that `typ`. ward lets users sign in before they verify their address; check `email_verified` where it matters. `sid` is the claim OpenID Connect registers for a session; `device_id` and `platform` are ward's own. A service that holds connections open, such as a gateway of long-lived connections, keys each connection by `sid` and closes it when a `session.ended` webhook names that session, rather than wait for the token to expire.
 
@@ -582,7 +614,7 @@ A backend that calls ward for a user should pass on the user's `Accept-Language`
 
 ## API
 
-The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/proto): `ward.user.v1.UserService` (`/v1/users…`) and `UserAdminService` (`/v1/apps/{app_id}/users…`), `ward.account.v1.AccountService` (`/v1/me…`), `ward.session.v1.SessionService` (`/v1/sessions:*`) and `ward.app.v1.AppService` (the rest of `/v1/apps…`). Requests and responses are JSON with camelCase field names.
+The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/proto): `ward.user.v1.UserService` (`/v1/users…`) and `UserAdminService` (`/v1/apps/{app_id}/users…`), `ward.account.v1.AccountService` (`/v1/me…`), `ward.session.v1.SessionService` (`/v1/sessions:*`), `ward.access.v1.AccessService` (`/v1/organizations…` and roles) and `ward.app.v1.AppService` (the rest of `/v1/apps…`). Requests and responses are JSON with camelCase field names.
 
 | Method and path | Who may call | Purpose |
 |---|---|---|
@@ -595,6 +627,11 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `GET /v1/users/{user_id}` | Backend | Read one of the app's users. |
 | `GET /v1/users/{user_id}/pushTargets` | Backend | List the push tokens of a user's open sessions. |
 | `POST /v1/users:unregisterPushToken` | Backend | Clear a token its provider no longer accepts. |
+| `POST /v1/users/{user_id}:setRoles`, `GET /v1/users/{user_id}/access` | Backend | Set a user's roles in the app, and read them with the user's organizations. |
+| `POST /v1/organizations`, `GET /v1/organizations`, `GET /v1/organizations/{organization_id}` | Backend | Create, list and read organizations. |
+| `POST /v1/organizations/{organization_id}:rename`, `:delete` | Backend | Rename or delete one. |
+| `GET /v1/organizations/{organization_id}/members` | Backend | List its members. |
+| `POST /v1/organizations/{organization_id}/members/{user_id}:set`, `:remove` | Backend | Add a member or set their roles, and remove one. |
 | `POST /v1/sessions:login` | Browser, backend | Sign in with an identifier and a password, optionally on a described device. |
 | `POST /v1/sessions:sendCode` | Browser, backend | Mail or text a one-time code. |
 | `POST /v1/sessions:signInWithCode` | Browser, backend | Sign in with the code, making the account if there is none. |
@@ -615,6 +652,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/me:beginPasskeyRegistration`, `POST /v1/me/passkeys` | Signed-in user | Add a passkey. |
 | `GET /v1/me/passkeys`, `POST /v1/me/passkeys/{passkey_id}:delete` | Signed-in user | List and remove passkeys. |
 | `POST /v1/me:delete` | Signed-in user | Delete their account. |
+| `GET /v1/me/organizations` | Signed-in user | List the organizations they belong to. |
 | `GET /v1/me/sessions` | Signed-in user | List their open sessions. |
 | `POST /v1/me/sessions/{session_id}:revoke`, `POST /v1/me/sessions:revokeAll` | Signed-in user | End one session, or all of them. |
 | `POST /v1/me:setPushToken` | Signed-in user | Set or clear the push token of the calling session. |
@@ -655,6 +693,7 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 400 | `INVALID_CODE` | A one-time code is wrong, used, expired or tried too often, or an authenticator or recovery code is wrong or used. |
 | 400 | `TWO_FACTOR_UNAVAILABLE`, `TWO_FACTOR_ALREADY_ON`, `TWO_FACTOR_OFF` | ward has no key to keep authenticator secrets with, the account has one already, or it has none. |
 | 400 | `SIGN_IN_METHOD_OFF` | The app does not sign in that way. |
+| 400 | `NOT_A_MEMBER` | The user is not in the organization. |
 | 400 | `INVALID_PASSKEY` | The device's answer came too late or twice, does not fit what was asked, names a passkey that ward does not know, or the account may not be used. |
 | 400 | `PASSKEY_LIMIT` | The account has as many passkeys as it may. |
 | 400 | `TEXTS_UNAVAILABLE` | ward has no SMS endpoint to text a code with. |
@@ -665,7 +704,7 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 401 | `INVALID_ACCESS_TOKEN` | The access token is not ward's or has expired, its session ended, or the account may not be used. |
 | 401 | `INVALID_CREDENTIALS` | A method needs a credential that is missing, or the bearer token is not a valid secret key or admin token. |
 | 403 | `ORIGIN_NOT_ALLOWED`, `CREDENTIAL_NOT_ALLOWED`, or none | A browser's origin is not one of the app's, it sent a credential that is not a user's access token, or the caller may not use the method. |
-| 404 | `APP_NOT_FOUND`, `SECRET_KEY_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND`, `PASSKEY_NOT_FOUND`, `MAIL_TEMPLATE_NOT_FOUND` | The request names something that does not exist, or is not the caller's. |
+| 404 | `APP_NOT_FOUND`, `SECRET_KEY_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND`, `PASSKEY_NOT_FOUND`, `MAIL_TEMPLATE_NOT_FOUND`, `ORGANIZATION_NOT_FOUND` | The request names something that does not exist, or is not the caller's. |
 | 409 | `USERNAME_TAKEN` | The username of a sign-up, a new name or a created user has an account. |
 | 409 | `EMAIL_TAKEN`, `PHONE_TAKEN` | The operator created a user whose address or number has an account. |
 | 409 | `PASSKEY_EXISTS` | The device's passkey is registered already. |

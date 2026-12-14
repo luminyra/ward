@@ -112,5 +112,8 @@
   "page/email_changed": "Your email address is changed. You can go back to {app}.",
   "field/password": "Password",
   "field/email": "Email",
-  "field/username": "Username"
+  "field/username": "Username",
+  "ward.luminyra.dev/ORGANIZATION_NOT_FOUND": "Organization not found.",
+  "ward.luminyra.dev/NOT_A_MEMBER": "The user is not a member of the organization.",
+  "veto/ROLE": "must be lowercase letters, digits and _.:- of at most 64 characters, such as admin"
 }

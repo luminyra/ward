@@ -35,6 +35,7 @@ type sessionPO struct {
 	EndReason   string     `db:"end_reason"`
 	SignOn      bool       `db:"sign_on"`
 	SignOnID    *uuid.UUID `db:"sign_on_id"`
+	OrgID       *uuid.UUID `db:"organization_id"`
 }
 
 type sessionTokenPO struct {
@@ -50,14 +51,18 @@ type presentedSessionPO struct {
 	PresentedReplacedAt *time.Time `db:"presented_replaced_at"`
 }
 
+// nullable is the column of an ID that may be zero for none.
+func nullable(id uuid.UUID) *uuid.UUID {
+	if id == (uuid.UUID{}) {
+		return nil
+	}
+	return &id
+}
+
 func newSessionPO(s *session.Session) sessionPO {
 	digest, used, device := s.Token(), s.LastUsedAt(), s.Device()
-	var signOnID *uuid.UUID
-	if id := s.SignOnID(); id != (uuid.UUID{}) {
-		signOnID = &id
-	}
 	return sessionPO{
-		SignOn: s.IsSignOn(), SignOnID: signOnID,
+		SignOn: s.IsSignOn(), SignOnID: nullable(s.SignOnID()), OrgID: nullable(s.Organization()),
 		IP: s.Client().IP, UserAgent: s.Client().UserAgent, LastUsedAt: &used,
 		ID: s.ID(), AppID: s.AppID(), UserID: s.UserID(), TokenDigest: digest[:], TokenExpiresAt: s.TokenExpiresAt(),
 		CreatedAt: s.CreatedAt(), ExpiresAt: s.ExpiresAt(), EndedAt: s.EndedAt(), EndReason: string(s.EndReason()),
@@ -82,6 +87,9 @@ func (po sessionPO) toDomain() *session.Session {
 	}
 	if po.SignOnID != nil {
 		s.StartFrom(*po.SignOnID)
+	}
+	if po.OrgID != nil {
+		s.SwitchOrganization(*po.OrgID)
 	}
 	if po.EndedAt != nil {
 		s.End(*po.EndedAt, session.EndReason(po.EndReason))
@@ -167,7 +175,7 @@ func (r *SessionRepository) UpdateByToken(ctx context.Context, digest [sha256.Si
 // save writes what can change of a session.
 func (r *SessionRepository) save(ctx context.Context, po *sessionPO) error {
 	return r.sessions.Update(ctx, po, &po.TokenDigest, &po.TokenExpiresAt, &po.EndedAt, &po.EndReason,
-		&po.IP, &po.UserAgent, &po.LastUsedAt)
+		&po.IP, &po.UserAgent, &po.LastUsedAt, &po.OrgID)
 }
 
 // Update locks the session row and saves what fn changed, which may not

@@ -145,5 +145,9 @@
   "page/verify_sent": "如果 {identifier} 还需要验证，链接正在发送中。",
   "page/confirm_title": "确认新邮箱",
   "page/confirm_email": "使用这个邮箱",
-  "page/email_changed": "邮箱已更换。可以返回 {app} 了。"
+  "page/email_changed": "邮箱已更换。可以返回 {app} 了。",
+  "ward.luminyra.dev/ORGANIZATION_NOT_FOUND": "找不到该组织。",
+  "ward.luminyra.dev/NOT_A_MEMBER": "该用户不是这个组织的成员。",
+  "veto/ROLE": "只能包含小写字母、数字和 _.:-，最长 64 个字符，例如 admin",
+  "field/roles": "角色"
 }

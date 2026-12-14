@@ -14,6 +14,7 @@ import (
 	"github.com/luminyra/ward/internal/adapter/password"
 	"github.com/luminyra/ward/internal/adapter/persistence"
 	"github.com/luminyra/ward/internal/adapter/webhook"
+	"github.com/luminyra/ward/internal/application/access"
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/application/apps"
 	"github.com/luminyra/ward/internal/application/codes"
@@ -98,6 +99,7 @@ func registerUseCases(c *ioc.Container) {
 			AuthCodes: c.Need[*persistence.CodeRepository](),
 			Origin:    origin,
 			Events:    c.Need[*persistence.EventRepository](),
+			Roles:     c.Need[*persistence.OrgRepository](),
 			Codes:     c.Need[*codes.Service](),
 			Links:     c.Need[*persistence.LinkTokenRepository](),
 			Throttle:  c.Need[limits]().login,
@@ -111,6 +113,14 @@ func registerUseCases(c *ioc.Container) {
 			Tx:     c.Need[*cask.DB](),
 			Policy: session.Policy{Idle: cfg.Tokens.RefreshTTL, Lifetime: cfg.Tokens.SessionTTL, ReuseGrace: cfg.Tokens.RefreshReuseGrace},
 			Clock:  clk,
+		}, nil
+	})
+	c.Provide(func(c *ioc.Container) (*access.Service, error) {
+		return &access.Service{
+			Apps:  c.Need[*persistence.AppRepository](),
+			Users: c.Need[*webhook.Users](),
+			Orgs:  c.Need[*persistence.OrgRepository](),
+			Clock: c.Need[clock.Clock](),
 		}, nil
 	})
 	c.Provide(func(c *ioc.Container) (*apps.Manager, error) {

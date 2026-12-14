@@ -55,6 +55,8 @@ type Session struct {
 	// client and lastUsedAt say where and when the session was last used.
 	client     activity.Client
 	lastUsedAt time.Time
+	// organization is the one the session's access tokens speak for, or zero.
+	organization uuid.UUID
 	// device is what the client told of itself when it signed in.
 	device Device
 	// endReason says why the session ended, once it has.
@@ -189,6 +191,13 @@ func (s *Session) Refresh(appID uuid.UUID, presented Presented, now time.Time, p
 	}
 	return s.issue(now, p), nil
 }
+
+// SwitchOrganization makes the session's access tokens speak for an
+// organization of the user's, or for none with the zero ID.
+func (s *Session) SwitchOrganization(id uuid.UUID) { s.organization = id }
+
+// Organization is the one the session's access tokens speak for, or zero.
+func (s *Session) Organization() uuid.UUID { return s.organization }
 
 // MakeSignOn makes the session, new or restored, a browser's single sign-on
 // at ward's login page: it has no access tokens, no app refreshes it, and no

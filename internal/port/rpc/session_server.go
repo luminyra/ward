@@ -7,6 +7,7 @@ import (
 	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
 	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/application/sessions"
+	"github.com/luminyra/ward/internal/domain/org"
 	"github.com/luminyra/ward/internal/domain/passkey"
 	"github.com/luminyra/ward/internal/domain/session"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -21,7 +22,7 @@ type Sessions interface {
 	VerifyFactor(ctx context.Context, c sessions.FactorCredentials) (sessions.Tokens, error)
 	BeginPasskey(ctx context.Context, appID uuid.UUID) (passkey.Request, error)
 	SignInWithPasskey(ctx context.Context, c sessions.PasskeyCredentials) (sessions.Tokens, error)
-	Refresh(ctx context.Context, appID uuid.UUID, refreshToken string) (sessions.Tokens, error)
+	Refresh(ctx context.Context, appID uuid.UUID, refreshToken string, options ...sessions.RefreshOption) (sessions.Tokens, error)
 	Logout(ctx context.Context, appID uuid.UUID, refreshToken string) error
 }
 
@@ -125,7 +126,17 @@ func (s *SessionServer) Refresh(ctx context.Context, req *sessionv1.RefreshReque
 	if err != nil {
 		return nil, err
 	}
-	t, err := s.sessions.Refresh(ctx, appID, req.GetRefreshToken())
+	var options []sessions.RefreshOption
+	if req.OrganizationId != nil {
+		var id uuid.UUID
+		if raw := req.GetOrganizationId(); raw != "" {
+			if id, err = uuid.Parse(raw); err != nil {
+				return nil, org.ErrNotMember
+			}
+		}
+		options = append(options, sessions.InOrganization(id))
+	}
+	t, err := s.sessions.Refresh(ctx, appID, req.GetRefreshToken(), options...)
 	if err != nil {
 		return nil, err
 	}

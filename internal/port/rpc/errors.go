@@ -9,6 +9,7 @@ import (
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/challenge"
 	"github.com/luminyra/ward/internal/domain/factor"
+	"github.com/luminyra/ward/internal/domain/org"
 	"github.com/luminyra/ward/internal/domain/passkey"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -36,6 +37,8 @@ var (
 	errPhoneTaken     = ErrorDomain.Error(trans.AlreadyExists, "PHONE_TAKEN", "The number already has an account.")
 	errNoSession      = ErrorDomain.Error(trans.NotFound, "SESSION_NOT_FOUND", "Session not found.")
 	errNoEmailChange  = ErrorDomain.Error(trans.FailedPrecondition, "EMAIL_CHANGE_UNAVAILABLE", "This app does not support changing the email address.")
+	errNoOrg          = ErrorDomain.Error(trans.NotFound, "ORGANIZATION_NOT_FOUND", "Organization not found.")
+	errNotMember      = ErrorDomain.Error(trans.FailedPrecondition, "NOT_A_MEMBER", "The user is not a member of the organization.")
 	errNoTemplate     = ErrorDomain.Error(trans.NotFound, "MAIL_TEMPLATE_NOT_FOUND", "No such mail template.")
 	errRateLimited    = ErrorDomain.Error(trans.ResourceExhausted, "RATE_LIMITED", "Too many requests. Try again later.")
 	errSignedIn       = ErrorDomain.Error(trans.AlreadyExists, "ALREADY_SIGNED_IN", "The account is signed in on another device of this platform.")
@@ -81,6 +84,10 @@ func toPublic(err error) error {
 		return errUsernameTaken
 	case errors.Is(err, user.ErrPhoneTaken):
 		return errPhoneTaken
+	case errors.Is(err, org.ErrNotFound):
+		return errNoOrg
+	case errors.Is(err, org.ErrNotMember):
+		return errNotMember
 	case errors.Is(err, user.ErrNotFound):
 		return errUserNotFound
 	case errors.Is(err, session.ErrNotFound):

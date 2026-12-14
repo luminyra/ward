@@ -16,6 +16,7 @@ import (
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/factor/factortest"
+	"github.com/luminyra/ward/internal/domain/org"
 	"github.com/luminyra/ward/internal/domain/passkey/passkeytest"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -307,11 +308,18 @@ func (h *hasher) Verify(_ context.Context, password, encoded string) (bool, bool
 	return false, false, nil
 }
 
-type issuer struct{ fail bool }
+type issuer struct {
+	fail bool
+	// last, if set, records the newest claims.
+	last *sessions.AccessToken
+}
 
 func (i issuer) Issue(_ context.Context, t sessions.AccessToken) (string, time.Time, error) {
 	if i.fail {
 		return "", time.Time{}, errors.New("signer down")
+	}
+	if i.last != nil {
+		*i.last = t
 	}
 	return "jwt:" + t.UserID.String() + ":" + t.SessionID.String(), now.Add(15 * time.Minute), nil
 }
@@ -341,6 +349,25 @@ func (h *history) kinds() []activity.Kind {
 	return kinds
 }
 
+// grants are the roles of users: in any app, and in the organizations they are
+// members of.
+type grants struct {
+	app     map[uuid.UUID][]string
+	members map[[2]uuid.UUID][]string
+}
+
+func (g *grants) AppRoles(_ context.Context, _, userID uuid.UUID) ([]string, error) {
+	return g.app[userID], nil
+}
+
+func (g *grants) MemberRoles(_ context.Context, orgID, userID uuid.UUID) ([]string, error) {
+	roles, ok := g.members[[2]uuid.UUID{orgID, userID}]
+	if !ok {
+		return nil, org.ErrNotMember
+	}
+	return roles, nil
+}
+
 // open lets every call through.
 type open struct{}
 
@@ -360,11 +387,14 @@ type fixture struct {
 	history  *history
 	factors  *factortest.Memory
 	passkeys *passkeytest.Memory
+	grants   *grants
+	issued   *sessions.AccessToken
 	service  *sessions.Service
 }
 
 func setup(at time.Time) *fixture {
-	f := &fixture{users: users{}, sessions: &repo{byToken: map[[sha256.Size]byte]*session.Session{}, replaced: map[[sha256.Size]byte]time.Time{}}, hasher: &hasher{}, history: &history{}, factors: factortest.New(), passkeys: passkeytest.NewMemory()}
+	f := &fixture{users: users{}, sessions: &repo{byToken: map[[sha256.Size]byte]*session.Session{}, replaced: map[[sha256.Size]byte]time.Time{}}, hasher: &hasher{}, history: &history{}, factors: factortest.New(), passkeys: passkeytest.NewMemory(),
+		grants: &grants{app: map[uuid.UUID][]string{}, members: map[[2]uuid.UUID][]string{}}, issued: &sessions.AccessToken{}}
 	f.service = f.serviceWith(policy, clock.Fixed(at))
 	return f
 }
@@ -372,7 +402,7 @@ func setup(at time.Time) *fixture {
 // serviceWith returns a service over the fixture with the policy and clock.
 func (f *fixture) serviceWith(p session.Policy, c clock.Clock) *sessions.Service {
 	return &sessions.Service{
-		Users: f.users, Apps: apps{&f.policy}, Sessions: f.sessions, Pushes: &pushes{sessions: f.sessions}, Hasher: f.hasher, Issuer: issuer{},
+		Users: f.users, Apps: apps{&f.policy}, Sessions: f.sessions, Pushes: &pushes{sessions: f.sessions}, Hasher: f.hasher, Issuer: issuer{last: f.issued}, Roles: f.grants,
 		Events: f.history, Throttle: open{}, Factors: f.factors, Pending: f.factors.Pending(), Guesses: &budgets{}, Passkeys: f.passkeys, PasskeyChallenges: f.passkeys.Challenges(), Tx: f.users, Policy: p, Clock: c,
 	}
 }

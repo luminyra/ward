@@ -126,7 +126,8 @@ func fillRefreshToken(w http.ResponseWriter, r *http.Request, cookieName string)
 	if len(bytes.TrimSpace(data)) == 0 {
 		data = []byte("{}")
 	}
-	// LogoutRequest has the same single field as RefreshRequest.
+	// Every field of LogoutRequest is one of RefreshRequest, which also keeps
+	// the organization a browser asks for.
 	var request sessionv1.RefreshRequest
 	if err := protoJSON.Unmarshal(data, &request); err != nil {
 		return err

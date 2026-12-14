@@ -73,7 +73,7 @@ func (s *spy) Login(_ context.Context, c sessions.Credentials) (sessions.Tokens,
 	return s.tokens, s.record("Login", c)
 }
 
-func (s *spy) Refresh(_ context.Context, appID uuid.UUID, token string) (sessions.Tokens, error) {
+func (s *spy) Refresh(_ context.Context, appID uuid.UUID, token string, _ ...sessions.RefreshOption) (sessions.Tokens, error) {
 	return s.tokens, s.record("Refresh", appID, token)
 }
 

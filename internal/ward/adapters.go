@@ -103,6 +103,7 @@ func registerAdapters(c *ioc.Container) {
 		return persistence.NewFactorRepository(c.Need[*cask.DB](), box), nil
 	})
 	repository(c, persistence.NewAppRepository)
+	repository(c, persistence.NewOrgRepository)
 	repository(c, persistence.NewPendingRepository)
 	repository(c, persistence.NewPasskeyRepository)
 	repository(c, persistence.NewCodeRepository)

@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/luminyra/trans/rest"
+	accessv1 "github.com/luminyra/ward/api/gen/go/ward/access/v1"
 	accountv1 "github.com/luminyra/ward/api/gen/go/ward/account/v1"
 	appv1 "github.com/luminyra/ward/api/gen/go/ward/app/v1"
 	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
@@ -19,6 +20,7 @@ type Servers struct {
 	Session   *SessionServer
 	App       *AppServer
 	UserAdmin *UserAdminServer
+	Access    *AccessServer
 }
 
 // RegisterServices serves every ward service through the gateway, which
@@ -30,5 +32,6 @@ func RegisterServices(gateway *rest.Gateway, s Servers) error {
 		sessionv1.RegisterSessionServiceTrans(gateway, s.Session),
 		appv1.RegisterAppServiceTrans(gateway, s.App),
 		userv1.RegisterUserAdminServiceTrans(gateway, s.UserAdmin),
+		accessv1.RegisterAccessServiceTrans(gateway, s.Access),
 	)
 }

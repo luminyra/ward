@@ -30,6 +30,7 @@ import (
 	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 	"github.com/luminyra/ward/internal/adapter/sms"
 	"github.com/luminyra/ward/internal/adapter/webhook"
+	"github.com/luminyra/ward/internal/application/access"
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/application/apps"
 	"github.com/luminyra/ward/internal/application/sessions"
@@ -137,6 +138,7 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 		Session:   rpc.NewSessionServer(signIns),
 		App:       rpc.NewAppServer(c.Need[*apps.Manager]()),
 		UserAdmin: rpc.NewUserAdminServer(operator),
+		Access:    rpc.NewAccessServer(c.Need[*access.Service]()),
 	})
 }
 

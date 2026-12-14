@@ -72,7 +72,7 @@ type SignIns interface {
 	SignOutOf(ctx context.Context, userID, sessionID uuid.UUID) error
 	Authorize(ctx context.Context, signOn *session.Session, a sessions.Authorization) (string, error)
 	Exchange(ctx context.Context, c sessions.CodeExchange) (sessions.Granted, error)
-	Refresh(ctx context.Context, appID uuid.UUID, refreshToken string) (sessions.Tokens, error)
+	Refresh(ctx context.Context, appID uuid.UUID, refreshToken string, options ...sessions.RefreshOption) (sessions.Tokens, error)
 	Logout(ctx context.Context, appID uuid.UUID, refreshToken string) error
 	UserOf(ctx context.Context, accessToken string) (*user.User, uuid.UUID, error)
 }
@@ -232,6 +232,7 @@ func (p *Provider) discovery(w http.ResponseWriter, _ *http.Request) {
 		"revocation_endpoint_auth_methods_supported": []string{"none", "client_secret_basic", "client_secret_post"},
 		"code_challenge_methods_supported":           []string{"S256"},
 		"claims_supported": []string{
+			"roles",
 			"sub", "iss", "aud", "exp", "iat", "auth_time", "nonce", "sid", "email", "email_verified", "preferred_username", "name",
 			"phone_number", "phone_number_verified",
 		},

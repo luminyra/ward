@@ -211,6 +211,11 @@ message Device {
 
 message RefreshRequest {
   string refresh_token = 1;
+  // Switches the session to an organization the user belongs to, whose ID and
+  // the user's roles in it its access tokens then carry as org_id and
+  // org_roles. Empty leaves it, and unset keeps the session as it is. It
+  // fails with NOT_A_MEMBER, and the refresh token stays usable.
+  optional string organization_id = 2;
 }
 
 message LogoutRequest {

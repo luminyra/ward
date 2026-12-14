@@ -36,6 +36,8 @@ type Service struct {
 	// login page uses passkeys.
 	Origin string
 	Events activity.Repository
+	// Roles is what users may be, which their tokens say.
+	Roles Roles
 	// Codes sends and checks one-time codes, and Links are the mailed links
 	// of users, voided when a password goes.
 	Codes Codes

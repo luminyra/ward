@@ -29,6 +29,8 @@ type IDToken struct {
 	DisplayName   string
 	Phone         string
 	PhoneVerified bool
+	// Roles are the user's in the app.
+	Roles []string
 }
 
 // IDTokenIssuer signs ID tokens.
@@ -149,7 +151,11 @@ func (s *Service) Exchange(ctx context.Context, c CodeExchange) (Granted, error)
 	}
 	granted := Granted{Tokens: tokens, Scopes: code.Scopes}
 	if slices.Contains(code.Scopes, oauth.ScopeOpenID) {
-		granted.IDToken, err = s.IDs.IssueID(ctx, idToken(current, started, code))
+		claims := idToken(current, started, code)
+		if claims.Roles, err = s.Roles.AppRoles(ctx, a.ID(), current.ID()); err != nil {
+			return Granted{}, err
+		}
+		granted.IDToken, err = s.IDs.IssueID(ctx, claims)
 	}
 	return granted, err
 }

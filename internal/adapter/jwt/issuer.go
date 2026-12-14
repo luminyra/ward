@@ -4,6 +4,7 @@ package jwt
 import (
 	"context"
 	"time"
+	"uuid"
 
 	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/application/sessions"
@@ -14,8 +15,9 @@ import (
 // typ at+jwt, the app ID as audience and the user ID as subject, plus sid;
 // the claims OpenID Connect names for the identifiers the user has: email,
 // email_verified, preferred_username, phone_number and
-// phone_number_verified; and the device_id and platform of the session's
-// device when its client told them. It also signs the ID tokens of OpenID
+// phone_number_verified; the device_id and platform of the session's device
+// when its client told them; the user's roles in the app; and org_id and
+// org_roles of the organization the session speaks for. It also signs the ID tokens of OpenID
 // Connect, typ JWT and with keys of their own, which live as long.
 type Issuer struct {
 	signer *seal.Signer
@@ -58,6 +60,13 @@ func (i *Issuer) Issue(ctx context.Context, t sessions.AccessToken) (string, tim
 	if t.Platform != "" {
 		extra["platform"] = string(t.Platform)
 	}
+	if len(t.Roles) > 0 {
+		extra["roles"] = t.Roles
+	}
+	if t.OrgID != (uuid.UUID{}) {
+		// A member without roles says so, rather than nothing.
+		extra["org_id"], extra["org_roles"] = t.OrgID.String(), append([]string{}, t.OrgRoles...)
+	}
 	signed, err := i.signer.Sign(ctx, seal.Token{
 		Subject:  t.UserID.String(),
 		Audience: []string{t.AppID.String()},
@@ -82,6 +91,9 @@ func (i *Issuer) IssueID(ctx context.Context, t sessions.IDToken) (string, error
 	}
 	if t.Phone != "" {
 		extra["phone_number"], extra["phone_number_verified"] = t.Phone, t.PhoneVerified
+	}
+	if len(t.Roles) > 0 {
+		extra["roles"] = t.Roles
 	}
 	return i.ids.Sign(ctx, seal.Token{Subject: t.UserID.String(), Audience: []string{t.AppID.String()}, Extra: extra})
 }

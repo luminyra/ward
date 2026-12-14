@@ -11,11 +11,27 @@ import (
 	"github.com/luminyra/ward/internal/domain/user"
 )
 
+// RefreshOption changes the session that Refresh continues.
+type RefreshOption func(*refreshing)
+
+type refreshing struct{ organization *uuid.UUID }
+
+// InOrganization switches the session to an organization of the user's, or out
+// of any with the zero ID. Refresh then fails with org.ErrNotMember for a user
+// who is not in it, and leaves the refresh token usable.
+func InOrganization(id uuid.UUID) RefreshOption {
+	return func(r *refreshing) { r.organization = &id }
+}
+
 // Refresh exchanges an app's refresh token for new tokens. It fails with
 // session.ErrInvalidToken for every refresh token it does not accept. A user who was disabled or deleted loses the session.
 // A token replaced within the policy's reuse grace is accepted; see
 // session.Session.Refresh.
-func (s *Service) Refresh(ctx context.Context, appID uuid.UUID, refreshToken string) (Tokens, error) {
+func (s *Service) Refresh(ctx context.Context, appID uuid.UUID, refreshToken string, options ...RefreshOption) (Tokens, error) {
+	var changes refreshing
+	for _, option := range options {
+		option(&changes)
+	}
 	if refreshToken == "" {
 		return Tokens{}, session.ErrInvalidToken
 	}
@@ -49,7 +65,17 @@ func (s *Service) Refresh(ctx context.Context, appID uuid.UUID, refreshToken str
 			found.End(now, session.UserDisabled)
 			return session.ErrInvalidToken
 		}
-		return err
+		if err != nil || changes.organization == nil {
+			return err
+		}
+		// A refusal keeps the token, which this has not yet rotated.
+		if id := *changes.organization; id != (uuid.UUID{}) {
+			if _, err := s.Roles.MemberRoles(ctx, id, u.ID()); err != nil {
+				return err
+			}
+		}
+		found.SwitchOrganization(*changes.organization)
+		return nil
 	})
 	if err != nil {
 		return Tokens{}, err

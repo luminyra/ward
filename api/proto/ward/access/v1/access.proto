@@ -1,0 +1,206 @@
+syntax = "proto3";
+
+package ward.access.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+import "trans/v1/access.proto";
+
+option go_package = "github.com/luminyra/ward/api/gen/go/ward/access/v1;accessv1";
+
+// AccessService keeps who has which role: the organizations of an app's pool,
+// their members, and the roles of users in the app. Ward records them and puts
+// them in access tokens; what a role allows is the app's business.
+//
+// The app's backend calls it with Authorization: Bearer <secret key>, and
+// reaches only its pool: organizations are shared by the apps that share a
+// pool, and roles in an app are the app's alone. ListMyOrganizations is for a
+// signed-in user.
+//
+// A role is 1 to 64 lowercase letters, digits and _.:- and a user has at most
+// 20 in one place.
+service AccessService {
+  rpc CreateOrganization(CreateOrganizationRequest) returns (Organization) {
+    option (google.api.http) = {
+      post: "/v1/organizations"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  // ListOrganizations returns the organizations of the pool, oldest first.
+  rpc ListOrganizations(ListOrganizationsRequest) returns (ListOrganizationsResponse) {
+    option (google.api.http) = {get: "/v1/organizations"};
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  rpc GetOrganization(GetOrganizationRequest) returns (Organization) {
+    option (google.api.http) = {get: "/v1/organizations/{organization_id}"};
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  rpc RenameOrganization(RenameOrganizationRequest) returns (Organization) {
+    option (google.api.http) = {
+      post: "/v1/organizations/{organization_id}:rename"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  // DeleteOrganization removes an organization and its memberships.
+  rpc DeleteOrganization(DeleteOrganizationRequest) returns (DeleteOrganizationResponse) {
+    option (google.api.http) = {
+      post: "/v1/organizations/{organization_id}:delete"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  rpc ListMembers(ListMembersRequest) returns (ListMembersResponse) {
+    option (google.api.http) = {get: "/v1/organizations/{organization_id}/members"};
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  // SetMember adds a user of the pool to the organization, or gives a member
+  // these roles in place of theirs.
+  rpc SetMember(SetMemberRequest) returns (Member) {
+    option (google.api.http) = {
+      post: "/v1/organizations/{organization_id}/members/{user_id}:set"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  rpc RemoveMember(RemoveMemberRequest) returns (RemoveMemberResponse) {
+    option (google.api.http) = {
+      post: "/v1/organizations/{organization_id}/members/{user_id}:remove"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  // SetRoles gives a user these roles in the app, in place of any they had.
+  rpc SetRoles(SetRolesRequest) returns (Roles) {
+    option (google.api.http) = {
+      post: "/v1/users/{user_id}:setRoles"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  // GetAccess returns a user's roles in the app and the organizations they
+  // belong to.
+  rpc GetAccess(GetAccessRequest) returns (Access) {
+    option (google.api.http) = {get: "/v1/users/{user_id}/access"};
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  // ListMyOrganizations returns the organizations the caller belongs to, any
+  // of which Refresh can switch the session to.
+  rpc ListMyOrganizations(ListMyOrganizationsRequest) returns (ListMyOrganizationsResponse) {
+    option (google.api.http) = {get: "/v1/me/organizations"};
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+}
+
+message Organization {
+  string organization_id = 1;
+  // 1 to 100 printable characters.
+  string name = 2;
+  google.protobuf.Timestamp create_time = 3;
+}
+
+message Member {
+  string user_id = 1;
+  repeated string roles = 2;
+  google.protobuf.Timestamp join_time = 3;
+}
+
+message Membership {
+  Organization organization = 1;
+  repeated string roles = 2;
+}
+
+message Roles {
+  repeated string roles = 1;
+}
+
+message Access {
+  // Those in the app.
+  repeated string roles = 1;
+  repeated Membership organizations = 2;
+}
+
+message CreateOrganizationRequest {
+  string name = 1;
+}
+
+message ListOrganizationsRequest {
+  // At most this many; 50 when zero, and never more than 200.
+  int32 page_size = 1;
+  // The next_page_token of the previous page.
+  string page_token = 2;
+}
+
+message ListOrganizationsResponse {
+  repeated Organization organizations = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+message GetOrganizationRequest {
+  string organization_id = 1;
+}
+
+message RenameOrganizationRequest {
+  string organization_id = 1;
+  string name = 2;
+}
+
+message DeleteOrganizationRequest {
+  string organization_id = 1;
+}
+
+message DeleteOrganizationResponse {}
+
+message ListMembersRequest {
+  string organization_id = 1;
+  // At most this many; 50 when zero, and never more than 200.
+  int32 page_size = 2;
+  // The next_page_token of the previous page.
+  string page_token = 3;
+}
+
+message ListMembersResponse {
+  repeated Member members = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+message SetMemberRequest {
+  string organization_id = 1;
+  string user_id = 2;
+  repeated string roles = 3;
+}
+
+message RemoveMemberRequest {
+  string organization_id = 1;
+  string user_id = 2;
+}
+
+message RemoveMemberResponse {}
+
+message SetRolesRequest {
+  string user_id = 1;
+  repeated string roles = 2;
+}
+
+message GetAccessRequest {
+  string user_id = 1;
+}
+
+message ListMyOrganizationsRequest {}
+
+message ListMyOrganizationsResponse {
+  repeated Membership organizations = 1;
+}

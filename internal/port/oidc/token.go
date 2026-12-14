@@ -95,7 +95,12 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 			AppID: a.ID(), Code: form.Get("code"), RedirectURI: form.Get("redirect_uri"), Verifier: form.Get("code_verifier"),
 		})
 	case "refresh_token":
-		granted.Tokens, err = p.SignIns.Refresh(r.Context(), a.ID(), form.Get("refresh_token")) //nolint:contextcheck // caller's request derives from r's.
+		options, ok := organization(form)
+		if !ok {
+			writeOAuthError(w, http.StatusBadRequest, "invalid_request", "organization must be the ID of one, or empty.")
+			return
+		}
+		granted.Tokens, err = p.SignIns.Refresh(r.Context(), a.ID(), form.Get("refresh_token"), options...) //nolint:contextcheck // caller's request derives from r's.
 	default:
 		writeOAuthError(w, http.StatusBadRequest, "unsupported_grant_type", "grant_type must be authorization_code or refresh_token.")
 		return
@@ -117,6 +122,23 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 		body["scope"] = strings.Join(granted.Scopes, " ")
 	}
 	writeJSON(w, http.StatusOK, body)
+}
+
+// organization reads the parameter of a refresh that switches the session's
+// organization, or leaves it when empty.
+func organization(form url.Values) ([]sessions.RefreshOption, bool) {
+	if !form.Has("organization") {
+		return nil, true
+	}
+	var id uuid.UUID
+	if value := form.Get("organization"); value != "" {
+		parsed, err := uuid.Parse(value)
+		if err != nil {
+			return nil, false
+		}
+		id = parsed
+	}
+	return []sessions.RefreshOption{sessions.InOrganization(id)}, true
 }
 
 func (p *Provider) tokenError(w http.ResponseWriter, r *http.Request, err error) {
