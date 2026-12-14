@@ -53,6 +53,11 @@ func (r users) Update(ctx context.Context, id uuid.UUID, fn func(*user.User) err
 	return fn(u)
 }
 
+func (r users) Lock(ctx context.Context, id uuid.UUID) (*user.User, error) { return r.Get(ctx, id) }
+
+// Tx runs fn without rolling anything back.
+func (r users) Tx(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
+
 func (r users) add(address, hash string, status user.Status) *user.User {
 	u := user.Restore(uuid.NewV7(), appID, user.RestoreEmail(address), "", hash, status, nil, now)
 	r[u.ID()] = u
@@ -149,7 +154,7 @@ type fixture struct {
 func setup(at time.Time) *fixture {
 	f := &fixture{users: users{}, sessions: &sessions{byToken: map[token.Digest]*session.Session{}, replaced: map[token.Digest]time.Time{}}, hasher: &hasher{}}
 	c := clock.Fixed(at)
-	f.login = command.NewLoginHandler(f.users, f.sessions, f.hasher, issuer{}, policy, c)
+	f.login = command.NewLoginHandler(f.users, f.sessions, f.hasher, issuer{}, f.users, policy, c)
 	f.refresh = command.NewRefreshHandler(f.users, f.sessions, issuer{}, policy, c)
 	f.logout = command.NewLogoutHandler(f.sessions, c)
 	return f
@@ -214,7 +219,7 @@ func TestLoginFailures(t *testing.T) {
 		}
 	}
 	f.users.add("ada@example.test", "hashed:pw", user.Active)
-	failing := command.NewLoginHandler(f.users, f.sessions, f.hasher, issuer{fail: true}, policy, clock.Fixed(now))
+	failing := command.NewLoginHandler(f.users, f.sessions, f.hasher, issuer{fail: true}, f.users, policy, clock.Fixed(now))
 	if _, err := failing.Handle(t.Context(), command.LoginCommand{AppID: appID, Email: "ada@example.test", Password: "pw"}); err == nil {
 		t.Fatal("a signer failure was hidden")
 	}
@@ -334,7 +339,7 @@ func TestRefreshReuseGrace(t *testing.T) {
 		f := setup(now)
 		f.users.add("ada@example.test", "hashed:pw", user.Active)
 		clk := &manual{now: now}
-		login := command.NewLoginHandler(f.users, f.sessions, f.hasher, issuer{}, grace, clk)
+		login := command.NewLoginHandler(f.users, f.sessions, f.hasher, issuer{}, f.users, grace, clk)
 		first, err := login.Handle(t.Context(), command.LoginCommand{AppID: appID, Email: "ada@example.test", Password: "pw"})
 		if err != nil {
 			t.Fatal(err)
@@ -448,4 +453,86 @@ func TestRefreshReuseGrace(t *testing.T) {
 			t.Fatal("an immediate reuse kept the session")
 		}
 	})
+}
+
+// stored returns copies of users, as a database does.
+type stored struct{ users }
+
+func (r stored) FindByEmail(ctx context.Context, appID uuid.UUID, email user.Email) (*user.User, error) {
+	u, err := r.users.FindByEmail(ctx, appID, email)
+	if err != nil {
+		return nil, err
+	}
+	c := *u
+	return &c, nil
+}
+
+// meanwhile runs then after each password check, standing for what commits
+// while the slow hash runs.
+type meanwhile struct {
+	hasher
+	then func()
+}
+
+func (h *meanwhile) Verify(ctx context.Context, password, encoded string) (bool, bool, error) {
+	matched, rehash, err := h.hasher.Verify(ctx, password, encoded)
+	h.then()
+	return matched, rehash, err
+}
+
+func TestLoginLosesToAChangeMadeWhileItChecks(t *testing.T) {
+	for _, tc := range []struct {
+		name, hash string
+		change     func(r users, id uuid.UUID)
+		signsIn    bool
+		want       string
+	}{
+		{
+			name: "a reset", hash: "hashed:pw", want: "hashed:new",
+			change: func(r users, id uuid.UUID) { _ = r[id].ChangePassword("hashed:new") },
+		},
+		{
+			// The upgrade of an outdated hash must not undo the reset.
+			name: "a reset of an outdated hash", hash: "old:pw", want: "hashed:new",
+			change: func(r users, id uuid.UUID) { _ = r[id].ChangePassword("hashed:new") },
+		},
+		{
+			name: "another sign-in upgrading the hash", hash: "old:pw", want: "hashed:pw", signsIn: true,
+			change: func(r users, id uuid.UUID) { _ = r[id].ChangePassword("hashed:pw") },
+		},
+		{
+			name: "disabling the account", hash: "hashed:pw", want: "hashed:pw",
+			change: func(r users, id uuid.UUID) {
+				r[id] = user.Restore(id, appID, r[id].Email(), "", "hashed:pw", user.Disabled, nil, now)
+			},
+		},
+		{
+			name: "deleting the account", hash: "hashed:pw",
+			change: func(r users, id uuid.UUID) { delete(r, id) },
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setup(now)
+			u := f.users.add("ada@example.test", tc.hash, user.Active)
+			id := u.ID()
+			changed := false
+			h := &meanwhile{then: func() {
+				if !changed {
+					changed = true
+					tc.change(f.users, id)
+				}
+			}}
+			login := command.NewLoginHandler(stored{f.users}, f.sessions, h, issuer{}, f.users, policy, clock.Fixed(now))
+			_, err := login.Handle(t.Context(), command.LoginCommand{AppID: appID, Email: "ada@example.test", Password: "pw"})
+			if tc.signsIn && (err != nil || len(f.sessions.byToken) != 1) {
+				t.Fatalf("got %v, want a session", err)
+			}
+			if !tc.signsIn && (!errors.Is(err, session.ErrInvalidCredentials) || len(f.sessions.byToken) != 0) {
+				t.Fatalf("got %v and %d sessions, want ErrInvalidCredentials and none", err, len(f.sessions.byToken))
+			}
+			if current, ok := f.users[id]; ok && current.PasswordHash() != tc.want {
+				t.Fatalf("the hash is %q, want %q", current.PasswordHash(), tc.want)
+			}
+		})
+	}
 }

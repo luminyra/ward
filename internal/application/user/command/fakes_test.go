@@ -132,6 +132,8 @@ func (r users) FindByEmail(_ context.Context, appID uuid.UUID, email user.Email)
 }
 
 // Update works on a copy, so a failed fn changes nothing.
+func (r users) Lock(ctx context.Context, id uuid.UUID) (*user.User, error) { return r.Get(ctx, id) }
+
 func (r users) Update(ctx context.Context, id uuid.UUID, fn func(*user.User) error) error {
 	u, err := r.Get(ctx, id)
 	if err != nil {

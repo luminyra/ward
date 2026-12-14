@@ -84,6 +84,17 @@ func (r *UserRepository) FindByEmail(ctx context.Context, appID uuid.UUID, email
 	return po.toDomain(), nil
 }
 
+func (r *UserRepository) Lock(ctx context.Context, id uuid.UUID) (*user.User, error) {
+	po, err := r.users.First(ctx, cask.Args{"id": id}, cask.ForUpdate())
+	if errors.Is(err, cask.ErrNotFound) {
+		return nil, user.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return po.toDomain(), nil
+}
+
 // Update locks the user row, so concurrent updates apply one after another.
 func (r *UserRepository) Update(ctx context.Context, id uuid.UUID, fn func(*user.User) error) error {
 	return r.db.Tx(ctx, func(ctx context.Context) error {

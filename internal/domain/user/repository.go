@@ -16,6 +16,9 @@ type Repository interface {
 	// FindByEmail returns the app's user with the address, compared
 	// case-insensitively, or ErrNotFound.
 	FindByEmail(ctx context.Context, appID uuid.UUID, email Email) (*User, error)
+	// Lock is Get for use inside a transaction: the user cannot change
+	// until the transaction ends.
+	Lock(ctx context.Context, id uuid.UUID) (*User, error)
 	// Update loads the user, applies fn, and saves the result. It returns
 	// ErrNotFound for an unknown ID.
 	Update(ctx context.Context, id uuid.UUID, fn func(u *User) error) error

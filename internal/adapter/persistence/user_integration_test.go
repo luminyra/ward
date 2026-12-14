@@ -5,6 +5,7 @@ package persistence_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 	"uuid"
@@ -150,5 +151,48 @@ func TestLinkTokenRepository(t *testing.T) {
 	}
 	if _, err := repo.Take(ctx, token.Hash(verifyPlain), user.VerifyEmail); !errors.Is(err, user.ErrInvalidLinkToken) {
 		t.Fatal("an expired token survived")
+	}
+}
+
+func TestUserLockHoldsOffUpdates(t *testing.T) {
+	db := dbtest.DB(t)
+	ctx := t.Context()
+	a, _ := app.New(uuid.NewV7(), "Shop", time.Now())
+	if err := persistence.NewAppRepository(db).Add(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	email, _ := user.ParseEmail("ada@example.test")
+	u, err := user.Register(uuid.NewV7(), a.ID(), email, "", "hash", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	users := persistence.NewUserRepository(db)
+	if err := users.Add(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+
+	updated := make(chan error, 1)
+	err = db.Tx(ctx, func(txCtx context.Context) error {
+		if _, err := users.Lock(txCtx, u.ID()); err != nil {
+			return err
+		}
+		go func() {
+			updated <- users.Update(ctx, u.ID(), func(u *user.User) error { return u.ChangePassword("new") })
+		}()
+		select {
+		case err := <-updated:
+			return fmt.Errorf("the update did not wait for the lock: %v", err)
+		case <-time.After(200 * time.Millisecond):
+			return nil
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-updated; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := users.Lock(ctx, uuid.NewV7()); !errors.Is(err, user.ErrNotFound) {
+		t.Fatalf("got %v, want ErrNotFound", err)
 	}
 }
