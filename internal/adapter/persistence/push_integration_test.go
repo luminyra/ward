@@ -5,6 +5,7 @@ package persistence_test
 import (
 	"context"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -36,12 +37,41 @@ func TestPushRepository(t *testing.T) {
 	}
 	phone, laptop := start(shop.ID(), ada.ID(), now), start(shop.ID(), ada.ID(), now.Add(time.Second))
 	other := start(blog.ID(), cat.ID(), now)
-	put := func(s *session.Session, provider session.PushProvider, token string) {
+	names := map[uuid.UUID]string{phone.ID(): "phone", laptop.ID(): "laptop", other.ID(): "other"}
+	// reported lists the changes as session:providers, checking whose they are.
+	reported := func(changed []session.PushChange, err error) []string {
 		t.Helper()
-		r := session.PushRegistration{SessionID: s.ID(), Provider: provider, Token: token, SetAt: now}
-		if err := repo.Put(ctx, s.AppID(), r); err != nil {
+		if err != nil {
 			t.Fatal(err)
 		}
+		var got []string
+		for _, c := range changed {
+			want := shop.ID()
+			userID := ada.ID()
+			if c.SessionID == other.ID() {
+				want, userID = blog.ID(), cat.ID()
+			}
+			if c.AppID != want || c.UserID != userID || c.Providers == nil {
+				t.Errorf("change %+v", c)
+			}
+			providers := make([]string, len(c.Providers))
+			for i, p := range c.Providers {
+				providers[i] = string(p)
+			}
+			got = append(got, names[c.SessionID]+":"+strings.Join(providers, "+"))
+		}
+		return got
+	}
+	told := func(got []string, want ...string) {
+		t.Helper()
+		if !slices.Equal(got, want) {
+			t.Errorf("told of %v, want %v", got, want)
+		}
+	}
+	put := func(s *session.Session, provider session.PushProvider, token string) []string {
+		t.Helper()
+		r := session.PushRegistration{SessionID: s.ID(), Provider: provider, Token: token, SetAt: now}
+		return reported(repo.Put(ctx, s.AppID(), r))
 	}
 	// held lists the tokens of the user as provider=token@session.
 	held := func(userID uuid.UUID) []string {
@@ -52,8 +82,7 @@ func TestPushRepository(t *testing.T) {
 		}
 		var got []string
 		for _, r := range found {
-			name := map[uuid.UUID]string{phone.ID(): "phone", laptop.ID(): "laptop", other.ID(): "other"}[r.SessionID]
-			got = append(got, string(r.Provider)+"="+r.Token+"@"+name)
+			got = append(got, string(r.Provider)+"="+r.Token+"@"+names[r.SessionID])
 			if !r.SetAt.Equal(now) {
 				t.Errorf("set at %v", r.SetAt)
 			}
@@ -67,30 +96,28 @@ func TestPushRepository(t *testing.T) {
 		}
 	}
 
-	put(phone, session.FCM, "old")
-	put(phone, session.FCM, "t1")
-	put(phone, session.APNsVoIP, "v1")
-	put(other, session.FCM, "t1")
+	told(put(phone, session.FCM, "old"), "phone:fcm")
+	told(put(phone, session.FCM, "t1"), "phone:fcm")
+	told(put(phone, session.APNsVoIP, "v1"), "phone:apns_voip+fcm")
+	told(put(other, session.FCM, "t1"), "other:fcm")
+	// Registering what the session holds is no change.
+	told(put(phone, session.FCM, "t1"))
 	expect(ada.ID(), "apns_voip=v1@phone", "fcm=t1@phone")
 	// The token moves to the laptop; the other app keeps its own.
-	put(laptop, session.FCM, "t1")
+	told(put(laptop, session.FCM, "t1"), "phone:apns_voip", "laptop:fcm")
 	expect(ada.ID(), "apns_voip=v1@phone", "fcm=t1@laptop")
 	expect(cat.ID(), "fcm=t1@other")
-	if err := repo.Drop(ctx, shop.ID(), session.FCM, "t1"); err != nil {
-		t.Fatal(err)
-	}
+	told(reported(repo.Drop(ctx, shop.ID(), session.FCM, "t1", now)), "laptop:")
+	told(reported(repo.Drop(ctx, shop.ID(), session.FCM, "t1", now)))
 	expect(ada.ID(), "apns_voip=v1@phone")
 	expect(cat.ID(), "fcm=t1@other")
 
 	put(phone, session.FCM, "t2")
-	if err := repo.Remove(ctx, phone.ID(), session.APNsVoIP); err != nil {
-		t.Fatal(err)
-	}
+	told(reported(repo.Remove(ctx, phone.ID(), session.APNsVoIP, now)), "phone:fcm")
+	told(reported(repo.Remove(ctx, phone.ID(), session.APNsVoIP, now)))
 	expect(ada.ID(), "fcm=t2@phone")
 	put(phone, session.WNS, "w1")
-	if err := repo.Remove(ctx, phone.ID(), ""); err != nil {
-		t.Fatal(err)
-	}
+	told(reported(repo.Remove(ctx, phone.ID(), "", now)), "phone:")
 	expect(ada.ID())
 
 	// Those of an ended session are not read.
@@ -100,6 +127,9 @@ func TestPushRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(ada.ID(), "fcm=t4@laptop")
+	// Taking a token from it, as a device signing in again does, tells only of
+	// the session that got it.
+	told(put(laptop, session.FCM, "t3"), "laptop:fcm")
 
 	// Of sessions registering one token at once, one has it in the end.
 	var racers []*session.Session
@@ -112,8 +142,9 @@ func TestPushRepository(t *testing.T) {
 		for _, s := range racers {
 			wg.Go(func() {
 				err := db.Tx(ctx, func(ctx context.Context) error {
-					return repo.Put(ctx, shop.ID(), session.PushRegistration{SessionID: s.ID(),
+					_, err := repo.Put(ctx, shop.ID(), session.PushRegistration{SessionID: s.ID(),
 						Provider: session.APNs, Token: token, SetAt: now})
+					return err
 				})
 				if err != nil {
 					t.Error(err)

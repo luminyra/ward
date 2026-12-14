@@ -6,8 +6,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-15
+
+Released as `v0.5.0`, `api/v0.2.0` and `sdk/v0.3.0`. No migration.
+
 ### Added
 
+- A `session.push_tokens_changed` webhook follows every change to the push tokens of an open session, with the providers it has left, so that what caches `pushTargets` reads them again. `api/event` has `PushTokensData` and `Webhook` of `sdk` takes `PushTokensChanged`.
 - Metrics of the app, secret key, origin and rejected token caches (`cache_*`), of each rate limit's decisions and counter store failures (`resil_calls_total`, `resil_store_errors_total`), and of the Go runtime (`go_*`).
 - `telemetry.otlp_logs` sends log records to the OTLP collector as well, linked to their traces.
 

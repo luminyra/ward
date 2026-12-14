@@ -21,7 +21,7 @@ An app builds its own screens and calls ward over gRPC or HTTP/JSON, from the br
 - **Devices.** Native clients name their device and platform when they sign in. Each app decides what a sign-in on a second device of the same platform does: allow it, end the other session, or refuse it, and how many sessions a user may have open.
 - **Push tokens.** A signed-in client registers its APNs, FCM or WNS token, and the app's backend reads every token of a user to send notifications.
 - **A record of what happened.** Sign-ins, failed ones, password changes and more are kept for each user, with the address and User-Agent.
-- **Webhooks.** Your backend is told, with a signed request, when a user is created, changed or deleted, and when a session ends, for whatever reason.
+- **Webhooks.** Your backend is told, with a signed request, when a user is created, changed or deleted, when a session ends, for whatever reason, and when its push tokens change.
 - **Users you already have.** The operator creates accounts with their Argon2id or bcrypt password hashes, so nobody has to reset anything.
 - **In the reader's language.** Errors and emails come in English or Simplified Chinese, as the request's `Accept-Language` asks.
 - **Emails in your words.** Each app can reword any of ward's emails, in any language.
@@ -89,7 +89,7 @@ The **operator** holds the `admin_token` and manages apps and their users throug
 - how users [sign in](#signing-in-with-codes): with a password, a one-time code or either
 - the browser origins allowed to call ward for it
 - the pages that ward's emails link to: one to verify an address, one to reset a password and one to confirm a new address. for a page that is not set, an app that [signs its users in at ward](#signing-in-at-ward) gets ward's own, and any other sends no such link and, without the last one, cannot change addresses
-- optionally a webhook, where its backend hears of changes to its users and of ended sessions
+- optionally a webhook, where its backend hears of changes to its users, of ended sessions and of changed push tokens
 - optionally redirect URIs, which let it sign users in at [ward's login page](#signing-in-at-ward), and the [providers](#google-apple-and-other-providers) offered there
 - a login policy, which says what a sign-in on another device does to the user's other sessions
 - any number of secret keys for its backend
@@ -430,6 +430,8 @@ curl -s -H "Authorization: Bearer $secret" -H 'Content-Type: application/json' \
   "$base/v1/users:unregisterPushToken" -d '{"provider":"apns","token":"00fc13ad…"}'
 ```
 
+A backend that caches what it read drops it on the [`session.push_tokens_changed`](#hearing-of-changes) webhook, which follows every change to the tokens of an open session, and on `session.ended`.
+
 Only open sessions are listed, oldest first. Send an APNs token to the environment it names: a token sent to the other one comes back `Unregistered`.
 
 ## Signed-in users
@@ -555,7 +557,7 @@ The token header has `typ: at+jwt`. Verify with the keys of `/.well-known/jwks.j
 
 ## Hearing of changes
 
-Give an app a webhook and ward posts to it whenever one of its users is created, changed or deleted, or one of their sessions ends:
+Give an app a webhook and ward posts to it whenever one of its users is created, changed or deleted, one of their sessions ends, or a session's push tokens change:
 
 ```sh
 curl -s "${admin[@]}" -d '{"url":"https://api.example.com/hooks/ward"}' "$base/v1/apps/${app}:setWebhook"
@@ -605,6 +607,18 @@ The URL is `https`, or `http` to a host that only a private network reaches: loo
 | `token_reused` | A replaced refresh token came back, so it leaked. |
 | `expired` | It was not refreshed in time, or reached `tokens.session_ttl`. ward finds these hourly, so the webhook may come up to an hour after `endTime`. |
 
+`session.push_tokens_changed` tells that an open session has other [push tokens](#devices-and-push) than before, so that a sender which caches them reads them again:
+
+```json
+{
+  "type": "session.push_tokens_changed",
+  "timestamp": "2026-03-01T09:30:00Z",
+  "data": {"appId": "…", "userId": "…", "sessionId": "…", "providers": ["apns", "apns_voip"]}
+}
+```
+
+`providers` are those the session has a token of since, none when it has none left. The tokens themselves are not sent: read them from `pushTargets`. It follows a registration, a clear, a token moving to another session, which tells of both, and `:unregisterPushToken`; a client that registers the token it already has tells nothing. A session that ends takes its tokens with it, which `session.ended` alone tells.
+
 The other ends are told within a second or so of the change, with the retries below should the receiver fail. One webhook URL serves each app: a gateway that needs these events either takes the webhook itself and passes the rest on, or hears of them from the app's backend.
 
 Requests are signed as [Standard Webhooks](https://www.standardwebhooks.com) describes, so its libraries verify them. In Go, `ward.Webhook` verifies and decodes them, with the types of [`api/event`](https://pkg.go.dev/github.com/luminyra/ward/api/event):
@@ -620,6 +634,9 @@ handler, err := ward.Webhook{
     },
     SessionEnded: func(ctx context.Context, m event.Message[event.SessionData]) error {
         return connections.Close(ctx, m.Data.SessionID)
+    },
+    PushTokensChanged: func(ctx context.Context, m event.Message[event.PushTokensData]) error {
+        return pushTargets.Forget(ctx, m.Data.UserID)
     },
 }.Handler()
 if err != nil {

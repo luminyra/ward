@@ -98,7 +98,7 @@ func registerUseCases(c *ioc.Container) {
 			Users:     c.Need[*webhook.Users](),
 			Apps:      c.Need[*persistence.AppRepository](),
 			Sessions:  c.Need[*webhook.Sessions](),
-			Pushes:    c.Need[*persistence.PushRepository](),
+			Pushes:    c.Need[*webhook.Pushes](),
 			Hasher:    c.Need[*password.Argon2Hasher](),
 			Issuer:    issuer,
 			IDs:       issuer,

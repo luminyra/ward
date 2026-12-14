@@ -32,9 +32,10 @@ type news struct {
 			Username, Phone            string
 			EmailVerified, Disabled    bool
 		}
-		// The fields of session.ended.
+		// The fields of session.ended and session.push_tokens_changed.
 		UserID, SessionID, Reason string
 		Device                    struct{ DeviceID, Platform string }
+		Providers                 []string
 	}
 }
 

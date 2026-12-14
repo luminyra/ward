@@ -219,25 +219,25 @@ type registered struct {
 	session.PushRegistration
 }
 
-func (p *pushes) Put(ctx context.Context, appID uuid.UUID, r session.PushRegistration) error {
-	if err := p.Remove(ctx, r.SessionID, r.Provider); err != nil {
-		return err
+func (p *pushes) Put(ctx context.Context, appID uuid.UUID, r session.PushRegistration) ([]session.PushChange, error) {
+	if _, err := p.Remove(ctx, r.SessionID, r.Provider, r.SetAt); err != nil {
+		return nil, err
 	}
-	if err := p.Drop(ctx, appID, r.Provider, r.Token); err != nil {
-		return err
+	if _, err := p.Drop(ctx, appID, r.Provider, r.Token, r.SetAt); err != nil {
+		return nil, err
 	}
 	p.kept = append(p.kept, registered{appID, r})
-	return nil
+	return nil, nil
 }
 
-func (p *pushes) Remove(_ context.Context, sessionID uuid.UUID, provider session.PushProvider) error {
-	return p.forget(func(k registered) bool {
+func (p *pushes) Remove(_ context.Context, sessionID uuid.UUID, provider session.PushProvider, _ time.Time) ([]session.PushChange, error) {
+	return nil, p.forget(func(k registered) bool {
 		return k.SessionID == sessionID && (provider == "" || k.Provider == provider)
 	})
 }
 
-func (p *pushes) Drop(_ context.Context, appID uuid.UUID, provider session.PushProvider, token string) error {
-	return p.forget(func(k registered) bool { return k.appID == appID && k.Provider == provider && k.Token == token })
+func (p *pushes) Drop(_ context.Context, appID uuid.UUID, provider session.PushProvider, token string, _ time.Time) ([]session.PushChange, error) {
+	return nil, p.forget(func(k registered) bool { return k.appID == appID && k.Provider == provider && k.Token == token })
 }
 
 func (p *pushes) forget(match func(registered) bool) error {

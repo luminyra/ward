@@ -87,6 +87,11 @@ func registerAdapters(c *ioc.Container) {
 		db := c.Need[*cask.DB]()
 		return webhook.NewSessions(c.Need[*persistence.SessionRepository](), db, c.Need[webhookPublisher](), c.Need[clock.Clock]()), nil
 	})
+	// So are changes of push tokens, for what sends to them.
+	c.Provide(func(c *ioc.Container) (*webhook.Pushes, error) {
+		db := c.Need[*cask.DB]()
+		return webhook.NewPushes(c.Need[*persistence.PushRepository](), db, c.Need[webhookPublisher](), c.Need[clock.Clock]()), nil
+	})
 	// The per-account rate limits are counted in Redis or the database, so
 	// that every instance counts against the same ones.
 	c.Provide(func(c *ioc.Container) (*redis.CounterStore, error) {

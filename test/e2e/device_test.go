@@ -92,6 +92,17 @@ func TestDevicesPolicyPushAndSessionEnds(t *testing.T) {
 	if r := c.do("POST", "/v1/me:setPushToken", phone, `{"provider":"apns_voip","token":"beef","environment":"sandbox"}`); r.status != http.StatusOK {
 		t.Fatalf("set voip: %d %v", r.status, r.body)
 	}
+	// pushed reads the next news of a session, of its push tokens.
+	pushed := func(sessionID any, providers ...string) {
+		t.Helper()
+		n := nextOf(t, got, secret, "session.")
+		if n.Type != "session.push_tokens_changed" || n.Data.AppID != appID || n.Data.SessionID != sessionID ||
+			!slices.Equal(n.Data.Providers, providers) {
+			t.Fatalf("push tokens %+v", n)
+		}
+	}
+	pushed(phoneSession, "apns")
+	pushed(phoneSession, "apns", "apns_voip")
 	open := c.do("GET", "/v1/me/sessions", phone, "").body["sessions"].([]any)
 	if !slices.ContainsFunc(open, func(s any) bool {
 		return reflect.DeepEqual(s.(map[string]any)["pushProviders"], []any{"apns", "apns_voip"})
@@ -144,16 +155,22 @@ func TestDevicesPolicyPushAndSessionEnds(t *testing.T) {
 		t.Fatalf("limit %+v", n)
 	}
 
-	// The backend reports a dead token, which ward clears.
-	if r := c.do("POST", "/v1/me:setPushToken", tablet, `{"provider":"fcm","token":"dead"}`); r.status != http.StatusOK {
-		t.Fatalf("set push: %d %v", r.status, r.body)
+	// The backend reports a dead token, which ward clears. The client had
+	// registered it twice, as at two starts, which is one change.
+	for range 2 {
+		if r := c.do("POST", "/v1/me:setPushToken", tablet, `{"provider":"fcm","token":"dead"}`); r.status != http.StatusOK {
+			t.Fatalf("set push: %d %v", r.status, r.body)
+		}
 	}
+	tabletSession := targets()[0].(map[string]any)["sessionId"]
+	pushed(tabletSession, "fcm")
 	if r := c.do("POST", "/v1/users:unregisterPushToken", backend, `{"provider":"fcm","token":"dead"}`); r.status != http.StatusOK {
 		t.Fatalf("unregister: %d %v", r.status, r.body)
 	}
 	if len(targets()) != 0 {
 		t.Fatal("the dead token was kept")
 	}
+	pushed(tabletSession)
 
 	// Signing every device out tells of each.
 	if r := c.do("POST", "/v1/me/sessions:revokeAll", tablet, `{}`); r.status != http.StatusOK {

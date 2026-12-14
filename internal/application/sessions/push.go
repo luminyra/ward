@@ -42,9 +42,11 @@ func (s *Service) SetPush(ctx context.Context, who session.Identity, p session.P
 				return session.ErrInvalidAccessToken
 			}
 			if p.Token == "" {
-				return s.Pushes.Remove(ctx, who.SessionID, p.Provider)
+				_, err := s.Pushes.Remove(ctx, who.SessionID, p.Provider, now)
+				return err
 			}
-			return s.Pushes.Put(ctx, who.AppID, session.PushRegistration{SessionID: who.SessionID, PushTarget: p, SetAt: now})
+			_, err := s.Pushes.Put(ctx, who.AppID, session.PushRegistration{SessionID: who.SessionID, PushTarget: p, SetAt: now})
+			return err
 		})
 		if errors.Is(err, session.ErrNotFound) {
 			return session.ErrInvalidAccessToken
@@ -103,5 +105,6 @@ func (s *Service) UnregisterPush(ctx context.Context, appID uuid.UUID, provider 
 	if err := session.ValidatePushToken(provider, token); err != nil {
 		return err
 	}
-	return s.Pushes.Drop(ctx, appID, provider, token)
+	_, err := s.Pushes.Drop(ctx, appID, provider, token, s.Clock.Now())
+	return err
 }

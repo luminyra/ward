@@ -51,18 +51,30 @@ type Repository interface {
 	EndAllOfDeleted(ctx context.Context, userID uuid.UUID, now time.Time) ([]*Session, error)
 }
 
+// PushChange is an open session whose push tokens a call changed.
+type PushChange struct {
+	AppID, UserID, SessionID uuid.UUID
+	// Providers are those it has a token of since, in order of name.
+	Providers []PushProvider
+}
+
 // PushRepository stores where push notifications reach the devices of
 // sessions: at most one token of a provider for a session, and one session
 // for a token in an app.
+//
+// Its changes return the sessions whose tokens they changed, among those
+// that are Open. Registering a token that a session already holds, or
+// forgetting one that no session holds, changes nothing.
 type PushRepository interface {
-	// Put registers the token for the session, replacing the one it had of
-	// the provider, and taking it from whichever session of the app held it.
-	Put(ctx context.Context, appID uuid.UUID, r PushRegistration) error
+	// Put registers the token for the session at r.SetAt, replacing the one
+	// it had of the provider, and taking it from whichever session of the app
+	// held it.
+	Put(ctx context.Context, appID uuid.UUID, r PushRegistration) ([]PushChange, error)
 	// Remove forgets the session's token of the provider, or all of its
 	// tokens when the provider is empty.
-	Remove(ctx context.Context, sessionID uuid.UUID, provider PushProvider) error
+	Remove(ctx context.Context, sessionID uuid.UUID, provider PushProvider, now time.Time) ([]PushChange, error)
 	// Drop forgets the token, whichever session of the app holds it.
-	Drop(ctx context.Context, appID uuid.UUID, provider PushProvider, token string) error
+	Drop(ctx context.Context, appID uuid.UUID, provider PushProvider, token string, now time.Time) ([]PushChange, error)
 	// OfUser returns the registrations of the user's sessions that are Open
 	// at now, the oldest session first and each one's by provider.
 	OfUser(ctx context.Context, userID uuid.UUID, now time.Time) ([]PushRegistration, error)

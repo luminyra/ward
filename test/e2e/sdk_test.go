@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -49,6 +50,7 @@ func TestBackendWithTheSDK(t *testing.T) {
 	key, _ := h.c.do("POST", "/v1/apps/"+appID+"/secretKeys", admin(), `{}`).body["secret"].(string)
 
 	users, ended := make(chan event.Message[event.UserData], 10), make(chan event.Message[event.SessionData], 10)
+	pushes := make(chan event.Message[event.PushTokensData], 10)
 	var hooks atomic.Pointer[http.Handler]
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { (*hooks.Load()).ServeHTTP(w, r) }))
 	t.Cleanup(backend.Close)
@@ -57,6 +59,10 @@ func TestBackendWithTheSDK(t *testing.T) {
 		Secret:       secret,
 		User:         func(_ context.Context, m event.Message[event.UserData]) error { users <- m; return nil },
 		SessionEnded: func(_ context.Context, m event.Message[event.SessionData]) error { ended <- m; return nil },
+		PushTokensChanged: func(_ context.Context, m event.Message[event.PushTokensData]) error {
+			pushes <- m
+			return nil
+		},
 	}.Handler()
 	if err != nil {
 		t.Fatal(err)
@@ -105,6 +111,20 @@ func TestBackendWithTheSDK(t *testing.T) {
 	}
 	if found, err := client.Users.GetUser(t.Context(), &userv1.GetUserRequest{UserId: who.UserID}); err != nil || found.GetUserId() != who.UserID {
 		t.Fatalf("look the user up: %v %v", found, err)
+	}
+
+	asAda := ward.AsUser(t.Context(), tokens.GetAccessToken())
+	if _, err := client.Accounts.SetPushToken(asAda, &accountv1.SetPushTokenRequest{Provider: "fcm", Token: "f1"}); err != nil {
+		t.Fatal(err)
+	}
+	if m := received(t, pushes); m.Data.UserID != who.UserID || m.Data.SessionID != who.SessionID || !slices.Equal(m.Data.Providers, []string{"fcm"}) {
+		t.Fatalf("registered: %+v", m)
+	}
+	if _, err := client.Users.UnregisterPushToken(t.Context(), &userv1.UnregisterPushTokenRequest{Provider: "fcm", Token: "f1"}); err != nil {
+		t.Fatal(err)
+	}
+	if m := received(t, pushes); m.Data.SessionID != who.SessionID || len(m.Data.Providers) != 0 {
+		t.Fatalf("unregistered: %+v", m)
 	}
 
 	if _, err := client.Sessions.Logout(ctx, &sessionv1.LogoutRequest{RefreshToken: tokens.GetRefreshToken()}); err != nil {

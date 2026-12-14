@@ -1,5 +1,5 @@
-// Package webhook tells apps' backends of changes to their users and of
-// ended sessions. A change is staged in the transaction that makes it, in a
+// Package webhook tells apps' backends of changes to their users, of ended
+// sessions and of changed push tokens. A change is staged in the transaction that makes it, in a
 // github.com/luminyra/hail queue whose tenants are apps and whose keys are
 // users, and hail's dispatcher posts it, signed as
 // https://www.standardwebhooks.com describes.
