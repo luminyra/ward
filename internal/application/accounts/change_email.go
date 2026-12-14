@@ -64,7 +64,7 @@ func (s *Service) ChangeEmail(ctx context.Context, who session.Identity, c Email
 		if err := s.Tokens.Replace(ctx, t); err != nil {
 			return err
 		}
-		mail := Mail{Template: AccountExistsMail, To: email.String(), AppName: a.Name()}
+		mail := Mail{Template: AccountExistsMail, To: email.String(), AppID: a.ID(), AppName: a.Name()}
 		if !taken {
 			mail = linkMail(a, t, plain, email)
 		}
@@ -75,7 +75,7 @@ func (s *Service) ChangeEmail(ctx context.Context, who session.Identity, c Email
 			return err
 		}
 		return s.Mailer.Send(ctx, Mail{
-			Template: EmailChangeRequestedMail, To: current.Email().String(), AppName: a.Name(), NewEmail: email.String(),
+			Template: EmailChangeRequestedMail, To: current.Email().String(), AppID: a.ID(), AppName: a.Name(), NewEmail: email.String(),
 		})
 	})
 }
@@ -113,7 +113,7 @@ func (s *Service) ConfirmEmailChange(ctx context.Context, appID uuid.UUID, token
 			return err
 		}
 		return s.Mailer.Send(ctx, Mail{
-			Template: EmailChangedMail, To: former.String(), AppName: a.Name(), NewEmail: t.NewEmail().String(),
+			Template: EmailChangedMail, To: former.String(), AppID: a.ID(), AppName: a.Name(), NewEmail: t.NewEmail().String(),
 		})
 	})
 	if errors.Is(err, user.ErrEmailTaken) {

@@ -26,6 +26,9 @@ const (
 	AppService_SetEmailLinks_FullMethodName     = "/ward.app.v1.AppService/SetEmailLinks"
 	AppService_RenameApp_FullMethodName         = "/ward.app.v1.AppService/RenameApp"
 	AppService_DeleteApp_FullMethodName         = "/ward.app.v1.AppService/DeleteApp"
+	AppService_ListMailTemplates_FullMethodName = "/ward.app.v1.AppService/ListMailTemplates"
+	AppService_SetMailTemplate_FullMethodName   = "/ward.app.v1.AppService/SetMailTemplate"
+	AppService_ResetMailTemplate_FullMethodName = "/ward.app.v1.AppService/ResetMailTemplate"
 	AppService_CreateSecretKey_FullMethodName   = "/ward.app.v1.AppService/CreateSecretKey"
 	AppService_ListSecretKeys_FullMethodName    = "/ward.app.v1.AppService/ListSecretKeys"
 	AppService_RevokeSecretKey_FullMethodName   = "/ward.app.v1.AppService/RevokeSecretKey"
@@ -55,6 +58,14 @@ type AppServiceClient interface {
 	// DeleteApp removes the app with its users, sessions and keys for good.
 	// confirm_name must be the app's name.
 	DeleteApp(ctx context.Context, in *DeleteAppRequest, opts ...grpc.CallOption) (*DeleteAppResponse, error)
+	// ListMailTemplates returns what the app's emails say, every one ward
+	// sends, whether the app's own or ward's.
+	ListMailTemplates(ctx context.Context, in *ListMailTemplatesRequest, opts ...grpc.CallOption) (*ListMailTemplatesResponse, error)
+	// SetMailTemplate words one of the app's emails anew. The template is
+	// tried with sample values and refused if it does not work.
+	SetMailTemplate(ctx context.Context, in *SetMailTemplateRequest, opts ...grpc.CallOption) (*MailTemplate, error)
+	// ResetMailTemplate returns one of the app's emails to ward's wording.
+	ResetMailTemplate(ctx context.Context, in *ResetMailTemplateRequest, opts ...grpc.CallOption) (*MailTemplate, error)
 	// CreateSecretKey issues a backend credential. The response is the only
 	// place the key appears: ward stores a digest.
 	CreateSecretKey(ctx context.Context, in *CreateSecretKeyRequest, opts ...grpc.CallOption) (*CreateSecretKeyResponse, error)
@@ -143,6 +154,36 @@ func (c *appServiceClient) DeleteApp(ctx context.Context, in *DeleteAppRequest, 
 	return out, nil
 }
 
+func (c *appServiceClient) ListMailTemplates(ctx context.Context, in *ListMailTemplatesRequest, opts ...grpc.CallOption) (*ListMailTemplatesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListMailTemplatesResponse)
+	err := c.cc.Invoke(ctx, AppService_ListMailTemplates_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *appServiceClient) SetMailTemplate(ctx context.Context, in *SetMailTemplateRequest, opts ...grpc.CallOption) (*MailTemplate, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MailTemplate)
+	err := c.cc.Invoke(ctx, AppService_SetMailTemplate_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *appServiceClient) ResetMailTemplate(ctx context.Context, in *ResetMailTemplateRequest, opts ...grpc.CallOption) (*MailTemplate, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MailTemplate)
+	err := c.cc.Invoke(ctx, AppService_ResetMailTemplate_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *appServiceClient) CreateSecretKey(ctx context.Context, in *CreateSecretKeyRequest, opts ...grpc.CallOption) (*CreateSecretKeyResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CreateSecretKeyResponse)
@@ -197,6 +238,14 @@ type AppServiceServer interface {
 	// DeleteApp removes the app with its users, sessions and keys for good.
 	// confirm_name must be the app's name.
 	DeleteApp(context.Context, *DeleteAppRequest) (*DeleteAppResponse, error)
+	// ListMailTemplates returns what the app's emails say, every one ward
+	// sends, whether the app's own or ward's.
+	ListMailTemplates(context.Context, *ListMailTemplatesRequest) (*ListMailTemplatesResponse, error)
+	// SetMailTemplate words one of the app's emails anew. The template is
+	// tried with sample values and refused if it does not work.
+	SetMailTemplate(context.Context, *SetMailTemplateRequest) (*MailTemplate, error)
+	// ResetMailTemplate returns one of the app's emails to ward's wording.
+	ResetMailTemplate(context.Context, *ResetMailTemplateRequest) (*MailTemplate, error)
 	// CreateSecretKey issues a backend credential. The response is the only
 	// place the key appears: ward stores a digest.
 	CreateSecretKey(context.Context, *CreateSecretKeyRequest) (*CreateSecretKeyResponse, error)
@@ -235,6 +284,15 @@ func (UnimplementedAppServiceServer) RenameApp(context.Context, *RenameAppReques
 }
 func (UnimplementedAppServiceServer) DeleteApp(context.Context, *DeleteAppRequest) (*DeleteAppResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteApp not implemented")
+}
+func (UnimplementedAppServiceServer) ListMailTemplates(context.Context, *ListMailTemplatesRequest) (*ListMailTemplatesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListMailTemplates not implemented")
+}
+func (UnimplementedAppServiceServer) SetMailTemplate(context.Context, *SetMailTemplateRequest) (*MailTemplate, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetMailTemplate not implemented")
+}
+func (UnimplementedAppServiceServer) ResetMailTemplate(context.Context, *ResetMailTemplateRequest) (*MailTemplate, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ResetMailTemplate not implemented")
 }
 func (UnimplementedAppServiceServer) CreateSecretKey(context.Context, *CreateSecretKeyRequest) (*CreateSecretKeyResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateSecretKey not implemented")
@@ -392,6 +450,60 @@ func _AppService_DeleteApp_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AppService_ListMailTemplates_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListMailTemplatesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AppServiceServer).ListMailTemplates(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AppService_ListMailTemplates_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AppServiceServer).ListMailTemplates(ctx, req.(*ListMailTemplatesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AppService_SetMailTemplate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetMailTemplateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AppServiceServer).SetMailTemplate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AppService_SetMailTemplate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AppServiceServer).SetMailTemplate(ctx, req.(*SetMailTemplateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AppService_ResetMailTemplate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResetMailTemplateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AppServiceServer).ResetMailTemplate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AppService_ResetMailTemplate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AppServiceServer).ResetMailTemplate(ctx, req.(*ResetMailTemplateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AppService_CreateSecretKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CreateSecretKeyRequest)
 	if err := dec(in); err != nil {
@@ -480,6 +592,18 @@ var AppService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteApp",
 			Handler:    _AppService_DeleteApp_Handler,
+		},
+		{
+			MethodName: "ListMailTemplates",
+			Handler:    _AppService_ListMailTemplates_Handler,
+		},
+		{
+			MethodName: "SetMailTemplate",
+			Handler:    _AppService_SetMailTemplate_Handler,
+		},
+		{
+			MethodName: "ResetMailTemplate",
+			Handler:    _AppService_ResetMailTemplate_Handler,
 		},
 		{
 			MethodName: "CreateSecretKey",

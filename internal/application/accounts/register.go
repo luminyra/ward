@@ -54,7 +54,7 @@ func (s *Service) Register(ctx context.Context, r Registration) error {
 		return s.sendToken(ctx, a, u, user.VerifyEmail)
 	})
 	if errors.Is(err, user.ErrEmailTaken) {
-		err = s.Mailer.Send(ctx, Mail{Template: AccountExistsMail, To: email.String(), AppName: a.Name()})
+		err = s.Mailer.Send(ctx, Mail{Template: AccountExistsMail, To: email.String(), AppID: a.ID(), AppName: a.Name()})
 	}
 	return err
 }

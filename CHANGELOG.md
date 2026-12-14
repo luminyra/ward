@@ -12,6 +12,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `UserService.ConfirmEmailChange` completes a change of address from the mailed link, and `UserService.GetUser` lets an app's backend read one of its users.
 - `ward.user.v1.UserAdminService`: the operator lists, reads, disables, enables and deletes an app's users.
 - `AppService.RenameApp` and `AppService.DeleteApp`.
+- Apps can word their own emails, in any language: `AppService.ListMailTemplates`, `SetMailTemplate` and `ResetMailTemplate`.
 - Apps have a `change_email_url`, set with `SetEmailLinks`. Users can change their address only when it is set.
 - Mail for a requested and a completed change of address, and for a deleted account.
 - Sessions record when they were last used, and from which address and User-Agent. Backends report their user's with `X-Ward-Client-IP` and `X-Ward-Client-User-Agent`.
@@ -30,7 +31,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Upgrading
 
-- ward applies migrations `0007_self_service`, `0008_rate_limits` and `0009_activity` at startup.
+- ward applies migrations `0007_self_service`, `0008_rate_limits`, `0009_activity` and `0010_mail_templates` at startup.
 - To let users change their address, set `changeEmailUrl` with `SetEmailLinks`, together with the other two links.
 
 ## [0.1.2] - 2026-12-14

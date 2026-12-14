@@ -28,6 +28,7 @@ var (
 	errUserNotFound   = ErrorDomain.Error(trans.NotFound, "USER_NOT_FOUND", "User not found.")
 	errNoSession      = ErrorDomain.Error(trans.NotFound, "SESSION_NOT_FOUND", "Session not found.")
 	errNoEmailChange  = ErrorDomain.Error(trans.FailedPrecondition, "EMAIL_CHANGE_UNAVAILABLE", "This app does not support changing the email address.")
+	errNoTemplate     = ErrorDomain.Error(trans.NotFound, "MAIL_TEMPLATE_NOT_FOUND", "No such mail template.")
 	errRateLimited    = ErrorDomain.Error(trans.ResourceExhausted, "RATE_LIMITED", "Too many requests. Try again later.")
 )
 
@@ -53,6 +54,8 @@ func toPublic(err error) error {
 		return errUserNotFound
 	case errors.Is(err, session.ErrNotFound):
 		return errNoSession
+	case errors.Is(err, app.ErrUnknownMailTemplate):
+		return errNoTemplate
 	case errors.Is(err, app.ErrNoEmailChange):
 		return errNoEmailChange
 	}

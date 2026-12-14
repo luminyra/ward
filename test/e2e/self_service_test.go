@@ -256,6 +256,28 @@ func TestOperatorManagesUsersAndApps(t *testing.T) {
 		t.Fatalf("a deleted user: %d %v", r.status, r.body)
 	}
 
+	// The app words an email itself.
+	templates := "/v1/apps/" + appID + "/mailTemplates"
+	if r := c.do("GET", templates, admin(), ""); r.status != http.StatusOK || len(r.body["templates"].([]any)) != 8 {
+		t.Fatalf("templates: %d %v", r.status, r.body)
+	}
+	if r := c.do("POST", templates+"/verify_email:set", admin(), `{"subject":"欢迎","text":"没有链接"}`); r.status != http.StatusBadRequest {
+		t.Fatalf("a template without its link: %d %v", r.status, r.body)
+	}
+	if r := c.do("POST", templates+"/newsletter:set", admin(), `{"subject":"s","text":"t"}`); r.status != http.StatusNotFound ||
+		reason(r) != "MAIL_TEMPLATE_NOT_FOUND" {
+		t.Fatalf("an unknown template: %d %v", r.status, r.body)
+	}
+	if r := c.do("POST", templates+"/verify_email:set", admin(), `{"subject":"欢迎加入 {{.AppName}}","text":"请打开 {{.Link}}"}`); r.status != http.StatusOK ||
+		r.body["custom"] != true {
+		t.Fatalf("set a template: %d %v", r.status, r.body)
+	}
+	c.do("POST", "/v1/users:register", browser, `{"email":"eve@example.test","password":"`+password+`"}`)
+	linkToken(t, h.waitMail(t, "eve@example.test", "欢迎加入 Shop"), "https://app.example.com/verify")
+	if r := c.do("POST", templates+"/verify_email:reset", admin(), `{}`); r.status != http.StatusOK || r.body["custom"] == true {
+		t.Fatalf("reset a template: %d %v", r.status, r.body)
+	}
+
 	// gRPC reaches the account service too.
 	c.do("POST", "/v1/users:register", browser, `{"email":"bob@example.test","password":"`+password+`"}`)
 	bob, _ := signIn(t, h, appID, "bob@example.test", password)

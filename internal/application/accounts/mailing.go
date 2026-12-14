@@ -40,6 +40,8 @@ const (
 
 // Mail is one email to one user.
 type Mail struct {
+	// AppID is the app the mail is from, whose template it may use.
+	AppID    uuid.UUID
 	Template Template
 	To       string
 	AppName  string
@@ -84,7 +86,7 @@ func (s *Service) sendToken(ctx context.Context, a *app.App, u *user.User, purpo
 // linkMail is the mail that carries t's link to the address.
 func linkMail(a *app.App, t *user.LinkToken, plain string, to user.Email) Mail {
 	return Mail{
-		Template: tokenMail[t.Purpose()], To: to.String(), AppName: a.Name(),
+		Template: tokenMail[t.Purpose()], To: to.String(), AppID: a.ID(), AppName: a.Name(),
 		Link: pageFor(a, t.Purpose()).With(plain), LinkLifetime: t.Purpose().Lifetime(),
 	}
 }

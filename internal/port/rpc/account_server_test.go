@@ -414,3 +414,63 @@ func TestIdentifiedClient(t *testing.T) {
 		}
 	}
 }
+
+func (r renamer) MailTemplates(_ context.Context, appID uuid.UUID) ([]apps.MailTemplate, error) {
+	return []apps.MailTemplate{customTemplate}, r.record("MailTemplates", appID)
+}
+
+func (r renamer) SetMailTemplate(_ context.Context, appID uuid.UUID, t app.MailTemplate) (apps.MailTemplate, error) {
+	return customTemplate, r.record("SetMailTemplate", appID, t)
+}
+
+func (r renamer) ResetMailTemplate(_ context.Context, appID uuid.UUID, name string) (apps.MailTemplate, error) {
+	return customTemplate, r.record("ResetMailTemplate", appID, name)
+}
+
+var customTemplate = apps.MailTemplate{Name: "verify_email", Subject: "s", Text: "t", Custom: true}
+
+func TestAppServerMailTemplates(t *testing.T) {
+	used := &spy{}
+	s := NewAppServer(renamer{spy: used})
+	ctx, id := t.Context(), shop.ID().String()
+
+	listed, err := s.ListMailTemplates(ctx, &appv1.ListMailTemplatesRequest{AppId: id})
+	expect(t, used, "MailTemplates", err)
+	got := listed.GetTemplates()[0]
+	if got.GetName() != "verify_email" || got.GetSubject() != "s" || got.GetText() != "t" || !got.GetCustom() {
+		t.Fatalf("got %v", got)
+	}
+	_, err = s.SetMailTemplate(ctx, &appv1.SetMailTemplateRequest{AppId: id, Name: "n", Subject: "s", Text: "t"})
+	expect(t, used, "SetMailTemplate", err)
+	if used.args[1] != (app.MailTemplate{Name: "n", Subject: "s", Text: "t"}) {
+		t.Fatalf("args %v", used.args)
+	}
+	_, err = s.ResetMailTemplate(ctx, &appv1.ResetMailTemplateRequest{AppId: id, Name: "n"})
+	expect(t, used, "ResetMailTemplate", err)
+
+	used.err = errors.New("database down")
+	for name, call := range map[string]func(id string) error{
+		"list": func(id string) error {
+			_, err := s.ListMailTemplates(ctx, &appv1.ListMailTemplatesRequest{AppId: id})
+			return err
+		},
+		"set": func(id string) error {
+			_, err := s.SetMailTemplate(ctx, &appv1.SetMailTemplateRequest{AppId: id})
+			return err
+		},
+		"reset": func(id string) error {
+			_, err := s.ResetMailTemplate(ctx, &appv1.ResetMailTemplateRequest{AppId: id})
+			return err
+		},
+	} {
+		if err := call(id); !errors.Is(err, used.err) {
+			t.Errorf("%s: got %v", name, err)
+		}
+		if err := call("nope"); !errors.Is(err, app.ErrNotFound) {
+			t.Errorf("%s of a malformed app: %v", name, err)
+		}
+	}
+	if !errors.Is(toPublic(app.ErrUnknownMailTemplate), errNoTemplate) {
+		t.Fatal("an unknown template is not reported as not found")
+	}
+}

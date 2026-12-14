@@ -18,6 +18,9 @@ type Apps interface {
 	SetEmailLinks(ctx context.Context, id uuid.UUID, links apps.EmailLinks) (*app.App, error)
 	Rename(ctx context.Context, id uuid.UUID, name string) (*app.App, error)
 	Delete(ctx context.Context, id uuid.UUID, confirmName string) error
+	MailTemplates(ctx context.Context, appID uuid.UUID) ([]apps.MailTemplate, error)
+	SetMailTemplate(ctx context.Context, appID uuid.UUID, t app.MailTemplate) (apps.MailTemplate, error)
+	ResetMailTemplate(ctx context.Context, appID uuid.UUID, name string) (apps.MailTemplate, error)
 	CreateSecretKey(ctx context.Context, appID uuid.UUID) (apps.CreatedSecretKey, error)
 	ListSecretKeys(ctx context.Context, appID uuid.UUID) ([]*app.SecretKey, error)
 	RevokeSecretKey(ctx context.Context, appID, keyID uuid.UUID) (*app.SecretKey, error)
@@ -160,4 +163,48 @@ func (s *AppServer) RevokeSecretKey(ctx context.Context, req *appv1.RevokeSecret
 		return nil, err
 	}
 	return secretKeyToProto(k), nil
+}
+
+func (s *AppServer) ListMailTemplates(ctx context.Context, req *appv1.ListMailTemplatesRequest) (*appv1.ListMailTemplatesResponse, error) {
+	id, err := app.ParseID(req.GetAppId())
+	if err != nil {
+		return nil, err
+	}
+	all, err := s.apps.MailTemplates(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	resp := &appv1.ListMailTemplatesResponse{Templates: make([]*appv1.MailTemplate, len(all))}
+	for i, t := range all {
+		resp.Templates[i] = mailTemplateToProto(t)
+	}
+	return resp, nil
+}
+
+func (s *AppServer) SetMailTemplate(ctx context.Context, req *appv1.SetMailTemplateRequest) (*appv1.MailTemplate, error) {
+	id, err := app.ParseID(req.GetAppId())
+	if err != nil {
+		return nil, err
+	}
+	t, err := s.apps.SetMailTemplate(ctx, id, app.MailTemplate{Name: req.GetName(), Subject: req.GetSubject(), Text: req.GetText()})
+	if err != nil {
+		return nil, err
+	}
+	return mailTemplateToProto(t), nil
+}
+
+func (s *AppServer) ResetMailTemplate(ctx context.Context, req *appv1.ResetMailTemplateRequest) (*appv1.MailTemplate, error) {
+	id, err := app.ParseID(req.GetAppId())
+	if err != nil {
+		return nil, err
+	}
+	t, err := s.apps.ResetMailTemplate(ctx, id, req.GetName())
+	if err != nil {
+		return nil, err
+	}
+	return mailTemplateToProto(t), nil
+}
+
+func mailTemplateToProto(t apps.MailTemplate) *appv1.MailTemplate {
+	return &appv1.MailTemplate{Name: t.Name, Subject: t.Subject, Text: t.Text, Custom: t.Custom}
 }

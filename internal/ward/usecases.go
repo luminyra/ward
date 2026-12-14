@@ -69,11 +69,13 @@ func registerUseCases(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (*apps.Manager, error) {
 		db := c.Need[*cask.DB]()
 		return &apps.Manager{
-			Apps:  c.Need[*persistence.AppRepository](),
-			Keys:  persistence.NewSecretKeyRepository(db),
-			Reads: persistence.NewAppReadModel(db),
-			Cache: c.Need[*appcache.ReadModel](),
-			Clock: c.Need[clock.Clock](),
+			Templates: c.Need[*persistence.MailTemplateRepository](),
+			Layouts:   mail.Layouts{},
+			Apps:      c.Need[*persistence.AppRepository](),
+			Keys:      persistence.NewSecretKeyRepository(db),
+			Reads:     persistence.NewAppReadModel(db),
+			Cache:     c.Need[*appcache.ReadModel](),
+			Clock:     c.Need[clock.Clock](),
 		}, nil
 	})
 	c.Provide(func(c *ioc.Container) (*appcache.ReadModel, error) {

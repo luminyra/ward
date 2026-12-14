@@ -51,7 +51,7 @@ func (s *Service) ChangePassword(ctx context.Context, who session.Identity, c Pa
 		if err != nil {
 			return err
 		}
-		return s.Mailer.Send(ctx, Mail{Template: PasswordChangedMail, To: current.Email().String(), AppName: a.Name()})
+		return s.Mailer.Send(ctx, Mail{Template: PasswordChangedMail, To: current.Email().String(), AppID: a.ID(), AppName: a.Name()})
 	})
 }
 
@@ -132,6 +132,6 @@ func (s *Service) Delete(ctx context.Context, who session.Identity, password str
 		if err := s.Users.Delete(ctx, current.ID()); err != nil {
 			return err
 		}
-		return s.Mailer.Send(ctx, Mail{Template: AccountDeletedMail, To: current.Email().String(), AppName: a.Name()})
+		return s.Mailer.Send(ctx, Mail{Template: AccountDeletedMail, To: current.Email().String(), AppID: a.ID(), AppName: a.Name()})
 	})
 }

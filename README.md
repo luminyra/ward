@@ -19,7 +19,7 @@ ward is an API, not a login page. Each app builds its own sign-up and sign-in sc
 ## Contents
 
 - [When to use it](#when-to-use-it) · [Quick start](#quick-start) · [How it works](#how-it-works)
-- [Calling ward from a browser](#calling-ward-from-a-browser) · [Calling ward from a backend](#calling-ward-from-a-backend) · [Signed-in users](#signed-in-users) · [Verifying access tokens](#verifying-access-tokens) · [Managing users and apps](#managing-users-and-apps)
+- [Calling ward from a browser](#calling-ward-from-a-browser) · [Calling ward from a backend](#calling-ward-from-a-backend) · [Signed-in users](#signed-in-users) · [Verifying access tokens](#verifying-access-tokens) · [Managing users and apps](#managing-users-and-apps) · [Wording the emails](#wording-the-emails)
 - [API](#api) · [Configuration](#configuration) · [Operating ward](#operating-ward) · [Development](#development)
 
 ## When to use it
@@ -204,6 +204,30 @@ The list is oldest first, 50 users a page unless `pageSize` says otherwise, at m
 
 `POST /v1/apps/{app_id}:delete` removes an app with every user, session and key it has. It cannot be undone, so the request repeats the app's name as `confirmName`.
 
+### Wording the emails
+
+ward's emails are in English. An app can replace the subject and text of any of them, in any language:
+
+```sh
+curl -s "${admin[@]}" "$base/v1/apps/${app}/mailTemplates"
+curl -s "${admin[@]}" -d '{"subject":"欢迎加入 {{.AppName}}","text":"请打开链接验证邮箱：\n\n{{.Link}}\n"}' \
+  "$base/v1/apps/${app}/mailTemplates/verify_email:set"
+```
+
+The list gives each email as the app sends it now, with `custom` set on the replaced ones, so ward's own wording is there to start from. `:reset` returns to it. The emails are `verify_email`, `account_exists`, `reset_password`, `password_changed`, `change_email`, `email_change_requested`, `email_changed` and `account_deleted`.
+
+Templates are plain text in Go's [`text/template`](https://pkg.go.dev/text/template) syntax, with these values:
+
+| Value | Meaning |
+|---|---|
+| `{{.AppName}}` | The app's name |
+| `{{.To}}` | The address the email goes to |
+| `{{.Link}}` | The link to open, in `verify_email`, `reset_password` and `change_email`, which must include it |
+| `{{.LinkLifetime}}`, `{{lifetime .LinkLifetime}}` | How long the link works: as a duration, or in English words such as `24 hours` |
+| `{{.NewEmail}}` | The requested or new address, in `email_change_requested` and `email_changed` |
+
+A template that cannot be rendered, or that uses `range` or `template`, is refused when it is set. A subject may have 200 characters and a text 10,000. Should a stored template fail later, say after an upgrade, ward sends its own email instead and logs a warning.
+
 ## API
 
 The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/proto): `ward.user.v1.UserService` (`/v1/users…`) and `UserAdminService` (`/v1/apps/{app_id}/users…`), `ward.account.v1.AccountService` (`/v1/me…`), `ward.session.v1.SessionService` (`/v1/sessions:*`) and `ward.app.v1.AppService` (the rest of `/v1/apps…`). Requests and responses are JSON with camelCase field names.
@@ -235,6 +259,8 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `GET /v1/apps/{app_id}/users/{user_id}/events` | Operator | List a user's security events. |
 | `POST /v1/apps/{app_id}:setAllowedOrigins` | Operator | Set the browser origins of an app. |
 | `POST /v1/apps/{app_id}:setEmailLinks` | Operator | Set the pages that emails link to. |
+| `GET /v1/apps/{app_id}/mailTemplates` | Operator | List the app's emails as it sends them. |
+| `POST /v1/apps/{app_id}/mailTemplates/{name}:set`, `:reset` | Operator | Replace an email's wording, or return to ward's. |
 | `POST /v1/apps/{app_id}/secretKeys`, `GET` the same path | Operator | Issue and list secret keys. |
 | `POST /v1/apps/{app_id}/secretKeys/{key_id}:revoke` | Operator | Revoke a secret key: at once on the instance that serves the call, within `auth_cache.secret_key_ttl` on the others. |
 | `GET /.well-known/jwks.json` | Anyone | The public keys of access tokens. |
@@ -254,7 +280,7 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 401 | `INVALID_ACCESS_TOKEN` | The access token is not ward's or has expired, its session ended, or the account may not be used. |
 | 401 | `INVALID_CREDENTIALS` | A method needs a credential that is missing, or the bearer token is not a valid secret key or admin token. |
 | 403 | | The caller may not use the method, or a browser origin is not allowed. |
-| 404 | `APP_NOT_FOUND`, `SECRET_KEY_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND` | The request names something that does not exist, or is not the caller's. |
+| 404 | `APP_NOT_FOUND`, `SECRET_KEY_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND`, `MAIL_TEMPLATE_NOT_FOUND` | The request names something that does not exist, or is not the caller's. |
 | 429 | `RATE_LIMITED` | Too many requests. Try again later. |
 
 ward limits each client address to 60 requests a minute after a burst of 30, or each user instead for calls to `/v1/me`; sign-in attempts to 10 an hour per account, and mail to 5 an hour per address after a burst of 3. The limits per account are counted in the database, so they hold however many instances run; each instance counts client addresses on its own.

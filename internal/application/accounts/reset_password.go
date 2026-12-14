@@ -65,6 +65,6 @@ func (s *Service) ResetPassword(ctx context.Context, r PasswordReset) error {
 		if err != nil {
 			return err
 		}
-		return s.Mailer.Send(ctx, Mail{Template: PasswordChangedMail, To: changed.Email().String(), AppName: a.Name()})
+		return s.Mailer.Send(ctx, Mail{Template: PasswordChangedMail, To: changed.Email().String(), AppID: a.ID(), AppName: a.Name()})
 	})
 }

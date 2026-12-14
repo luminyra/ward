@@ -3,7 +3,6 @@
 package mail
 
 import (
-	"bytes"
 	"fmt"
 	"strings"
 	"text/template"
@@ -15,6 +14,8 @@ import (
 
 type layout struct {
 	subject, body *template.Template
+	// source is what the two were parsed from, for an app to start from.
+	source struct{ Subject, Text string }
 }
 
 var layouts = map[accounts.Template]layout{
@@ -89,11 +90,18 @@ Your {{.AppName}} account was deleted at your request.
 }
 
 func parse(subject, body string) layout {
-	funcs := template.FuncMap{"lifetime": lifetime}
-	return layout{
-		subject: template.Must(template.New("subject").Parse(subject)),
-		body:    template.Must(template.New("body").Funcs(funcs).Parse(strings.TrimPrefix(body, "\n"))),
+	body = strings.TrimPrefix(body, "\n")
+	l := layout{
+		subject: template.Must(newTemplate("subject").Parse(subject)),
+		body:    template.Must(newTemplate("text").Parse(body)),
 	}
+	l.source.Subject, l.source.Text = subject, body
+	return l
+}
+
+// newTemplate is a template with the functions ward's emails may call.
+func newTemplate(name string) *template.Template {
+	return template.New(name).Funcs(template.FuncMap{"lifetime": lifetime})
 }
 
 // lifetime writes d as a reader would, such as "24 hours" or "30 minutes".
@@ -108,19 +116,24 @@ func lifetime(d time.Duration) string {
 	return fmt.Sprintf("%d %s", n, unit)
 }
 
-// render fills the template of m. Subjects drop line breaks, which an app
-// name could otherwise smuggle into the headers.
+// render fills ward's own template for m.
 func render(m accounts.Mail) (smtp.Mail, error) {
 	l, ok := layouts[m.Template]
 	if !ok {
 		return smtp.Mail{}, fmt.Errorf("mail: unknown template %q", m.Template)
 	}
-	var subject, text bytes.Buffer
+	return l.render(m)
+}
+
+// render fills l with m. Subjects drop line breaks, which an app name could
+// otherwise smuggle into the headers.
+func (l layout) render(m accounts.Mail) (smtp.Mail, error) {
+	var subject, text bounded
 	if err := l.subject.Execute(&subject, m); err != nil {
-		return smtp.Mail{}, err
+		return smtp.Mail{}, &templateError{subject: true, err: err}
 	}
 	if err := l.body.Execute(&text, m); err != nil {
-		return smtp.Mail{}, err
+		return smtp.Mail{}, &templateError{err: err}
 	}
 	return smtp.Mail{
 		To:      m.To,

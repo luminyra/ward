@@ -27,9 +27,11 @@ type Manager struct {
 	Keys app.SecretKeyRepository
 	// Reads answers the operator, who must see the current state, so it is
 	// not cached.
-	Reads ReadModel
-	Cache Cache
-	Clock clock.Clock
+	Reads     ReadModel
+	Cache     Cache
+	Clock     clock.Clock
+	Templates app.MailTemplateRepository
+	Layouts   Layouts
 }
 
 // Create adds an app with no allowed origins and no keys. It reports an

@@ -33,7 +33,8 @@ func registerAdapters(c *ioc.Container) {
 	// the trace of that request continues in its delivery.
 	c.Provide(func(c *ioc.Container) (*mail.Outbox, error) {
 		db, box := c.Need[*cask.DB](), c.Need[*outbox.Outbox]()
-		return mail.NewOutbox(db, oteldove.Publisher(c.Need[*telemetry.Instruments](), box.TxPublisher(db.TxOf))), nil
+		publisher := oteldove.Publisher(c.Need[*telemetry.Instruments](), box.TxPublisher(db.TxOf))
+		return mail.NewOutbox(db, publisher, c.Need[*persistence.MailTemplateRepository](), c.Need[*slog.Logger]()), nil
 	})
 	c.Provide(func(c *ioc.Container) (*seal.KeyRing, error) {
 		return seal.ParseKeyRing([]byte(c.Need[Config]().Tokens.SigningKeys))
@@ -47,6 +48,7 @@ func registerAdapters(c *ioc.Container) {
 	repository(c, persistence.NewSessionRepository)
 	repository(c, persistence.NewLinkTokenRepository)
 	repository(c, persistence.NewEventRepository)
+	repository(c, persistence.NewMailTemplateRepository)
 }
 
 // repository registers the repository that newRepo builds on the database.

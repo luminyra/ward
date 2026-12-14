@@ -71,6 +71,32 @@ service AppService {
     option (trans.v1.access) = {scopes: ["ward.admin"]};
   }
 
+  // ListMailTemplates returns what the app's emails say, every one ward
+  // sends, whether the app's own or ward's.
+  rpc ListMailTemplates(ListMailTemplatesRequest) returns (ListMailTemplatesResponse) {
+    option (google.api.http) = {get: "/v1/apps/{app_id}/mailTemplates"};
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // SetMailTemplate words one of the app's emails anew. The template is
+  // tried with sample values and refused if it does not work.
+  rpc SetMailTemplate(SetMailTemplateRequest) returns (MailTemplate) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}/mailTemplates/{name}:set"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // ResetMailTemplate returns one of the app's emails to ward's wording.
+  rpc ResetMailTemplate(ResetMailTemplateRequest) returns (MailTemplate) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}/mailTemplates/{name}:reset"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
   // CreateSecretKey issues a backend credential. The response is the only
   // place the key appears: ward stores a digest.
   rpc CreateSecretKey(CreateSecretKeyRequest) returns (CreateSecretKeyResponse) {
@@ -186,4 +212,40 @@ message ListSecretKeysResponse {
 message RevokeSecretKeyRequest {
   string app_id = 1;
   string key_id = 2;
+}
+
+// MailTemplate is the subject and text of one email, in Go's text/template
+// syntax, with .AppName, .To, .Link, .NewEmail, .LinkLifetime (a duration)
+// and the function lifetime, which writes a duration in English.
+message MailTemplate {
+  // verify_email, account_exists, reset_password, password_changed,
+  // change_email, email_change_requested, email_changed or account_deleted.
+  string name = 1;
+  string subject = 2;
+  string text = 3;
+  // True when the app has worded it itself.
+  bool custom = 4;
+}
+
+message ListMailTemplatesRequest {
+  string app_id = 1;
+}
+
+message ListMailTemplatesResponse {
+  repeated MailTemplate templates = 1;
+}
+
+message SetMailTemplateRequest {
+  string app_id = 1;
+  string name = 2;
+  // At most 200 characters.
+  string subject = 3;
+  // At most 10000 characters. The emails that carry a link must include
+  // {{.Link}}.
+  string text = 4;
+}
+
+message ResetMailTemplateRequest {
+  string app_id = 1;
+  string name = 2;
 }

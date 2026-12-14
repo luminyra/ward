@@ -15,6 +15,7 @@ import (
 	"github.com/luminyra/dove/smtp"
 	"github.com/luminyra/dove/smtp/smtptest"
 	"github.com/luminyra/ward/internal/adapter/mail"
+	"github.com/luminyra/ward/internal/adapter/persistence"
 	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
 	"github.com/luminyra/ward/internal/application/accounts"
 )
@@ -28,7 +29,7 @@ func TestRelayKeepsNoMailInTheTable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mailer := mail.NewOutbox(db, box.TxPublisher(db.TxOf))
+	mailer := mail.NewOutbox(db, box.TxPublisher(db.TxOf), persistence.NewMailTemplateRepository(db), slog.New(slog.DiscardHandler))
 	ctx := t.Context()
 	for _, to := range []string{"ada@example.test", "bounce@example.test"} {
 		if err := mailer.Send(ctx, accounts.Mail{Template: accounts.ResetPasswordMail, To: to, AppName: "Shop",

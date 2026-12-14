@@ -861,6 +861,291 @@ func (x *RevokeSecretKeyRequest) GetKeyId() string {
 	return ""
 }
 
+// MailTemplate is the subject and text of one email, in Go's text/template
+// syntax, with .AppName, .To, .Link, .NewEmail, .LinkLifetime (a duration)
+// and the function lifetime, which writes a duration in English.
+type MailTemplate struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// verify_email, account_exists, reset_password, password_changed,
+	// change_email, email_change_requested, email_changed or account_deleted.
+	Name    string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Subject string `protobuf:"bytes,2,opt,name=subject,proto3" json:"subject,omitempty"`
+	Text    string `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	// True when the app has worded it itself.
+	Custom        bool `protobuf:"varint,4,opt,name=custom,proto3" json:"custom,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MailTemplate) Reset() {
+	*x = MailTemplate{}
+	mi := &file_ward_app_v1_app_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MailTemplate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MailTemplate) ProtoMessage() {}
+
+func (x *MailTemplate) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_app_v1_app_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MailTemplate.ProtoReflect.Descriptor instead.
+func (*MailTemplate) Descriptor() ([]byte, []int) {
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *MailTemplate) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *MailTemplate) GetSubject() string {
+	if x != nil {
+		return x.Subject
+	}
+	return ""
+}
+
+func (x *MailTemplate) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *MailTemplate) GetCustom() bool {
+	if x != nil {
+		return x.Custom
+	}
+	return false
+}
+
+type ListMailTemplatesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AppId         string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListMailTemplatesRequest) Reset() {
+	*x = ListMailTemplatesRequest{}
+	mi := &file_ward_app_v1_app_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListMailTemplatesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListMailTemplatesRequest) ProtoMessage() {}
+
+func (x *ListMailTemplatesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_app_v1_app_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListMailTemplatesRequest.ProtoReflect.Descriptor instead.
+func (*ListMailTemplatesRequest) Descriptor() ([]byte, []int) {
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *ListMailTemplatesRequest) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+type ListMailTemplatesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Templates     []*MailTemplate        `protobuf:"bytes,1,rep,name=templates,proto3" json:"templates,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListMailTemplatesResponse) Reset() {
+	*x = ListMailTemplatesResponse{}
+	mi := &file_ward_app_v1_app_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListMailTemplatesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListMailTemplatesResponse) ProtoMessage() {}
+
+func (x *ListMailTemplatesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_app_v1_app_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListMailTemplatesResponse.ProtoReflect.Descriptor instead.
+func (*ListMailTemplatesResponse) Descriptor() ([]byte, []int) {
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *ListMailTemplatesResponse) GetTemplates() []*MailTemplate {
+	if x != nil {
+		return x.Templates
+	}
+	return nil
+}
+
+type SetMailTemplateRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	AppId string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	Name  string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// At most 200 characters.
+	Subject string `protobuf:"bytes,3,opt,name=subject,proto3" json:"subject,omitempty"`
+	// At most 10000 characters. The emails that carry a link must include
+	// {{.Link}}.
+	Text          string `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetMailTemplateRequest) Reset() {
+	*x = SetMailTemplateRequest{}
+	mi := &file_ward_app_v1_app_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetMailTemplateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetMailTemplateRequest) ProtoMessage() {}
+
+func (x *SetMailTemplateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_app_v1_app_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetMailTemplateRequest.ProtoReflect.Descriptor instead.
+func (*SetMailTemplateRequest) Descriptor() ([]byte, []int) {
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *SetMailTemplateRequest) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+func (x *SetMailTemplateRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *SetMailTemplateRequest) GetSubject() string {
+	if x != nil {
+		return x.Subject
+	}
+	return ""
+}
+
+func (x *SetMailTemplateRequest) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+type ResetMailTemplateRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AppId         string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResetMailTemplateRequest) Reset() {
+	*x = ResetMailTemplateRequest{}
+	mi := &file_ward_app_v1_app_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResetMailTemplateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResetMailTemplateRequest) ProtoMessage() {}
+
+func (x *ResetMailTemplateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_app_v1_app_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResetMailTemplateRequest.ProtoReflect.Descriptor instead.
+func (*ResetMailTemplateRequest) Descriptor() ([]byte, []int) {
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *ResetMailTemplateRequest) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+func (x *ResetMailTemplateRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
 var File_ward_app_v1_app_proto protoreflect.FileDescriptor
 
 const file_ward_app_v1_app_proto_rawDesc = "" +
@@ -917,8 +1202,24 @@ const file_ward_app_v1_app_proto_rawDesc = "" +
 	"secretKeys\"F\n" +
 	"\x16RevokeSecretKeyRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x15\n" +
-	"\x06key_id\x18\x02 \x01(\tR\x05keyId2\x87\n" +
-	"\n" +
+	"\x06key_id\x18\x02 \x01(\tR\x05keyId\"h\n" +
+	"\fMailTemplate\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
+	"\asubject\x18\x02 \x01(\tR\asubject\x12\x12\n" +
+	"\x04text\x18\x03 \x01(\tR\x04text\x12\x16\n" +
+	"\x06custom\x18\x04 \x01(\bR\x06custom\"1\n" +
+	"\x18ListMailTemplatesRequest\x12\x15\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\"T\n" +
+	"\x19ListMailTemplatesResponse\x127\n" +
+	"\ttemplates\x18\x01 \x03(\v2\x19.ward.app.v1.MailTemplateR\ttemplates\"q\n" +
+	"\x16SetMailTemplateRequest\x12\x15\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
+	"\asubject\x18\x03 \x01(\tR\asubject\x12\x12\n" +
+	"\x04text\x18\x04 \x01(\tR\x04text\"E\n" +
+	"\x18ResetMailTemplateRequest\x12\x15\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name2\xe1\r\n" +
 	"\n" +
 	"AppService\x12a\n" +
 	"\tCreateApp\x12\x1d.ward.app.v1.CreateAppRequest\x1a\x10.ward.app.v1.App\"#\x9a\xff\x1a\f\x12\n" +
@@ -935,7 +1236,13 @@ const file_ward_app_v1_app_proto_rawDesc = "" +
 	"\tRenameApp\x12\x1d.ward.app.v1.RenameAppRequest\x1a\x10.ward.app.v1.App\"3\x9a\xff\x1a\f\x12\n" +
 	"ward.admin\x82\xd3\xe4\x93\x02\x1d:\x01*\"\x18/v1/apps/{app_id}:rename\x12\x7f\n" +
 	"\tDeleteApp\x12\x1d.ward.app.v1.DeleteAppRequest\x1a\x1e.ward.app.v1.DeleteAppResponse\"3\x9a\xff\x1a\f\x12\n" +
-	"ward.admin\x82\xd3\xe4\x93\x02\x1d:\x01*\"\x18/v1/apps/{app_id}:delete\x12\x95\x01\n" +
+	"ward.admin\x82\xd3\xe4\x93\x02\x1d:\x01*\"\x18/v1/apps/{app_id}:delete\x12\x9b\x01\n" +
+	"\x11ListMailTemplates\x12%.ward.app.v1.ListMailTemplatesRequest\x1a&.ward.app.v1.ListMailTemplatesResponse\"7\x9a\xff\x1a\f\x12\n" +
+	"ward.admin\x82\xd3\xe4\x93\x02!\x12\x1f/v1/apps/{app_id}/mailTemplates\x12\x98\x01\n" +
+	"\x0fSetMailTemplate\x12#.ward.app.v1.SetMailTemplateRequest\x1a\x19.ward.app.v1.MailTemplate\"E\x9a\xff\x1a\f\x12\n" +
+	"ward.admin\x82\xd3\xe4\x93\x02/:\x01*\"*/v1/apps/{app_id}/mailTemplates/{name}:set\x12\x9e\x01\n" +
+	"\x11ResetMailTemplate\x12%.ward.app.v1.ResetMailTemplateRequest\x1a\x19.ward.app.v1.MailTemplate\"G\x9a\xff\x1a\f\x12\n" +
+	"ward.admin\x82\xd3\xe4\x93\x021:\x01*\",/v1/apps/{app_id}/mailTemplates/{name}:reset\x12\x95\x01\n" +
 	"\x0fCreateSecretKey\x12#.ward.app.v1.CreateSecretKeyRequest\x1a$.ward.app.v1.CreateSecretKeyResponse\"7\x9a\xff\x1a\f\x12\n" +
 	"ward.admin\x82\xd3\xe4\x93\x02!:\x01*\"\x1c/v1/apps/{app_id}/secretKeys\x12\x8f\x01\n" +
 	"\x0eListSecretKeys\x12\".ward.app.v1.ListSecretKeysRequest\x1a#.ward.app.v1.ListSecretKeysResponse\"4\x9a\xff\x1a\f\x12\n" +
@@ -955,58 +1262,70 @@ func file_ward_app_v1_app_proto_rawDescGZIP() []byte {
 	return file_ward_app_v1_app_proto_rawDescData
 }
 
-var file_ward_app_v1_app_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_ward_app_v1_app_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_ward_app_v1_app_proto_goTypes = []any{
-	(*App)(nil),                      // 0: ward.app.v1.App
-	(*SecretKey)(nil),                // 1: ward.app.v1.SecretKey
-	(*CreateAppRequest)(nil),         // 2: ward.app.v1.CreateAppRequest
-	(*ListAppsRequest)(nil),          // 3: ward.app.v1.ListAppsRequest
-	(*ListAppsResponse)(nil),         // 4: ward.app.v1.ListAppsResponse
-	(*GetAppRequest)(nil),            // 5: ward.app.v1.GetAppRequest
-	(*SetAllowedOriginsRequest)(nil), // 6: ward.app.v1.SetAllowedOriginsRequest
-	(*SetEmailLinksRequest)(nil),     // 7: ward.app.v1.SetEmailLinksRequest
-	(*RenameAppRequest)(nil),         // 8: ward.app.v1.RenameAppRequest
-	(*DeleteAppRequest)(nil),         // 9: ward.app.v1.DeleteAppRequest
-	(*DeleteAppResponse)(nil),        // 10: ward.app.v1.DeleteAppResponse
-	(*CreateSecretKeyRequest)(nil),   // 11: ward.app.v1.CreateSecretKeyRequest
-	(*CreateSecretKeyResponse)(nil),  // 12: ward.app.v1.CreateSecretKeyResponse
-	(*ListSecretKeysRequest)(nil),    // 13: ward.app.v1.ListSecretKeysRequest
-	(*ListSecretKeysResponse)(nil),   // 14: ward.app.v1.ListSecretKeysResponse
-	(*RevokeSecretKeyRequest)(nil),   // 15: ward.app.v1.RevokeSecretKeyRequest
-	(*timestamppb.Timestamp)(nil),    // 16: google.protobuf.Timestamp
+	(*App)(nil),                       // 0: ward.app.v1.App
+	(*SecretKey)(nil),                 // 1: ward.app.v1.SecretKey
+	(*CreateAppRequest)(nil),          // 2: ward.app.v1.CreateAppRequest
+	(*ListAppsRequest)(nil),           // 3: ward.app.v1.ListAppsRequest
+	(*ListAppsResponse)(nil),          // 4: ward.app.v1.ListAppsResponse
+	(*GetAppRequest)(nil),             // 5: ward.app.v1.GetAppRequest
+	(*SetAllowedOriginsRequest)(nil),  // 6: ward.app.v1.SetAllowedOriginsRequest
+	(*SetEmailLinksRequest)(nil),      // 7: ward.app.v1.SetEmailLinksRequest
+	(*RenameAppRequest)(nil),          // 8: ward.app.v1.RenameAppRequest
+	(*DeleteAppRequest)(nil),          // 9: ward.app.v1.DeleteAppRequest
+	(*DeleteAppResponse)(nil),         // 10: ward.app.v1.DeleteAppResponse
+	(*CreateSecretKeyRequest)(nil),    // 11: ward.app.v1.CreateSecretKeyRequest
+	(*CreateSecretKeyResponse)(nil),   // 12: ward.app.v1.CreateSecretKeyResponse
+	(*ListSecretKeysRequest)(nil),     // 13: ward.app.v1.ListSecretKeysRequest
+	(*ListSecretKeysResponse)(nil),    // 14: ward.app.v1.ListSecretKeysResponse
+	(*RevokeSecretKeyRequest)(nil),    // 15: ward.app.v1.RevokeSecretKeyRequest
+	(*MailTemplate)(nil),              // 16: ward.app.v1.MailTemplate
+	(*ListMailTemplatesRequest)(nil),  // 17: ward.app.v1.ListMailTemplatesRequest
+	(*ListMailTemplatesResponse)(nil), // 18: ward.app.v1.ListMailTemplatesResponse
+	(*SetMailTemplateRequest)(nil),    // 19: ward.app.v1.SetMailTemplateRequest
+	(*ResetMailTemplateRequest)(nil),  // 20: ward.app.v1.ResetMailTemplateRequest
+	(*timestamppb.Timestamp)(nil),     // 21: google.protobuf.Timestamp
 }
 var file_ward_app_v1_app_proto_depIdxs = []int32{
-	16, // 0: ward.app.v1.App.create_time:type_name -> google.protobuf.Timestamp
-	16, // 1: ward.app.v1.SecretKey.create_time:type_name -> google.protobuf.Timestamp
-	16, // 2: ward.app.v1.SecretKey.revoke_time:type_name -> google.protobuf.Timestamp
+	21, // 0: ward.app.v1.App.create_time:type_name -> google.protobuf.Timestamp
+	21, // 1: ward.app.v1.SecretKey.create_time:type_name -> google.protobuf.Timestamp
+	21, // 2: ward.app.v1.SecretKey.revoke_time:type_name -> google.protobuf.Timestamp
 	0,  // 3: ward.app.v1.ListAppsResponse.apps:type_name -> ward.app.v1.App
 	1,  // 4: ward.app.v1.CreateSecretKeyResponse.secret_key:type_name -> ward.app.v1.SecretKey
 	1,  // 5: ward.app.v1.ListSecretKeysResponse.secret_keys:type_name -> ward.app.v1.SecretKey
-	2,  // 6: ward.app.v1.AppService.CreateApp:input_type -> ward.app.v1.CreateAppRequest
-	3,  // 7: ward.app.v1.AppService.ListApps:input_type -> ward.app.v1.ListAppsRequest
-	5,  // 8: ward.app.v1.AppService.GetApp:input_type -> ward.app.v1.GetAppRequest
-	6,  // 9: ward.app.v1.AppService.SetAllowedOrigins:input_type -> ward.app.v1.SetAllowedOriginsRequest
-	7,  // 10: ward.app.v1.AppService.SetEmailLinks:input_type -> ward.app.v1.SetEmailLinksRequest
-	8,  // 11: ward.app.v1.AppService.RenameApp:input_type -> ward.app.v1.RenameAppRequest
-	9,  // 12: ward.app.v1.AppService.DeleteApp:input_type -> ward.app.v1.DeleteAppRequest
-	11, // 13: ward.app.v1.AppService.CreateSecretKey:input_type -> ward.app.v1.CreateSecretKeyRequest
-	13, // 14: ward.app.v1.AppService.ListSecretKeys:input_type -> ward.app.v1.ListSecretKeysRequest
-	15, // 15: ward.app.v1.AppService.RevokeSecretKey:input_type -> ward.app.v1.RevokeSecretKeyRequest
-	0,  // 16: ward.app.v1.AppService.CreateApp:output_type -> ward.app.v1.App
-	4,  // 17: ward.app.v1.AppService.ListApps:output_type -> ward.app.v1.ListAppsResponse
-	0,  // 18: ward.app.v1.AppService.GetApp:output_type -> ward.app.v1.App
-	0,  // 19: ward.app.v1.AppService.SetAllowedOrigins:output_type -> ward.app.v1.App
-	0,  // 20: ward.app.v1.AppService.SetEmailLinks:output_type -> ward.app.v1.App
-	0,  // 21: ward.app.v1.AppService.RenameApp:output_type -> ward.app.v1.App
-	10, // 22: ward.app.v1.AppService.DeleteApp:output_type -> ward.app.v1.DeleteAppResponse
-	12, // 23: ward.app.v1.AppService.CreateSecretKey:output_type -> ward.app.v1.CreateSecretKeyResponse
-	14, // 24: ward.app.v1.AppService.ListSecretKeys:output_type -> ward.app.v1.ListSecretKeysResponse
-	1,  // 25: ward.app.v1.AppService.RevokeSecretKey:output_type -> ward.app.v1.SecretKey
-	16, // [16:26] is the sub-list for method output_type
-	6,  // [6:16] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	16, // 6: ward.app.v1.ListMailTemplatesResponse.templates:type_name -> ward.app.v1.MailTemplate
+	2,  // 7: ward.app.v1.AppService.CreateApp:input_type -> ward.app.v1.CreateAppRequest
+	3,  // 8: ward.app.v1.AppService.ListApps:input_type -> ward.app.v1.ListAppsRequest
+	5,  // 9: ward.app.v1.AppService.GetApp:input_type -> ward.app.v1.GetAppRequest
+	6,  // 10: ward.app.v1.AppService.SetAllowedOrigins:input_type -> ward.app.v1.SetAllowedOriginsRequest
+	7,  // 11: ward.app.v1.AppService.SetEmailLinks:input_type -> ward.app.v1.SetEmailLinksRequest
+	8,  // 12: ward.app.v1.AppService.RenameApp:input_type -> ward.app.v1.RenameAppRequest
+	9,  // 13: ward.app.v1.AppService.DeleteApp:input_type -> ward.app.v1.DeleteAppRequest
+	17, // 14: ward.app.v1.AppService.ListMailTemplates:input_type -> ward.app.v1.ListMailTemplatesRequest
+	19, // 15: ward.app.v1.AppService.SetMailTemplate:input_type -> ward.app.v1.SetMailTemplateRequest
+	20, // 16: ward.app.v1.AppService.ResetMailTemplate:input_type -> ward.app.v1.ResetMailTemplateRequest
+	11, // 17: ward.app.v1.AppService.CreateSecretKey:input_type -> ward.app.v1.CreateSecretKeyRequest
+	13, // 18: ward.app.v1.AppService.ListSecretKeys:input_type -> ward.app.v1.ListSecretKeysRequest
+	15, // 19: ward.app.v1.AppService.RevokeSecretKey:input_type -> ward.app.v1.RevokeSecretKeyRequest
+	0,  // 20: ward.app.v1.AppService.CreateApp:output_type -> ward.app.v1.App
+	4,  // 21: ward.app.v1.AppService.ListApps:output_type -> ward.app.v1.ListAppsResponse
+	0,  // 22: ward.app.v1.AppService.GetApp:output_type -> ward.app.v1.App
+	0,  // 23: ward.app.v1.AppService.SetAllowedOrigins:output_type -> ward.app.v1.App
+	0,  // 24: ward.app.v1.AppService.SetEmailLinks:output_type -> ward.app.v1.App
+	0,  // 25: ward.app.v1.AppService.RenameApp:output_type -> ward.app.v1.App
+	10, // 26: ward.app.v1.AppService.DeleteApp:output_type -> ward.app.v1.DeleteAppResponse
+	18, // 27: ward.app.v1.AppService.ListMailTemplates:output_type -> ward.app.v1.ListMailTemplatesResponse
+	16, // 28: ward.app.v1.AppService.SetMailTemplate:output_type -> ward.app.v1.MailTemplate
+	16, // 29: ward.app.v1.AppService.ResetMailTemplate:output_type -> ward.app.v1.MailTemplate
+	12, // 30: ward.app.v1.AppService.CreateSecretKey:output_type -> ward.app.v1.CreateSecretKeyResponse
+	14, // 31: ward.app.v1.AppService.ListSecretKeys:output_type -> ward.app.v1.ListSecretKeysResponse
+	1,  // 32: ward.app.v1.AppService.RevokeSecretKey:output_type -> ward.app.v1.SecretKey
+	20, // [20:33] is the sub-list for method output_type
+	7,  // [7:20] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_ward_app_v1_app_proto_init() }
@@ -1020,7 +1339,7 @@ func file_ward_app_v1_app_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ward_app_v1_app_proto_rawDesc), len(file_ward_app_v1_app_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   16,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
