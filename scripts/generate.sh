@@ -15,7 +15,7 @@ export GOWORK=${GOWORK:-off}
 # The BSR does not host trans. Use the published module unless the caller
 # selects a Go workspace for local development.
 trans_module=github.com/luminyra/trans/proto
-trans_version=v0.3.0
+trans_version=v0.3.1
 
 stage=$(mktemp -d)
 trap 'find "$stage" -depth -delete' EXIT
