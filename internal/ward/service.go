@@ -105,25 +105,34 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	})
 }
 
-// limits are the rate limiters: of each client address, and of each
-// account for sign-in and for mail.
+// limits are the rate limiters: of each client address, which each instance
+// counts on its own, and of each account for sign-in and for mail, which
+// the database counts for all of them.
 type limits struct {
 	client      rpc.Limiter
 	login, mail rpc.AccountLimit
 }
 
 // newLimits builds the rate limiters the configuration describes.
-func newLimits(cfg RateLimitConfig) (limits, error) {
+func newLimits(cfg RateLimitConfig, db *cask.DB) (limits, error) {
 	var errs []error
-	limiter := func(c resil.LimiterConfig) rpc.Limiter {
-		l, err := resil.NewKeyedLimiter(c, cfg.MaxKeys)
+	shared := func(name string, c resil.LimiterConfig) rpc.Counter {
+		l, err := persistence.NewRateLimit(db, name, c)
 		errs = append(errs, err)
 		return l
 	}
+	client, err := resil.NewKeyedLimiter(cfg.ClientIP, cfg.MaxKeys)
+	errs = append(errs, err)
 	built := limits{
-		client: limiter(cfg.ClientIP),
-		login:  rpc.AccountLimit{PerSource: limiter(cfg.Login.PerSource), PerAccount: limiter(cfg.Login.PerAccount)},
-		mail:   rpc.AccountLimit{PerSource: limiter(cfg.Mail.PerSource), PerAccount: limiter(cfg.Mail.PerAccount)},
+		client: client,
+		login: rpc.AccountLimit{
+			PerSource:  shared("login/source", cfg.Login.PerSource),
+			PerAccount: shared("login/account", cfg.Login.PerAccount),
+		},
+		mail: rpc.AccountLimit{
+			PerSource:  shared("mail/source", cfg.Mail.PerSource),
+			PerAccount: shared("mail/account", cfg.Mail.PerAccount),
+		},
 	}
 	if err := errors.Join(errs...); err != nil {
 		return limits{}, err
@@ -151,17 +160,19 @@ func relayConfig(logger *slog.Logger) outbox.RelayConfig {
 	return outbox.RelayConfig{Interval: time.Second, Retention: -1, DeadLetter: mail.DeadLetters(logger), Logger: logger}
 }
 
-// newHousekeeping deletes expired sessions and one-time tokens hourly.
+// newHousekeeping deletes expired sessions, one-time tokens and rate limit
+// counts hourly.
 func newHousekeeping(c *ioc.Container) *tick.Scheduler {
 	sessions, tokens := c.Need[*persistence.SessionRepository](), c.Need[*persistence.LinkTokenRepository]()
-	clk := c.Need[clock.Clock]()
+	clk, db := c.Need[clock.Clock](), c.Need[*cask.DB]()
 	s := &tick.Scheduler{Logger: c.Need[*slog.Logger]()}
 	s.Add(tick.Job{
 		Name: "delete-expired", Schedule: tick.Every(time.Hour), Timeout: time.Minute,
 		Run: func(ctx context.Context) error {
 			_, sessionErr := sessions.DeleteExpired(ctx, clk.Now())
 			_, tokenErr := tokens.DeleteExpired(ctx, clk.Now())
-			return errors.Join(sessionErr, tokenErr)
+			_, limitErr := persistence.DeleteExpiredRateLimits(ctx, db)
+			return errors.Join(sessionErr, tokenErr, limitErr)
 		},
 	})
 	return s

@@ -17,7 +17,9 @@ import (
 )
 
 func registerUseCases(c *ioc.Container) {
-	c.Provide(func(c *ioc.Container) (limits, error) { return newLimits(c.Need[Config]().RateLimits) })
+	c.Provide(func(c *ioc.Container) (limits, error) {
+		return newLimits(c.Need[Config]().RateLimits, c.Need[*cask.DB]())
+	})
 	c.Provide(func(c *ioc.Container) (*accounts.Service, error) {
 		return &accounts.Service{
 			Users:    c.Need[*persistence.UserRepository](),

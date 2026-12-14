@@ -67,13 +67,14 @@ type TokenConfig struct {
 }
 
 // RateLimitConfig limits end users, each written "rate/period burst=n".
-// Each ward instance keeps its own counts, for up to MaxKeys keys per
-// limit.
+// Each ward instance counts the calls of a client address on its own, for up
+// to MaxKeys addresses; the database counts those on an account for all of
+// them.
 type RateLimitConfig struct {
 	ClientIP resil.LimiterConfig `yaml:"client_ip" default:"60/1m burst=30" usage:"calls per end-user address"`
 	Login    LoginLimitConfig    `yaml:"login"`
 	Mail     MailLimitConfig     `yaml:"mail"`
-	MaxKeys  int                 `yaml:"max_keys" default:"100000" usage:"keys remembered per limit"`
+	MaxKeys  int                 `yaml:"max_keys" default:"100000" usage:"client addresses remembered"`
 }
 
 // LoginLimitConfig limits sign-in attempts on an account. PerSource

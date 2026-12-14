@@ -56,20 +56,21 @@ smtp:
   timeout: 30s       # time allowed for one delivery
   local_name: ""     # host name sent in EHLO; empty uses the machine's, a container ID in Compose
 
-# Limits per end user, written rate/period burst=n. client_ip counts a
-# signed-in user's calls on their own account per user instead, and login
-# counts the passwords they enter to change that account. Each ward instance
-# counts on its own, remembering up to max_keys keys per limit. An IPv6
-# client address counts by its /64.
+# Limits per end user, written rate/period burst=n. Each ward instance counts
+# the calls of a client address, an IPv6 address by its /64, on its own, for up
+# to max_keys addresses. client_ip counts a signed-in user's calls on their own
+# account per user instead.
 #
-# Sign-in attempts and emails count per account twice: per_source from one
-# client address, which soon stops a single source, and per_account from
-# all of them, which stops many sources together. A source that per_source
-# stops spends nothing more of per_account, so shutting the owner out takes
-# per_account's burst over per_source's in sources: 5 for login, 2 for mail.
-# per_account caps what a distributed attack gets: 50 guesses an hour at one
-# password, 10 emails an hour to one inbox. Calls from a backend that
-# reports no client address count against per_account alone.
+# The database counts the sign-in attempts and emails on an account, so every
+# instance shares them; login counts the passwords a signed-in user enters to
+# change their account too. Each counts twice: per_source from one client
+# address, which soon stops a single source, and per_account from all of them,
+# which stops many sources together. A source that per_source stops spends
+# nothing more of per_account, so shutting the owner out takes per_account's
+# burst over per_source's in sources: 5 for login, 2 for mail. per_account caps
+# what a distributed attack gets: 50 guesses an hour at one password, 10 emails
+# an hour to one inbox. Calls from a backend that reports no client address
+# count against per_account alone.
 rate_limits:
   client_ip: 60/1m burst=30 # calls per end-user address
   login:

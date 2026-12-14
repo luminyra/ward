@@ -251,7 +251,7 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 404 | `APP_NOT_FOUND`, `SECRET_KEY_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND` | The request names something that does not exist, or is not the caller's. |
 | 429 | `RATE_LIMITED` | Too many requests. Try again later. |
 
-ward limits each client address to 60 requests a minute after a burst of 30, or each user instead for calls to `/v1/me`; sign-in attempts to 10 an hour per account, and mail to 5 an hour per address after a burst of 3. Each instance keeps its own counts.
+ward limits each client address to 60 requests a minute after a burst of 30, or each user instead for calls to `/v1/me`; sign-in attempts to 10 an hour per account, and mail to 5 an hour per address after a burst of 3. The limits per account are counted in the database, so they hold however many instances run; each instance counts client addresses on its own.
 
 ## Configuration
 
@@ -302,7 +302,7 @@ The file holds ward's secrets too, so make it readable by ward's user alone. war
 | `rate_limits.client_ip` | `60/1m burst=30` | Calls per end-user address, an IPv6 address counting by its /64, written `rate/period burst=n`. A signed-in user's calls to `/v1/me` count per user instead. |
 | `rate_limits.login.per_source`, `per_account` | `10/1h burst=10`, `50/1h burst=50` | Sign-in attempts per account from one client address, and from all of them, counting the passwords a signed-in user enters to change or delete their account. A source stopped by `per_source` spends nothing more of `per_account`, so the owner signing in from elsewhere is locked out only when several sources join in. Calls with no client address count against `per_account` alone. |
 | `rate_limits.mail.per_source`, `per_account` | `5/1h burst=3`, `10/1h burst=6` | Emails per address requested from one client address, and from all of them. |
-| `rate_limits.max_keys` | `100000` | Keys each limit remembers. |
+| `rate_limits.max_keys` | `100000` | Client addresses each instance remembers. |
 | `auth_cache.ttl`, `secret_key_ttl`, `capacity` | `30s`, `5s`, `10000` | How long apps and origin checks, and secret keys, are reused to identify callers, and how many entries each cache holds, unknown ones included. Changes made through one instance apply there at once and on the others after the TTL: a revoked key keeps working elsewhere for up to `secret_key_ttl`. |
 | `log.level`, `log.format` | `info`, `json` | `debug`, `info`, `warn` or `error`; `json` or `text`. |
 | `telemetry.otlp_endpoint` | Empty | OTLP/gRPC collector `host:port`. Empty exports nothing. |
@@ -317,7 +317,7 @@ The file holds ward's secrets too, so make it readable by ward's user alone. war
 sudo chown 65532 ward.local.yaml && chmod 400 ward.local.yaml
 ```
 
-Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' site, and list the proxy in `http.trusted_proxies`. ward applies its database migrations at startup and deletes expired sessions and link tokens every hour. Every call gets a deadline of 10 seconds unless the caller asks for less.
+Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' site, and list the proxy in `http.trusted_proxies`. ward applies its database migrations at startup and deletes expired sessions, link tokens and rate limit counts every hour. Every call gets a deadline of 10 seconds unless the caller asks for less.
 
 **Logs, traces and metrics.** ward logs JSON to standard output: one record when it starts, with its configuration and the secrets masked; one per HTTP request, except health checks; one per RPC call, named `rpc call`, with its method, status code and duration, logged at `debug` when it succeeds, `info` when the caller made a mistake, `warn` when it ran out of time and `error` for a fault in ward; and one per email delivered, with its outbox ID and subject but not its recipient. Every record logged during a request carries its `trace_id` and `span_id`, and the calling app's `app.id`, so one search finds everything a request did; the email's record carries the trace of the request that sent it. A request's record logs the client's address as found through `http.trusted_proxies`, and durations are written as text, such as `1.5ms`. A 4xx response, such as a wrong password, logs at `info`, since it is the service working; only 5xx responses log at `error`. Values under keys such as `password`, `token` and `secret` are masked even if they reach a log call by mistake. Set `telemetry.otlp_endpoint` to send traces and metrics to an OpenTelemetry collector. A request's trace covers the HTTP request, the RPC it becomes, each SQL statement, and the email it sends, including its delivery by the relay.
 

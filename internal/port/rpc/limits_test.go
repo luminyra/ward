@@ -95,7 +95,7 @@ func address(t *testing.T, s string) user.Email {
 // Spellings of one address share one key, as users compare them.
 func TestAccountLimitKey(t *testing.T) {
 	sources, accounts := keyRecorder{}, keyRecorder{}
-	limit := AccountLimit{PerSource: sources, PerAccount: accounts}
+	limit := AccountLimit{PerSource: counted(sources), PerAccount: counted(accounts)}
 	for _, s := range []string{"ada@example.test", " Ada@Example.TEST\t", "ADA@EXAMPLE.TEST"} {
 		if err := limit.Allow(from(t, "203.0.113.7"), shop.ID(), address(t, s)); err != nil {
 			t.Fatal(err)
@@ -107,6 +107,34 @@ func TestAccountLimitKey(t *testing.T) {
 	}
 	if err := (AccountLimit{}).Allow(t.Context(), shop.ID(), address(t, "ada@example.test")); err != nil {
 		t.Fatalf("missing limiters refused: %v", err)
+	}
+}
+
+// counter counts in this process, as the database does for every instance.
+type counter struct {
+	limiter Limiter
+	err     error
+}
+
+func (c counter) Allow(_ context.Context, key string) (bool, error) {
+	if c.err != nil {
+		return false, c.err
+	}
+	return c.limiter.Allow(key), nil
+}
+
+func counted(l Limiter) counter { return counter{limiter: l} }
+
+// A count that fails refuses the call with the failure.
+func TestAccountLimitFails(t *testing.T) {
+	broken := counter{err: errBroken}
+	for name, limit := range map[string]AccountLimit{
+		"per source":  {PerSource: broken},
+		"per account": {PerAccount: broken},
+	} {
+		if err := limit.Allow(from(t, "203.0.113.7"), shop.ID(), address(t, "ada@example.test")); !errors.Is(err, errBroken) {
+			t.Errorf("%s: got %v", name, err)
+		}
 	}
 }
 
@@ -122,7 +150,7 @@ func accountLimit(t *testing.T, perSource, perAccount resil.LimiterConfig) Accou
 	if err != nil {
 		t.Fatal(err)
 	}
-	return AccountLimit{PerSource: source, PerAccount: account}
+	return AccountLimit{PerSource: counted(source), PerAccount: counted(account)}
 }
 
 func TestAccountLimitsPerSourceAndPerAccount(t *testing.T) {

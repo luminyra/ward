@@ -17,6 +17,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The limits on sign-in attempts and mail per account are counted in the database, so they hold across instances. Before, each instance allowed them in full. `rate_limits.max_keys` now bounds only the client addresses.
 - Browsers may now send `Authorization` with a user's access token; CORS preflights allow the header. A browser request with any other credential is refused with `CREDENTIAL_NOT_ALLOWED`.
 - A bearer token shaped like a JWT is read as a user's access token. A rejected one answers `INVALID_ACCESS_TOKEN`.
 - The login, refresh and logout methods ignore an access token sent from a browser, and keep handling the refresh cookie.
@@ -26,7 +27,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Upgrading
 
-- ward applies migration `0007_self_service` at startup.
+- ward applies migrations `0007_self_service` and `0008_rate_limits` at startup.
 - To let users change their address, set `changeEmailUrl` with `SetEmailLinks`, together with the other two links.
 
 ## [0.1.2] - 2026-12-14

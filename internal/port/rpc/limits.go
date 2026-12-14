@@ -50,6 +50,12 @@ func clientKey(ctx context.Context, method string) string {
 	return ""
 }
 
+// Counter allows a bounded number of actions per key, counted across every
+// instance of ward.
+type Counter interface {
+	Allow(ctx context.Context, key string) (bool, error)
+}
+
 // AccountLimit limits the calls that act on one account in two buckets.
 // PerSource counts the calls from one client address, keyed by the account
 // and the address, so that one source trying again and again is stopped
@@ -58,30 +64,41 @@ func clientKey(ctx context.Context, method string) string {
 // from PerAccount: a source attacking an account spends little of the
 // account's budget, and the owner signing in from elsewhere is not locked
 // out unless many sources join in. A call without a client address counts
-// against PerAccount alone. A nil Limiter allows everything.
+// against PerAccount alone. A nil Counter allows everything.
 //
 // The use cases ask it once a request is known to reach an account, so that
 // one they would refuse anyway costs the account nothing.
 type AccountLimit struct {
-	PerSource  Limiter
-	PerAccount Limiter
+	PerSource  Counter
+	PerAccount Counter
 }
 
 // Allow counts a call on the app's account with the address, from the
 // client address of ctx. Addresses differing only by case are one account.
 func (a AccountLimit) Allow(ctx context.Context, appID uuid.UUID, email user.Email) error {
 	account := appID.String() + "/" + strings.ToLower(email.String())
-	if !a.within(account, ClientIP(ctx)) {
+	if ip := ClientIP(ctx); ip.IsValid() {
+		if err := take(ctx, a.PerSource, account+"|"+ipKey(ip)); err != nil {
+			return err
+		}
+	}
+	return take(ctx, a.PerAccount, account)
+}
+
+// take counts a call against the key, failing with errRateLimited when the
+// key has no more.
+func take(ctx context.Context, c Counter, key string) error {
+	if c == nil {
+		return nil
+	}
+	ok, err := c.Allow(ctx, key)
+	if err != nil {
+		return err
+	}
+	if !ok {
 		return errs.Wrap(errRateLimited, "account over its limit")
 	}
 	return nil
-}
-
-func (a AccountLimit) within(account string, ip netip.Addr) bool {
-	if ip.IsValid() && !allow(a.PerSource, account+"|"+ipKey(ip)) {
-		return false
-	}
-	return allow(a.PerAccount, account)
 }
 
 // ipKey names an IPv4 address by itself and an IPv6 address by its /64
