@@ -4,6 +4,7 @@ import (
 	"context"
 	"uuid"
 
+	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -20,8 +21,58 @@ type Operator struct {
 	Sessions Sessions
 	Tokens   user.LinkTokenRepository
 	Events   activity.Repository
+	Hashes   Hashes
 	Tx       Transactor
 	Clock    clock.Clock
+}
+
+// Hashes tells which password hashes made elsewhere ward can check.
+type Hashes interface {
+	Supported(encoded string) bool
+}
+
+// NewUser is an account the operator creates, such as one moved from
+// another system.
+type NewUser struct {
+	AppID         uuid.UUID
+	Email         string
+	DisplayName   string
+	EmailVerified bool
+	// PasswordHash, unless empty, is a hash of the user's password that
+	// Hashes supports. A user without one sets a password by resetting it.
+	PasswordHash string
+}
+
+// Create stores a NewUser and mails nothing. It fails with app.ErrNotFound
+// for an unknown app, user.ErrEmailTaken when the address has an account,
+// and reports invalid fields as a validation error.
+func (o *Operator) Create(ctx context.Context, n NewUser) (*user.User, error) {
+	email, emailErr := user.ParseEmail(n.Email)
+	var hashErr error
+	if n.PasswordHash != "" {
+		hashErr = veto.Field("password_hash", n.PasswordHash, veto.NewRule("UNSUPPORTED_HASH",
+			"must be an Argon2id or bcrypt hash", o.Hashes.Supported))
+	}
+	if err := veto.All(emailErr, hashErr); err != nil {
+		return nil, err
+	}
+	if _, err := o.Apps.Get(ctx, n.AppID); err != nil {
+		return nil, err
+	}
+	u, err := user.Import(uuid.NewV7(), n.AppID, email, n.DisplayName, n.PasswordHash, n.EmailVerified, o.Clock.Now())
+	if err != nil {
+		return nil, err
+	}
+	err = o.Tx.Tx(ctx, func(ctx context.Context) error {
+		if err := o.Users.Add(ctx, u); err != nil {
+			return err
+		}
+		return o.record(ctx, u.ID(), activity.Created)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return u, nil
 }
 
 // UserQuery selects a page of an app's users.

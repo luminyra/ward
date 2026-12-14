@@ -403,6 +403,7 @@ var UserService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
+	UserAdminService_CreateUser_FullMethodName     = "/ward.user.v1.UserAdminService/CreateUser"
 	UserAdminService_ListUsers_FullMethodName      = "/ward.user.v1.UserAdminService/ListUsers"
 	UserAdminService_GetAppUser_FullMethodName     = "/ward.user.v1.UserAdminService/GetAppUser"
 	UserAdminService_DisableUser_FullMethodName    = "/ward.user.v1.UserAdminService/DisableUser"
@@ -418,6 +419,10 @@ const (
 // UserAdminService lets the operator manage an app's users. Every method
 // takes Authorization: Bearer <admin_token>.
 type UserAdminServiceClient interface {
+	// CreateUser creates an account and sends no mail, such as to move users
+	// from another system. An address that has an account is refused with
+	// EMAIL_TAKEN.
+	CreateUser(ctx context.Context, in *CreateUserRequest, opts ...grpc.CallOption) (*User, error)
 	// ListUsers returns a page of the app's users, oldest first.
 	ListUsers(ctx context.Context, in *ListUsersRequest, opts ...grpc.CallOption) (*ListUsersResponse, error)
 	GetAppUser(ctx context.Context, in *GetAppUserRequest, opts ...grpc.CallOption) (*User, error)
@@ -436,6 +441,16 @@ type userAdminServiceClient struct {
 
 func NewUserAdminServiceClient(cc grpc.ClientConnInterface) UserAdminServiceClient {
 	return &userAdminServiceClient{cc}
+}
+
+func (c *userAdminServiceClient) CreateUser(ctx context.Context, in *CreateUserRequest, opts ...grpc.CallOption) (*User, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(User)
+	err := c.cc.Invoke(ctx, UserAdminService_CreateUser_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *userAdminServiceClient) ListUsers(ctx context.Context, in *ListUsersRequest, opts ...grpc.CallOption) (*ListUsersResponse, error) {
@@ -505,6 +520,10 @@ func (c *userAdminServiceClient) ListUserEvents(ctx context.Context, in *ListUse
 // UserAdminService lets the operator manage an app's users. Every method
 // takes Authorization: Bearer <admin_token>.
 type UserAdminServiceServer interface {
+	// CreateUser creates an account and sends no mail, such as to move users
+	// from another system. An address that has an account is refused with
+	// EMAIL_TAKEN.
+	CreateUser(context.Context, *CreateUserRequest) (*User, error)
 	// ListUsers returns a page of the app's users, oldest first.
 	ListUsers(context.Context, *ListUsersRequest) (*ListUsersResponse, error)
 	GetAppUser(context.Context, *GetAppUserRequest) (*User, error)
@@ -525,6 +544,9 @@ type UserAdminServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedUserAdminServiceServer struct{}
 
+func (UnimplementedUserAdminServiceServer) CreateUser(context.Context, *CreateUserRequest) (*User, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CreateUser not implemented")
+}
 func (UnimplementedUserAdminServiceServer) ListUsers(context.Context, *ListUsersRequest) (*ListUsersResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListUsers not implemented")
 }
@@ -562,6 +584,24 @@ func RegisterUserAdminServiceServer(s grpc.ServiceRegistrar, srv UserAdminServic
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&UserAdminService_ServiceDesc, srv)
+}
+
+func _UserAdminService_CreateUser_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateUserRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserAdminServiceServer).CreateUser(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserAdminService_CreateUser_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserAdminServiceServer).CreateUser(ctx, req.(*CreateUserRequest))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _UserAdminService_ListUsers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -679,6 +719,10 @@ var UserAdminService_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "ward.user.v1.UserAdminService",
 	HandlerType: (*UserAdminServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "CreateUser",
+			Handler:    _UserAdminService_CreateUser_Handler,
+		},
 		{
 			MethodName: "ListUsers",
 			Handler:    _UserAdminService_ListUsers_Handler,

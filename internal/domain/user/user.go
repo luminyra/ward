@@ -54,6 +54,24 @@ func Register(id, appID uuid.UUID, email Email, displayName, passwordHash string
 	}, nil
 }
 
+// Import creates an active user brought from elsewhere. passwordHash is
+// empty for a user without a password, who sets one by resetting it, and
+// verified says the address is known to be the user's.
+func Import(id, appID uuid.UUID, email Email, displayName, passwordHash string, verified bool, now time.Time) (*User, error) {
+	displayName, err := parseDisplayName(displayName)
+	if err != nil {
+		return nil, err
+	}
+	u := &User{
+		id: id, appID: appID, email: email, displayName: displayName,
+		passwordHash: passwordHash, status: Active, createdAt: now,
+	}
+	if verified {
+		u.VerifyEmail(now)
+	}
+	return u, nil
+}
+
 func parseDisplayName(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	return s, veto.Field("display_name", s, veto.MaxRunes(100), veto.Printable)

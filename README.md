@@ -12,6 +12,7 @@ ward is an API, not a login page. Each app builds its own sign-up and sign-in sc
 - **Standard access tokens.** RFC 9068 JWTs signed with ES256, EdDSA or RS256 and published at `/.well-known/jwks.json`, so any JWT library can verify them.
 - **Self-service accounts.** Signed-in users rename themselves, change their password or email address, see and end their sessions, and delete their account.
 - **A record of what happened.** Sign-ins, failed ones, password changes and more are kept for each user, with the address and User-Agent.
+- **Users you already have.** The operator creates accounts with their Argon2id or bcrypt password hashes, so nobody has to reset anything.
 - **Emails in your words.** Each app can reword any of ward's emails, in any language.
 - **No account enumeration.** Sign-up, verification resends and reset requests answer the same way, after the same time, whether or not an address is registered. The owner of an address gets an email instead.
 - **Mail only for changes that happened.** Emails are written in the same transaction as the change that needs them, and delivered over SMTP, with retries, after it commits.
@@ -81,7 +82,7 @@ Each **user** belongs to one app and is identified by an email address, compared
 
 A password has 12 to 128 printable characters and differs from the address. Set `passwords.breach_check_url` to also refuse passwords known from data breaches, at sign-up, reset and change, with the validation reason `BREACHED`. ward then asks a range API such as [Pwned Passwords](https://haveibeenpwned.com/API/v3#PwnedPasswords), sending only the first five characters of the password's SHA-1 hash. Should the API not answer within 2 seconds, ward logs a warning and accepts the password.
 
-ward stores no secret in a form it could give back. Passwords are hashed with Argon2id. Secret keys, refresh tokens and the tokens in emailed links are stored as SHA-256 digests. Logs never contain request fields.
+ward stores no password or credential in a form it could give back. Passwords are hashed with Argon2id, but for the bcrypt hashes of [moved users](#moving-users-in) until they first sign in. Secret keys, refresh tokens and the tokens in emailed links are stored as SHA-256 digests. Logs never contain request fields.
 
 ## Calling ward from a browser
 
@@ -146,7 +147,7 @@ Unlike your API, which verifies a token on its own, ward also checks that the to
 
 A wrong password on any of these counts against the same per-account limit as a failed sign-in.
 
-**Security events.** `GET /v1/me/events` lists what happened to the account, newest first, with the time, address and User-Agent: `registered`, `email_verified`, `signed_in`, `sign_in_failed`, `signed_out`, `token_reused`, `password_rejected`, `password_changed`, `password_reset`, `email_change_requested`, `email_changed`, `session_revoked`, `sessions_revoked`, `disabled` and `enabled`. The last two are the operator's doing and carry no address or User-Agent. The operator reads the same list at `GET /v1/apps/{app_id}/users/{user_id}/events`. Events are kept for `events.retention`, 90 days by default, and go with the account.
+**Security events.** `GET /v1/me/events` lists what happened to the account, newest first, with the time, address and User-Agent: `registered`, `email_verified`, `signed_in`, `sign_in_failed`, `signed_out`, `token_reused`, `password_rejected`, `password_changed`, `password_reset`, `email_change_requested`, `email_changed`, `session_revoked`, `sessions_revoked`, `created`, `disabled` and `enabled`. The last three are the operator's doing and carry no address or User-Agent. The operator reads the same list at `GET /v1/apps/{app_id}/users/{user_id}/events`. Events are kept for `events.retention`, 90 days by default, and go with the account.
 
 The address and User-Agent are what was reported, and are not proof of anything. For a backend that calls with its secret key they come from `X-Ward-Client-IP` and `X-Ward-Client-User-Agent`; send both. A backend that calls `/v1/me` with a user's access token is recorded as itself: ward ignores those headers there.
 
@@ -206,6 +207,21 @@ curl -s "${admin[@]}" -d '{}' "$base/v1/apps/${app}/users/${user_id}:disable"
 
 The list is oldest first, 50 users a page unless `pageSize` says otherwise, at most 200; pass `nextPageToken` as `pageToken` for the next. Disabling a user ends their sessions, voids their emailed links and stops them signing in until they are enabled again. Deleting removes them for good, without mailing them.
 
+### Moving users in
+
+To bring users from another system, create each with the password hash that system stored:
+
+```sh
+curl -s "${admin[@]}" "$base/v1/apps/${app}/users" \
+  -d '{"email":"ada@example.com","displayName":"Ada","emailVerified":true,"passwordHash":"$2b$10$..."}'
+```
+
+`passwordHash` is an Argon2id PHC string (`$argon2id$v=19$m=…,t=…,p=…$salt$hash`) or a bcrypt hash (`$2a$`, `$2b$` or `$2y$`) of cost 4 to 14. Users sign in with the password they had, even one ward's policy would now refuse, and ward replaces the hash with its own at their first sign-in. Leave it out for hashes of other kinds: the user then sets a password with the reset link. Set `emailVerified` only for addresses the old system confirmed.
+
+No mail is sent. An address that already has an account is refused with `EMAIL_TAKEN` and left as it is, so a move that stopped half way can run again and skip those.
+
+A failed sign-in always takes at least 250 ms, so that its timing tells nothing. Checking a bcrypt hash of cost 12 or more can take longer, which could reveal that such an account exists until its owner has signed in once.
+
 `POST /v1/apps/{app_id}:delete` removes an app with every user, session and key it has. It cannot be undone, so the request repeats the app's name as `confirmName`.
 
 ### Wording the emails
@@ -258,6 +274,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `GET /v1/me/events` | Signed-in user | List the account's security events. |
 | `POST /v1/apps`, `GET /v1/apps`, `GET /v1/apps/{app_id}` | Operator | Create, list and read apps. |
 | `POST /v1/apps/{app_id}:rename`, `POST /v1/apps/{app_id}:delete` | Operator | Rename an app, or delete it with everything it has. |
+| `POST /v1/apps/{app_id}/users` | Operator | Create a user, such as one moved from another system. |
 | `GET /v1/apps/{app_id}/users`, `GET /v1/apps/{app_id}/users/{user_id}` | Operator | List and read an app's users. |
 | `POST /v1/apps/{app_id}/users/{user_id}:disable`, `:enable`, `:delete` | Operator | Disable, enable or delete a user. |
 | `GET /v1/apps/{app_id}/users/{user_id}/events` | Operator | List a user's security events. |
@@ -285,6 +302,7 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 401 | `INVALID_CREDENTIALS` | A method needs a credential that is missing, or the bearer token is not a valid secret key or admin token. |
 | 403 | `ORIGIN_NOT_ALLOWED`, `CREDENTIAL_NOT_ALLOWED`, or none | A browser's origin is not one of the app's, it sent a credential that is not a user's access token, or the caller may not use the method. |
 | 404 | `APP_NOT_FOUND`, `SECRET_KEY_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND`, `MAIL_TEMPLATE_NOT_FOUND` | The request names something that does not exist, or is not the caller's. |
+| 409 | `EMAIL_TAKEN` | The operator created a user whose address has an account. |
 | 429 | `RATE_LIMITED` | Too many requests. Try again later. |
 
 ward limits each client address to 60 requests a minute after a burst of 30, or each user instead for calls to `/v1/me`; sign-in attempts to 10 an hour per account, and mail to 5 an hour per address after a burst of 3. The limits per account are counted in the database, so they hold however many instances run; each instance counts client addresses on its own.

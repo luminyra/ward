@@ -40,6 +40,7 @@ func RegisterUserAdminServiceTrans(gw *rest.Gateway, impl UserAdminServiceServer
 		Name:    "ward.user.v1.UserAdminService",
 		Install: func(s grpc.ServiceRegistrar) { RegisterUserAdminServiceServer(s, impl) },
 		Bindings: []rest.Binding{
+			rest.Unary("POST /v1/apps/{app_id}/users", client.CreateUser, rest.Body("*")),
 			rest.Unary("GET /v1/apps/{app_id}/users", client.ListUsers),
 			rest.Unary("GET /v1/apps/{app_id}/users/{user_id}", client.GetAppUser),
 			rest.Unary("POST /v1/apps/{app_id}/users/{user_id}:disable", client.DisableUser, rest.Body("*")),

@@ -14,6 +14,7 @@ import (
 
 // UserAdmin are the operator's use cases on users; see accounts.Operator.
 type UserAdmin interface {
+	Create(ctx context.Context, n accounts.NewUser) (*user.User, error)
 	List(ctx context.Context, q accounts.UserQuery) ([]*user.User, uuid.UUID, error)
 	Get(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
 	Disable(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
@@ -32,6 +33,21 @@ type UserAdminServer struct {
 // NewUserAdminServer serves UserAdminService with the operator's use cases.
 func NewUserAdminServer(users UserAdmin) *UserAdminServer {
 	return &UserAdminServer{users: users}
+}
+
+func (s *UserAdminServer) CreateUser(ctx context.Context, req *userv1.CreateUserRequest) (*userv1.User, error) {
+	appID, err := app.ParseID(req.GetAppId())
+	if err != nil {
+		return nil, err
+	}
+	u, err := s.users.Create(ctx, accounts.NewUser{
+		AppID: appID, Email: req.GetEmail(), DisplayName: req.GetDisplayName(),
+		EmailVerified: req.GetEmailVerified(), PasswordHash: req.GetPasswordHash(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return userToProto(u), nil
 }
 
 func (s *UserAdminServer) ListUsers(ctx context.Context, req *userv1.ListUsersRequest) (*userv1.ListUsersResponse, error) {

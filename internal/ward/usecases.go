@@ -55,6 +55,7 @@ func registerUseCases(c *ioc.Container) {
 			Sessions: c.Need[*persistence.SessionRepository](),
 			Tokens:   c.Need[*persistence.LinkTokenRepository](),
 			Events:   c.Need[*persistence.EventRepository](),
+			Hashes:   c.Need[*password.Argon2Hasher](),
 			Tx:       c.Need[*cask.DB](),
 			Clock:    c.Need[clock.Clock](),
 		}, nil

@@ -80,6 +80,10 @@ type operatorUsers struct {
 	next uuid.UUID
 }
 
+func (o operatorUsers) Create(_ context.Context, n accounts.NewUser) (*user.User, error) {
+	return ada, o.record("CreateUser", n)
+}
+
 func (o operatorUsers) List(_ context.Context, q accounts.UserQuery) ([]*user.User, uuid.UUID, error) {
 	return []*user.User{ada}, o.next, o.record("List", q)
 }
@@ -252,6 +256,14 @@ func TestUserAdminServer(t *testing.T) {
 		t.Fatal("a garbled page token was accepted")
 	}
 
+	created, err := s.CreateUser(ctx, &userv1.CreateUserRequest{
+		AppId: appID, Email: "ada@example.test", DisplayName: "Ada", EmailVerified: true, PasswordHash: "stored hash",
+	})
+	expect(t, used, "CreateUser", err)
+	imported := accounts.NewUser{AppID: shop.ID(), Email: "ada@example.test", DisplayName: "Ada", EmailVerified: true, PasswordHash: "stored hash"}
+	if created.GetUserId() != ada.ID().String() || used.args[0] != imported {
+		t.Fatalf("got %v from %v", created, used.args)
+	}
 	_, err = s.GetAppUser(ctx, &userv1.GetAppUserRequest{AppId: appID, UserId: userID})
 	expect(t, used, "Get", err)
 	_, err = s.DisableUser(ctx, &userv1.DisableUserRequest{AppId: appID, UserId: userID})
@@ -263,7 +275,8 @@ func TestUserAdminServer(t *testing.T) {
 
 	used.err = errors.New("database down")
 	for name, call := range map[string]func(app, user string) error{
-		"ListUsers": func(a, _ string) error { _, err := s.ListUsers(ctx, &userv1.ListUsersRequest{AppId: a}); return err },
+		"ListUsers":  func(a, _ string) error { _, err := s.ListUsers(ctx, &userv1.ListUsersRequest{AppId: a}); return err },
+		"CreateUser": func(a, _ string) error { _, err := s.CreateUser(ctx, &userv1.CreateUserRequest{AppId: a}); return err },
 		"GetAppUser": func(a, u string) error {
 			_, err := s.GetAppUser(ctx, &userv1.GetAppUserRequest{AppId: a, UserId: u})
 			return err
@@ -279,7 +292,7 @@ func TestUserAdminServer(t *testing.T) {
 		if err := call("nope", userID); !errors.Is(err, app.ErrNotFound) {
 			t.Errorf("%s of a malformed app: got %v", name, err)
 		}
-		if name != "ListUsers" {
+		if name != "ListUsers" && name != "CreateUser" {
 			if err := call(appID, "nope"); !errors.Is(err, user.ErrNotFound) {
 				t.Errorf("%s of a malformed user: got %v", name, err)
 			}

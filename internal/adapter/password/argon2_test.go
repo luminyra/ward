@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/luminyra/conc"
+	"golang.org/x/crypto/argon2"
+	"golang.org/x/crypto/bcrypt"
 )
 
 func TestPasswordHash(t *testing.T) {
@@ -57,6 +59,52 @@ func TestInvalidPasswordHash(t *testing.T) {
 	} {
 		if _, _, err := h.Verify(t.Context(), "test input", value); !errors.Is(err, errPasswordHash) {
 			t.Fatalf("malformed PHC input %q was not refused", value)
+		}
+	}
+}
+
+func TestImportedHashes(t *testing.T) {
+	h := NewArgon2Hasher()
+	const password = "test password fixture"
+	bc, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Argon2id with a salt and a digest of other lengths than ward's own.
+	salt, enc := []byte("eight-by"), base64.RawStdEncoding
+	foreign := "$argon2id$v=19$m=8192,t=1,p=1$" + enc.EncodeToString(salt) + "$" +
+		enc.EncodeToString(argon2.IDKey([]byte(password), salt, 1, 8192, 1, 24))
+	for _, encoded := range []string{string(bc), "$2y$" + string(bc)[4:], foreign} {
+		if !h.Supported(encoded) {
+			t.Fatalf("%q is not supported", encoded)
+		}
+		if matched, rehash, err := h.Verify(t.Context(), password, encoded); err != nil || !matched || !rehash {
+			t.Fatalf("%q: matched %v, rehash %v, %v", encoded, matched, rehash, err)
+		}
+		if matched, rehash, err := h.Verify(t.Context(), "incorrect test input", encoded); err != nil || matched || rehash {
+			t.Fatalf("%q took a wrong password", encoded)
+		}
+	}
+	// bcrypt looks at 72 bytes of a password.
+	long := strings.Repeat("a", 72)
+	bc, err = bcrypt.GenerateFromPassword([]byte(long), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if matched, _, err := h.Verify(t.Context(), long+"tail", string(bc)); err != nil || !matched {
+		t.Fatalf("a long password: %v, %v", matched, err)
+	}
+	body := string(bc)[7:]
+	for _, encoded := range []string{
+		"", "plain text", "$2a$03$" + body, "$2a$15$" + body, "$2x$10$" + body, "$2a$10$" + body[1:], "$2a$10$" + body + "a",
+		"$1$saltsalt$hashhashhashhash", "pbkdf2_sha256$1000$salt$hash",
+		"$argon2i$v=19$m=8192,t=1,p=1$" + enc.EncodeToString(salt) + "$" + enc.EncodeToString(make([]byte, 32)),
+		"$argon2id$v=19$m=8192,t=1,p=1$" + enc.EncodeToString(salt[:7]) + "$" + enc.EncodeToString(make([]byte, 32)),
+		"$argon2id$v=19$m=8192,t=1,p=1$" + enc.EncodeToString(salt) + "$" + enc.EncodeToString(make([]byte, 15)),
+		"$argon2id$v=19$m=8192,t=1,p=1$" + enc.EncodeToString(salt) + "$" + enc.EncodeToString(make([]byte, 65)),
+	} {
+		if h.Supported(encoded) {
+			t.Errorf("%q is supported", encoded)
 		}
 	}
 }

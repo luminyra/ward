@@ -59,6 +59,7 @@ type Kind string
 
 const (
 	Registered           Kind = "registered"
+	Created              Kind = "created"
 	EmailVerified        Kind = "email_verified"
 	SignedIn             Kind = "signed_in"
 	SignInFailed         Kind = "sign_in_failed"

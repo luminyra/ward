@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 	"uuid"
@@ -307,6 +308,42 @@ func TestDelete(t *testing.T) {
 	}
 	if err := w.service().Delete(t.Context(), session.Identity{UserID: uuid.NewV7()}, "x"); !errors.Is(err, user.ErrNotFound) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestOperatorCreatesUsers(t *testing.T) {
+	w := newWorld(t)
+	o, ctx, appID := w.operator(), t.Context(), w.app.ID()
+
+	moved, err := o.Create(ctx, accounts.NewUser{AppID: appID, Email: "ada@example.test", DisplayName: " Ada ", EmailVerified: true, PasswordHash: "hashed:old password"})
+	if err != nil || moved.DisplayName() != "Ada" || !moved.EmailVerified() || !moved.CanSignIn() || moved.PasswordHash() != "hashed:old password" {
+		t.Fatalf("got %+v, %v", moved, err)
+	}
+	bare, err := o.Create(ctx, accounts.NewUser{AppID: appID, Email: "bob@example.test"})
+	if err != nil || bare.EmailVerified() || bare.PasswordHash() != "" || w.users[bare.ID()] == nil {
+		t.Fatalf("without a password: %+v, %v", bare, err)
+	}
+	if len(w.mail) != 0 || !slices.Equal(w.happened(), []activity.Kind{activity.Created, activity.Created}) {
+		t.Fatalf("mailed %d, recorded %v", len(w.mail), w.happened())
+	}
+
+	if _, err := o.Create(ctx, accounts.NewUser{AppID: appID, Email: "ADA@example.test"}); !errors.Is(err, user.ErrEmailTaken) {
+		t.Fatalf("a taken address: %v", err)
+	}
+	if _, err := o.Create(ctx, accounts.NewUser{AppID: uuid.NewV7(), Email: "cat@example.test"}); !errors.Is(err, app.ErrNotFound) {
+		t.Fatalf("an unknown app: %v", err)
+	}
+	_, err = o.Create(ctx, accounts.NewUser{AppID: appID, Email: "not an address", PasswordHash: "plain text"})
+	if got := violations(err); !slices.Equal(got, []string{"email", "password_hash"}) {
+		t.Fatalf("violations of %v: %v", got, err)
+	}
+	_, err = o.Create(ctx, accounts.NewUser{AppID: appID, Email: "cat@example.test", DisplayName: strings.Repeat("a", 101)})
+	if got := violations(err); !slices.Equal(got, []string{"display_name"}) {
+		t.Fatalf("violations of %v: %v", got, err)
+	}
+	w.fail = map[string]error{"events": errors.New("broken")}
+	if _, err := o.Create(ctx, accounts.NewUser{AppID: appID, Email: "cat@example.test"}); err == nil || len(w.users) != 2 {
+		t.Fatalf("a failed record left %d users: %v", len(w.users), err)
 	}
 }
 

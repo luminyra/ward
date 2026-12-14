@@ -69,7 +69,7 @@ func (w *world) serviceAt(t time.Time) *accounts.Service {
 }
 
 func (w *world) operator() *accounts.Operator {
-	return &accounts.Operator{Users: users{w}, Apps: apps{w}, Sessions: sessions{w}, Tokens: tokens{w}, Events: events{w}, Tx: w, Clock: clock.Fixed(now)}
+	return &accounts.Operator{Users: users{w}, Apps: apps{w}, Sessions: sessions{w}, Tokens: tokens{w}, Events: events{w}, Hashes: hasher{w}, Tx: w, Clock: clock.Fixed(now)}
 }
 
 func (w *world) Tx(ctx context.Context, fn func(context.Context) error) error {
@@ -299,6 +299,9 @@ func (h hasher) Verify(_ context.Context, password, encoded string) (bool, bool,
 	}
 	return encoded == "hashed:"+password, false, nil
 }
+
+// Supported accepts the hashes that Hash makes.
+func (h hasher) Supported(encoded string) bool { return strings.HasPrefix(encoded, "hashed:") }
 
 type sessions struct{ *world }
 

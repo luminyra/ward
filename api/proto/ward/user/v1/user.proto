@@ -92,6 +92,17 @@ service UserService {
 // UserAdminService lets the operator manage an app's users. Every method
 // takes Authorization: Bearer <admin_token>.
 service UserAdminService {
+  // CreateUser creates an account and sends no mail, such as to move users
+  // from another system. An address that has an account is refused with
+  // EMAIL_TAKEN.
+  rpc CreateUser(CreateUserRequest) returns (User) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}/users"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
   // ListUsers returns a page of the app's users, oldest first.
   rpc ListUsers(ListUsersRequest) returns (ListUsersResponse) {
     option (google.api.http) = {get: "/v1/apps/{app_id}/users"};
@@ -183,7 +194,7 @@ message User {
 
 // SecurityEvent is one thing that happened to a user's account.
 message SecurityEvent {
-  // registered, email_verified, signed_in, sign_in_failed, signed_out,
+  // registered, created, email_verified, signed_in, sign_in_failed, signed_out,
   // token_reused, password_rejected, password_changed, password_reset,
   // email_change_requested, email_changed, session_revoked,
   // sessions_revoked, disabled or enabled. More may be added.
@@ -218,6 +229,19 @@ message ConfirmEmailChangeResponse {}
 
 message GetUserRequest {
   string user_id = 1;
+}
+
+message CreateUserRequest {
+  string app_id = 1;
+  string email = 2;
+  string display_name = 3;
+  // Whether the address is already known to be the user's.
+  bool email_verified = 4;
+  // A hash of the user's password, as the system they come from stored it:
+  // an Argon2id PHC string, or a bcrypt hash of cost 4 to 14. It is replaced
+  // by ward's own at the first sign-in. Empty for a user who is to set a
+  // password with RequestPasswordReset.
+  string password_hash = 5;
 }
 
 message ListUsersRequest {

@@ -26,6 +26,7 @@ var (
 	errAccessToken    = ErrorDomain.Error(trans.Unauthenticated, "INVALID_ACCESS_TOKEN", "Invalid or expired access token.")
 	errPassword       = ErrorDomain.Error(trans.InvalidArgument, "INVALID_PASSWORD", "Wrong password.")
 	errUserNotFound   = ErrorDomain.Error(trans.NotFound, "USER_NOT_FOUND", "User not found.")
+	errEmailTaken     = ErrorDomain.Error(trans.AlreadyExists, "EMAIL_TAKEN", "The address already has an account.")
 	errNoSession      = ErrorDomain.Error(trans.NotFound, "SESSION_NOT_FOUND", "Session not found.")
 	errNoEmailChange  = ErrorDomain.Error(trans.FailedPrecondition, "EMAIL_CHANGE_UNAVAILABLE", "This app does not support changing the email address.")
 	errNoTemplate     = ErrorDomain.Error(trans.NotFound, "MAIL_TEMPLATE_NOT_FOUND", "No such mail template.")
@@ -50,6 +51,8 @@ func toPublic(err error) error {
 		return errLinkToken
 	case errors.Is(err, user.ErrWrongPassword):
 		return errPassword
+	case errors.Is(err, user.ErrEmailTaken):
+		return errEmailTaken
 	case errors.Is(err, user.ErrNotFound):
 		return errUserNotFound
 	case errors.Is(err, session.ErrNotFound):
