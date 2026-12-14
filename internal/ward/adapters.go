@@ -3,7 +3,6 @@ package ward
 import (
 	"cmp"
 	"context"
-	"log/slog"
 
 	_ "github.com/jackc/pgx/v5/stdlib" // registers pgx
 	"github.com/luminyra/cask"
@@ -33,7 +32,7 @@ func registerAdapters(c *ioc.Container) {
 		// The internal listener serves /metrics, so the metrics are kept for it.
 		cfg.Telemetry.Prometheus = !cfg.Internal.Disabled
 		return telemetry.Setup(context.Background(), cfg.Telemetry,
-			telemetry.WithService("ward", ""), telemetry.WithErrorLogger(c.Need[*slog.Logger]()))
+			telemetry.WithService("ward", ""), telemetry.WithErrorLogger(c.Need[baseLogger]().Logger))
 	})
 	c.Provide(func(c *ioc.Container) (*cask.DB, error) {
 		hook := otelcask.Hook(c.Need[*telemetry.Instruments]())

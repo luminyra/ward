@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/luminyra/obs/otelresil"
 	"github.com/luminyra/resil"
 	"github.com/luminyra/ward/internal/port/rpc"
 )
@@ -25,10 +26,10 @@ type limits struct {
 
 // newLimits builds the rate limiters the configuration describes, with the
 // per-account ones counted in store.
-func newLimits(cfg RateLimitConfig, store resil.CounterStore, logger *slog.Logger) (limits, error) {
+func newLimits(cfg RateLimitConfig, store resil.CounterStore, logger *slog.Logger, metrics *otelresil.Metrics) (limits, error) {
 	var errs []error
 	shared := func(name string, c resil.LimiterConfig) rpc.Counter {
-		l, err := newSharedCounter(store, name, c, logger)
+		l, err := newSharedCounter(store, name, c, logger, metrics)
 		errs = append(errs, err)
 		return l
 	}
@@ -65,13 +66,18 @@ func newLimits(cfg RateLimitConfig, store resil.CounterStore, logger *slog.Logge
 	return built, nil
 }
 
-// sharedCounter is an rpc.Counter that every instance counts against.
-type sharedCounter struct{ limiter *resil.SharedLimiter }
+// sharedCounter is an rpc.Counter that every instance counts against. Its
+// decisions are counted in resil.calls under its name.
+type sharedCounter struct {
+	name    string
+	limiter *resil.SharedLimiter
+	metrics *otelresil.Metrics
+}
 
 // newSharedCounter counts in store as cfg says, read as sharedConfig does.
 // While the store cannot be reached, each instance counts on its own, and
 // logs why.
-func newSharedCounter(store resil.CounterStore, name string, cfg resil.LimiterConfig, logger *slog.Logger) (sharedCounter, error) {
+func newSharedCounter(store resil.CounterStore, name string, cfg resil.LimiterConfig, logger *slog.Logger, metrics *otelresil.Metrics) (sharedCounter, error) {
 	if err := cfg.Validate(); err != nil {
 		return sharedCounter{}, err
 	}
@@ -79,8 +85,8 @@ func newSharedCounter(store resil.CounterStore, name string, cfg resil.LimiterCo
 	shared.OnStoreError = func(err error) {
 		logger.Warn("rate limit counted by this instance alone", slog.String("limit", name), slog.String("error", err.Error()))
 	}
-	l, err := resil.NewSharedLimiter(store, name, shared)
-	return sharedCounter{limiter: l}, err
+	l, err := resil.NewSharedLimiter(store, name, metrics.SharedLimiterConfig(name, shared))
+	return sharedCounter{name: name, limiter: l, metrics: metrics}, err
 }
 
 // sharedConfig reads a "rate/period burst=n" limit as a SharedLimiter's: its
@@ -100,7 +106,7 @@ func sharedConfig(cfg resil.LimiterConfig) resil.SharedLimiterConfig {
 // store holds a digest of key, which holds addresses.
 func (c sharedCounter) Allow(ctx context.Context, key string) (bool, error) {
 	digest := sha256.Sum256([]byte(key))
-	err := c.limiter.Do(ctx, hex.EncodeToString(digest[:]), func(context.Context) error { return nil })
+	err := c.metrics.Count(ctx, c.name, c.limiter.Do(ctx, hex.EncodeToString(digest[:]), func(context.Context) error { return nil }))
 	switch {
 	case err == nil:
 		return true, nil

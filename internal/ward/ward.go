@@ -32,9 +32,18 @@ func NewLogger(cfg sl.Config, w io.Writer) *slog.Logger {
 // usually of *Service.
 func Register(c *ioc.Container, cfg Config, logger *slog.Logger) {
 	c.Supply(cfg)
-	c.Supply(logger)
+	c.Supply(baseLogger{logger})
+	// Everything logs through the telemetry's handler, which also sends
+	// records to the collector with telemetry.otlp_logs.
+	c.Provide(func(c *ioc.Container) (*slog.Logger, error) {
+		return slog.New(c.Need[*telemetry.Instruments]().LogHandler(logger.Handler())), nil
+	})
 	c.Supply[clock.Clock](clock.System{})
 	registerAdapters(c)
 	registerUseCases(c)
 	registerService(c)
 }
+
+// baseLogger is the logger before telemetry wraps it: the telemetry reports
+// failed exports to it, so that they are not exported in turn.
+type baseLogger struct{ *slog.Logger }

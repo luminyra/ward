@@ -16,6 +16,7 @@ import (
 	"github.com/luminyra/hail"
 	"github.com/luminyra/ioc"
 	"github.com/luminyra/obs/oteldove"
+	"github.com/luminyra/obs/otelmemo"
 	"github.com/luminyra/obs/oteltrans"
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/sl"
@@ -124,6 +125,9 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	cors := gateway.CORS(directory, logger)
 	users, err := rpc.RememberRejections(c.Need[*sessions.Service](), cfg.AuthCache.Capacity)
 	if err != nil {
+		return nil, err
+	}
+	if _, err := otelmemo.Observe(c.Need[*telemetry.Instruments](), "rejected_tokens", users); err != nil {
 		return nil, err
 	}
 	messages, err := rpc.Translations()

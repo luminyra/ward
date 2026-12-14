@@ -1,11 +1,15 @@
 package ward
 
 import (
+	"errors"
 	"log/slog"
 
 	"github.com/luminyra/cask"
 	"github.com/luminyra/hail"
 	"github.com/luminyra/ioc"
+	"github.com/luminyra/obs/otelmemo"
+	"github.com/luminyra/obs/otelresil"
+	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/ward/internal/adapter/appcache"
 	"github.com/luminyra/ward/internal/adapter/breach"
 	"github.com/luminyra/ward/internal/adapter/jwt"
@@ -35,7 +39,7 @@ func breaches(cfg PasswordConfig, logger *slog.Logger) accounts.Breaches {
 
 func registerUseCases(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (limits, error) {
-		return newLimits(c.Need[Config]().RateLimits, c.Need[rateCounters](), c.Need[*slog.Logger]())
+		return newLimits(c.Need[Config]().RateLimits, c.Need[rateCounters](), c.Need[*slog.Logger](), otelresil.New(c.Need[*telemetry.Instruments]()))
 	})
 	c.Provide(func(c *ioc.Container) (*accounts.Service, error) {
 		return &accounts.Service{
@@ -152,7 +156,18 @@ func registerUseCases(c *ioc.Container) {
 	})
 	c.Provide(func(c *ioc.Container) (*appcache.ReadModel, error) {
 		cfg := c.Need[Config]().AuthCache
-		return appcache.New(persistence.NewAppReadModel(c.Need[*cask.DB]()),
+		m, err := appcache.New(persistence.NewAppReadModel(c.Need[*cask.DB]()),
 			appcache.Config{TTL: cfg.TTL, SecretKeyTTL: cfg.SecretKeyTTL, Capacity: cfg.Capacity})
+		if err != nil {
+			return nil, err
+		}
+		apps, keys, origins := m.Caches()
+		ins := c.Need[*telemetry.Instruments]()
+		for name, cache := range map[string]otelmemo.Cache{"apps": apps, "secret_keys": keys, "origins": origins} {
+			if _, err := otelmemo.Observe(ins, name, cache); err != nil {
+				return nil, errors.Join(err, m.Close())
+			}
+		}
+		return m, nil
 	})
 }

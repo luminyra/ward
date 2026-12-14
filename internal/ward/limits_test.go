@@ -4,11 +4,17 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/luminyra/obs/otelresil"
+	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/resil"
+	"go.opentelemetry.io/otel/attribute"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 func TestSharedConfigKeepsTheBurstAndTheAverage(t *testing.T) {
@@ -50,11 +56,11 @@ func TestSharedCounterStoresDigestsAndCountsAcrossInstances(t *testing.T) {
 	store := &keys{MemoryCounterStore: resil.NewMemoryCounterStore()}
 	cfg := resil.LimiterConfig{Rate: 2, Per: time.Hour, Burst: 2}
 	logger := slog.New(slog.DiscardHandler)
-	first, err := newSharedCounter(store, "login/source", cfg, logger)
+	first, err := newSharedCounter(store, "login/source", cfg, logger, testMetrics)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := newSharedCounter(store, "login/source", cfg, logger)
+	second, err := newSharedCounter(store, "login/source", cfg, logger, testMetrics)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +83,7 @@ func TestSharedCounterStoresDigestsAndCountsAcrossInstances(t *testing.T) {
 	if _, err := first.Allow(cancelled, "another"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled: %v", err)
 	}
-	if _, err := newSharedCounter(store, "bad", resil.LimiterConfig{}, logger); err == nil {
+	if _, err := newSharedCounter(store, "bad", resil.LimiterConfig{}, logger, testMetrics); err == nil {
 		t.Fatal("a limit without a rate was accepted")
 	}
 }
@@ -87,7 +93,7 @@ func TestSharedCounterCountsAloneWhileTheStoreFails(t *testing.T) {
 	store := &keys{MemoryCounterStore: resil.NewMemoryCounterStore(), err: errors.New("down")}
 	var logs strings.Builder
 	c, err := newSharedCounter(store, "mail/account", resil.LimiterConfig{Rate: 1, Per: time.Hour, Burst: 1},
-		slog.New(slog.NewTextHandler(&logs, nil)))
+		slog.New(slog.NewTextHandler(&logs, nil)), testMetrics)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,8 +110,46 @@ func TestSharedCounterCountsAloneWhileTheStoreFails(t *testing.T) {
 }
 
 func TestNewLimitsReportsEveryBadLimit(t *testing.T) {
-	_, err := newLimits(RateLimitConfig{MaxKeys: 1}, resil.NewMemoryCounterStore(), slog.New(slog.DiscardHandler))
+	_, err := newLimits(RateLimitConfig{MaxKeys: 1}, resil.NewMemoryCounterStore(), slog.New(slog.DiscardHandler), testMetrics)
 	if err == nil {
 		t.Fatal("limits without rates were accepted")
+	}
+}
+
+// testMetrics records into the global no-op provider.
+var testMetrics = otelresil.New(telemetry.New())
+
+// A shared counter's decisions are counted under its name.
+func TestSharedCounterMetrics(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	m := otelresil.New(telemetry.New(telemetry.WithMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)))))
+	c, err := newSharedCounter(resil.NewMemoryCounterStore(), "login/source", resil.LimiterConfig{Rate: 1, Per: time.Hour, Burst: 1},
+		slog.New(slog.DiscardHandler), m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		_, _ = c.Allow(t.Context(), "203.0.113.7")
+	}
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(t.Context(), &rm); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int64{}
+	for _, sm := range rm.ScopeMetrics {
+		for _, mt := range sm.Metrics {
+			if sum, ok := mt.Data.(metricdata.Sum[int64]); ok && mt.Name == "resil.calls" {
+				for _, p := range sum.DataPoints {
+					got[p.Attributes.Encoded(attribute.DefaultEncoder())] = p.Value
+				}
+			}
+		}
+	}
+	want := map[string]int64{
+		"resil.outcome=success,resil.policy=login/source":                       1,
+		"resil.outcome=rejected,resil.policy=login/source,resil.reason=limited": 1,
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("resil.calls = %v, want %v", got, want)
 	}
 }
