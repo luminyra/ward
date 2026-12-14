@@ -29,10 +29,10 @@ func (s *Service) ChangePassword(ctx context.Context, who session.Identity, c Pa
 	if err := veto.All(veto.Field("current_password", c.Current, veto.Required), passwordErr); err != nil {
 		return err
 	}
-	if err := s.checkPassword(ctx, u, c.Current); err != nil {
+	if err := s.unexposed(ctx, password); err != nil {
 		return err
 	}
-	if err := s.unexposed(ctx, password); err != nil {
+	if err := s.checkPassword(ctx, u, c.Current); err != nil {
 		return err
 	}
 	hash, err := s.Hasher.Hash(ctx, password.Plain())

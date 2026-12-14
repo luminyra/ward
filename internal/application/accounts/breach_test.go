@@ -17,7 +17,7 @@ func TestExposedPasswordsAreRefused(t *testing.T) {
 		if !errors.As(err, &ve) || len(ve.Violations) != 1 || ve.Violations[0].Field != "password" || ve.Violations[0].Reason != "BREACHED" {
 			t.Fatalf("got %v", err)
 		}
-		if w.hashes != 0 || len(w.ended) != 0 {
+		if w.hashes != 0 || len(w.ended) != 0 || len(w.throttled) != 0 || len(w.guessed) != 0 {
 			t.Fatal("something happened all the same")
 		}
 	}
