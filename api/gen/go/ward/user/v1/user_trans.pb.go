@@ -26,6 +26,8 @@ func RegisterUserServiceTrans(gw *rest.Gateway, impl UserServiceServer) error {
 			rest.Unary("POST /v1/users:resetPassword", client.ResetPassword, rest.Body("*")),
 			rest.Unary("POST /v1/users:confirmEmailChange", client.ConfirmEmailChange, rest.Body("*")),
 			rest.Unary("GET /v1/users/{user_id}", client.GetUser),
+			rest.Unary("GET /v1/users/{user_id}/pushTargets", client.ListPushTargets),
+			rest.Unary("POST /v1/users:unregisterPushToken", client.UnregisterPushToken, rest.Body("*")),
 		},
 	})
 }

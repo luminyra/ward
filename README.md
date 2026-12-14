@@ -11,8 +11,10 @@ ward is an API, not a login page. Each app builds its own sign-up and sign-in sc
 - **Refresh tokens that rotate.** Each refresh issues a new token. Replaying a used one ends the session, unless it was replaced within the last `tokens.refresh_reuse_grace`, 10 seconds by default, as when a response was lost or two tabs refreshed at once. Browsers keep the token in an `HttpOnly` cookie that page scripts cannot read.
 - **Standard access tokens.** RFC 9068 JWTs signed with ES256, EdDSA or RS256 and published at `/.well-known/jwks.json`, so any JWT library can verify them.
 - **Self-service accounts.** Signed-in users rename themselves, change their password or email address, see and end their sessions, and delete their account.
+- **Devices.** Native clients name their device and platform when they sign in. Each app decides what a sign-in on a second device of the same platform does: allow it, end the other session, or refuse it, and how many sessions a user may have open.
+- **Push tokens.** A signed-in client registers its APNs, FCM or WNS token, and the app's backend reads every token of a user to send notifications.
 - **A record of what happened.** Sign-ins, failed ones, password changes and more are kept for each user, with the address and User-Agent.
-- **Webhooks.** Your backend is told, with a signed request, when a user is created, changed or deleted.
+- **Webhooks.** Your backend is told, with a signed request, when a user is created, changed or deleted, and when a session ends, for whatever reason.
 - **Users you already have.** The operator creates accounts with their Argon2id or bcrypt password hashes, so nobody has to reset anything.
 - **Emails in your words.** Each app can reword any of ward's emails, in any language.
 - **No account enumeration.** Sign-up, verification resends and reset requests answer the same way, after the same time, whether or not an address is registered. The owner of an address gets an email instead.
@@ -23,7 +25,7 @@ ward is an API, not a login page. Each app builds its own sign-up and sign-in sc
 ## Contents
 
 - [When to use it](#when-to-use-it) · [Quick start](#quick-start) · [How it works](#how-it-works)
-- [Calling ward from a browser](#calling-ward-from-a-browser) · [Calling ward from a backend](#calling-ward-from-a-backend) · [Signed-in users](#signed-in-users) · [Verifying access tokens](#verifying-access-tokens) · [Hearing of changes](#hearing-of-changes) · [Managing users and apps](#managing-users-and-apps) · [Wording the emails](#wording-the-emails)
+- [Calling ward from a browser](#calling-ward-from-a-browser) · [Calling ward from a backend](#calling-ward-from-a-backend) · [Devices and push](#devices-and-push) · [Signed-in users](#signed-in-users) · [Verifying access tokens](#verifying-access-tokens) · [Hearing of changes](#hearing-of-changes) · [Managing users and apps](#managing-users-and-apps) · [Wording the emails](#wording-the-emails)
 - [API](#api) · [Configuration](#configuration) · [Operating ward](#operating-ward) · [Development](#development)
 
 ## When to use it
@@ -77,7 +79,8 @@ The **operator** holds the `admin_token` and manages apps and their users throug
 - an ID, a UUID that clients send and access tokens carry as their audience
 - the browser origins allowed to call ward for it
 - the pages that ward's emails link to: one to verify an address, one to reset a password and one to confirm a new address. ward sends no link for a page that is not set, and without the last one users cannot change their address
-- optionally a webhook, where its backend hears of changes to its users
+- optionally a webhook, where its backend hears of changes to its users and of ended sessions
+- a login policy, which says what a sign-in on another device does to the user's other sessions
 - any number of secret keys for its backend
 
 Each **user** belongs to one app and is identified by an email address, compared without regard to case. A user signs up, proves the address with a mailed link, and signs in to start a **session**. A session yields a short-lived access token and a refresh token. The refresh token keeps the session alive for `tokens.refresh_ttl` after each use, up to `tokens.session_ttl` in total.
@@ -130,6 +133,55 @@ curl -s -H "Authorization: Bearer $secret" -H "X-Ward-Client-IP: 203.0.113.7" -H
 
 Over gRPC, send the same values as `authorization` and `x-ward-client-ip` metadata. Backends get the refresh token in the response body and send it back in the `refreshToken` field of Refresh and Logout.
 
+## Devices and push
+
+A native client, or the backend that signs it in, describes its device in the login request. Every field is optional, so browsers that send none sign in as before:
+
+```json
+{
+  "email": "ada@example.test",
+  "password": "correct horse battery",
+  "device": {"deviceId": "6f1c2a9e-…", "platform": "ios", "name": "Ada's iPhone", "model": "iPhone16,2", "appVersion": "1.4.0"}
+}
+```
+
+`deviceId` is an ID the client generates once per installation and keeps, at most 128 characters without spaces. `platform` is `ios`, `android`, `macos`, `windows`, `web` or `other`. `name` and `model` take up to 100 characters, and `appVersion` up to 50. The session keeps the device: the user's list of sessions shows it, access tokens carry `device_id` and `platform`, and `session.ended` webhooks carry all of it.
+
+**Login policy.** A sign-in with the `deviceId` of an open session always ends that session, as `replaced`: the device is signing in again, say after the app lost its tokens. Beyond that, the operator sets, per app, what a sign-in does on a platform where the user already has open sessions, and how many sessions a user may have open:
+
+```sh
+curl -s "${admin[@]}" "$base/v1/apps/${app}:setLoginPolicy" \
+  -d '{"platformRules":[{"platform":"ios","conflict":"replace"},{"platform":"windows","conflict":"reject"}],"maxSessions":5}'
+```
+
+| Conflict | A sign-in on a platform where the user has other open sessions |
+|---|---|
+| `allow` | Keeps them. The default for every platform without a rule. |
+| `replace` | Ends them, as `replaced`. |
+| `reject` | Fails with 409 `ALREADY_SIGNED_IN`, and is recorded as the security event `sign_in_rejected`. The user signs the other device out first, from it or with Revoke. |
+
+The rules apply in that order: same device, then the platform's rule, then `maxSessions`, which, when the sessions left and the new one exceed it, ends the least recently used as `session_limit`. A sign-in or a session that names no platform has no platform rule but counts against the limit. The policy is checked only after the password matched, so a refusal tells nothing to someone without it. Each call replaces the whole policy; `maxSessions` is at most 1000, and `0` means no limit. Changes apply to later sign-ins and end no session by themselves.
+
+**Push tokens.** A signed-in client registers where push notifications reach it, for the session of its access token:
+
+```sh
+curl -s -H "Authorization: Bearer $access_token" -H "X-Ward-App: $app" -H 'Content-Type: application/json' \
+  "$base/v1/me:setPushToken" -d '{"provider":"apns","token":"00fc13ad…","environment":"production"}'
+```
+
+`provider` is `apns`, `apns_voip` (the PushKit token), `fcm` or `wns`, and `environment`, `sandbox` or `production`, is required for the two APNs providers and refused for the others. An empty `token` clears the session's. A token belongs to one session at a time: registering it moves it from any other session of the app, as when another user signs in on the device. Ending a session drops its token.
+
+The app's backend reads a user's tokens with its secret key, and passes them to a sender such as [beam](https://github.com/luminyra/beam), which names its providers as the backend registers them. When the provider reports a token as no longer valid, which beam calls `Unregistered`, the backend tells ward, which clears it from whichever session holds it:
+
+```sh
+curl -s -H "Authorization: Bearer $secret" "$base/v1/users/${user_id}/pushTargets"
+# {"pushTargets":[{"sessionId":"…","device":{…},"provider":"apns","token":"00fc13ad…","environment":"production","updateTime":"…"}]}
+curl -s -H "Authorization: Bearer $secret" -H 'Content-Type: application/json' \
+  "$base/v1/users:unregisterPushToken" -d '{"provider":"apns","token":"00fc13ad…"}'
+```
+
+Only open sessions are listed, oldest first. Send an APNs token to the environment it names: a token sent to the other one comes back `Unregistered`.
+
 ## Signed-in users
 
 A user manages their own account with their access token, sent to the `/v1/me` methods as `Authorization: Bearer <access token>`. A browser adds it to the headers it already sends:
@@ -145,11 +197,11 @@ Unlike your API, which verifies a token on its own, ward also checks that the to
 - **Change password** takes the current one. It ends every other session, voids emailed links and mails a notice.
 - **Change email** takes the password and mails a link to the new address and a notice to the current one. Nothing changes until your page posts the link's token to `POST /v1/users:confirmEmailChange`. A new request cancels the link of an earlier one. Asking for an address that already has an account is answered the same way, and its owner is told instead.
 - **Delete account** takes the password and removes the user and their sessions for good.
-- **Sessions** are listed with when they started, were last used and expire, the address and User-Agent they were last used from, and which one is asking. Revoking one, or all, stops their refresh tokens at once; access tokens already issued stay valid at your API until they expire.
+- **Sessions** are listed with when they started, were last used and expire, the address and User-Agent they were last used from, the device they run on, the provider of their push token, and which one is asking. Revoking one, or all, stops their refresh tokens at once; access tokens already issued stay valid at your API until they expire, unless it [hears of the end](#hearing-of-changes).
 
 A wrong password on any of these counts against the same per-account limit as a failed sign-in.
 
-**Security events.** `GET /v1/me/events` lists what happened to the account, newest first, with the time, address and User-Agent: `registered`, `email_verified`, `signed_in`, `sign_in_failed`, `signed_out`, `token_reused`, `password_rejected`, `password_changed`, `password_reset`, `email_change_requested`, `email_changed`, `session_revoked`, `sessions_revoked`, `created`, `disabled` and `enabled`. The last three are the operator's doing and carry no address or User-Agent. The operator reads the same list at `GET /v1/apps/{app_id}/users/{user_id}/events`. Events are kept for `events.retention`, 90 days by default, and go with the account.
+**Security events.** `GET /v1/me/events` lists what happened to the account, newest first, with the time, address and User-Agent: `registered`, `email_verified`, `signed_in`, `sign_in_failed`, `sign_in_rejected`, `signed_out`, `token_reused`, `password_rejected`, `password_changed`, `password_reset`, `email_change_requested`, `email_changed`, `session_revoked`, `sessions_revoked`, `created`, `disabled` and `enabled`. The last three are the operator's doing and carry no address or User-Agent. The operator reads the same list at `GET /v1/apps/{app_id}/users/{user_id}/events`. Events are kept for `events.retention`, 90 days by default, and go with the account.
 
 The address and User-Agent are what was reported, and are not proof of anything. For a backend that calls with its secret key they come from `X-Ward-Client-IP` and `X-Ward-Client-User-Agent`; send both. A backend that calls `/v1/me` with a user's access token is recorded as itself: ward ignores those headers there.
 
@@ -195,12 +247,13 @@ userID := claims.Subject // key your app's own tables by it
 | `exp`, `iat`, `jti` | Expiry, issue time and token ID |
 | `sid` | The session ID |
 | `email`, `email_verified` | The user's address, and whether it was confirmed |
+| `device_id`, `platform` | The session's device, as its client told at sign-in; absent when it told nothing |
 
-The token header has `typ: at+jwt`. ward lets users sign in before they verify their address; check `email_verified` where it matters.
+The token header has `typ: at+jwt`. ward lets users sign in before they verify their address; check `email_verified` where it matters. `sid` is the claim OpenID Connect registers for a session; `device_id` and `platform` are ward's own. A service that holds connections open, such as a gateway of long-lived connections, keys each connection by `sid` and closes it when a `session.ended` webhook names that session, rather than wait for the token to expire.
 
 ## Hearing of changes
 
-Give an app a webhook and ward posts to it whenever one of its users is created, changed or deleted:
+Give an app a webhook and ward posts to it whenever one of its users is created, changed or deleted, or one of their sessions ends:
 
 ```sh
 curl -s "${admin[@]}" -d '{"url":"https://api.example.com/hooks/ward"}' "$base/v1/apps/${app}:setWebhook"
@@ -220,7 +273,35 @@ The URL is `https`, or `http` to a host that only a private network reaches: loo
 }
 ```
 
-`type` is `user.created`, `user.updated` or `user.deleted`, and `user` is the user as they are after it, or were before being deleted, so store what you are given. `user.updated` means something in `user` changed; a new password or sign-in is not one. Deleting an app sends nothing for its users.
+`type` is `user.created`, `user.updated` or `user.deleted`, and `user` is the user as they are after it, or were before being deleted, so store what you are given. `user.updated` means something in `user` changed; a new password or sign-in is not one. Deleting an app sends nothing for its users or their sessions. More types may be added: answer 2xx to any you do not know.
+
+`session.ended` tells that a session can no longer be used, so that a service holding its connections closes them, and a backend stops pushing to its device:
+
+```json
+{
+  "type": "session.ended",
+  "timestamp": "2026-03-01T09:30:00Z",
+  "data": {
+    "appId": "…", "userId": "…", "sessionId": "…", "reason": "replaced", "endTime": "2026-03-01T09:30:00Z",
+    "device": {"deviceId": "6f1c2a9e-…", "platform": "ios", "name": "Ada's iPhone", "model": "iPhone16,2", "appVersion": "1.4.0"}
+  }
+}
+```
+
+`sessionId` is the `sid` of the session's access tokens, and the `device` fields are empty for a client that told nothing. `reason` says why it ended:
+
+| Reason | The session ended because |
+|---|---|
+| `logout` | Its refresh token signed out. |
+| `revoked` | The user ended it, or all their sessions, from a signed-in client. |
+| `replaced` | The device signed in again, or another device of the platform did under a `replace` rule. |
+| `session_limit` | A newer sign-in took the user over `maxSessions`. |
+| `password_changed`, `password_reset` | The user changed their password elsewhere, or reset it. |
+| `user_disabled`, `user_deleted` | The operator disabled the user, or the account was deleted, after which `user.deleted` follows. |
+| `token_reused` | A replaced refresh token came back, so it leaked. |
+| `expired` | It was not refreshed in time, or reached `tokens.session_ttl`. ward finds these hourly, so the webhook may come up to an hour after `endTime`. |
+
+The other ends are told within a second or so of the change, with the retries below should the receiver fail. One webhook URL serves each app: a gateway that needs these events either takes the webhook itself and passes the rest on, or hears of them from the app's backend.
 
 Requests are signed as [Standard Webhooks](https://www.standardwebhooks.com) describes, so its libraries verify them. In Go:
 
@@ -312,7 +393,9 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/users:resetPassword` | Browser, backend | Set a new password with the token from the link, ending every session. |
 | `POST /v1/users:confirmEmailChange` | Browser, backend | Move an account to its new address with the token from the link. |
 | `GET /v1/users/{user_id}` | Backend | Read one of the app's users. |
-| `POST /v1/sessions:login` | Browser, backend | Sign in with an email address and a password. |
+| `GET /v1/users/{user_id}/pushTargets` | Backend | List the push tokens of a user's open sessions. |
+| `POST /v1/users:unregisterPushToken` | Backend | Clear a token its provider no longer accepts. |
+| `POST /v1/sessions:login` | Browser, backend | Sign in with an email address and a password, optionally on a described device. |
 | `POST /v1/sessions:refresh` | Browser, backend | Exchange a refresh token for new tokens. |
 | `POST /v1/sessions:logout` | Browser, backend | End the session of a refresh token. |
 | `GET /v1/me` | Signed-in user | Read their profile. |
@@ -322,6 +405,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/me:delete` | Signed-in user | Delete their account. |
 | `GET /v1/me/sessions` | Signed-in user | List their open sessions. |
 | `POST /v1/me/sessions/{session_id}:revoke`, `POST /v1/me/sessions:revokeAll` | Signed-in user | End one session, or all of them. |
+| `POST /v1/me:setPushToken` | Signed-in user | Set or clear the push token of the calling session. |
 | `GET /v1/me/events` | Signed-in user | List the account's security events. |
 | `POST /v1/apps`, `GET /v1/apps`, `GET /v1/apps/{app_id}` | Operator | Create, list and read apps. |
 | `POST /v1/apps/{app_id}:rename`, `POST /v1/apps/{app_id}:delete` | Operator | Rename an app, or delete it with everything it has. |
@@ -331,7 +415,8 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `GET /v1/apps/{app_id}/users/{user_id}/events` | Operator | List a user's security events. |
 | `POST /v1/apps/{app_id}:setAllowedOrigins` | Operator | Set the browser origins of an app. |
 | `POST /v1/apps/{app_id}:setEmailLinks` | Operator | Set the pages that emails link to. |
-| `POST /v1/apps/{app_id}:setWebhook` | Operator | Set where changes to the app's users are posted. |
+| `POST /v1/apps/{app_id}:setWebhook` | Operator | Set where changes to the app's users and ended sessions are posted. |
+| `POST /v1/apps/{app_id}:setLoginPolicy` | Operator | Set what a sign-in on another device does to the user's other sessions. |
 | `GET /v1/apps/{app_id}/mailTemplates` | Operator | List the app's emails as it sends them. |
 | `POST /v1/apps/{app_id}/mailTemplates/{name}:set`, `:reset` | Operator | Replace an email's wording, or return to ward's. |
 | `POST /v1/apps/{app_id}/secretKeys`, `GET` the same path | Operator | Issue and list secret keys. |
@@ -355,6 +440,7 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 403 | `ORIGIN_NOT_ALLOWED`, `CREDENTIAL_NOT_ALLOWED`, or none | A browser's origin is not one of the app's, it sent a credential that is not a user's access token, or the caller may not use the method. |
 | 404 | `APP_NOT_FOUND`, `SECRET_KEY_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND`, `MAIL_TEMPLATE_NOT_FOUND` | The request names something that does not exist, or is not the caller's. |
 | 409 | `EMAIL_TAKEN` | The operator created a user whose address has an account. |
+| 409 | `ALREADY_SIGNED_IN` | The app's login policy refuses a second device of the platform. |
 | 429 | `RATE_LIMITED` | Too many requests. Try again later. |
 
 ward limits each client address to 60 requests a minute after a burst of 30, or each user instead for calls to `/v1/me`; sign-in attempts to 10 an hour per account, and mail to 5 an hour per address after a burst of 3. The limits per account are counted in the database, so they hold however many instances run; each instance counts client addresses on its own.
@@ -425,7 +511,7 @@ The file holds ward's secrets too, so make it readable by ward's user alone. war
 sudo chown 65532 ward.local.yaml && chmod 400 ward.local.yaml
 ```
 
-Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' site, and list the proxy in `http.trusted_proxies`. ward applies its database migrations at startup and deletes expired sessions, link tokens, rate limit counts and old security events every hour. Every call gets a deadline of 10 seconds unless the caller asks for less.
+Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' site, and list the proxy in `http.trusted_proxies`. ward applies its database migrations at startup, and every hour ends the sessions that expired, telling of each, and deletes expired sessions, link tokens, rate limit counts and old security events. Every call gets a deadline of 10 seconds unless the caller asks for less.
 
 **Logs, traces and metrics.** ward logs JSON to standard output: one record when it starts, with its configuration and the secrets masked; one per HTTP request, except health checks; one per webhook delivered, with its ID, and a warning per attempt refused; one per RPC call, named `rpc call`, with its method, status code and duration, logged at `debug` when it succeeds, `info` when the caller made a mistake, `warn` when it ran out of time and `error` for a fault in ward; and one per email delivered, with its outbox ID and subject but not its recipient. Every record logged during a request carries its `trace_id` and `span_id`, and the calling app's `app.id`, so one search finds everything a request did; an email's or webhook's record carries the trace of the request that caused it. A request's record logs the client's address as found through `http.trusted_proxies`, and durations are written as text, such as `1.5ms`. A 4xx response, such as a wrong password, logs at `info`, since it is the service working; only 5xx responses log at `error`. Values under keys such as `password`, `token` and `secret` are masked even if they reach a log call by mistake. Set `telemetry.otlp_endpoint` to send traces and metrics to an OpenTelemetry collector. A request's trace covers the HTTP request, the RPC it becomes, each SQL statement, and the email or webhook it causes, including its delivery after the request.
 

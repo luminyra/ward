@@ -25,6 +25,7 @@ const (
 	AppService_SetAllowedOrigins_FullMethodName = "/ward.app.v1.AppService/SetAllowedOrigins"
 	AppService_SetEmailLinks_FullMethodName     = "/ward.app.v1.AppService/SetEmailLinks"
 	AppService_SetWebhook_FullMethodName        = "/ward.app.v1.AppService/SetWebhook"
+	AppService_SetLoginPolicy_FullMethodName    = "/ward.app.v1.AppService/SetLoginPolicy"
 	AppService_RenameApp_FullMethodName         = "/ward.app.v1.AppService/RenameApp"
 	AppService_DeleteApp_FullMethodName         = "/ward.app.v1.AppService/DeleteApp"
 	AppService_ListMailTemplates_FullMethodName = "/ward.app.v1.AppService/ListMailTemplates"
@@ -54,17 +55,31 @@ type AppServiceClient interface {
 	// appends a token query parameter to each URL. Until a URL is set, ward
 	// sends no email that needs it.
 	SetEmailLinks(ctx context.Context, in *SetEmailLinksRequest, opts ...grpc.CallOption) (*App, error)
-	// SetWebhook sets where ward posts changes to the app's users, as
-	// https://www.standardwebhooks.com describes, and returns a new secret
-	// that signs them. An empty URL removes the webhook.
+	// SetWebhook sets where ward posts changes to the app's users and ended
+	// sessions, as https://www.standardwebhooks.com describes, and returns a
+	// new secret that signs them. An empty URL removes the webhook.
 	//
-	// The body is JSON: type, one of user.created, user.updated and
-	// user.deleted; timestamp; and data with appId and user, which holds
-	// userId, email, emailVerified, displayName and disabled as they are
-	// after the change. Any 2xx answer accepts it. Anything else is tried
-	// again with growing delays for about three days. A webhook may arrive
-	// more than once, with the same webhook-id.
+	// The body is JSON: type, one of user.created, user.updated,
+	// user.deleted and session.ended; timestamp; and data. For the user.
+	// types, data has appId and user, which holds userId, email,
+	// emailVerified, displayName and disabled as they are after the change.
+	// For session.ended, data has appId, userId, sessionId, reason, endTime
+	// and device, which holds deviceId, platform, name, model and appVersion.
+	// More types may be added; accept those you do not know. Any 2xx answer
+	// accepts it. Anything else is tried again with growing delays for about
+	// three days. A webhook may arrive more than once, with the same
+	// webhook-id.
 	SetWebhook(ctx context.Context, in *SetWebhookRequest, opts ...grpc.CallOption) (*SetWebhookResponse, error)
+	// SetLoginPolicy replaces what a sign-in does to the user's other open
+	// sessions. Whatever the policy, a sign-in ends the open sessions of the
+	// same device_id. Then the rule of the platform the client names applies
+	// to the user's other sessions on that platform: allow keeps them,
+	// replace ends them, and reject refuses the sign-in with
+	// ALREADY_SIGNED_IN. Last, when the sessions left and the new one exceed
+	// max_sessions, the least recently used end. Sessions and sign-ins that
+	// name no platform have no platform rule. Ended sessions are told of with
+	// session.ended webhooks.
+	SetLoginPolicy(ctx context.Context, in *SetLoginPolicyRequest, opts ...grpc.CallOption) (*App, error)
 	// RenameApp changes the name that emails show.
 	RenameApp(ctx context.Context, in *RenameAppRequest, opts ...grpc.CallOption) (*App, error)
 	// DeleteApp removes the app with its users, sessions and keys for good.
@@ -150,6 +165,16 @@ func (c *appServiceClient) SetWebhook(ctx context.Context, in *SetWebhookRequest
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SetWebhookResponse)
 	err := c.cc.Invoke(ctx, AppService_SetWebhook_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *appServiceClient) SetLoginPolicy(ctx context.Context, in *SetLoginPolicyRequest, opts ...grpc.CallOption) (*App, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(App)
+	err := c.cc.Invoke(ctx, AppService_SetLoginPolicy_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -255,17 +280,31 @@ type AppServiceServer interface {
 	// appends a token query parameter to each URL. Until a URL is set, ward
 	// sends no email that needs it.
 	SetEmailLinks(context.Context, *SetEmailLinksRequest) (*App, error)
-	// SetWebhook sets where ward posts changes to the app's users, as
-	// https://www.standardwebhooks.com describes, and returns a new secret
-	// that signs them. An empty URL removes the webhook.
+	// SetWebhook sets where ward posts changes to the app's users and ended
+	// sessions, as https://www.standardwebhooks.com describes, and returns a
+	// new secret that signs them. An empty URL removes the webhook.
 	//
-	// The body is JSON: type, one of user.created, user.updated and
-	// user.deleted; timestamp; and data with appId and user, which holds
-	// userId, email, emailVerified, displayName and disabled as they are
-	// after the change. Any 2xx answer accepts it. Anything else is tried
-	// again with growing delays for about three days. A webhook may arrive
-	// more than once, with the same webhook-id.
+	// The body is JSON: type, one of user.created, user.updated,
+	// user.deleted and session.ended; timestamp; and data. For the user.
+	// types, data has appId and user, which holds userId, email,
+	// emailVerified, displayName and disabled as they are after the change.
+	// For session.ended, data has appId, userId, sessionId, reason, endTime
+	// and device, which holds deviceId, platform, name, model and appVersion.
+	// More types may be added; accept those you do not know. Any 2xx answer
+	// accepts it. Anything else is tried again with growing delays for about
+	// three days. A webhook may arrive more than once, with the same
+	// webhook-id.
 	SetWebhook(context.Context, *SetWebhookRequest) (*SetWebhookResponse, error)
+	// SetLoginPolicy replaces what a sign-in does to the user's other open
+	// sessions. Whatever the policy, a sign-in ends the open sessions of the
+	// same device_id. Then the rule of the platform the client names applies
+	// to the user's other sessions on that platform: allow keeps them,
+	// replace ends them, and reject refuses the sign-in with
+	// ALREADY_SIGNED_IN. Last, when the sessions left and the new one exceed
+	// max_sessions, the least recently used end. Sessions and sign-ins that
+	// name no platform have no platform rule. Ended sessions are told of with
+	// session.ended webhooks.
+	SetLoginPolicy(context.Context, *SetLoginPolicyRequest) (*App, error)
 	// RenameApp changes the name that emails show.
 	RenameApp(context.Context, *RenameAppRequest) (*App, error)
 	// DeleteApp removes the app with its users, sessions and keys for good.
@@ -314,6 +353,9 @@ func (UnimplementedAppServiceServer) SetEmailLinks(context.Context, *SetEmailLin
 }
 func (UnimplementedAppServiceServer) SetWebhook(context.Context, *SetWebhookRequest) (*SetWebhookResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetWebhook not implemented")
+}
+func (UnimplementedAppServiceServer) SetLoginPolicy(context.Context, *SetLoginPolicyRequest) (*App, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetLoginPolicy not implemented")
 }
 func (UnimplementedAppServiceServer) RenameApp(context.Context, *RenameAppRequest) (*App, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RenameApp not implemented")
@@ -464,6 +506,24 @@ func _AppService_SetWebhook_Handler(srv interface{}, ctx context.Context, dec fu
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AppServiceServer).SetWebhook(ctx, req.(*SetWebhookRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AppService_SetLoginPolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetLoginPolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AppServiceServer).SetLoginPolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AppService_SetLoginPolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AppServiceServer).SetLoginPolicy(ctx, req.(*SetLoginPolicyRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -642,6 +702,10 @@ var AppService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetWebhook",
 			Handler:    _AppService_SetWebhook_Handler,
+		},
+		{
+			MethodName: "SetLoginPolicy",
+			Handler:    _AppService_SetLoginPolicy_Handler,
 		},
 		{
 			MethodName: "RenameApp",

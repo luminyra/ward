@@ -34,8 +34,10 @@ type world struct {
 	ended  []uuid.UUID
 	// open holds the sessions that signedIn started.
 	open map[uuid.UUID]*session.Session
-	// kept is the session the last end spared.
+	// kept is the session the last end spared, and reason why it ended the
+	// others.
 	kept   uuid.UUID
+	reason session.EndReason
 	hashes int
 	// inTx is true while a transaction runs, and hashedInTx records a hash
 	// made during one.
@@ -305,13 +307,13 @@ func (h hasher) Supported(encoded string) bool { return strings.HasPrefix(encode
 
 type sessions struct{ *world }
 
-func (s sessions) EndAllOfUser(_ context.Context, userID, keep uuid.UUID, _ time.Time) error {
+func (s sessions) EndAllOfUser(_ context.Context, userID, keep uuid.UUID, _ time.Time, reason session.EndReason) ([]*session.Session, error) {
 	if err := s.fail["sessions"]; err != nil {
-		return err
+		return nil, err
 	}
 	s.ended = append(s.ended, userID)
-	s.kept = keep
-	return nil
+	s.kept, s.reason = keep, reason
+	return nil, nil
 }
 
 func (s sessions) Get(_ context.Context, id uuid.UUID) (*session.Session, error) {

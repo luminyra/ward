@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/veto"
+	"github.com/luminyra/ward/internal/domain/session"
 )
 
 func TestParseID(t *testing.T) {
@@ -144,5 +145,30 @@ func TestSetEmailLinks(t *testing.T) {
 	}
 	if err := a.SetEmailLinks("", "", ""); err != nil || a.EmailLinks() != (EmailLinks{}) {
 		t.Fatal("links could not be cleared")
+	}
+}
+
+func TestSetLoginPolicy(t *testing.T) {
+	a, err := New(uuid.NewV7(), "Shop", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := a.LoginPolicy(); len(p.Rules) != 0 || p.MaxSessions != 0 {
+		t.Fatalf("a new app has the policy %+v", p)
+	}
+	rules := []session.PlatformRule{{Platform: session.Web, Conflict: session.Allow}, {Platform: session.Android, Conflict: session.Replace}}
+	if err := a.SetLoginPolicy(session.LoginPolicy{Rules: rules, MaxSessions: 3}); err != nil {
+		t.Fatal(err)
+	}
+	got := a.LoginPolicy()
+	if got.MaxSessions != 3 || !slices.Equal(got.Rules, []session.PlatformRule{rules[1], rules[0]}) {
+		t.Fatalf("got %+v", got)
+	}
+	got.Rules[0].Conflict = session.Reject
+	if a.LoginPolicy().Rules[0].Conflict != session.Replace {
+		t.Fatal("the policy read could change the app's")
+	}
+	if err := a.SetLoginPolicy(session.LoginPolicy{MaxSessions: -1}); err == nil || a.LoginPolicy().MaxSessions != 3 {
+		t.Fatalf("an invalid policy: %v", err)
 	}
 }

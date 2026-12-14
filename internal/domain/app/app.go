@@ -7,6 +7,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/veto"
+	"github.com/luminyra/ward/internal/domain/session"
 )
 
 // App is the aggregate root.
@@ -16,6 +17,7 @@ type App struct {
 	allowedOrigins []Origin
 	emailLinks     EmailLinks
 	webhook        Webhook
+	loginPolicy    session.LoginPolicy
 	createdAt      time.Time
 }
 
@@ -91,9 +93,25 @@ func (a *App) SetEmailLinks(verifyEmail, resetPassword, changeEmail string) erro
 	return nil
 }
 
+// SetLoginPolicy replaces what a sign-in does to the user's other sessions;
+// see session.LoginPolicy.Admit. Repositories restore a stored policy with
+// it too.
+func (a *App) SetLoginPolicy(p session.LoginPolicy) error {
+	if err := p.Validate(); err != nil {
+		return err
+	}
+	a.loginPolicy = p.Normalized()
+	return nil
+}
+
 func (a *App) ID() uuid.UUID            { return a.id }
 func (a *App) Name() string             { return a.name }
 func (a *App) AllowedOrigins() []Origin { return slices.Clone(a.allowedOrigins) }
 func (a *App) EmailLinks() EmailLinks   { return a.emailLinks }
 func (a *App) Webhook() Webhook         { return a.webhook }
-func (a *App) CreatedAt() time.Time     { return a.createdAt }
+func (a *App) LoginPolicy() session.LoginPolicy {
+	p := a.loginPolicy
+	p.Rules = slices.Clone(p.Rules)
+	return p
+}
+func (a *App) CreatedAt() time.Time { return a.createdAt }

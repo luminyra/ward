@@ -8,6 +8,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/ward/internal/domain/activity"
+	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
@@ -16,6 +17,7 @@ import (
 // Service signs end users in and out. All exported fields are required.
 type Service struct {
 	Users    user.Repository
+	Apps     Apps
 	Sessions session.Repository
 	Hasher   PasswordHasher
 	Issuer   AccessTokenIssuer
@@ -39,6 +41,12 @@ type PasswordHasher interface {
 	// Verify reports whether password matches, and whether the encoding
 	// uses outdated parameters and should be replaced.
 	Verify(ctx context.Context, password, encoded string) (matched, rehash bool, err error)
+}
+
+// Apps finds the app whose login policy a sign-in follows.
+type Apps interface {
+	// Get fails with app.ErrNotFound for an unknown app.
+	Get(ctx context.Context, id uuid.UUID) (*app.App, error)
 }
 
 // Throttle refuses a call when its account has had too many.

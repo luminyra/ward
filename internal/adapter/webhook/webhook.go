@@ -1,6 +1,7 @@
-// Package webhook tells apps' backends of changes to their users. A change
-// is staged in a queue in the transaction that makes it, and a dispatcher
-// posts it, signed as https://www.standardwebhooks.com describes.
+// Package webhook tells apps' backends of changes to their users and of
+// ended sessions. A change is staged in a queue in the transaction that
+// makes it, and a dispatcher posts it, signed as
+// https://www.standardwebhooks.com describes.
 package webhook
 
 import (

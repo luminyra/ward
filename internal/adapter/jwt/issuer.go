@@ -12,7 +12,8 @@ import (
 
 // Issuer implements sessions.AccessTokenIssuer with RFC 9068 access tokens:
 // typ at+jwt, the app ID as audience and the user ID as subject, plus sid,
-// email and email_verified claims.
+// email and email_verified claims, and the device_id and platform of the
+// session's device when its client told them.
 type Issuer struct {
 	signer *seal.Signer
 	ttl    time.Duration
@@ -33,14 +34,21 @@ func (i *Issuer) Issue(ctx context.Context, t sessions.AccessToken) (string, tim
 	// Sign reads the clock again, so the reported expiry may come up to a
 	// second before exp: clients refresh slightly early, never late.
 	expiresAt := i.clock.Now().Truncate(time.Second).Add(i.ttl)
+	extra := map[string]any{
+		"sid":            t.SessionID.String(),
+		"email":          t.Email,
+		"email_verified": t.EmailVerified,
+	}
+	if t.DeviceID != "" {
+		extra["device_id"] = t.DeviceID
+	}
+	if t.Platform != "" {
+		extra["platform"] = string(t.Platform)
+	}
 	signed, err := i.signer.Sign(ctx, seal.Token{
 		Subject:  t.UserID.String(),
 		Audience: []string{t.AppID.String()},
-		Extra: map[string]any{
-			"sid":            t.SessionID.String(),
-			"email":          t.Email,
-			"email_verified": t.EmailVerified,
-		},
+		Extra:    extra,
 	})
 	if err != nil {
 		return "", time.Time{}, err

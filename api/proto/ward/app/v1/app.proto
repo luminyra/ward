@@ -52,19 +52,40 @@ service AppService {
     option (trans.v1.access) = {scopes: ["ward.admin"]};
   }
 
-  // SetWebhook sets where ward posts changes to the app's users, as
-  // https://www.standardwebhooks.com describes, and returns a new secret
-  // that signs them. An empty URL removes the webhook.
+  // SetWebhook sets where ward posts changes to the app's users and ended
+  // sessions, as https://www.standardwebhooks.com describes, and returns a
+  // new secret that signs them. An empty URL removes the webhook.
   //
-  // The body is JSON: type, one of user.created, user.updated and
-  // user.deleted; timestamp; and data with appId and user, which holds
-  // userId, email, emailVerified, displayName and disabled as they are
-  // after the change. Any 2xx answer accepts it. Anything else is tried
-  // again with growing delays for about three days. A webhook may arrive
-  // more than once, with the same webhook-id.
+  // The body is JSON: type, one of user.created, user.updated,
+  // user.deleted and session.ended; timestamp; and data. For the user.
+  // types, data has appId and user, which holds userId, email,
+  // emailVerified, displayName and disabled as they are after the change.
+  // For session.ended, data has appId, userId, sessionId, reason, endTime
+  // and device, which holds deviceId, platform, name, model and appVersion.
+  // More types may be added; accept those you do not know. Any 2xx answer
+  // accepts it. Anything else is tried again with growing delays for about
+  // three days. A webhook may arrive more than once, with the same
+  // webhook-id.
   rpc SetWebhook(SetWebhookRequest) returns (SetWebhookResponse) {
     option (google.api.http) = {
       post: "/v1/apps/{app_id}:setWebhook"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // SetLoginPolicy replaces what a sign-in does to the user's other open
+  // sessions. Whatever the policy, a sign-in ends the open sessions of the
+  // same device_id. Then the rule of the platform the client names applies
+  // to the user's other sessions on that platform: allow keeps them,
+  // replace ends them, and reject refuses the sign-in with
+  // ALREADY_SIGNED_IN. Last, when the sessions left and the new one exceed
+  // max_sessions, the least recently used end. Sessions and sign-ins that
+  // name no platform have no platform rule. Ended sessions are told of with
+  // session.ended webhooks.
+  rpc SetLoginPolicy(SetLoginPolicyRequest) returns (App) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}:setLoginPolicy"
       body: "*"
     };
     option (trans.v1.access) = {scopes: ["ward.admin"]};
@@ -161,6 +182,25 @@ message App {
   string change_email_url = 7;
   // Where ward posts changes to the app's users. Empty when unset.
   string webhook_url = 8;
+  LoginPolicy login_policy = 9;
+}
+
+// LoginPolicy is what a sign-in does to the user's other open sessions; see
+// AppService.SetLoginPolicy.
+message LoginPolicy {
+  // The rule of each platform that has one, at most one per platform.
+  // Platforms without one allow.
+  repeated PlatformRule platform_rules = 1;
+  // At most how many sessions a user may have open, up to 1000, or zero for
+  // no limit.
+  int32 max_sessions = 2;
+}
+
+message PlatformRule {
+  // ios, android, macos, windows, web or other.
+  string platform = 1;
+  // allow, replace or reject.
+  string conflict = 2;
 }
 
 message SecretKey {
@@ -211,6 +251,14 @@ message SetWebhookResponse {
   // The key that signs webhooks, such as whsec_.... It is shown only here;
   // setting the webhook again replaces it.
   string secret = 2;
+}
+
+message SetLoginPolicyRequest {
+  string app_id = 1;
+  // Replaces every rule: platforms left out allow.
+  repeated PlatformRule platform_rules = 2;
+  // Zero for no limit.
+  int32 max_sessions = 3;
 }
 
 message RenameAppRequest {

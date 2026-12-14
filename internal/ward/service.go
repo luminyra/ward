@@ -106,7 +106,7 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	})
 	account, signIns, operator := c.Need[*accounts.Service](), c.Need[*sessions.Service](), c.Need[*accounts.Operator]()
 	return server, rpc.RegisterServices(server.Gateway(), rpc.Servers{
-		User:      rpc.NewUserServer(account, operator),
+		User:      rpc.NewUserServer(account, operator, signIns),
 		Account:   rpc.NewAccountServer(account, signIns),
 		Session:   rpc.NewSessionServer(signIns),
 		App:       rpc.NewAppServer(c.Need[*apps.Manager]()),
@@ -177,16 +177,25 @@ func newWebhookDispatcher(c *ioc.Container) *webhook.Dispatcher {
 	return webhook.NewDispatcher(c.Need[*webhook.Queue](), sender, logger, webhook.DispatcherConfig{})
 }
 
-// newHousekeeping deletes expired sessions, one-time tokens and rate limit
+// expiredBatch is how many expired sessions housekeeping ends in one
+// transaction.
+const expiredBatch = 500
+
+// newHousekeeping ends the sessions whose refresh token expired, telling
+// apps of each, and deletes expired sessions, one-time tokens and rate limit
 // counts, and security events past their retention, hourly.
 func newHousekeeping(c *ioc.Container) *tick.Scheduler {
 	sessions, tokens := c.Need[*persistence.SessionRepository](), c.Need[*persistence.LinkTokenRepository]()
+	ending := c.Need[*webhook.Sessions]()
 	clk, db := c.Need[clock.Clock](), c.Need[*cask.DB]()
 	events, retention := c.Need[*persistence.EventRepository](), c.Need[Config]().Events.Retention
 	s := &tick.Scheduler{Logger: c.Need[*slog.Logger]()}
 	s.Add(tick.Job{
 		Name: "delete-expired", Schedule: tick.Every(time.Hour), Timeout: time.Minute,
 		Run: func(ctx context.Context) error {
+			if err := endExpired(ctx, ending, clk.Now()); err != nil {
+				return err
+			}
 			_, sessionErr := sessions.DeleteExpired(ctx, clk.Now())
 			_, tokenErr := tokens.DeleteExpired(ctx, clk.Now())
 			_, limitErr := persistence.DeleteExpiredRateLimits(ctx, db)
@@ -195,4 +204,15 @@ func newHousekeeping(c *ioc.Container) *tick.Scheduler {
 		},
 	})
 	return s
+}
+
+// endExpired ends every session whose refresh token expired before now, a
+// batch at a time.
+func endExpired(ctx context.Context, sessions *webhook.Sessions, now time.Time) error {
+	for {
+		ended, err := sessions.EndExpired(ctx, now, expiredBatch)
+		if err != nil || len(ended) < expiredBatch {
+			return err
+		}
+	}
 }

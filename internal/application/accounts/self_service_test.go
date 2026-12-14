@@ -109,8 +109,8 @@ func TestChangePassword(t *testing.T) {
 	if w.users[ada.ID()].PasswordHash() != "hashed:correct horse battery" || w.hashedInTx {
 		t.Fatal("the password was not replaced, or was hashed holding the lock")
 	}
-	if !slices.Equal(w.ended, []uuid.UUID{ada.ID()}) || w.kept != who.SessionID || len(w.tokens) != 0 {
-		t.Fatalf("other sessions and links: ended %v keeping %v, %d links", w.ended, w.kept, len(w.tokens))
+	if !slices.Equal(w.ended, []uuid.UUID{ada.ID()}) || w.kept != who.SessionID || w.reason != session.PasswordChanged || len(w.tokens) != 0 {
+		t.Fatalf("other sessions and links: ended %v keeping %v for %q, %d links", w.ended, w.kept, w.reason, len(w.tokens))
 	}
 	if !slices.Equal(w.sent(), []string{"password_changed ada@example.test"}) || !slices.Equal(w.guessed, []string{"ada@example.test"}) {
 		t.Fatalf("mail %v, guesses %v", w.sent(), w.guessed)
@@ -291,6 +291,9 @@ func TestDelete(t *testing.T) {
 	if len(w.users) != 0 || len(w.tokens) != 0 || !slices.Equal(w.sent(), []string{"account_deleted ada@example.test"}) {
 		t.Fatalf("%d users, mail %v", len(w.users), w.sent())
 	}
+	if len(w.ended) != 1 || w.kept != (uuid.UUID{}) || w.reason != session.UserDeleted {
+		t.Fatalf("deleting ended %v keeping %v for %q", w.ended, w.kept, w.reason)
+	}
 
 	w = newWorld(t)
 	_, who = w.signedIn()
@@ -300,7 +303,7 @@ func TestDelete(t *testing.T) {
 	if err := w.service().Delete(t.Context(), who, "no"); !errors.Is(err, user.ErrWrongPassword) {
 		t.Fatalf("got %v", err)
 	}
-	for _, fails := range []string{"guesses", "apps.get", "mail"} {
+	for _, fails := range []string{"guesses", "apps.get", "mail", "sessions"} {
 		w.fail = map[string]error{fails: errors.New("broken")}
 		if err := w.service().Delete(t.Context(), who, "old password"); err == nil || len(w.users) != 1 {
 			t.Errorf("%s: %v, %d users", fails, err, len(w.users))
@@ -377,7 +380,7 @@ func TestOperator(t *testing.T) {
 	if err != nil || off.CanSignIn() || w.users[ada.ID()].CanSignIn() {
 		t.Fatalf("disable: %v", err)
 	}
-	if !slices.Equal(w.ended, []uuid.UUID{ada.ID()}) || w.kept != (uuid.UUID{}) || len(w.tokens) != 0 {
+	if !slices.Equal(w.ended, []uuid.UUID{ada.ID()}) || w.kept != (uuid.UUID{}) || w.reason != session.UserDisabled || len(w.tokens) != 0 {
 		t.Fatal("disabling left sessions or links")
 	}
 	if on, err := o.Enable(ctx, appID, ada.ID()); err != nil || !on.CanSignIn() {
@@ -409,8 +412,12 @@ func TestOperator(t *testing.T) {
 		t.Fatal("a list failure was hidden")
 	}
 
+	w.ended = nil
 	if err := o.Delete(ctx, appID, ada.ID()); err != nil || w.users[ada.ID()] != nil {
 		t.Fatalf("delete: %v", err)
+	}
+	if !slices.Equal(w.ended, []uuid.UUID{ada.ID()}) || w.reason != session.UserDeleted {
+		t.Fatalf("deleting ended %v for %q", w.ended, w.reason)
 	}
 }
 
@@ -458,7 +465,7 @@ func TestChangesLoseToADisableOrASignOutMadeMeanwhile(t *testing.T) {
 			c.Disable()
 			w.users[who.UserID] = &c
 		},
-		"signed out":    func(w *world, who session.Identity) { w.open[who.SessionID].End(now) },
+		"signed out":    func(w *world, who session.Identity) { w.open[who.SessionID].End(now, session.Logout) },
 		"session swept": func(w *world, who session.Identity) { delete(w.open, who.SessionID) },
 	}
 	for change, run := range changes {

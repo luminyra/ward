@@ -8,6 +8,7 @@ import (
 
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/application/accounts"
+	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 )
 
@@ -40,8 +41,8 @@ func TestPasswordReset(t *testing.T) {
 	if w.hashedInTx {
 		t.Fatal("the password was hashed inside the transaction")
 	}
-	if !slices.Equal(w.ended, []uuid.UUID{u.ID()}) {
-		t.Fatal("the user's sessions did not end")
+	if !slices.Equal(w.ended, []uuid.UUID{u.ID()}) || w.reason != session.PasswordReset {
+		t.Fatal("the user's sessions did not end for the reset")
 	}
 	if len(w.mail) != sent+1 || w.mail[sent].Template != accounts.PasswordChangedMail || w.mail[sent].Link != "" {
 		t.Fatal("no password-changed notice was sent")

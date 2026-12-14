@@ -58,7 +58,7 @@ func (s *Service) OpenSessions(ctx context.Context, who session.Identity) ([]*se
 // session.ErrNotFound.
 func (s *Service) Revoke(ctx context.Context, who session.Identity, id uuid.UUID) error {
 	return s.Tx.Tx(ctx, func(ctx context.Context) error {
-		if err := s.Sessions.End(ctx, who.UserID, id, s.Clock.Now()); err != nil {
+		if _, err := s.Sessions.End(ctx, who.UserID, id, s.Clock.Now(), session.Revoked); err != nil {
 			return err
 		}
 		return s.record(ctx, who.UserID, activity.SessionRevoked)
@@ -68,7 +68,7 @@ func (s *Service) Revoke(ctx context.Context, who session.Identity, id uuid.UUID
 // RevokeAll signs every device of the user out.
 func (s *Service) RevokeAll(ctx context.Context, who session.Identity) error {
 	return s.Tx.Tx(ctx, func(ctx context.Context) error {
-		if err := s.Sessions.EndAllOfUser(ctx, who.UserID, uuid.UUID{}, s.Clock.Now()); err != nil {
+		if _, err := s.Sessions.EndAllOfUser(ctx, who.UserID, uuid.UUID{}, s.Clock.Now(), session.Revoked); err != nil {
 			return err
 		}
 		return s.record(ctx, who.UserID, activity.SessionsRevoked)

@@ -58,9 +58,9 @@ type Breaches interface {
 type Sessions interface {
 	// Get fails with session.ErrNotFound for an unknown session.
 	Get(ctx context.Context, id uuid.UUID) (*session.Session, error)
-	// EndAllOfUser ends every session of the user but keep, which may be
-	// zero.
-	EndAllOfUser(ctx context.Context, userID, keep uuid.UUID, now time.Time) error
+	// EndAllOfUser ends for the reason every open session of the user but
+	// keep, which may be zero, and returns them.
+	EndAllOfUser(ctx context.Context, userID, keep uuid.UUID, now time.Time, reason session.EndReason) ([]*session.Session, error)
 }
 
 // Mailer queues mail. Inside a Transactor's transaction the mail is sent

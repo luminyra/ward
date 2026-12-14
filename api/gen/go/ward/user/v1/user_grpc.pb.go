@@ -26,6 +26,8 @@ const (
 	UserService_ResetPassword_FullMethodName           = "/ward.user.v1.UserService/ResetPassword"
 	UserService_ConfirmEmailChange_FullMethodName      = "/ward.user.v1.UserService/ConfirmEmailChange"
 	UserService_GetUser_FullMethodName                 = "/ward.user.v1.UserService/GetUser"
+	UserService_ListPushTargets_FullMethodName         = "/ward.user.v1.UserService/ListPushTargets"
+	UserService_UnregisterPushToken_FullMethodName     = "/ward.user.v1.UserService/UnregisterPushToken"
 )
 
 // UserServiceClient is the client API for UserService service.
@@ -66,6 +68,14 @@ type UserServiceClient interface {
 	// GetUser lets an app's backend look one of its users up, such as to learn
 	// whether an account was deleted. It takes a secret key.
 	GetUser(ctx context.Context, in *GetUserRequest, opts ...grpc.CallOption) (*User, error)
+	// ListPushTargets returns the push tokens of the user's open sessions,
+	// oldest session first, for the app's backend to send notifications to.
+	// It takes a secret key.
+	ListPushTargets(ctx context.Context, in *ListPushTargetsRequest, opts ...grpc.CallOption) (*ListPushTargetsResponse, error)
+	// UnregisterPushToken clears a token that its provider reported as no
+	// longer valid from whichever of the app's sessions holds it. A token
+	// that no session holds is no error. It takes a secret key.
+	UnregisterPushToken(ctx context.Context, in *UnregisterPushTokenRequest, opts ...grpc.CallOption) (*UnregisterPushTokenResponse, error)
 }
 
 type userServiceClient struct {
@@ -146,6 +156,26 @@ func (c *userServiceClient) GetUser(ctx context.Context, in *GetUserRequest, opt
 	return out, nil
 }
 
+func (c *userServiceClient) ListPushTargets(ctx context.Context, in *ListPushTargetsRequest, opts ...grpc.CallOption) (*ListPushTargetsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListPushTargetsResponse)
+	err := c.cc.Invoke(ctx, UserService_ListPushTargets_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *userServiceClient) UnregisterPushToken(ctx context.Context, in *UnregisterPushTokenRequest, opts ...grpc.CallOption) (*UnregisterPushTokenResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UnregisterPushTokenResponse)
+	err := c.cc.Invoke(ctx, UserService_UnregisterPushToken_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // UserServiceServer is the server API for UserService service.
 // All implementations must embed UnimplementedUserServiceServer
 // for forward compatibility.
@@ -184,6 +214,14 @@ type UserServiceServer interface {
 	// GetUser lets an app's backend look one of its users up, such as to learn
 	// whether an account was deleted. It takes a secret key.
 	GetUser(context.Context, *GetUserRequest) (*User, error)
+	// ListPushTargets returns the push tokens of the user's open sessions,
+	// oldest session first, for the app's backend to send notifications to.
+	// It takes a secret key.
+	ListPushTargets(context.Context, *ListPushTargetsRequest) (*ListPushTargetsResponse, error)
+	// UnregisterPushToken clears a token that its provider reported as no
+	// longer valid from whichever of the app's sessions holds it. A token
+	// that no session holds is no error. It takes a secret key.
+	UnregisterPushToken(context.Context, *UnregisterPushTokenRequest) (*UnregisterPushTokenResponse, error)
 	mustEmbedUnimplementedUserServiceServer()
 }
 
@@ -214,6 +252,12 @@ func (UnimplementedUserServiceServer) ConfirmEmailChange(context.Context, *Confi
 }
 func (UnimplementedUserServiceServer) GetUser(context.Context, *GetUserRequest) (*User, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetUser not implemented")
+}
+func (UnimplementedUserServiceServer) ListPushTargets(context.Context, *ListPushTargetsRequest) (*ListPushTargetsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListPushTargets not implemented")
+}
+func (UnimplementedUserServiceServer) UnregisterPushToken(context.Context, *UnregisterPushTokenRequest) (*UnregisterPushTokenResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UnregisterPushToken not implemented")
 }
 func (UnimplementedUserServiceServer) mustEmbedUnimplementedUserServiceServer() {}
 func (UnimplementedUserServiceServer) testEmbeddedByValue()                     {}
@@ -362,6 +406,42 @@ func _UserService_GetUser_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _UserService_ListPushTargets_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListPushTargetsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserServiceServer).ListPushTargets(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserService_ListPushTargets_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserServiceServer).ListPushTargets(ctx, req.(*ListPushTargetsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _UserService_UnregisterPushToken_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UnregisterPushTokenRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserServiceServer).UnregisterPushToken(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserService_UnregisterPushToken_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserServiceServer).UnregisterPushToken(ctx, req.(*UnregisterPushTokenRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // UserService_ServiceDesc is the grpc.ServiceDesc for UserService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -396,6 +476,14 @@ var UserService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetUser",
 			Handler:    _UserService_GetUser_Handler,
+		},
+		{
+			MethodName: "ListPushTargets",
+			Handler:    _UserService_ListPushTargets_Handler,
+		},
+		{
+			MethodName: "UnregisterPushToken",
+			Handler:    _UserService_UnregisterPushToken_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

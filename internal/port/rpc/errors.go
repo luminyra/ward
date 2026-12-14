@@ -31,6 +31,7 @@ var (
 	errNoEmailChange  = ErrorDomain.Error(trans.FailedPrecondition, "EMAIL_CHANGE_UNAVAILABLE", "This app does not support changing the email address.")
 	errNoTemplate     = ErrorDomain.Error(trans.NotFound, "MAIL_TEMPLATE_NOT_FOUND", "No such mail template.")
 	errRateLimited    = ErrorDomain.Error(trans.ResourceExhausted, "RATE_LIMITED", "Too many requests. Try again later.")
+	errSignedIn       = ErrorDomain.Error(trans.AlreadyExists, "ALREADY_SIGNED_IN", "The account is signed in on another device of this platform.")
 )
 
 // toPublic translates domain errors for mw.MapErrors. Validation errors and unexpected
@@ -43,6 +44,8 @@ func toPublic(err error) error {
 		return errSecretNotFound
 	case errors.Is(err, session.ErrInvalidCredentials):
 		return errLogin
+	case errors.Is(err, session.ErrSignInRejected):
+		return errSignedIn
 	case errors.Is(err, session.ErrInvalidToken):
 		return errRefreshToken
 	case errors.Is(err, session.ErrInvalidAccessToken):

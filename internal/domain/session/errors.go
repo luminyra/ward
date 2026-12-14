@@ -21,4 +21,7 @@ var (
 	// ErrNotFound reports that there is no such session, or, to one who would
 	// end it, no such open session of theirs.
 	ErrNotFound = errors.New("session: not found")
+	// ErrSignInRejected reports a sign-in that the app's login policy
+	// refuses, because the user has a session on the same platform.
+	ErrSignInRejected = errors.New("session: sign-in rejected: signed in on another device of the platform")
 )

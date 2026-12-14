@@ -2,12 +2,14 @@ package persistence
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 	"uuid"
 
 	"github.com/luminyra/cask"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/session"
 )
 
 type appPO struct {
@@ -18,15 +20,24 @@ type appPO struct {
 	ChangeEmailURL   string    `db:"change_email_url"`
 	WebhookURL       string    `db:"webhook_url"`
 	WebhookSecret    string    `db:"webhook_secret"`
-	CreatedAt        time.Time `db:"created_at"`
+	// PlatformRules is a JSON object of each platform's conflict rule.
+	PlatformRules string    `db:"platform_rules"`
+	MaxSessions   int       `db:"max_sessions"`
+	CreatedAt     time.Time `db:"created_at"`
 }
 
 func newAppPO(a *app.App) appPO {
-	links := a.EmailLinks()
+	links, policy := a.EmailLinks(), a.LoginPolicy()
+	rules := make(map[session.Platform]session.Conflict, len(policy.Rules))
+	for _, r := range policy.Rules {
+		rules[r.Platform] = r.Conflict
+	}
+	encoded, _ := json.Marshal(rules) // a map of strings always encodes
 	return appPO{
 		ID: a.ID(), Name: a.Name(), VerifyEmailURL: string(links.VerifyEmail),
 		ResetPasswordURL: string(links.ResetPassword), ChangeEmailURL: string(links.ChangeEmail), CreatedAt: a.CreatedAt(),
 		WebhookURL: a.Webhook().URL, WebhookSecret: a.Webhook().Secret,
+		PlatformRules: string(encoded), MaxSessions: policy.MaxSessions,
 	}
 }
 
@@ -59,10 +70,10 @@ func (t appTables) find(ctx context.Context, first func() (appPO, error)) (*app.
 	if err != nil {
 		return nil, err
 	}
-	return po.toDomain(origins), nil
+	return po.toDomain(origins)
 }
 
-func (po appPO) toDomain(origins []appOriginPO) *app.App {
+func (po appPO) toDomain(origins []appOriginPO) (*app.App, error) {
 	allowed := make([]app.Origin, len(origins))
 	for i, o := range origins {
 		allowed[i] = app.Origin(o.Origin)
@@ -71,7 +82,19 @@ func (po appPO) toDomain(origins []appOriginPO) *app.App {
 		VerifyEmail: app.Link(po.VerifyEmailURL), ResetPassword: app.Link(po.ResetPasswordURL),
 		ChangeEmail: app.Link(po.ChangeEmailURL),
 	}
-	return app.Restore(po.ID, po.Name, allowed, links, app.Webhook{URL: po.WebhookURL, Secret: po.WebhookSecret}, po.CreatedAt)
+	a := app.Restore(po.ID, po.Name, allowed, links, app.Webhook{URL: po.WebhookURL, Secret: po.WebhookSecret}, po.CreatedAt)
+	var rules map[session.Platform]session.Conflict
+	if err := json.Unmarshal([]byte(po.PlatformRules), &rules); err != nil {
+		return nil, err
+	}
+	policy := session.LoginPolicy{MaxSessions: po.MaxSessions}
+	for platform, conflict := range rules {
+		policy.Rules = append(policy.Rules, session.PlatformRule{Platform: platform, Conflict: conflict})
+	}
+	if err := a.SetLoginPolicy(policy); err != nil {
+		return nil, err
+	}
+	return a, nil
 }
 
 func (t appTables) writeOrigins(ctx context.Context, a *app.App) error {
@@ -124,7 +147,7 @@ func (r *AppRepository) Update(ctx context.Context, id uuid.UUID, fn func(*app.A
 		}
 		po := newAppPO(a)
 		if err := r.apps.Update(ctx, &po, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL, &po.ChangeEmailURL,
-			&po.WebhookURL, &po.WebhookSecret); err != nil {
+			&po.WebhookURL, &po.WebhookSecret, &po.PlatformRules, &po.MaxSessions); err != nil {
 			return err
 		}
 		if _, err := r.origins.DeleteWhere(ctx, cask.Args{"app_id": a.ID()}); err != nil {
@@ -201,7 +224,9 @@ func (m *AppReadModel) AllApps(ctx context.Context) ([]*app.App, error) {
 	}
 	apps := make([]*app.App, len(pos))
 	for i, po := range pos {
-		apps[i] = po.toDomain(byApp[po.ID])
+		if apps[i], err = po.toDomain(byApp[po.ID]); err != nil {
+			return nil, err
+		}
 	}
 	return apps, nil
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/activity"
+	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
@@ -136,25 +137,66 @@ func (r *repo) Get(_ context.Context, id uuid.UUID) (*session.Session, error) {
 }
 
 func (r *repo) OpenOfUser(_ context.Context, userID uuid.UUID, now time.Time) ([]*session.Session, error) {
+	if r.broken {
+		return nil, errors.New("database down")
+	}
 	return slices.DeleteFunc(r.all(), func(s *session.Session) bool { return s.UserID() != userID || !s.Open(now) }), nil
 }
 
-func (r *repo) End(ctx context.Context, userID, id uuid.UUID, now time.Time) error {
+func (r *repo) Update(ctx context.Context, id uuid.UUID, fn func(context.Context, *session.Session) error) error {
 	s, err := r.Get(ctx, id)
-	if err != nil || s.UserID() != userID || !s.Open(now) {
-		return session.ErrNotFound
+	if err != nil {
+		return err
 	}
-	s.End(now)
-	return nil
+	return fn(ctx, s)
 }
 
-func (r *repo) EndAllOfUser(_ context.Context, userID, keep uuid.UUID, now time.Time) error {
+func (r *repo) End(ctx context.Context, userID, id uuid.UUID, now time.Time, reason session.EndReason) (*session.Session, error) {
+	s, err := r.Get(ctx, id)
+	if err != nil || s.UserID() != userID || !s.Open(now) {
+		return nil, session.ErrNotFound
+	}
+	s.End(now, reason)
+	return s, nil
+}
+
+func (r *repo) EndAllOfUser(_ context.Context, userID, keep uuid.UUID, now time.Time, reason session.EndReason) ([]*session.Session, error) {
+	var ended []*session.Session
 	for _, s := range r.all() {
-		if s.UserID() == userID && s.ID() != keep {
-			s.End(now)
+		if s.UserID() == userID && s.ID() != keep && s.Open(now) {
+			s.End(now, reason)
+			ended = append(ended, s)
+		}
+	}
+	return ended, nil
+}
+
+func (r *repo) DropPushToken(_ context.Context, appID uuid.UUID, p session.PushTarget, except uuid.UUID) error {
+	if r.broken {
+		return errors.New("database down")
+	}
+	for _, s := range r.all() {
+		if s.AppID() == appID && s.ID() != except && s.Push().Provider == p.Provider && s.Push().Token == p.Token {
+			s.SetPush(session.PushTarget{}, now)
 		}
 	}
 	return nil
+}
+
+// apps knows the app of appID, with the login policy.
+type apps struct{ policy *session.LoginPolicy }
+
+func (a apps) Get(_ context.Context, id uuid.UUID) (*app.App, error) {
+	if id != appID {
+		return nil, app.ErrNotFound
+	}
+	found := app.Restore(appID, "Shop", nil, app.EmailLinks{}, app.Webhook{}, now)
+	if a.policy != nil {
+		if err := found.SetLoginPolicy(*a.policy); err != nil {
+			return nil, err
+		}
+	}
+	return found, nil
 }
 
 // hasher accepts "hashed:" + password, and asks for a rehash of "old:" +
@@ -228,6 +270,7 @@ type presented struct {
 }
 
 type fixture struct {
+	policy   session.LoginPolicy
 	users    users
 	sessions *repo
 	hasher   *hasher
@@ -244,7 +287,7 @@ func setup(at time.Time) *fixture {
 // serviceWith returns a service over the fixture with the policy and clock.
 func (f *fixture) serviceWith(p session.Policy, c clock.Clock) *sessions.Service {
 	return &sessions.Service{
-		Users: f.users, Sessions: f.sessions, Hasher: f.hasher, Issuer: issuer{},
+		Users: f.users, Apps: apps{&f.policy}, Sessions: f.sessions, Hasher: f.hasher, Issuer: issuer{},
 		Events: f.history, Throttle: open{}, Tx: f.users, Policy: p, Clock: c,
 	}
 }

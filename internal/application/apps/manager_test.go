@@ -10,6 +10,7 @@ import (
 
 	"github.com/luminyra/ward/internal/application/apps"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/pkg/clock"
 )
 
@@ -154,6 +155,20 @@ func TestManager(t *testing.T) {
 	}
 	if _, err := manager.SetWebhook(ctx, unknown, ""); !errors.Is(err, app.ErrNotFound) {
 		t.Fatal("a webhook was set on an unknown app")
+	}
+	c.forgot()
+
+	policy := session.LoginPolicy{Rules: []session.PlatformRule{{Platform: session.IOS, Conflict: session.Replace}}, MaxSessions: 5}
+	got, err = manager.SetLoginPolicy(ctx, a.ID(), policy)
+	if err != nil || got.LoginPolicy().MaxSessions != 5 || len(got.LoginPolicy().Rules) != 1 {
+		t.Fatalf("set login policy: %v", err)
+	}
+	forgot("app " + a.ID().String())
+	if _, err := manager.SetLoginPolicy(ctx, a.ID(), session.LoginPolicy{MaxSessions: -1}); err == nil {
+		t.Fatal("a negative limit was accepted")
+	}
+	if _, err := manager.SetLoginPolicy(ctx, unknown, session.LoginPolicy{}); !errors.Is(err, app.ErrNotFound) {
+		t.Fatal("a policy was set on an unknown app")
 	}
 	c.forgot()
 

@@ -63,6 +63,7 @@ const (
 	EmailVerified        Kind = "email_verified"
 	SignedIn             Kind = "signed_in"
 	SignInFailed         Kind = "sign_in_failed"
+	SignInRejected       Kind = "sign_in_rejected"
 	SignedOut            Kind = "signed_out"
 	TokenReused          Kind = "token_reused"
 	PasswordRejected     Kind = "password_rejected"

@@ -37,7 +37,7 @@ func registerUseCases(c *ioc.Container) {
 			Users:    c.Need[*webhook.Users](),
 			Apps:     c.Need[*persistence.AppRepository](),
 			Tokens:   c.Need[*persistence.LinkTokenRepository](),
-			Sessions: c.Need[*persistence.SessionRepository](),
+			Sessions: c.Need[*webhook.Sessions](),
 			Hasher:   c.Need[*password.Argon2Hasher](),
 			Mailer:   c.Need[*mail.Outbox](),
 			Events:   c.Need[*persistence.EventRepository](),
@@ -53,7 +53,7 @@ func registerUseCases(c *ioc.Container) {
 		return &accounts.Operator{
 			Users:    c.Need[*webhook.Users](),
 			Apps:     c.Need[*persistence.AppRepository](),
-			Sessions: c.Need[*persistence.SessionRepository](),
+			Sessions: c.Need[*webhook.Sessions](),
 			Tokens:   c.Need[*persistence.LinkTokenRepository](),
 			Events:   c.Need[*persistence.EventRepository](),
 			Hashes:   c.Need[*password.Argon2Hasher](),
@@ -69,7 +69,8 @@ func registerUseCases(c *ioc.Container) {
 		}
 		return &sessions.Service{
 			Users:    c.Need[*webhook.Users](),
-			Sessions: c.Need[*persistence.SessionRepository](),
+			Apps:     c.Need[*persistence.AppRepository](),
+			Sessions: c.Need[*webhook.Sessions](),
 			Hasher:   c.Need[*password.Argon2Hasher](),
 			Issuer:   issuer,
 			Verifier: jwt.NewVerifier(cfg.Issuer, c.Need[*seal.KeyRing](), clk),

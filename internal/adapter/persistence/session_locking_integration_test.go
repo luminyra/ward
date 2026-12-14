@@ -71,7 +71,7 @@ func TestSessionRepositoryUpdateByTokenAlongsideChangesToTheUser(t *testing.T) {
 	s, refresh := signedIn(ada)
 	broken := errors.New("broken")
 	err := sessions.UpdateByToken(ctx, token.Hash(refresh), func(_ context.Context, found *session.Session, _ session.Presented) error {
-		found.End(now)
+		found.End(now, session.Logout)
 		return broken
 	})
 	if got, getErr := sessions.Get(ctx, s.ID()); !errors.Is(err, broken) || getErr != nil || got.EndedAt() != nil {
@@ -83,7 +83,10 @@ func TestSessionRepositoryUpdateByTokenAlongsideChangesToTheUser(t *testing.T) {
 	signedOut, changed := signOut(refresh, func(ctx context.Context) error {
 		_, err := users.Lock(ctx, ada)
 		return err
-	}, func(ctx context.Context) error { return sessions.EndAllOfUser(ctx, ada, uuid.UUID{}, now) })
+	}, func(ctx context.Context) error {
+		_, err := sessions.EndAllOfUser(ctx, ada, uuid.UUID{}, now, session.PasswordChanged)
+		return err
+	})
 	if err := errors.Join(signedOut, changed); err != nil || time.Since(started) >= time.Second {
 		t.Fatalf("after %v: %v", time.Since(started), err)
 	}

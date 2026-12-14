@@ -5,6 +5,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/ward/internal/domain/activity"
+	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 )
 
@@ -57,7 +58,7 @@ func (s *Service) ResetPassword(ctx context.Context, r PasswordReset) error {
 		if err != nil {
 			return err
 		}
-		if err := s.revoke(ctx, id, uuid.UUID{}); err != nil {
+		if err := s.revoke(ctx, id, uuid.UUID{}, session.PasswordReset); err != nil {
 			return err
 		}
 		if err := s.record(ctx, id, activity.PasswordReset); err != nil {

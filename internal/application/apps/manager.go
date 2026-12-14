@@ -8,6 +8,7 @@ import (
 
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/pkg/clock"
 )
 
@@ -92,6 +93,13 @@ func (m *Manager) SetWebhook(ctx context.Context, id uuid.UUID, url string) (*ap
 		_, err := a.SetWebhook(url)
 		return err
 	})
+}
+
+// SetLoginPolicy replaces what a sign-in does to the user's other open
+// sessions. It fails with app.ErrNotFound for an unknown app, and reports an
+// invalid policy as a validation error.
+func (m *Manager) SetLoginPolicy(ctx context.Context, id uuid.UUID, p session.LoginPolicy) (*app.App, error) {
+	return m.update(ctx, id, func(a *app.App) error { return a.SetLoginPolicy(p) })
 }
 
 // Rename changes the name that the app's emails show. It fails with

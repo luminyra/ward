@@ -64,9 +64,9 @@ func TestRefresh(t *testing.T) {
 	if _, err := s.Refresh(appID, current(third), t0.Add(49*time.Hour), policy); !errors.Is(err, ErrInvalidToken) {
 		t.Fatal("an ended session was refreshed")
 	}
-	s.End(t0.Add(70 * time.Hour))
-	if !s.EndedAt().Equal(t0.Add(49 * time.Hour)) {
-		t.Fatal("End moved the end time")
+	s.End(t0.Add(70*time.Hour), Revoked)
+	if !s.EndedAt().Equal(t0.Add(49*time.Hour)) || s.EndReason() != TokenReused {
+		t.Fatal("End moved the end time or reason")
 	}
 }
 

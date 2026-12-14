@@ -6,6 +6,7 @@ import (
 
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
 	"github.com/luminyra/ward/internal/application/accounts"
+	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -25,17 +26,26 @@ type UserReader interface {
 	Get(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
 }
 
+// PushTargets are the use cases of the push tokens of an app's users; see
+// sessions.Service.
+type PushTargets interface {
+	PushTargets(ctx context.Context, appID, userID uuid.UUID) ([]*session.Session, error)
+	UnregisterPush(ctx context.Context, appID uuid.UUID, provider session.PushProvider, token string) error
+}
+
 // UserServer implements UserService for the calling app's end users and
 // backend.
 type UserServer struct {
 	userv1.UnimplementedUserServiceServer
 	accounts Accounts
 	users    UserReader
+	pushes   PushTargets
 }
 
-// NewUserServer serves UserService with the account use cases.
-func NewUserServer(accounts Accounts, users UserReader) *UserServer {
-	return &UserServer{accounts: accounts, users: users}
+// NewUserServer serves UserService with the account and push token use
+// cases.
+func NewUserServer(accounts Accounts, users UserReader, pushes PushTargets) *UserServer {
+	return &UserServer{accounts: accounts, users: users, pushes: pushes}
 }
 
 func (s *UserServer) Register(ctx context.Context, req *userv1.RegisterRequest) (*userv1.RegisterResponse, error) {
@@ -122,6 +132,41 @@ func (s *UserServer) GetUser(ctx context.Context, req *userv1.GetUserRequest) (*
 		return nil, err
 	}
 	return userToProto(u), nil
+}
+
+func (s *UserServer) ListPushTargets(ctx context.Context, req *userv1.ListPushTargetsRequest) (*userv1.ListPushTargetsResponse, error) {
+	appID, err := CallerApp(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := user.ParseID(req.GetUserId())
+	if err != nil {
+		return nil, err
+	}
+	targets, err := s.pushes.PushTargets(ctx, appID, id)
+	if err != nil {
+		return nil, err
+	}
+	resp := &userv1.ListPushTargetsResponse{PushTargets: make([]*userv1.PushTarget, len(targets))}
+	for i, t := range targets {
+		push := t.Push()
+		resp.PushTargets[i] = &userv1.PushTarget{
+			SessionId: t.ID().String(), Device: deviceToProto(t.Device()), Provider: string(push.Provider),
+			Token: push.Token, Environment: string(push.Environment), UpdateTime: timestamppb.New(t.PushSetAt()),
+		}
+	}
+	return resp, nil
+}
+
+func (s *UserServer) UnregisterPushToken(ctx context.Context, req *userv1.UnregisterPushTokenRequest) (*userv1.UnregisterPushTokenResponse, error) {
+	appID, err := CallerApp(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.pushes.UnregisterPush(ctx, appID, session.PushProvider(req.GetProvider()), req.GetToken()); err != nil {
+		return nil, err
+	}
+	return &userv1.UnregisterPushTokenResponse{}, nil
 }
 
 func userToProto(u *user.User) *userv1.User {

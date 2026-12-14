@@ -5,6 +5,7 @@ package ward.user.v1;
 import "google/api/annotations.proto";
 import "google/protobuf/timestamp.proto";
 import "trans/v1/access.proto";
+import "ward/session/v1/session.proto";
 
 option go_package = "github.com/luminyra/ward/api/gen/go/ward/user/v1;userv1";
 
@@ -85,6 +86,25 @@ service UserService {
   // whether an account was deleted. It takes a secret key.
   rpc GetUser(GetUserRequest) returns (User) {
     option (google.api.http) = {get: "/v1/users/{user_id}"};
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  // ListPushTargets returns the push tokens of the user's open sessions,
+  // oldest session first, for the app's backend to send notifications to.
+  // It takes a secret key.
+  rpc ListPushTargets(ListPushTargetsRequest) returns (ListPushTargetsResponse) {
+    option (google.api.http) = {get: "/v1/users/{user_id}/pushTargets"};
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  // UnregisterPushToken clears a token that its provider reported as no
+  // longer valid from whichever of the app's sessions holds it. A token
+  // that no session holds is no error. It takes a secret key.
+  rpc UnregisterPushToken(UnregisterPushTokenRequest) returns (UnregisterPushTokenResponse) {
+    option (google.api.http) = {
+      post: "/v1/users:unregisterPushToken"
+      body: "*"
+    };
     option (trans.v1.access) = {scopes: ["ward.backend"]};
   }
 }
@@ -194,7 +214,8 @@ message User {
 
 // SecurityEvent is one thing that happened to a user's account.
 message SecurityEvent {
-  // registered, created, email_verified, signed_in, sign_in_failed, signed_out,
+  // registered, created, email_verified, signed_in, sign_in_failed,
+  // sign_in_rejected, signed_out,
   // token_reused, password_rejected, password_changed, password_reset,
   // email_change_requested, email_changed, session_revoked,
   // sessions_revoked, disabled or enabled. More may be added.
@@ -230,6 +251,36 @@ message ConfirmEmailChangeResponse {}
 message GetUserRequest {
   string user_id = 1;
 }
+
+message ListPushTargetsRequest {
+  string user_id = 1;
+}
+
+message ListPushTargetsResponse {
+  repeated PushTarget push_targets = 1;
+}
+
+// PushTarget is where push notifications reach the device of one of a
+// user's open sessions.
+message PushTarget {
+  string session_id = 1;
+  ward.session.v1.Device device = 2;
+  // apns, apns_voip, fcm or wns.
+  string provider = 3;
+  string token = 4;
+  // sandbox or production for APNs tokens, and empty for the others.
+  string environment = 5;
+  // When the client set the token.
+  google.protobuf.Timestamp update_time = 6;
+}
+
+message UnregisterPushTokenRequest {
+  // apns, apns_voip, fcm or wns.
+  string provider = 1;
+  string token = 2;
+}
+
+message UnregisterPushTokenResponse {}
 
 message CreateUserRequest {
   string app_id = 1;

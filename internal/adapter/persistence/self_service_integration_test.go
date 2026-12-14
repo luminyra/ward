@@ -171,17 +171,19 @@ func TestOwnSessionQueries(t *testing.T) {
 	if _, err := repo.Get(ctx, uuid.NewV7()); !errors.Is(err, session.ErrNotFound) {
 		t.Fatalf("got %v", err)
 	}
-	if err := repo.End(ctx, ada.ID(), bobs, now); !errors.Is(err, session.ErrNotFound) {
+	if _, err := repo.End(ctx, ada.ID(), bobs, now, session.Revoked); !errors.Is(err, session.ErrNotFound) {
 		t.Fatalf("ending another user's session: %v", err)
 	}
-	if err := repo.End(ctx, ada.ID(), first, now); err != nil {
-		t.Fatal(err)
+	if ended, err := repo.End(ctx, ada.ID(), first, now, session.Revoked); err != nil || ended.ID() != first || ended.EndReason() != session.Revoked {
+		t.Fatalf("end: %v", err)
 	}
-	if err := repo.End(ctx, ada.ID(), first, now); !errors.Is(err, session.ErrNotFound) {
+	if _, err := repo.End(ctx, ada.ID(), first, now, session.Revoked); !errors.Is(err, session.ErrNotFound) {
 		t.Fatalf("ending twice: %v", err)
 	}
-	if err := repo.EndAllOfUser(ctx, ada.ID(), third, now); err != nil {
-		t.Fatal(err)
+	// Only open sessions end: the expired one is left for housekeeping.
+	ended, err := repo.EndAllOfUser(ctx, ada.ID(), third, now, session.PasswordChanged)
+	if err != nil || len(ended) != 1 || ended[0].ID() != second || ended[0].EndReason() != session.PasswordChanged {
+		t.Fatalf("end all: %v, %v", ended, err)
 	}
 	if got := open(); !slices.Equal(got, []uuid.UUID{third}) {
 		t.Fatalf("open %v, want only the kept one", got)

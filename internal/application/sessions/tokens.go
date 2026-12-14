@@ -16,6 +16,10 @@ type AccessToken struct {
 	SessionID     uuid.UUID
 	Email         string
 	EmailVerified bool
+	// DeviceID and Platform are the session's, either of them empty when
+	// the client did not tell.
+	DeviceID string
+	Platform session.Platform
 }
 
 // AccessTokenIssuer signs access tokens.
@@ -37,6 +41,7 @@ type Tokens struct {
 func (s *Service) tokens(ctx context.Context, of *session.Session, u *user.User, refresh string) (Tokens, error) {
 	access, expiresAt, err := s.Issuer.Issue(ctx, AccessToken{
 		AppID: of.AppID(), UserID: u.ID(), SessionID: of.ID(), Email: u.Email().String(), EmailVerified: u.EmailVerified(),
+		DeviceID: of.Device().ID, Platform: of.Device().Platform,
 	})
 	if err != nil {
 		return Tokens{}, err

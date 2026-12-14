@@ -21,7 +21,7 @@ func (s *Service) Logout(ctx context.Context, appID uuid.UUID, refreshToken stri
 		if found.AppID() != appID || found.EndedAt() != nil {
 			return nil
 		}
-		found.End(s.Clock.Now())
+		found.End(s.Clock.Now(), session.Logout)
 		return s.record(ctx, found.UserID(), activity.SignedOut)
 	})
 	if errors.Is(err, session.ErrInvalidToken) {

@@ -102,7 +102,7 @@ func serve[Req, Resp any](t *testing.T, md metadata.MD, method string, handle fu
 
 func TestUserServer(t *testing.T) {
 	used := &spy{}
-	server := NewUserServer(used, nil)
+	server := NewUserServer(used, nil, nil)
 	id := shop.ID()
 	for name, tc := range map[string]struct {
 		call func(md metadata.MD) error
@@ -180,7 +180,10 @@ func TestSessionServer(t *testing.T) {
 	used := &spy{tokens: sessions.Tokens{AccessToken: "jwt", AccessTokenExpiresAt: expires, RefreshToken: "rt", RefreshTokenExpiresAt: expires}}
 	server := NewSessionServer(used)
 	login := func(md metadata.MD) (*sessionv1.Tokens, error) {
-		return serve(t, md, sessionv1.SessionService_Login_FullMethodName, server.Login, &sessionv1.LoginRequest{Email: "ada@example.test", Password: "pw"})
+		return serve(t, md, sessionv1.SessionService_Login_FullMethodName, server.Login, &sessionv1.LoginRequest{
+			Email: "ada@example.test", Password: "pw",
+			Device: &sessionv1.Device{DeviceId: "d-1", Platform: "macos", Name: "Mac", Model: "Mac16,1", AppVersion: "2.0"},
+		})
 	}
 	refresh := func(md metadata.MD) (*sessionv1.Tokens, error) {
 		return serve(t, md, sessionv1.SessionService_Refresh_FullMethodName, server.Refresh, &sessionv1.RefreshRequest{RefreshToken: "old"})
@@ -192,7 +195,8 @@ func TestSessionServer(t *testing.T) {
 
 	got, err := login(shopBrowser())
 	if err != nil || got.GetAccessToken() != "jwt" || got.GetRefreshToken() != "rt" || !got.GetRefreshTokenExpireTime().AsTime().Equal(expires) ||
-		!reflect.DeepEqual(used.args, []any{sessions.Credentials{AppID: shop.ID(), Email: "ada@example.test", Password: "pw"}}) {
+		!reflect.DeepEqual(used.args, []any{sessions.Credentials{AppID: shop.ID(), Email: "ada@example.test", Password: "pw",
+			Device: session.Device{ID: "d-1", Platform: session.MacOS, Name: "Mac", Model: "Mac16,1", AppVersion: "2.0"}}}) {
 		t.Fatalf("login: %v, %v", got, err)
 	}
 	if got, err := refresh(shopBrowser()); err != nil || got.GetAccessToken() != "jwt" || !reflect.DeepEqual(used.args, []any{shop.ID(), "old"}) {
@@ -208,6 +212,7 @@ func TestSessionServer(t *testing.T) {
 		code codes.Code
 	}{
 		{session.ErrInvalidCredentials, func() error { _, err := login(shopBrowser()); return err }, codes.Unauthenticated},
+		{session.ErrSignInRejected, func() error { _, err := login(shopBrowser()); return err }, codes.AlreadyExists},
 		{errRateLimited, func() error { _, err := login(shopBrowser()); return err }, codes.ResourceExhausted},
 		{session.ErrInvalidToken, func() error { _, err := refresh(shopBrowser()); return err }, codes.Unauthenticated},
 		{errors.New("database down"), func() error { return logout(shopBrowser()) }, codes.Internal},

@@ -7,6 +7,7 @@ import (
 	appv1 "github.com/luminyra/ward/api/gen/go/ward/app/v1"
 	"github.com/luminyra/ward/internal/application/apps"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/session"
 )
 
 // Apps are the operator's use cases; see apps.Manager.
@@ -17,6 +18,7 @@ type Apps interface {
 	SetAllowedOrigins(ctx context.Context, id uuid.UUID, origins []string) (*app.App, error)
 	SetEmailLinks(ctx context.Context, id uuid.UUID, links apps.EmailLinks) (*app.App, error)
 	SetWebhook(ctx context.Context, id uuid.UUID, url string) (*app.App, error)
+	SetLoginPolicy(ctx context.Context, id uuid.UUID, p session.LoginPolicy) (*app.App, error)
 	Rename(ctx context.Context, id uuid.UUID, name string) (*app.App, error)
 	Delete(ctx context.Context, id uuid.UUID, confirmName string) error
 	MailTemplates(ctx context.Context, appID uuid.UUID) ([]apps.MailTemplate, error)
@@ -97,6 +99,24 @@ func (s *AppServer) SetWebhook(ctx context.Context, req *appv1.SetWebhookRequest
 		return nil, err
 	}
 	return &appv1.SetWebhookResponse{App: appToProto(a), Secret: a.Webhook().Secret}, nil
+}
+
+func (s *AppServer) SetLoginPolicy(ctx context.Context, req *appv1.SetLoginPolicyRequest) (*appv1.App, error) {
+	id, err := app.ParseID(req.GetAppId())
+	if err != nil {
+		return nil, err
+	}
+	policy := session.LoginPolicy{MaxSessions: int(req.GetMaxSessions())}
+	for _, r := range req.GetPlatformRules() {
+		policy.Rules = append(policy.Rules, session.PlatformRule{
+			Platform: session.Platform(r.GetPlatform()), Conflict: session.Conflict(r.GetConflict()),
+		})
+	}
+	a, err := s.apps.SetLoginPolicy(ctx, id, policy)
+	if err != nil {
+		return nil, err
+	}
+	return appToProto(a), nil
 }
 
 func (s *AppServer) RenameApp(ctx context.Context, req *appv1.RenameAppRequest) (*appv1.App, error) {

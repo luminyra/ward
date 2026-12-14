@@ -70,6 +70,40 @@ func TestAppRepository(t *testing.T) {
 	if err := repo.Update(ctx, uuid.NewV7(), func(*app.App) error { return nil }); !errors.Is(err, app.ErrNotFound) {
 		t.Fatalf("got %v, want ErrNotFound", err)
 	}
+
+	// The login policy is kept, and starts empty.
+	if p := got.LoginPolicy(); len(p.Rules) != 0 || p.MaxSessions != 0 {
+		t.Fatalf("a new app has the policy %+v", p)
+	}
+	policy := session.LoginPolicy{MaxSessions: 4, Rules: []session.PlatformRule{
+		{Platform: session.Windows, Conflict: session.Reject}, {Platform: session.IOS, Conflict: session.Replace},
+	}}
+	if err := repo.Update(ctx, shop.ID(), func(a *app.App) error { return a.SetLoginPolicy(policy) }); err != nil {
+		t.Fatal(err)
+	}
+	got, err = repo.Get(ctx, shop.ID())
+	if err != nil || got.LoginPolicy().MaxSessions != 4 || !slices.Equal(got.LoginPolicy().Rules, policy.Normalized().Rules) {
+		t.Fatalf("got %+v, %v", got.LoginPolicy(), err)
+	}
+	all, err := persistence.NewAppReadModel(db).AllApps(ctx)
+	if err != nil || len(all) != 1 || all[0].LoginPolicy().MaxSessions != 4 {
+		t.Fatalf("all apps: %v", err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE apps SET platform_rules = '{"ios": "kick"}'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.Get(ctx, shop.ID()); err == nil {
+		t.Fatal("a garbled policy was read")
+	}
+	if _, err := persistence.NewAppReadModel(db).AllApps(ctx); err == nil {
+		t.Fatal("a garbled policy was listed")
+	}
+	if _, err := db.Exec(ctx, `UPDATE apps SET platform_rules = '[]'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.Get(ctx, shop.ID()); err == nil {
+		t.Fatal("a policy that is not an object was read")
+	}
 }
 
 func TestAppReadModel(t *testing.T) {
@@ -136,8 +170,11 @@ func TestReadsFailWithTheDatabase(t *testing.T) {
 		"token find":      second(tokens.Find(ctx, token.Hash("x"), user.VerifyEmail)),
 		"token cleanup":   second(tokens.DeleteExpired(ctx, time.Now())),
 		"session update":  sessions.UpdateByToken(ctx, token.Hash("x"), func(context.Context, *session.Session, session.Presented) error { return nil }),
-		"session end":     sessions.EndAllOfUser(ctx, uuid.NewV7(), uuid.UUID{}, time.Now()),
-		"session end one": sessions.End(ctx, uuid.NewV7(), uuid.NewV7(), time.Now()),
+		"session end":     second(sessions.EndAllOfUser(ctx, uuid.NewV7(), uuid.UUID{}, time.Now(), session.Revoked)),
+		"session end one": second(sessions.End(ctx, uuid.NewV7(), uuid.NewV7(), time.Now(), session.Revoked)),
+		"session lock":    sessions.Update(ctx, uuid.NewV7(), func(context.Context, *session.Session) error { return nil }),
+		"session expiry":  second(sessions.EndExpired(ctx, time.Now(), 1)),
+		"push drop":       sessions.DropPushToken(ctx, uuid.NewV7(), session.PushTarget{Provider: session.FCM, Token: "t"}, uuid.UUID{}),
 		"session get":     second(sessions.Get(ctx, uuid.NewV7())),
 		"sessions open":   second(sessions.OpenOfUser(ctx, uuid.NewV7(), time.Now())),
 		"user list":       second(users.List(ctx, uuid.NewV7(), user.Page{Limit: 1})),

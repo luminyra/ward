@@ -22,15 +22,24 @@ type Repository interface {
 	// a second database connection. It returns ErrInvalidToken when no
 	// session issued the token.
 	UpdateByToken(ctx context.Context, digest token.Digest, fn func(ctx context.Context, s *Session, presented Presented) error) error
+	// Update loads the session with the ID, ended or not, applies fn, and
+	// saves the result when fn succeeds. Concurrent updates of one session
+	// apply one after another, and fn runs inside the update, like that of
+	// UpdateByToken. It returns ErrNotFound for an unknown ID.
+	Update(ctx context.Context, id uuid.UUID, fn func(ctx context.Context, s *Session) error) error
 	// Get returns the session with the ID, ended or not, or ErrNotFound.
 	Get(ctx context.Context, id uuid.UUID) (*Session, error)
 	// OpenOfUser returns the sessions of the user that are Open at now,
 	// oldest first.
 	OpenOfUser(ctx context.Context, userID uuid.UUID, now time.Time) ([]*Session, error)
-	// End ends the user's session, or returns ErrNotFound when the user has
-	// no such session that has not ended.
-	End(ctx context.Context, userID, id uuid.UUID, now time.Time) error
-	// EndAllOfUser ends every session of the user but keep, which may be
-	// zero to keep none.
-	EndAllOfUser(ctx context.Context, userID, keep uuid.UUID, now time.Time) error
+	// End ends the user's session for the reason and returns it, or returns
+	// ErrNotFound when the user has no such session that is Open at now.
+	End(ctx context.Context, userID, id uuid.UUID, now time.Time, reason EndReason) (*Session, error)
+	// EndAllOfUser ends for the reason every session of the user that is
+	// Open at now but keep, which may be zero to keep none, and returns
+	// them.
+	EndAllOfUser(ctx context.Context, userID, keep uuid.UUID, now time.Time, reason EndReason) ([]*Session, error)
+	// DropPushToken clears the provider's token from every session of the
+	// app that holds it but except, which may be zero.
+	DropPushToken(ctx context.Context, appID uuid.UUID, p PushTarget, except uuid.UUID) error
 }

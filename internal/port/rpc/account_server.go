@@ -30,6 +30,7 @@ type OwnSessions interface {
 	OpenSessions(ctx context.Context, who session.Identity) ([]*session.Session, error)
 	Revoke(ctx context.Context, who session.Identity, id uuid.UUID) error
 	RevokeAll(ctx context.Context, who session.Identity) error
+	SetPush(ctx context.Context, who session.Identity, p session.PushTarget) error
 }
 
 // AccountServer implements AccountService for signed-in users.
@@ -125,6 +126,8 @@ func (s *AccountServer) ListSessions(ctx context.Context, _ *accountv1.ListSessi
 			LastUsedTime: timestamppb.New(o.LastUsedAt()),
 			IpAddress:    o.Client().IP,
 			UserAgent:    o.Client().UserAgent,
+			Device:       deviceToProto(o.Device()),
+			PushProvider: string(o.Push().Provider),
 		}
 	}
 	return resp, nil
@@ -154,6 +157,20 @@ func (s *AccountServer) RevokeAllSessions(ctx context.Context, _ *accountv1.Revo
 		return nil, err
 	}
 	return &accountv1.RevokeAllSessionsResponse{}, nil
+}
+
+func (s *AccountServer) SetPushToken(ctx context.Context, req *accountv1.SetPushTokenRequest) (*accountv1.SetPushTokenResponse, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.sessions.SetPush(ctx, who, session.PushTarget{
+		Provider: session.PushProvider(req.GetProvider()), Token: req.GetToken(),
+		Environment: session.PushEnvironment(req.GetEnvironment()),
+	}); err != nil {
+		return nil, err
+	}
+	return &accountv1.SetPushTokenResponse{}, nil
 }
 
 func (s *AccountServer) ListEvents(ctx context.Context, req *accountv1.ListEventsRequest) (*accountv1.ListEventsResponse, error) {

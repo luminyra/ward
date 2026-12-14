@@ -28,7 +28,10 @@ func TestIssuer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	claims := sessions.AccessToken{AppID: uuid.NewV7(), UserID: uuid.NewV7(), SessionID: uuid.NewV7(), Email: "ada@example.test", EmailVerified: true}
+	claims := sessions.AccessToken{
+		AppID: uuid.NewV7(), UserID: uuid.NewV7(), SessionID: uuid.NewV7(), Email: "ada@example.test", EmailVerified: true,
+		DeviceID: "d-1", Platform: session.IOS,
+	}
 	signed, expiresAt, err := issuer.Issue(t.Context(), claims)
 	if err != nil {
 		t.Fatal(err)
@@ -48,8 +51,18 @@ func TestIssuer(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got.Subject != claims.UserID.String() || !got.ExpiresAt.Equal(expiresAt) ||
-		!strings.Contains(string(got.Raw["sid"]), claims.SessionID.String()) || string(got.Raw["email_verified"]) != "true" {
+		!strings.Contains(string(got.Raw["sid"]), claims.SessionID.String()) || string(got.Raw["email_verified"]) != "true" ||
+		string(got.Raw["device_id"]) != `"d-1"` || string(got.Raw["platform"]) != `"ios"` {
 		t.Fatalf("got %+v", got)
+	}
+	// A session whose client told nothing of its device has no such claims.
+	claims.DeviceID, claims.Platform = "", ""
+	bare, _, err := issuer.Issue(t.Context(), claims)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := verifier.Verify(t.Context(), bare); err != nil || got.Raw["device_id"] != nil || got.Raw["platform"] != nil {
+		t.Fatalf("got %+v, %v", got, err)
 	}
 	if _, err := NewIssuer("", ring, time.Minute, clock.Fixed(now)); err == nil {
 		t.Fatal("an empty issuer was accepted")

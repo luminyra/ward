@@ -25,6 +25,7 @@ func RegisterAppServiceTrans(gw *rest.Gateway, impl AppServiceServer) error {
 			rest.Unary("POST /v1/apps/{app_id}:setAllowedOrigins", client.SetAllowedOrigins, rest.Body("*")),
 			rest.Unary("POST /v1/apps/{app_id}:setEmailLinks", client.SetEmailLinks, rest.Body("*")),
 			rest.Unary("POST /v1/apps/{app_id}:setWebhook", client.SetWebhook, rest.Body("*")),
+			rest.Unary("POST /v1/apps/{app_id}:setLoginPolicy", client.SetLoginPolicy, rest.Body("*")),
 			rest.Unary("POST /v1/apps/{app_id}:rename", client.RenameApp, rest.Body("*")),
 			rest.Unary("POST /v1/apps/{app_id}:delete", client.DeleteApp, rest.Body("*")),
 			rest.Unary("GET /v1/apps/{app_id}/mailTemplates", client.ListMailTemplates),

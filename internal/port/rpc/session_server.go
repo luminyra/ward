@@ -6,6 +6,7 @@ import (
 
 	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
 	"github.com/luminyra/ward/internal/application/sessions"
+	"github.com/luminyra/ward/internal/domain/session"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -32,7 +33,9 @@ func (s *SessionServer) Login(ctx context.Context, req *sessionv1.LoginRequest) 
 	if err != nil {
 		return nil, err
 	}
-	t, err := s.sessions.Login(ctx, sessions.Credentials{AppID: appID, Email: req.GetEmail(), Password: req.GetPassword()})
+	t, err := s.sessions.Login(ctx, sessions.Credentials{
+		AppID: appID, Email: req.GetEmail(), Password: req.GetPassword(), Device: deviceFromProto(req.GetDevice()),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -60,6 +63,19 @@ func (s *SessionServer) Logout(ctx context.Context, req *sessionv1.LogoutRequest
 		return nil, err
 	}
 	return &sessionv1.LogoutResponse{}, nil
+}
+
+func deviceFromProto(d *sessionv1.Device) session.Device {
+	return session.Device{
+		ID: d.GetDeviceId(), Platform: session.Platform(d.GetPlatform()), Name: d.GetName(), Model: d.GetModel(),
+		AppVersion: d.GetAppVersion(),
+	}
+}
+
+func deviceToProto(d session.Device) *sessionv1.Device {
+	return &sessionv1.Device{
+		DeviceId: d.ID, Platform: string(d.Platform), Name: d.Name, Model: d.Model, AppVersion: d.AppVersion,
+	}
 }
 
 func tokensToProto(t sessions.Tokens) *sessionv1.Tokens {

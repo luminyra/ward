@@ -41,8 +41,12 @@ func (s *Service) Refresh(ctx context.Context, appID uuid.UUID, refreshToken str
 		}
 		found.Seen(activity.ClientFrom(ctx), now)
 		u, err = s.Users.Get(ctx, found.UserID())
-		if errors.Is(err, user.ErrNotFound) || (err == nil && !u.CanSignIn()) {
-			found.End(now)
+		switch {
+		case errors.Is(err, user.ErrNotFound):
+			found.End(now, session.UserDeleted)
+			return session.ErrInvalidToken
+		case err == nil && !u.CanSignIn():
+			found.End(now, session.UserDisabled)
 			return session.ErrInvalidToken
 		}
 		return err

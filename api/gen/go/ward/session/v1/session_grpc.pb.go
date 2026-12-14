@@ -39,6 +39,12 @@ const (
 type SessionServiceClient interface {
 	// Login checks an email address and password. Unknown addresses, wrong
 	// passwords and disabled accounts fail the same way.
+	//
+	// A native client should describe its device. A sign-in ends any open
+	// session of the same device_id, and the app's login policy may end the
+	// user's other sessions on the platform, end the least recently used ones
+	// beyond a limit, or refuse the sign-in with ALREADY_SIGNED_IN; see
+	// AppService.SetLoginPolicy.
 	Login(ctx context.Context, in *LoginRequest, opts ...grpc.CallOption) (*Tokens, error)
 	// Refresh exchanges a refresh token for new tokens. Each refresh token
 	// works once: presenting a used one ends the whole session.
@@ -101,6 +107,12 @@ func (c *sessionServiceClient) Logout(ctx context.Context, in *LogoutRequest, op
 type SessionServiceServer interface {
 	// Login checks an email address and password. Unknown addresses, wrong
 	// passwords and disabled accounts fail the same way.
+	//
+	// A native client should describe its device. A sign-in ends any open
+	// session of the same device_id, and the app's login policy may end the
+	// user's other sessions on the platform, end the least recently used ones
+	// beyond a limit, or refuse the sign-in with ALREADY_SIGNED_IN; see
+	// AppService.SetLoginPolicy.
 	Login(context.Context, *LoginRequest) (*Tokens, error)
 	// Refresh exchanges a refresh token for new tokens. Each refresh token
 	// works once: presenting a used one ends the whole session.

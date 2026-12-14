@@ -54,7 +54,45 @@ type Session struct {
 	// client and lastUsedAt say where and when the session was last used.
 	client     activity.Client
 	lastUsedAt time.Time
+	// device is what the client told of itself when it signed in.
+	device Device
+	// push is where notifications reach the device, as set at pushSetAt.
+	push      PushTarget
+	pushSetAt time.Time
+	// endReason says why the session ended, once it has.
+	endReason EndReason
 }
+
+// EndReason says why a session ended.
+type EndReason string
+
+const (
+	// Logout is a sign-out with the session's refresh token.
+	Logout EndReason = "logout"
+	// Revoked is the user ending the session, or all of theirs, from a
+	// signed-in client.
+	Revoked EndReason = "revoked"
+	// Replaced is a newer sign-in on the same device, or on the same
+	// platform under a login policy that replaces sessions.
+	Replaced EndReason = "replaced"
+	// SessionLimit is a newer sign-in that took the user over the app's
+	// limit of open sessions.
+	SessionLimit EndReason = "session_limit"
+	// PasswordChanged is the user changing their password elsewhere.
+	PasswordChanged EndReason = "password_changed"
+	// PasswordReset is a password reset with a mailed link.
+	PasswordReset EndReason = "password_reset"
+	// UserDisabled is the operator disabling the user.
+	UserDisabled EndReason = "user_disabled"
+	// UserDeleted is the account being deleted.
+	UserDeleted EndReason = "user_deleted"
+	// TokenReused is a replaced refresh token coming back, which means it
+	// leaked.
+	TokenReused EndReason = "token_reused"
+	// Expired is the session not being refreshed in time, or reaching its
+	// lifetime.
+	Expired EndReason = "expired"
+)
 
 // Start opens a session and returns it with its first refresh token.
 func Start(id, appID, userID uuid.UUID, now time.Time, p Policy) (*Session, string) {
@@ -132,7 +170,7 @@ func (s *Session) Refresh(appID uuid.UUID, presented Presented, now time.Time, p
 	case appID != s.appID || s.endedAt != nil:
 		return "", ErrInvalidToken
 	case presented.ReplacedAt != nil && !now.Before(presented.ReplacedAt.Add(p.ReuseGrace)):
-		s.End(now)
+		s.End(now, TokenReused)
 		return "", ErrTokenReused
 	case !now.Before(s.tokenExpiresAt):
 		return "", ErrInvalidToken
@@ -153,10 +191,12 @@ func (s *Session) Rotated() (time.Time, bool) {
 	return *s.rotatedAt, true
 }
 
-// End signs the session out. Ending an ended session keeps the first time.
-func (s *Session) End(now time.Time) {
+// End signs the session out for the reason, and forgets its push target.
+// Ending an ended session keeps the first time and reason.
+func (s *Session) End(now time.Time, reason EndReason) {
 	if s.endedAt == nil {
-		s.endedAt = &now
+		s.endedAt, s.endReason = &now, reason
+		s.push, s.pushSetAt = PushTarget{}, time.Time{}
 	}
 }
 
@@ -172,6 +212,7 @@ func (s *Session) UserID() uuid.UUID         { return s.userID }
 func (s *Session) CreatedAt() time.Time      { return s.createdAt }
 func (s *Session) ExpiresAt() time.Time      { return s.expiresAt }
 func (s *Session) EndedAt() *time.Time       { return s.endedAt }
+func (s *Session) EndReason() EndReason      { return s.endReason }
 func (s *Session) Token() token.Digest       { return s.token }
 func (s *Session) TokenExpiresAt() time.Time { return s.tokenExpiresAt }
 func (s *Session) Client() activity.Client   { return s.client }

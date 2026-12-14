@@ -5,6 +5,7 @@ package ward.account.v1;
 import "google/api/annotations.proto";
 import "google/protobuf/timestamp.proto";
 import "trans/v1/access.proto";
+import "ward/session/v1/session.proto";
 import "ward/user/v1/user.proto";
 
 option go_package = "github.com/luminyra/ward/api/gen/go/ward/account/v1;accountv1";
@@ -83,6 +84,19 @@ service AccountService {
     option (trans.v1.access) = {scopes: ["ward.user"]};
   }
 
+  // SetPushToken sets where push notifications reach the device of the
+  // calling session, or clears it when the token is empty. A token that
+  // another session of the app holds moves to this one. Ending the session
+  // clears its token, and the app's backend reads the tokens with
+  // UserService.ListPushTargets.
+  rpc SetPushToken(SetPushTokenRequest) returns (SetPushTokenResponse) {
+    option (google.api.http) = {
+      post: "/v1/me:setPushToken"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
   // RevokeAllSessions signs every device out, this one included.
   rpc RevokeAllSessions(RevokeAllSessionsRequest) returns (RevokeAllSessionsResponse) {
     option (google.api.http) = {
@@ -132,6 +146,11 @@ message Session {
   // backend; either may be empty.
   string ip_address = 6;
   string user_agent = 7;
+  // The device it was started on, as its client told; empty fields when it
+  // told nothing.
+  ward.session.v1.Device device = 8;
+  // The provider of its push token, such as apns, or empty when it has none.
+  string push_provider = 9;
 }
 
 message ListEventsRequest {
@@ -158,6 +177,18 @@ message RevokeSessionRequest {
 }
 
 message RevokeSessionResponse {}
+
+message SetPushTokenRequest {
+  // apns, apns_voip, fcm or wns.
+  string provider = 1;
+  // The device token, registration token or WNS channel URI, at most 2048
+  // characters. Empty clears the session's token.
+  string token = 2;
+  // sandbox or production for APNs tokens, and empty for the others.
+  string environment = 3;
+}
+
+message SetPushTokenResponse {}
 
 message RevokeAllSessionsRequest {}
 

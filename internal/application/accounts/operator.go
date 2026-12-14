@@ -7,6 +7,7 @@ import (
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
 	"github.com/luminyra/ward/pkg/page"
@@ -118,7 +119,7 @@ func (o *Operator) Disable(ctx context.Context, appID, userID uuid.UUID) (*user.
 		if err := o.record(ctx, userID, activity.Disabled); err != nil {
 			return err
 		}
-		return revoke(ctx, o.Sessions, o.Tokens, userID, uuid.UUID{}, o.Clock.Now())
+		return revoke(ctx, o.Sessions, o.Tokens, userID, uuid.UUID{}, o.Clock.Now(), session.UserDisabled)
 	})
 }
 
@@ -153,7 +154,13 @@ func (o *Operator) Delete(ctx context.Context, appID, userID uuid.UUID) error {
 	if _, err := o.Get(ctx, appID, userID); err != nil {
 		return err
 	}
-	return o.Users.Delete(ctx, userID)
+	return o.Tx.Tx(ctx, func(ctx context.Context) error {
+		// The sessions go with the user; ending them first tells of it.
+		if _, err := o.Sessions.EndAllOfUser(ctx, userID, uuid.UUID{}, o.Clock.Now(), session.UserDeleted); err != nil {
+			return err
+		}
+		return o.Users.Delete(ctx, userID)
+	})
 }
 
 // History returns a page of what happened to the app's user, newest first,

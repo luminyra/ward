@@ -17,11 +17,13 @@ import (
 // was checked against it.
 var errPasswordChanged = errors.New("password changed during sign-in")
 
-// Credentials sign a user in to an app.
+// Credentials sign a user in to an app, from the device, which may be the
+// zero Device.
 type Credentials struct {
 	AppID    uuid.UUID
 	Email    string
 	Password string
+	Device   session.Device
 }
 
 // failureFloor is the least time a failed sign-in takes. A wrong password
@@ -29,13 +31,20 @@ type Credentials struct {
 // hides which happened.
 const failureFloor = 250 * time.Millisecond
 
-// Login starts a session. It fails with session.ErrInvalidCredentials for
-// an unknown address, a wrong password and a disabled account alike, after
-// the same time. A malformed address is a validation error, which reveals
-// nothing about accounts.
+// Login starts a session on the device, ending such open sessions of the
+// user as the app's login policy says; see session.LoginPolicy.Admit. It
+// fails with session.ErrInvalidCredentials for an unknown address, a wrong
+// password and a disabled account alike, after the same time, and with
+// session.ErrSignInRejected, once the password matched, when the policy
+// refuses the sign-in. A malformed address or device is a validation error,
+// which reveals nothing about accounts.
 func (s *Service) Login(ctx context.Context, c Credentials) (Tokens, error) {
 	email, emailErr := user.ParseEmail(c.Email)
-	if err := veto.All(emailErr, veto.Field("password", c.Password, veto.Required)); err != nil {
+	if err := veto.All(
+		emailErr,
+		veto.Field("password", c.Password, veto.Required),
+		veto.Field("device", c.Device, session.Device.Validate),
+	); err != nil {
 		return Tokens{}, err
 	}
 	if err := s.Throttle.Allow(ctx, c.AppID, email); err != nil {
@@ -96,20 +105,34 @@ func (s *Service) signIn(ctx context.Context, c Credentials, email user.Email) (
 			return Tokens{}, err
 		}
 	}
-	now := s.Clock.Now()
-	started, refresh := session.Start(uuid.NewV7(), c.AppID, u.ID(), now, s.Policy)
-	started.Seen(activity.ClientFrom(ctx), now)
-	if u, err = s.store(ctx, started, u.PasswordHash(), upgraded); err != nil {
+	a, err := s.Apps.Get(ctx, c.AppID)
+	if err != nil {
 		return Tokens{}, err
 	}
-	return s.tokens(ctx, started, u, refresh)
+	now := s.Clock.Now()
+	started, refresh := session.Start(uuid.NewV7(), c.AppID, u.ID(), now, s.Policy)
+	started.SetDevice(c.Device)
+	started.Seen(activity.ClientFrom(ctx), now)
+	stored, err := s.store(ctx, started, a.LoginPolicy(), u.PasswordHash(), upgraded)
+	if errors.Is(err, session.ErrSignInRejected) {
+		// The refusal rolled the transaction back, and is recorded on its own.
+		if err := s.record(ctx, u.ID(), activity.SignInRejected); err != nil {
+			return Tokens{}, err
+		}
+	}
+	if err != nil {
+		return Tokens{}, err
+	}
+	return s.tokens(ctx, started, stored, refresh)
 }
 
 // store adds the session, and the upgraded hash if there is one, provided
-// the user may still sign in with the password that matched verified. It
-// locks the user, so that a password reset either comes first and is seen
-// here, or comes after and ends the session.
-func (s *Service) store(ctx context.Context, started *session.Session, verified, upgraded string) (*user.User, error) {
+// the user may still sign in with the password that matched verified, and
+// ends the open sessions that the policy says the new one ends. It locks
+// the user, so that a password reset either comes first and is seen here,
+// or comes after and ends the session, and so that sign-ins of one user
+// apply their policy one after another.
+func (s *Service) store(ctx context.Context, started *session.Session, policy session.LoginPolicy, verified, upgraded string) (*user.User, error) {
 	var current *user.User
 	err := s.Tx.Tx(ctx, func(ctx context.Context) error {
 		var err error
@@ -130,12 +153,36 @@ func (s *Service) store(ctx context.Context, started *session.Session, verified,
 				return err
 			}
 		}
+		if err := s.admit(ctx, started, policy); err != nil {
+			return err
+		}
 		if err := s.Sessions.Add(ctx, started); err != nil {
 			return err
 		}
 		return s.record(ctx, started.UserID(), activity.SignedIn)
 	})
 	return current, err
+}
+
+// admit ends the user's open sessions that the policy says the started one
+// ends, or fails with session.ErrSignInRejected.
+func (s *Service) admit(ctx context.Context, started *session.Session, policy session.LoginPolicy) error {
+	now := started.CreatedAt()
+	open, err := s.Sessions.OpenOfUser(ctx, started.UserID(), now)
+	if err != nil {
+		return err
+	}
+	endings, err := policy.Admit(open, started.Device())
+	if err != nil {
+		return err
+	}
+	for _, e := range endings {
+		_, err := s.Sessions.End(ctx, started.UserID(), e.Session.ID(), now, e.Reason)
+		if err != nil && !errors.Is(err, session.ErrNotFound) {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) verifyDecoy(ctx context.Context, password string) error {

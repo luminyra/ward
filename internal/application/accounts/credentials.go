@@ -46,7 +46,7 @@ func (s *Service) ChangePassword(ctx context.Context, who session.Identity, c Pa
 		if err != nil {
 			return err
 		}
-		if err := s.revoke(ctx, current.ID(), who.SessionID); err != nil {
+		if err := s.revoke(ctx, current.ID(), who.SessionID, session.PasswordChanged); err != nil {
 			return err
 		}
 		if err := s.record(ctx, current.ID(), activity.PasswordChanged); err != nil {
@@ -103,14 +103,14 @@ func (s *Service) confirmed(ctx context.Context, who session.Identity, u *user.U
 	})
 }
 
-func (s *Service) revoke(ctx context.Context, userID, keep uuid.UUID) error {
-	return revoke(ctx, s.Sessions, s.Tokens, userID, keep, s.Clock.Now())
+func (s *Service) revoke(ctx context.Context, userID, keep uuid.UUID, reason session.EndReason) error {
+	return revoke(ctx, s.Sessions, s.Tokens, userID, keep, s.Clock.Now(), reason)
 }
 
-// revoke ends the user's sessions but keep and voids their mailed links,
-// which were meant for the credentials the user had.
-func revoke(ctx context.Context, sessions Sessions, tokens user.LinkTokenRepository, userID, keep uuid.UUID, now time.Time) error {
-	if err := sessions.EndAllOfUser(ctx, userID, keep, now); err != nil {
+// revoke ends the user's sessions but keep for the reason and voids their
+// mailed links, which were meant for the credentials the user had.
+func revoke(ctx context.Context, sessions Sessions, tokens user.LinkTokenRepository, userID, keep uuid.UUID, now time.Time, reason session.EndReason) error {
+	if _, err := sessions.EndAllOfUser(ctx, userID, keep, now, reason); err != nil {
 		return err
 	}
 	return tokens.DeleteAllOfUser(ctx, userID)
@@ -134,6 +134,10 @@ func (s *Service) Delete(ctx context.Context, who session.Identity, password str
 		return err
 	}
 	return s.confirmed(ctx, who, u, func(ctx context.Context, current *user.User) error {
+		// The sessions go with the user; ending them first tells of it.
+		if _, err := s.Sessions.EndAllOfUser(ctx, current.ID(), uuid.UUID{}, s.Clock.Now(), session.UserDeleted); err != nil {
+			return err
+		}
 		if err := s.Users.Delete(ctx, current.ID()); err != nil {
 			return err
 		}

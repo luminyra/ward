@@ -49,6 +49,12 @@ func registerAdapters(c *ioc.Container) {
 		db := c.Need[*cask.DB]()
 		return webhook.NewUsers(persistence.NewUserRepository(db), db, c.Need[webhookPublisher](), c.Need[clock.Clock]()), nil
 	})
+	// And so are the ends of sessions, by the repository every session ends
+	// through, in the same queue, so that a user's news arrives in order.
+	c.Provide(func(c *ioc.Container) (*webhook.Sessions, error) {
+		db := c.Need[*cask.DB]()
+		return webhook.NewSessions(c.Need[*persistence.SessionRepository](), db, c.Need[webhookPublisher](), c.Need[clock.Clock]()), nil
+	})
 	c.Provide(func(c *ioc.Container) (*seal.KeyRing, error) {
 		return seal.ParseKeyRing([]byte(c.Need[Config]().Tokens.SigningKeys))
 	})

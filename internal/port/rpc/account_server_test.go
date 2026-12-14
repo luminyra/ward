@@ -65,6 +65,24 @@ func (o ownAccount) RevokeAll(_ context.Context, who session.Identity) error {
 	return o.record("RevokeAll", who)
 }
 
+func (o ownAccount) SetPush(_ context.Context, who session.Identity, p session.PushTarget) error {
+	return o.record("SetPush", who, p)
+}
+
+// pushes implements PushTargets over a spy.
+type pushes struct {
+	*spy
+	targets []*session.Session
+}
+
+func (p pushes) PushTargets(_ context.Context, appID, userID uuid.UUID) ([]*session.Session, error) {
+	return p.targets, p.record("PushTargets", appID, userID)
+}
+
+func (p pushes) UnregisterPush(_ context.Context, appID uuid.UUID, provider session.PushProvider, token string) error {
+	return p.record("UnregisterPush", appID, provider, token)
+}
+
 var happened = []*activity.Event{{
 	ID: uuid.NewV7(), Kind: activity.SignedIn, At: time.Unix(1, 0),
 	Client: activity.Client{IP: "203.0.113.7", UserAgent: "browser"},
@@ -120,6 +138,8 @@ func TestAccountServer(t *testing.T) {
 	used := &spy{}
 	current := session.Restore(signedInAs.SessionID, signedInAs.AppID, signedInAs.UserID, time.Now(), time.Now().Add(time.Hour), nil, [32]byte{}, time.Now())
 	other := session.Restore(uuid.NewV7(), signedInAs.AppID, signedInAs.UserID, time.Now(), time.Now().Add(time.Hour), nil, [32]byte{1}, time.Now())
+	other.SetDevice(session.Device{ID: "d-1", Platform: session.Android, Name: "Pixel", Model: "Pixel 9", AppVersion: "1.2"})
+	other.SetPush(session.PushTarget{Provider: session.FCM, Token: "t"}, time.Now())
 	own := ownAccount{spy: used, sessions: []*session.Session{current, other}}
 	s := NewAccountServer(own, own)
 	md := bearer(userToken)
@@ -151,6 +171,17 @@ func TestAccountServer(t *testing.T) {
 	}
 	if len(listed.GetSessions()) != 2 || !listed.GetSessions()[0].GetCurrent() || listed.GetSessions()[1].GetCurrent() {
 		t.Fatalf("sessions %v", listed)
+	}
+	if browser, phone := listed.GetSessions()[0], listed.GetSessions()[1]; browser.GetDevice().GetPlatform() != "" || browser.GetPushProvider() != "" ||
+		phone.GetDevice().GetDeviceId() != "d-1" || phone.GetDevice().GetPlatform() != "android" || phone.GetDevice().GetName() != "Pixel" ||
+		phone.GetDevice().GetModel() != "Pixel 9" || phone.GetDevice().GetAppVersion() != "1.2" || phone.GetPushProvider() != "fcm" {
+		t.Fatalf("devices %v", listed)
+	}
+	_, err = serve(t, md, accountv1.AccountService_SetPushToken_FullMethodName, s.SetPushToken,
+		&accountv1.SetPushTokenRequest{Provider: "apns", Token: "abc", Environment: "sandbox"})
+	expect(t, used, "SetPush", err)
+	if !slices.Equal(used.args, []any{signedInAs, session.PushTarget{Provider: session.APNs, Token: "abc", Environment: session.Sandbox}}) {
+		t.Fatalf("args %v", used.args)
 	}
 	_, err = serve(t, md, accountv1.AccountService_RevokeSession_FullMethodName, s.RevokeSession,
 		&accountv1.RevokeSessionRequest{SessionId: other.ID().String()})
@@ -192,6 +223,7 @@ func TestAccountServer(t *testing.T) {
 			return err
 		},
 		"RevokeAllSessions": func(ctx context.Context) error { _, err := s.RevokeAllSessions(ctx, nil); return err },
+		"SetPushToken":      func(ctx context.Context) error { _, err := s.SetPushToken(ctx, nil); return err },
 	}
 	ctx, err := testAuth("").identify(t.Context(), "Bearer "+userToken)
 	if err != nil {
@@ -210,7 +242,7 @@ func TestAccountServer(t *testing.T) {
 
 func TestGetUser(t *testing.T) {
 	used := &spy{}
-	s := NewUserServer(used, operatorUsers{spy: used})
+	s := NewUserServer(used, operatorUsers{spy: used}, nil)
 	id := uuid.NewV7()
 	get := func(md metadata.MD, userID string) (*userv1.User, error) {
 		return serve(t, md, userv1.UserService_GetUser_FullMethodName, s.GetUser, &userv1.GetUserRequest{UserId: userID})
@@ -232,6 +264,62 @@ func TestGetUser(t *testing.T) {
 	}
 	if _, err := s.ConfirmEmailChange(t.Context(), nil); !errors.Is(err, errUnknownApp) {
 		t.Fatalf("without an app: %v", err)
+	}
+}
+
+func TestPushTargets(t *testing.T) {
+	used := &spy{}
+	set := time.Unix(100, 0)
+	phone := session.Restore(uuid.NewV7(), backendApp.ID(), ada.ID(), time.Now(), time.Now().Add(time.Hour), nil, [32]byte{}, time.Now())
+	phone.SetDevice(session.Device{ID: "d-1", Platform: session.IOS})
+	phone.SetPush(session.PushTarget{Provider: session.APNsVoIP, Token: "abc", Environment: session.Production}, set)
+	s := NewUserServer(used, nil, pushes{spy: used, targets: []*session.Session{phone}})
+	backend := bearer("sk_backend")
+
+	listed, err := serve(t, backend, userv1.UserService_ListPushTargets_FullMethodName, s.ListPushTargets,
+		&userv1.ListPushTargetsRequest{UserId: ada.ID().String()})
+	expect(t, used, "PushTargets", err)
+	got := listed.GetPushTargets()
+	if len(got) != 1 || got[0].GetSessionId() != phone.ID().String() || got[0].GetDevice().GetDeviceId() != "d-1" ||
+		got[0].GetDevice().GetPlatform() != "ios" || got[0].GetProvider() != "apns_voip" || got[0].GetToken() != "abc" ||
+		got[0].GetEnvironment() != "production" || !got[0].GetUpdateTime().AsTime().Equal(set) ||
+		!slices.Equal(used.args, []any{backendApp.ID(), ada.ID()}) {
+		t.Fatalf("got %v from %v", listed, used.args)
+	}
+	_, err = serve(t, backend, userv1.UserService_UnregisterPushToken_FullMethodName, s.UnregisterPushToken,
+		&userv1.UnregisterPushTokenRequest{Provider: "fcm", Token: "gone"})
+	expect(t, used, "UnregisterPush", err)
+	if !slices.Equal(used.args, []any{backendApp.ID(), session.FCM, "gone"}) {
+		t.Fatalf("args %v", used.args)
+	}
+
+	// Only a backend may call them.
+	for name, md := range map[string]metadata.MD{"browser": shopBrowser(), "user": bearer(userToken)} {
+		if _, err := serve(t, md, userv1.UserService_ListPushTargets_FullMethodName, s.ListPushTargets,
+			&userv1.ListPushTargetsRequest{UserId: ada.ID().String()}); code(err) != codes.Unauthenticated && code(err) != codes.PermissionDenied {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+	if _, err := serve(t, backend, userv1.UserService_ListPushTargets_FullMethodName, s.ListPushTargets,
+		&userv1.ListPushTargetsRequest{UserId: "nope"}); !errors.Is(err, errUserNotFound) {
+		t.Fatalf("a malformed ID: %v", err)
+	}
+	used.err = errors.New("database down")
+	if _, err := serve(t, backend, userv1.UserService_ListPushTargets_FullMethodName, s.ListPushTargets,
+		&userv1.ListPushTargetsRequest{UserId: ada.ID().String()}); code(err) != codes.Internal {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := serve(t, backend, userv1.UserService_UnregisterPushToken_FullMethodName, s.UnregisterPushToken,
+		&userv1.UnregisterPushTokenRequest{}); code(err) != codes.Internal {
+		t.Fatalf("got %v", err)
+	}
+	for name, call := range map[string]func() error{
+		"ListPushTargets":     func() error { _, err := s.ListPushTargets(t.Context(), nil); return err },
+		"UnregisterPushToken": func() error { _, err := s.UnregisterPushToken(t.Context(), nil); return err },
+	} {
+		if err := call(); !errors.Is(err, errUnknownApp) {
+			t.Errorf("%s without an app: %v", name, err)
+		}
 	}
 }
 
@@ -322,6 +410,37 @@ func (r appsSpy) Delete(_ context.Context, id uuid.UUID, confirm string) error {
 
 func (r appsSpy) SetEmailLinks(_ context.Context, id uuid.UUID, links apps.EmailLinks) (*app.App, error) {
 	return shop, r.record("SetEmailLinks", id, links)
+}
+
+func (r appsSpy) SetLoginPolicy(_ context.Context, id uuid.UUID, p session.LoginPolicy) (*app.App, error) {
+	a := app.Restore(shop.ID(), shop.Name(), nil, app.EmailLinks{}, app.Webhook{}, time.Now())
+	if err := a.SetLoginPolicy(p); err != nil {
+		return nil, err
+	}
+	return a, r.record("SetLoginPolicy", id, p)
+}
+
+func TestAppServerSetsLoginPolicy(t *testing.T) {
+	used := &spy{}
+	s := NewAppServer(appsSpy{spy: used})
+	set, err := s.SetLoginPolicy(t.Context(), &appv1.SetLoginPolicyRequest{AppId: shop.ID().String(), MaxSessions: 5,
+		PlatformRules: []*appv1.PlatformRule{{Platform: "windows", Conflict: "reject"}, {Platform: "ios", Conflict: "replace"}}})
+	expect(t, used, "SetLoginPolicy", err)
+	got := set.GetLoginPolicy()
+	if got.GetMaxSessions() != 5 || len(got.GetPlatformRules()) != 2 || got.GetPlatformRules()[0].GetPlatform() != "ios" ||
+		got.GetPlatformRules()[0].GetConflict() != "replace" || got.GetPlatformRules()[1].GetConflict() != "reject" {
+		t.Fatalf("got %v", set)
+	}
+	if _, err := s.SetLoginPolicy(t.Context(), &appv1.SetLoginPolicyRequest{AppId: "nope"}); !errors.Is(err, app.ErrNotFound) {
+		t.Fatalf("a malformed app: %v", err)
+	}
+	used.err = errors.New("database down")
+	if _, err := s.SetLoginPolicy(t.Context(), &appv1.SetLoginPolicyRequest{AppId: shop.ID().String()}); !errors.Is(err, used.err) {
+		t.Fatalf("got %v", err)
+	}
+	if !errors.Is(toPublic(session.ErrSignInRejected), errSignedIn) {
+		t.Fatal("a rejected sign-in is not reported as such")
+	}
 }
 
 func TestAppServerSetsWebhook(t *testing.T) {

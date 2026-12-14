@@ -31,6 +31,9 @@ type news struct {
 			UserID, Email, DisplayName string
 			EmailVerified, Disabled    bool
 		}
+		// The fields of session.ended.
+		UserID, SessionID, Reason string
+		Device                    struct{ DeviceID, Platform string }
 	}
 }
 
@@ -51,8 +54,25 @@ func receiver(t *testing.T) (string, <-chan delivery) {
 	return server.URL + "/hooks", got
 }
 
-// next waits for a webhook, checks its signature and returns it.
+// next waits for a webhook about a user, skipping those of sessions, checks
+// its signature and returns it.
 func next(t *testing.T, got <-chan delivery, secret string) news {
+	t.Helper()
+	return nextOf(t, got, secret, "user.")
+}
+
+// nextOf waits for a webhook whose type has the prefix, skipping others,
+// checks its signature and returns it.
+func nextOf(t *testing.T, got <-chan delivery, secret, prefix string) news {
+	t.Helper()
+	for {
+		if n := anyNext(t, got, secret); strings.HasPrefix(n.Type, prefix) {
+			return n
+		}
+	}
+}
+
+func anyNext(t *testing.T, got <-chan delivery, secret string) news {
 	t.Helper()
 	select {
 	case d := <-got:

@@ -19,6 +19,12 @@ option go_package = "github.com/luminyra/ward/api/gen/go/ward/session/v1;session
 service SessionService {
   // Login checks an email address and password. Unknown addresses, wrong
   // passwords and disabled accounts fail the same way.
+  //
+  // A native client should describe its device. A sign-in ends any open
+  // session of the same device_id, and the app's login policy may end the
+  // user's other sessions on the platform, end the least recently used ones
+  // beyond a limit, or refuse the sign-in with ALREADY_SIGNED_IN; see
+  // AppService.SetLoginPolicy.
   rpc Login(LoginRequest) returns (Tokens) {
     option (google.api.http) = {
       post: "/v1/sessions:login"
@@ -51,6 +57,26 @@ service SessionService {
 message LoginRequest {
   string email = 1;
   string password = 2;
+  // The device that signs in. Browsers may leave it out.
+  Device device = 3;
+}
+
+// Device is what a client tells of itself when it signs in. Every field is
+// optional. Access tokens carry device_id and platform as claims of the
+// same names, and session.ended webhooks carry the whole device.
+message Device {
+  // A stable ID the client generates once per installation and keeps, such
+  // as a UUID: at most 128 characters, without spaces.
+  string device_id = 1;
+  // ios, android, macos, windows, web or other. Empty when unknown.
+  string platform = 2;
+  // A name the user recognizes, such as "Ada's iPhone", at most 100
+  // characters.
+  string name = 3;
+  // The hardware model, such as iPhone16,2, at most 100 characters.
+  string model = 4;
+  // The version of the client app, at most 50 characters.
+  string app_version = 5;
 }
 
 message RefreshRequest {
