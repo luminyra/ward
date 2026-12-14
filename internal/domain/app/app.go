@@ -17,6 +17,7 @@ type App struct {
 	// poolID names the pool of users, which apps may share.
 	poolID uuid.UUID
 	// signUp is the kinds of identifier a new account may be made with.
+	signIn         []Method
 	signUp         []user.Kind
 	name           string
 	allowedOrigins []Origin
@@ -40,7 +41,7 @@ func ParseID(s string) (uuid.UUID, error) {
 // and sign-up by email address. Clients use the ID as the public app ID, so
 // the caller passes a fresh random one.
 func New(id uuid.UUID, name string, now time.Time) (*App, error) {
-	a := &App{id: id, poolID: id, signUp: []user.Kind{user.EmailKind}, createdAt: now}
+	a := &App{id: id, poolID: id, signUp: []user.Kind{user.EmailKind}, signIn: []Method{Password}, createdAt: now}
 	if err := a.Rename(name); err != nil {
 		return nil, err
 	}
@@ -61,7 +62,7 @@ func (a *App) Rename(name string) error {
 // call it.
 func Restore(id uuid.UUID, name string, allowedOrigins []Origin, emailLinks EmailLinks, webhook Webhook, createdAt time.Time) *App {
 	return &App{
-		id: id, poolID: id, signUp: []user.Kind{user.EmailKind}, name: name, allowedOrigins: allowedOrigins,
+		id: id, poolID: id, signUp: []user.Kind{user.EmailKind}, signIn: []Method{Password}, name: name, allowedOrigins: allowedOrigins,
 		emailLinks: emailLinks, webhook: webhook, createdAt: createdAt,
 	}
 }
@@ -71,9 +72,14 @@ func Restore(id uuid.UUID, name string, allowedOrigins []Origin, emailLinks Emai
 func (a *App) JoinPool(poolID uuid.UUID) { a.poolID = poolID }
 
 // SetSignUp replaces the kinds of identifier a new account may be made with.
-// It does not stop anyone signing in with what they have.
+// It does not stop anyone signing in with what they have. Each kind needs a
+// sign-in method that can sign it up: a phone number the code method, and a
+// username the password method.
 func (a *App) SetSignUp(kinds []user.Kind) error {
 	if err := user.ValidateKinds(kinds); err != nil {
+		return err
+	}
+	if err := veto.Field("identifiers", kinds, signUpNeeds(a.signIn)); err != nil {
 		return err
 	}
 	a.signUp = slices.Clone(kinds)
@@ -82,6 +88,56 @@ func (a *App) SetSignUp(kinds []user.Kind) error {
 
 // SignsUp reports whether a new account may be made with the kind.
 func (a *App) SignsUp(kind user.Kind) bool { return slices.Contains(a.signUp, kind) }
+
+// Method is a way to sign in.
+type Method string
+
+const (
+	// Password is an identifier with the account's password.
+	Password Method = "password"
+	// Code is a one-time code mailed or texted to the account, which also
+	// makes an account for a new address or number that the app signs up.
+	Code Method = "code"
+)
+
+// Methods lists every Method.
+var Methods = []Method{Password, Code}
+
+// signUpNeeds requires that accounts of every kind can be signed up by one
+// of the methods.
+func signUpNeeds(methods []Method) veto.Rule[[]user.Kind] {
+	return veto.NewRule("SIGN_UP_NEEDS_METHOD", "sign-up by phone number needs the code method, and by username the password method",
+		func(kinds []user.Kind) bool {
+			for _, kind := range kinds {
+				if kind == user.PhoneKind && !slices.Contains(methods, Code) || kind == user.UsernameKind && !slices.Contains(methods, Password) {
+					return false
+				}
+			}
+			return true
+		})
+}
+
+// SetSignIn replaces the ways users may sign in to the app. They must include
+// the methods that its sign-up needs, as SetSignUp describes.
+func (a *App) SetSignIn(methods []Method) error {
+	if err := veto.All(
+		veto.Field("methods", methods, veto.MinItems[Method](1), veto.MaxItems[Method](len(Methods))),
+		veto.Each("methods", methods, veto.OneOf(Methods...)),
+		veto.Field("methods", methods, veto.NewRule("DUPLICATE_METHOD", "must not repeat a method", func(m []Method) bool {
+			return len(slices.Compact(slices.Sorted(slices.Values(m)))) == len(m)
+		})),
+	); err != nil {
+		return err
+	}
+	if err := signUpNeeds(methods)(a.signUp); err != nil {
+		return veto.Field("methods", a.signUp, signUpNeeds(methods))
+	}
+	a.signIn = slices.Clone(methods)
+	return nil
+}
+
+// SignsIn reports whether users may sign in to the app by the method.
+func (a *App) SignsIn(m Method) bool { return slices.Contains(a.signIn, m) }
 
 // SetAllowedOrigins replaces the browser origins that may call ward for this
 // app. Duplicates after normalization collapse into one.
@@ -132,6 +188,7 @@ func (a *App) SetLoginPolicy(p session.LoginPolicy) error {
 
 func (a *App) ID() uuid.UUID            { return a.id }
 func (a *App) PoolID() uuid.UUID        { return a.poolID }
+func (a *App) SignIn() []Method         { return slices.Clone(a.signIn) }
 func (a *App) SignUp() []user.Kind      { return slices.Clone(a.signUp) }
 func (a *App) Name() string             { return a.name }
 func (a *App) AllowedOrigins() []Origin { return slices.Clone(a.allowedOrigins) }

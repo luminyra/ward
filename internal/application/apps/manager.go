@@ -99,6 +99,13 @@ func (m *Manager) SetSignUp(ctx context.Context, id uuid.UUID, kinds []user.Kind
 	return m.update(ctx, id, func(a *app.App) error { return a.SetSignUp(kinds) })
 }
 
+// SetSignIn replaces the ways users may sign in to the app. It fails with
+// app.ErrNotFound for an unknown app, and reports unknown methods as a
+// validation error.
+func (m *Manager) SetSignIn(ctx context.Context, id uuid.UUID, methods []app.Method) (*app.App, error) {
+	return m.update(ctx, id, func(a *app.App) error { return a.SetSignIn(methods) })
+}
+
 // Get fails with app.ErrNotFound for an unknown app.
 func (m *Manager) Get(ctx context.Context, id uuid.UUID) (*app.App, error) {
 	return m.Reads.AppByID(ctx, id)

@@ -4,7 +4,9 @@ import (
 	"errors"
 
 	"github.com/luminyra/trans"
+	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/challenge"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 )
@@ -34,6 +36,11 @@ var (
 	errNoTemplate     = ErrorDomain.Error(trans.NotFound, "MAIL_TEMPLATE_NOT_FOUND", "No such mail template.")
 	errRateLimited    = ErrorDomain.Error(trans.ResourceExhausted, "RATE_LIMITED", "Too many requests. Try again later.")
 	errSignedIn       = ErrorDomain.Error(trans.AlreadyExists, "ALREADY_SIGNED_IN", "The account is signed in on another device of this platform.")
+	errCode           = ErrorDomain.Error(trans.InvalidArgument, "INVALID_CODE", "Wrong or expired code.")
+	errMethodOff      = ErrorDomain.Error(trans.FailedPrecondition, "SIGN_IN_METHOD_OFF", "This app does not sign in that way.")
+	errNoTexts        = ErrorDomain.Error(trans.FailedPrecondition, "TEXTS_UNAVAILABLE", "Text messages are not available.")
+	errReauthenticate = ErrorDomain.Error(trans.FailedPrecondition, "REAUTHENTICATION_REQUIRED", "Sign in again to confirm this.")
+	errUnverified     = ErrorDomain.Error(trans.FailedPrecondition, "EMAIL_NOT_VERIFIED", "Verify the email address first.")
 )
 
 // toPublic translates domain errors for mw.MapErrors. Validation errors and unexpected
@@ -70,6 +77,16 @@ func toPublic(err error) error {
 		return errNoTemplate
 	case errors.Is(err, app.ErrNoEmailChange):
 		return errNoEmailChange
+	case errors.Is(err, challenge.ErrInvalidCode):
+		return errCode
+	case errors.Is(err, app.ErrMethodDisabled):
+		return errMethodOff
+	case errors.Is(err, codes.ErrNoTexts):
+		return errNoTexts
+	case errors.Is(err, session.ErrReauthenticate):
+		return errReauthenticate
+	case errors.Is(err, user.ErrEmailUnverified):
+		return errUnverified
 	}
 	return err
 }

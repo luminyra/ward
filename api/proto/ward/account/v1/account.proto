@@ -43,6 +43,30 @@ service AccountService {
     option (trans.v1.access) = {scopes: ["ward.user"]};
   }
 
+  // ChangePhone texts a code to a new number for ConfirmPhoneChange, once
+  // the caller confirms it with their password, or, having none, has signed
+  // in within the last 10 minutes; otherwise it fails with
+  // REAUTHENTICATION_REQUIRED. The app must sign in by code, or it fails with
+  // SIGN_IN_METHOD_OFF, and an account with an unproven email address fails
+  // with EMAIL_NOT_VERIFIED.
+  rpc ChangePhone(ChangePhoneRequest) returns (ward.session.v1.SentCode) {
+    option (google.api.http) = {
+      post: "/v1/me:changePhone"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
+  // ConfirmPhoneChange gives the account the number that a code was texted
+  // to. A number that another account of the pool has fails with PHONE_TAKEN.
+  rpc ConfirmPhoneChange(ConfirmPhoneChangeRequest) returns (ward.user.v1.User) {
+    option (google.api.http) = {
+      post: "/v1/me:confirmPhoneChange"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
   // ChangePassword replaces the password and ends every other session. It
   // mails a notice.
   rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse) {
@@ -128,6 +152,18 @@ message UpdateProfileRequest {
 message SetUsernameRequest {
   string username = 1;
   string password = 2;
+}
+
+message ChangePhoneRequest {
+  // With its country code, such as +8613800138000.
+  string phone = 1;
+  // Empty for an account without a password.
+  string password = 2;
+}
+
+message ConfirmPhoneChangeRequest {
+  string challenge_id = 1;
+  string code = 2;
 }
 
 message ChangePasswordRequest {

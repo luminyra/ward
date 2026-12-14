@@ -56,6 +56,14 @@ smtp:
   timeout: 30s       # time allowed for one delivery
   local_name: ""     # host name sent in EHLO; empty uses the machine's, a container ID in Compose
 
+# Text messages, for codes sent to phone numbers. ward talks to no SMS
+# provider: it posts each message to url, an endpoint of yours that sends it,
+# signed with secret as webhooks are. Empty sends none, so no phone number
+# can sign in.
+sms:
+  url: ""    # https, or http on a private network, such as http://sms.internal/send
+  secret: "" # whsec_ followed by base64, such as whsec_$(openssl rand -base64 32)
+
 passwords:
   # A range API that new passwords are checked with, such as
   # https://api.pwnedpasswords.com/range, refusing those known from data
@@ -73,7 +81,7 @@ events:
 # to max_keys addresses. client_ip counts a signed-in user's calls on their own
 # account per user instead.
 #
-# The database counts the sign-in attempts and emails on an account, so every
+# The database counts the sign-in attempts and messages on an account, so every
 # instance shares them; login counts the passwords a signed-in user enters to
 # change their account too. Each counts twice: per_source from one client
 # address, which soon stops a single source, and per_account from all of them,
@@ -81,7 +89,7 @@ events:
 # nothing more of per_account, so shutting the owner out takes per_account's
 # burst over per_source's in sources: 5 for login, 2 for mail. per_account caps
 # what a distributed attack gets: 50 guesses an hour at one password, 10 emails
-# an hour to one inbox. Calls from a backend that reports no client address
+# an hour to one inbox or phone. Calls from a backend that reports no client address
 # count against per_account alone. The database counts burst calls in the
 # time the burst takes to come back, burst over rate periods: 5/1h burst=3 is
 # 3 emails in any 36 minutes, and a spent burst comes back whole a window
@@ -92,8 +100,15 @@ rate_limits:
     per_source: 10/1h burst=10  # sign-in attempts per account from one address
     per_account: 50/1h burst=50 # sign-in attempts per account from all addresses
   mail:
-    per_source: 5/1h burst=3    # emails per address requested from one address
-    per_account: 10/1h burst=6  # emails per address requested from all addresses
+    per_source: 5/1h burst=3    # emails and codes per address or number, from one address
+    per_account: 10/1h burst=6  # emails and codes per address or number, from all addresses
+  codes:
+    per_source: 10/24h burst=10   # one-time codes entered per address or number, from one address
+    per_account: 30/24h burst=30  # one-time codes entered per address or number, from all addresses
+    per_address: 300/24h burst=300 # one-time codes entered from one address
+  texts:
+    per_source: 10/1h burst=5     # texts caused by one address, or one signed-in user
+    per_app: 600/1h burst=300     # texts of one app, to whatever numbers
   max_keys: 100000
 
 # Apps, secret keys and origin checks are looked up once and reused, so a

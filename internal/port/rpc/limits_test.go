@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/luminyra/resil"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -239,5 +240,46 @@ func TestAccountLimitsConcurrently(t *testing.T) {
 	wg.Wait()
 	if allowed != 6 {
 		t.Fatalf("%d calls were allowed, want the account's burst of 6", allowed)
+	}
+}
+
+// Entries of codes count against the address across accounts too, and what
+// one source is refused costs the account nothing.
+func TestAccountLimitPerAddress(t *testing.T) {
+	sources, addresses, accounts := keyRecorder{}, keyRecorder{}, keyRecorder{}
+	limit := AccountLimit{PerSource: counted(sources), PerAddress: counted(addresses), PerAccount: counted(accounts)}
+	for _, email := range []string{"ada@example.test", "bob@example.test"} {
+		if err := limit.Allow(from(t, "203.0.113.7"), shop.ID(), address(t, email)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(addresses) != 1 || addresses["203.0.113.7"] != 2 || len(sources) != 2 || len(accounts) != 2 {
+		t.Fatalf("got %v, %v and %v", sources, addresses, accounts)
+	}
+	limit.PerAddress = counted(limiter{})
+	if err := limit.Allow(from(t, "203.0.113.7"), shop.ID(), address(t, "eve@example.test")); !errors.Is(err, errRateLimited) || len(accounts) != 2 {
+		t.Fatalf("got %v with %v", err, accounts)
+	}
+}
+
+// Texts count against the address and the user who cause them, then the app.
+func TestTextLimit(t *testing.T) {
+	sources, apps := keyRecorder{}, keyRecorder{}
+	limit := TextLimit{PerSource: counted(sources), PerApp: counted(apps)}
+	user := uuid.NewV7()
+	if err := limit.Allow(from(t, "203.0.113.7"), shop.ID(), user); err != nil {
+		t.Fatal(err)
+	}
+	if err := limit.Allow(t.Context(), shop.ID(), uuid.UUID{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(sources) != 2 || sources["203.0.113.7"] != 1 || sources["user/"+user.String()] != 1 || apps[shop.ID().String()] != 2 {
+		t.Fatalf("got %v and %v", sources, apps)
+	}
+	for name, spent := range map[string]counter{"address": counted(limiter{}), "user": counted(limiter{"203.0.113.7": true})} {
+		limit.PerSource = spent
+		if err := limit.Allow(from(t, "203.0.113.7"), shop.ID(), user); !errors.Is(err, errRateLimited) || apps[shop.ID().String()] != 2 {
+			t.Fatalf("%s over its limit: %v, %v", name, err, apps)
+		}
 	}
 }

@@ -26,6 +26,7 @@ import (
 	"github.com/luminyra/ward/internal/adapter/mail"
 	"github.com/luminyra/ward/internal/adapter/persistence"
 	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
+	"github.com/luminyra/ward/internal/adapter/sms"
 	"github.com/luminyra/ward/internal/adapter/webhook"
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/application/apps"
@@ -68,12 +69,17 @@ func registerService(c *ioc.Container) {
 		if err != nil {
 			return nil, err
 		}
+		texts, err := newTextDispatcher(c)
+		if err != nil {
+			return nil, err
+		}
 		lifecycle.Check("postgres", db.Ping)
 		lifecycle.Add(
 			srv.Hook("migrations", func(ctx context.Context) error { return db.Migrate(ctx, migrations.FS) }, nil),
 			srv.Serve("mail-relay", relay),
 			srv.Serve("webhooks", webhooks),
-			srv.Serve("housekeeping", newHousekeeping(c, webhooks)),
+			srv.Serve("text-messages", texts),
+			srv.Serve("housekeeping", newHousekeeping(c, webhooks, texts)),
 			srv.Serve("server", server),
 		)
 		return &Service{lifecycle: lifecycle, server: server}, nil
@@ -151,19 +157,31 @@ func newWebhookDispatcher(c *ioc.Container) (*hail.Dispatcher, error) {
 		hail.DispatcherConfig{Middleware: []hail.Middleware{webhook.Traced(oteldove.Middleware(c.Need[*telemetry.Instruments]()))}})
 }
 
+// newTextDispatcher hands committed text messages to the SMS endpoint. With
+// none configured, nothing is queued for it.
+func newTextDispatcher(c *ioc.Container) (*hail.Dispatcher, error) {
+	endpoint, err := c.Need[Config]().SMS.endpoint()
+	if err != nil {
+		return nil, err
+	}
+	return sms.NewDispatcher(c.Need[textQueue]().Queue, endpoint, c.Need[*slog.Logger](),
+		hail.DispatcherConfig{Middleware: []hail.Middleware{webhook.Traced(oteldove.Middleware(c.Need[*telemetry.Instruments]()))}})
+}
+
 // expiredBatch is how many expired sessions housekeeping ends in one
 // transaction.
 const expiredBatch = 500
 
 // newHousekeeping ends the sessions whose refresh token expired, telling
-// apps of each, and deletes expired sessions, one-time tokens and rate limit
-// counts, security events past their retention and webhooks long past theirs,
-// hourly.
-func newHousekeeping(c *ioc.Container, webhooks *hail.Dispatcher) *tick.Scheduler {
+// apps of each, and deletes expired sessions, one-time tokens and codes and
+// rate limit counts, security events past their retention and webhooks and
+// text messages long past theirs, hourly.
+func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.Scheduler {
 	sessions, tokens := c.Need[*persistence.SessionRepository](), c.Need[*persistence.LinkTokenRepository]()
 	ending := c.Need[*webhook.Sessions]()
 	clk, counters := c.Need[clock.Clock](), c.Need[*resil.SQLCounterStore]()
 	events, retention := c.Need[*persistence.EventRepository](), c.Need[Config]().Events.Retention
+	challenges := c.Need[*persistence.ChallengeRepository]()
 	s := &tick.Scheduler{Logger: c.Need[*slog.Logger]()}
 	s.Add(tick.Job{
 		Name: "delete-expired", Schedule: tick.Every(time.Hour), Timeout: time.Minute,
@@ -175,7 +193,8 @@ func newHousekeeping(c *ioc.Container, webhooks *hail.Dispatcher) *tick.Schedule
 			_, tokenErr := tokens.DeleteExpired(ctx, clk.Now())
 			_, limitErr := counters.DeleteExpired(ctx)
 			_, eventErr := events.DeleteBefore(ctx, clk.Now().Add(-retention))
-			return errors.Join(sessionErr, tokenErr, limitErr, eventErr, webhooks.Sweep(ctx))
+			_, codeErr := challenges.DeleteExpired(ctx, clk.Now())
+			return errors.Join(sessionErr, tokenErr, limitErr, eventErr, codeErr, webhooks.Sweep(ctx), texts.Sweep(ctx))
 		},
 	})
 	return s

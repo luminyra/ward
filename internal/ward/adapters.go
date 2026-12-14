@@ -18,7 +18,9 @@ import (
 	"github.com/luminyra/ward/internal/adapter/mail"
 	"github.com/luminyra/ward/internal/adapter/password"
 	"github.com/luminyra/ward/internal/adapter/persistence"
+	"github.com/luminyra/ward/internal/adapter/sms"
 	"github.com/luminyra/ward/internal/adapter/webhook"
+	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/pkg/clock"
 )
 
@@ -52,6 +54,28 @@ func registerAdapters(c *ioc.Container) {
 		return webhook.NewUsers(persistence.NewUserRepository(db), c.Need[*persistence.AppRepository](), db,
 			c.Need[webhookPublisher](), c.Need[clock.Clock]()), nil
 	})
+	// Text messages wait in a queue of their own for the SMS endpoint.
+	c.Provide(func(c *ioc.Container) (textQueue, error) {
+		q, err := sms.NewQueue(c.Need[*cask.DB]())
+		return textQueue{q}, err
+	})
+	// One-time codes go to addresses by mail and to numbers by text, both
+	// staged with the challenge they answer.
+	c.Provide(func(c *ioc.Container) (*codes.Service, error) {
+		s := &codes.Service{
+			Challenges: c.Need[*persistence.ChallengeRepository](),
+			Mail:       c.Need[*mail.Outbox](),
+			Sends:      c.Need[limits]().mail,
+			Texts:      c.Need[limits]().texts,
+			Guesses:    c.Need[limits]().codes,
+			Tx:         c.Need[*cask.DB](),
+			Clock:      c.Need[clock.Clock](),
+		}
+		if c.Need[Config]().SMS.URL != "" {
+			s.Text = sms.NewSender(c.Need[textQueue](), c.Need[clock.Clock]())
+		}
+		return s, nil
+	})
 	// And so are the ends of sessions, by the repository every session ends
 	// through, in the same queue, so that a user's news arrives in order.
 	c.Provide(func(c *ioc.Container) (*webhook.Sessions, error) {
@@ -71,12 +95,16 @@ func registerAdapters(c *ioc.Container) {
 	})
 	// The repositories that several use cases share.
 	repository(c, persistence.NewAppRepository)
+	repository(c, persistence.NewChallengeRepository)
 	repository(c, persistence.NewSessionRepository)
 	repository(c, persistence.NewPushRepository)
 	repository(c, persistence.NewLinkTokenRepository)
 	repository(c, persistence.NewEventRepository)
 	repository(c, persistence.NewMailTemplateRepository)
 }
+
+// textQueue is the queue of text messages, apart from that of webhooks.
+type textQueue struct{ *hail.Queue }
 
 // webhookPublisher stages webhooks in the transaction of the publishing
 // context.

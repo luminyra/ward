@@ -36,6 +36,11 @@ const (
 	EmailChangedMail Template = "email_changed"
 	// AccountDeletedMail confirms that a user deleted their account.
 	AccountDeletedMail Template = "account_deleted"
+	// VerificationCodeMail carries a one-time code.
+	VerificationCodeMail Template = "verification_code"
+	// PhoneChangedMail tells the address that the account's phone number
+	// changed, or that it got one.
+	PhoneChangedMail Template = "phone_changed"
 )
 
 // languageKey is the context key of WithLanguage.
@@ -66,6 +71,10 @@ type Mail struct {
 	LinkLifetime time.Duration
 	// NewEmail is the address of the templates about an address change.
 	NewEmail string
+	// Code is the one-time code of the templates that have one, and
+	// CodeLifetime how long it works.
+	Code         string
+	CodeLifetime time.Duration
 }
 
 var tokenMail = map[user.Purpose]Template{

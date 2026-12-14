@@ -43,13 +43,13 @@ func (s *Service) ChangeEmail(ctx context.Context, who session.Identity, c Email
 			func(address string) bool { return !strings.EqualFold(address, u.Email().String()) }),
 			user.NotPassword(c.Password))
 	}
-	if err := veto.All(under("new_email", emailErr), veto.Field("password", c.Password, veto.Required)); err != nil {
+	if err := veto.All(under("new_email", emailErr), passwordGiven(u, "password", c.Password)); err != nil {
 		return err
 	}
 	if err := s.Throttle.Allow(ctx, a.PoolID(), email.Identifier()); err != nil {
 		return err
 	}
-	if err := s.checkPassword(ctx, u, c.Password); err != nil {
+	if err := s.confirm(ctx, who, u, c.Password); err != nil {
 		return err
 	}
 	return s.confirmed(ctx, who, u, func(ctx context.Context, current *user.User) error {

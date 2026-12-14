@@ -21,7 +21,8 @@ type Registration struct {
 	DisplayName string
 }
 
-// Register signs a user up to the app's pool. It reports every invalid field
+// Register signs a user up to the app's pool with a password; it fails with
+// app.ErrMethodDisabled when the app does not sign in by one. It reports every invalid field
 // at once, then hashes the password and stores the user, mailing a
 // verification link to an address.
 //
@@ -33,6 +34,9 @@ func (s *Service) Register(ctx context.Context, r Registration) error {
 	a, err := s.Apps.Get(ctx, r.AppID)
 	if err != nil {
 		return err
+	}
+	if !a.SignsIn(app.Password) {
+		return app.ErrMethodDisabled
 	}
 	id, idErr := signUpIdentifier(a, r.Email, r.Username)
 	password, passwordErr := s.newPassword(ctx, "password", r.Password, id)

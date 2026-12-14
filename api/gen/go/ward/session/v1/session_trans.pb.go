@@ -20,6 +20,8 @@ func RegisterSessionServiceTrans(gw *rest.Gateway, impl SessionServiceServer) er
 		Install: func(s grpc.ServiceRegistrar) { RegisterSessionServiceServer(s, impl) },
 		Bindings: []rest.Binding{
 			rest.Unary("POST /v1/sessions:login", client.Login, rest.Body("*")),
+			rest.Unary("POST /v1/sessions:sendCode", client.SendCode, rest.Body("*")),
+			rest.Unary("POST /v1/sessions:signInWithCode", client.SignInWithCode, rest.Body("*")),
 			rest.Unary("POST /v1/sessions:refresh", client.Refresh, rest.Body("*")),
 			rest.Unary("POST /v1/sessions:logout", client.Logout, rest.Body("*")),
 		},

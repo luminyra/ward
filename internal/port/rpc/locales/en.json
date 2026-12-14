@@ -22,6 +22,11 @@
   "ward.luminyra.dev/INTERNAL": "Internal server error.",
   "ward.luminyra.dev/USERNAME_TAKEN": "The username is taken.",
   "ward.luminyra.dev/PHONE_TAKEN": "The number already has an account.",
+  "ward.luminyra.dev/EMAIL_NOT_VERIFIED": "Verify the email address first.",
+  "ward.luminyra.dev/INVALID_CODE": "Wrong or expired code.",
+  "ward.luminyra.dev/SIGN_IN_METHOD_OFF": "This app does not sign in that way.",
+  "ward.luminyra.dev/TEXTS_UNAVAILABLE": "Text messages are not available.",
+  "ward.luminyra.dev/REAUTHENTICATION_REQUIRED": "Sign in again to confirm this.",
   "veto/UNCHANGED": "must differ from the current address",
   "veto/UNSUPPORTED_HASH": "must be an Argon2id hash with m up to 131072 and t and p up to 16, or a bcrypt hash of cost 4 to 14",
   "veto/NAME_MISMATCH": "must be the name of the app",
@@ -43,5 +48,11 @@
   "veto/ONE_IDENTIFIER": "cannot come with an email address; an account signs up with one of them",
   "veto/EQUALS_PASSWORD": "must differ from the password",
   "veto/SIGN_UP_CLOSED": "is not what this app signs accounts up with",
-  "veto/UNKNOWN_APP_ID": "must be the ID of an app"
+  "veto/UNKNOWN_APP_ID": "must be the ID of an app",
+  "veto/UNDELIVERABLE": "must be an email address or a phone number",
+  "veto/SAME_PHONE": "must differ from the current number",
+  "veto/DUPLICATE_METHOD": "must not repeat a method",
+  "veto/SIGN_UP_NEEDS_METHOD": "sign-up by phone number needs the code method, and by username the password method",
+  "veto/SECRET_IN_SUBJECT": "must not hold {{{{.Link}}}} or {{{{.Code}}}}, since logs record subjects",
+  "veto/MISSING_CODE": "must include {{{{.Code}}}}"
 }

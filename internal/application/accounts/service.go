@@ -10,8 +10,10 @@ import (
 	"uuid"
 
 	"github.com/luminyra/veto"
+	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/challenge"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
@@ -29,6 +31,8 @@ type Service struct {
 	Sessions Sessions
 	Hasher   PasswordHasher
 	Mailer   Mailer
+	// Codes sends and checks the codes that prove a phone number.
+	Codes    Codes
 	Events   activity.Repository
 	Breaches Breaches
 	// Throttle limits the mail sent to an address, and Guesses how often a
@@ -75,6 +79,13 @@ type Mailer interface {
 // Throttle refuses a call when its account has had too many.
 type Throttle interface {
 	Allow(ctx context.Context, poolID uuid.UUID, id user.Identifier) error
+}
+
+// Codes sends and checks one-time codes; see codes.Service.
+type Codes interface {
+	Send(ctx context.Context, r codes.Request) (codes.Sent, error)
+	Check(ctx context.Context, a *app.App, id string, purpose challenge.Purpose, code string) (*challenge.Challenge, error)
+	NotifyPhoneChanged(ctx context.Context, a *app.App, former user.Identifier) error
 }
 
 // Transactor runs fn in one transaction: everything fn stores, and every

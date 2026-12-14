@@ -5,6 +5,7 @@ import (
 	"uuid"
 
 	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
+	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/session"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -13,6 +14,8 @@ import (
 // Sessions are the use cases of SessionService; see sessions.Service.
 type Sessions interface {
 	Login(ctx context.Context, c sessions.Credentials) (sessions.Tokens, error)
+	SendCode(ctx context.Context, appID uuid.UUID, identifier string) (codes.Sent, error)
+	SignInWithCode(ctx context.Context, c sessions.CodeCredentials) (sessions.Tokens, error)
 	Refresh(ctx context.Context, appID uuid.UUID, refreshToken string) (sessions.Tokens, error)
 	Logout(ctx context.Context, appID uuid.UUID, refreshToken string) error
 }
@@ -42,6 +45,32 @@ func (s *SessionServer) Login(ctx context.Context, req *sessionv1.LoginRequest) 
 	return tokensToProto(t), nil
 }
 
+func (s *SessionServer) SendCode(ctx context.Context, req *sessionv1.SendCodeRequest) (*sessionv1.SentCode, error) {
+	appID, err := CallerApp(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sent, err := s.sessions.SendCode(ctx, appID, req.GetIdentifier())
+	if err != nil {
+		return nil, err
+	}
+	return sentCodeToProto(sent), nil
+}
+
+func (s *SessionServer) SignInWithCode(ctx context.Context, req *sessionv1.SignInWithCodeRequest) (*sessionv1.Tokens, error) {
+	appID, err := CallerApp(ctx)
+	if err != nil {
+		return nil, err
+	}
+	t, err := s.sessions.SignInWithCode(ctx, sessions.CodeCredentials{
+		AppID: appID, ChallengeID: req.GetChallengeId(), Code: req.GetCode(), Device: deviceFromProto(req.GetDevice()),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return tokensToProto(t), nil
+}
+
 func (s *SessionServer) Refresh(ctx context.Context, req *sessionv1.RefreshRequest) (*sessionv1.Tokens, error) {
 	appID, err := CallerApp(ctx)
 	if err != nil {
@@ -63,6 +92,10 @@ func (s *SessionServer) Logout(ctx context.Context, req *sessionv1.LogoutRequest
 		return nil, err
 	}
 	return &sessionv1.LogoutResponse{}, nil
+}
+
+func sentCodeToProto(s codes.Sent) *sessionv1.SentCode {
+	return &sessionv1.SentCode{ChallengeId: s.ChallengeID.String(), ExpireTime: timestamppb.New(s.ExpiresAt)}
 }
 
 func deviceFromProto(d *sessionv1.Device) session.Device {

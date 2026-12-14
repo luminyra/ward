@@ -9,6 +9,7 @@ import (
 	"github.com/luminyra/dove"
 	"github.com/luminyra/dove/smtp"
 	"github.com/luminyra/ward/internal/application/accounts"
+	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/domain/app"
 )
 
@@ -39,6 +40,14 @@ func (o *Outbox) Send(ctx context.Context, m accounts.Mail) error {
 			return err
 		}
 		return o.publisher.Publish(ctx, msg)
+	})
+}
+
+// SendCode implements codes.Sender for email addresses.
+func (o *Outbox) SendCode(ctx context.Context, m codes.Message) error {
+	return o.Send(ctx, accounts.Mail{
+		AppID: m.AppID, AppName: m.AppName, Template: accounts.VerificationCodeMail, To: m.To.String(),
+		Code: m.Code, CodeLifetime: m.Lifetime,
 	})
 }
 

@@ -20,13 +20,17 @@ func appToProto(a *app.App) *appv1.App {
 	for i, k := range a.SignUp() {
 		signUp[i] = string(k)
 	}
+	signIn := make([]string, len(a.SignIn()))
+	for i, m := range a.SignIn() {
+		signIn[i] = string(m)
+	}
 	links, policy := a.EmailLinks(), a.LoginPolicy()
 	rules := make([]*appv1.PlatformRule, len(policy.Rules))
 	for i, r := range policy.Rules {
 		rules[i] = &appv1.PlatformRule{Platform: string(r.Platform), Conflict: string(r.Conflict)}
 	}
 	return &appv1.App{
-		AppId: a.ID().String(), PoolId: a.PoolID().String(), SignUp: signUp, Name: a.Name(), AllowedOrigins: allowed, CreateTime: timestamppb.New(a.CreatedAt()),
+		AppId: a.ID().String(), PoolId: a.PoolID().String(), SignUp: signUp, SignIn: signIn, Name: a.Name(), AllowedOrigins: allowed, CreateTime: timestamppb.New(a.CreatedAt()),
 		VerifyEmailUrl: string(links.VerifyEmail), ResetPasswordUrl: string(links.ResetPassword),
 		ChangeEmailUrl: string(links.ChangeEmail), WebhookUrl: a.Webhook().URL,
 		LoginPolicy: &appv1.LoginPolicy{PlatformRules: rules, MaxSessions: int32(policy.MaxSessions)}, //nolint:gosec // At most session.MaxSessionsLimit.

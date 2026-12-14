@@ -155,6 +155,57 @@ func (u *User) Rename(displayName string) error {
 	return nil
 }
 
+// Prove records that the user showed id to be theirs, by entering a code sent
+// to it. A password set before that proof may not be the user's own, since
+// anyone can sign up with an address that is not theirs: it goes, and Prove
+// reports that it did.
+func (u *User) Prove(id Identifier, now time.Time) (removed bool) {
+	c := u.claimOf(id.Kind())
+	if c.IsZero() || c.Key() != id.Key() || c.VerifiedAt != nil {
+		return false
+	}
+	c.VerifiedAt = &now
+	u.claim(c)
+	removed = u.passwordHash != ""
+	u.passwordHash = ""
+	return removed
+}
+
+// EmailUnproven reports an account with an email address that nobody has
+// proven, so that whoever made it may not own the address. Such an account
+// gains no further way to sign in: it would outlast the owner of the address
+// taking the account.
+func (u *User) EmailUnproven() bool { return !u.Email().IsZero() && !u.EmailVerified() }
+
+// SignsInByCode reports whether a code sent to id signs the account in: id is
+// the account's, and either proven, or nothing on the account is, so that
+// whoever proves it takes the account. An unproven identifier of an account
+// that has a proven one may be someone else's by mistake.
+func (u *User) SignsInByCode(id Identifier) bool {
+	held, ok := u.Claim(id.Kind())
+	if !ok || held.Key() != id.Key() {
+		return false
+	}
+	return held.VerifiedAt != nil || !slices.ContainsFunc(u.claims, func(c Claim) bool { return c.VerifiedAt != nil })
+}
+
+// HasPassword reports whether the user has a password to sign in with.
+func (u *User) HasPassword() bool { return u.passwordHash != "" }
+
+// ChangePhone moves the account to a number the user proved they hold, or
+// gives it its first. It fails with ErrEmailUnverified as EmailUnproven
+// describes.
+func (u *User) ChangePhone(phone Identifier, now time.Time) error {
+	if phone.Kind() != PhoneKind {
+		return errors.New("user: not a phone number")
+	}
+	if u.EmailUnproven() {
+		return ErrEmailUnverified
+	}
+	u.claim(Claim{Identifier: phone, VerifiedAt: &now})
+	return nil
+}
+
 // ChangeEmail moves the account to an address the user proved they own, or
 // gives it its first.
 func (u *User) ChangeEmail(email Email, now time.Time) {
@@ -183,6 +234,12 @@ func (u *User) DisplayName() string  { return u.displayName }
 func (u *User) PasswordHash() string { return u.passwordHash }
 func (u *User) Status() Status       { return u.status }
 func (u *User) CreatedAt() time.Time { return u.createdAt }
+
+// Claim returns what the user holds of the kind, if anything.
+func (u *User) Claim(kind Kind) (Claim, bool) {
+	c := u.claimOf(kind)
+	return c, !c.IsZero()
+}
 
 // Email is the user's address, zero for one who has none.
 func (u *User) Email() Email { return Email{address: u.claimOf(EmailKind).String()} }

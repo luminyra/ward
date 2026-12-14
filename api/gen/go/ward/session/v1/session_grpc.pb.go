@@ -19,9 +19,11 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	SessionService_Login_FullMethodName   = "/ward.session.v1.SessionService/Login"
-	SessionService_Refresh_FullMethodName = "/ward.session.v1.SessionService/Refresh"
-	SessionService_Logout_FullMethodName  = "/ward.session.v1.SessionService/Logout"
+	SessionService_Login_FullMethodName          = "/ward.session.v1.SessionService/Login"
+	SessionService_SendCode_FullMethodName       = "/ward.session.v1.SessionService/SendCode"
+	SessionService_SignInWithCode_FullMethodName = "/ward.session.v1.SessionService/SignInWithCode"
+	SessionService_Refresh_FullMethodName        = "/ward.session.v1.SessionService/Refresh"
+	SessionService_Logout_FullMethodName         = "/ward.session.v1.SessionService/Logout"
 )
 
 // SessionServiceClient is the client API for SessionService service.
@@ -46,6 +48,23 @@ type SessionServiceClient interface {
 	// beyond a limit, or refuse the sign-in with ALREADY_SIGNED_IN; see
 	// AppService.SetLoginPolicy.
 	Login(ctx context.Context, in *LoginRequest, opts ...grpc.CallOption) (*Tokens, error)
+	// SendCode mails a one-time code to an email address, or texts one to a
+	// phone number, for SignInWithCode. An account that is disabled gets none,
+	// nor does an address or number without an account that the app does not
+	// sign up, or an unproven one of an account that has a proven one; the
+	// answer is the same. It fails with
+	// SIGN_IN_METHOD_OFF unless the app signs in by code, and a phone number
+	// with TEXTS_UNAVAILABLE when ward has no SMS endpoint.
+	SendCode(ctx context.Context, in *SendCodeRequest, opts ...grpc.CallOption) (*SentCode, error)
+	// SignInWithCode signs in the account of the address or number that a code
+	// was sent to, first making the account if there is none and the app signs
+	// that kind up. Entering the code proves the address or number; if it was
+	// not proven before, the account's password goes, with its sessions, since
+	// someone else may have set it. A wrong, used or expired code fails with
+	// INVALID_CODE, as does every attempt after the fifth at one code, and too
+	// many entries for one address or number fail with RATE_LIMITED. It takes a
+	// device as Login does.
+	SignInWithCode(ctx context.Context, in *SignInWithCodeRequest, opts ...grpc.CallOption) (*Tokens, error)
 	// Refresh exchanges a refresh token for new tokens. Each refresh token
 	// works once: presenting a used one ends the whole session.
 	Refresh(ctx context.Context, in *RefreshRequest, opts ...grpc.CallOption) (*Tokens, error)
@@ -66,6 +85,26 @@ func (c *sessionServiceClient) Login(ctx context.Context, in *LoginRequest, opts
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Tokens)
 	err := c.cc.Invoke(ctx, SessionService_Login_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *sessionServiceClient) SendCode(ctx context.Context, in *SendCodeRequest, opts ...grpc.CallOption) (*SentCode, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SentCode)
+	err := c.cc.Invoke(ctx, SessionService_SendCode_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *sessionServiceClient) SignInWithCode(ctx context.Context, in *SignInWithCodeRequest, opts ...grpc.CallOption) (*Tokens, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Tokens)
+	err := c.cc.Invoke(ctx, SessionService_SignInWithCode_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -114,6 +153,23 @@ type SessionServiceServer interface {
 	// beyond a limit, or refuse the sign-in with ALREADY_SIGNED_IN; see
 	// AppService.SetLoginPolicy.
 	Login(context.Context, *LoginRequest) (*Tokens, error)
+	// SendCode mails a one-time code to an email address, or texts one to a
+	// phone number, for SignInWithCode. An account that is disabled gets none,
+	// nor does an address or number without an account that the app does not
+	// sign up, or an unproven one of an account that has a proven one; the
+	// answer is the same. It fails with
+	// SIGN_IN_METHOD_OFF unless the app signs in by code, and a phone number
+	// with TEXTS_UNAVAILABLE when ward has no SMS endpoint.
+	SendCode(context.Context, *SendCodeRequest) (*SentCode, error)
+	// SignInWithCode signs in the account of the address or number that a code
+	// was sent to, first making the account if there is none and the app signs
+	// that kind up. Entering the code proves the address or number; if it was
+	// not proven before, the account's password goes, with its sessions, since
+	// someone else may have set it. A wrong, used or expired code fails with
+	// INVALID_CODE, as does every attempt after the fifth at one code, and too
+	// many entries for one address or number fail with RATE_LIMITED. It takes a
+	// device as Login does.
+	SignInWithCode(context.Context, *SignInWithCodeRequest) (*Tokens, error)
 	// Refresh exchanges a refresh token for new tokens. Each refresh token
 	// works once: presenting a used one ends the whole session.
 	Refresh(context.Context, *RefreshRequest) (*Tokens, error)
@@ -132,6 +188,12 @@ type UnimplementedSessionServiceServer struct{}
 
 func (UnimplementedSessionServiceServer) Login(context.Context, *LoginRequest) (*Tokens, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Login not implemented")
+}
+func (UnimplementedSessionServiceServer) SendCode(context.Context, *SendCodeRequest) (*SentCode, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SendCode not implemented")
+}
+func (UnimplementedSessionServiceServer) SignInWithCode(context.Context, *SignInWithCodeRequest) (*Tokens, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SignInWithCode not implemented")
 }
 func (UnimplementedSessionServiceServer) Refresh(context.Context, *RefreshRequest) (*Tokens, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Refresh not implemented")
@@ -174,6 +236,42 @@ func _SessionService_Login_Handler(srv interface{}, ctx context.Context, dec fun
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(SessionServiceServer).Login(ctx, req.(*LoginRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _SessionService_SendCode_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SendCodeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SessionServiceServer).SendCode(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SessionService_SendCode_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SessionServiceServer).SendCode(ctx, req.(*SendCodeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _SessionService_SignInWithCode_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SignInWithCodeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SessionServiceServer).SignInWithCode(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SessionService_SignInWithCode_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SessionServiceServer).SignInWithCode(ctx, req.(*SignInWithCodeRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -224,6 +322,14 @@ var SessionService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Login",
 			Handler:    _SessionService_Login_Handler,
+		},
+		{
+			MethodName: "SendCode",
+			Handler:    _SessionService_SendCode_Handler,
+		},
+		{
+			MethodName: "SignInWithCode",
+			Handler:    _SessionService_SignInWithCode_Handler,
 		},
 		{
 			MethodName: "Refresh",

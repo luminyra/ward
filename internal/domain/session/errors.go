@@ -24,4 +24,7 @@ var (
 	// ErrSignInRejected reports a sign-in that the app's login policy
 	// refuses, because the user has a session on the same platform.
 	ErrSignInRejected = errors.New("session: sign-in rejected: signed in on another device of the platform")
+	// ErrReauthenticate reports that what was asked takes a more recent
+	// sign-in than the session's.
+	ErrReauthenticate = errors.New("session: sign in again")
 )

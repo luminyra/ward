@@ -29,23 +29,24 @@ func (s *Service) Rename(ctx context.Context, who session.Identity, displayName 
 }
 
 // SetUsername sets what the user signs in with besides any address, once they
-// confirm it with their password. It fails with user.ErrWrongPassword, with
+// confirm it with their password, or, having none, by a recent sign-in. It
+// fails with user.ErrWrongPassword, with session.ErrReauthenticate, with
 // user.ErrUsernameTaken, and reports a malformed username as a validation
 // error.
 func (s *Service) SetUsername(ctx context.Context, who session.Identity, username, password string) (*user.User, error) {
-	id, idErr := user.ParseUsername(username)
-	if err := veto.All(
-		idErr,
-		veto.Field("username", id.String(), user.NotPassword(password)),
-		veto.Field("password", password, veto.Required),
-	); err != nil {
-		return nil, err
-	}
 	u, err := s.Users.Get(ctx, who.UserID)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.checkPassword(ctx, u, password); err != nil {
+	id, idErr := user.ParseUsername(username)
+	if err := veto.All(
+		idErr,
+		veto.Field("username", id.String(), user.NotPassword(password)),
+		passwordGiven(u, "password", password),
+	); err != nil {
+		return nil, err
+	}
+	if err := s.confirm(ctx, who, u, password); err != nil {
 		return nil, err
 	}
 	var named *user.User

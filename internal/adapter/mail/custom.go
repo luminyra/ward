@@ -44,6 +44,9 @@ func (Layouts) Check(t app.MailTemplate) error {
 	if strings.Contains(builtin.Text, "{{.Link}}") {
 		sample.Link, sample.LinkLifetime = "link", time.Hour
 	}
+	if strings.Contains(builtin.Text, "{{.Code}}") {
+		sample.Code, sample.CodeLifetime = "code", time.Minute
+	}
 	if strings.Contains(builtin.Text, "{{.NewEmail}}") {
 		sample.NewEmail = "address"
 	}
@@ -63,9 +66,17 @@ func (Layouts) Check(t app.MailTemplate) error {
 			return strings.Contains(s, "{{.Link}}")
 		}))
 	}
+	if sample.Code != "" {
+		text = append(text, veto.NewRule("MISSING_CODE", "must include {{.Code}}", func(s string) bool {
+			return strings.Contains(s, "{{.Code}}")
+		}))
+	}
+	// The server logs the subject of each email it sends.
+	noSecret := veto.NewRule("SECRET_IN_SUBJECT", "must not hold {{.Link}} or {{.Code}}, since logs record subjects",
+		func(s string) bool { return !strings.Contains(s, "{{.Link}}") && !strings.Contains(s, "{{.Code}}") })
 	// Blank space alone would leave the email without a subject or a text.
 	return veto.All(
-		veto.Field("subject", strings.TrimSpace(t.Subject), veto.Required, veto.MaxRunes(maxSubject), onlyKnown),
+		veto.Field("subject", strings.TrimSpace(t.Subject), veto.Required, veto.MaxRunes(maxSubject), onlyKnown, noSecret),
 		veto.Field("text", strings.TrimSpace(t.Text), text...),
 	)
 }

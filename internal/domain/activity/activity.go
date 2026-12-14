@@ -71,6 +71,8 @@ const (
 	PasswordReset        Kind = "password_reset"
 	EmailChangeRequested Kind = "email_change_requested"
 	EmailChanged         Kind = "email_changed"
+	PhoneChanged         Kind = "phone_changed"
+	PasswordRemoved      Kind = "password_removed"
 	UsernameChanged      Kind = "username_changed"
 	SessionRevoked       Kind = "session_revoked"
 	SessionsRevoked      Kind = "sessions_revoked"

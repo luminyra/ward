@@ -2,12 +2,13 @@
 
 # ward
 
-ward signs users in for your apps. Each app gets its own pool of end users, or shares another's so that one account signs in to both, and users sign up with an email address or a username and a password. ward verifies their addresses, resets forgotten passwords, lets signed-in users manage their accounts, and issues short-lived access tokens that your app's API checks against ward's public keys.
+ward signs users in for your apps. Each app gets its own pool of end users, or shares another's so that one account signs in to both, and users sign up with an email address, a username or a phone number, and sign in with a password or a one-time code. ward verifies their addresses, resets forgotten passwords, lets signed-in users manage their accounts, and issues short-lived access tokens that your app's API checks against ward's public keys.
 
 ward is an API, not a login page. Each app builds its own sign-up and sign-in screens and calls ward over gRPC or HTTP/JSON, either from the browser or from its own backend.
 
 - **User pools.** Each app has its own users unless you say it shares another's. An account of one pool is unknown to the others, and a token issued for one app is rejected by the rest.
-- **Email, username or phone.** An account can have one of each and signs in with any of them. Each app chooses whether new users sign up with an address, a username or either.
+- **Email, username or phone.** An account can have one of each and signs in with any of them. Each app chooses which of them new users sign up with.
+- **Passwords or one-time codes.** An app signs users in with a password, with a six-digit code mailed or texted to them, or either. Codes need no password at all.
 - **Browser or backend.** A browser names its app in a header and is held to the app's allowed origins. A backend authenticates with the app's secret key.
 - **Refresh tokens that rotate.** Each refresh issues a new token. Replaying a used one ends the session, unless it was replaced within the last `tokens.refresh_reuse_grace`, 10 seconds by default, as when a response was lost or two tabs refreshed at once. Browsers keep the token in an `HttpOnly` cookie that page scripts cannot read.
 - **Standard access tokens.** RFC 9068 JWTs signed with ES256, EdDSA or RS256 and published at `/.well-known/jwks.json`, so any JWT library can verify them.
@@ -32,7 +33,7 @@ ward is an API, not a login page. Each app builds its own sign-up and sign-in sc
 
 ## When to use it
 
-ward suits a handful of apps run by one owner that need password accounts without each app storing passwords. All apps must be served from subdomains of one site, such as `app.example.com` and `shop.example.com` next to ward at `auth.example.com`, because browsers send ward's session cookie only to same-site requests.
+ward suits a handful of apps run by one owner that need user accounts without each app storing passwords or sending codes. All apps must be served from subdomains of one site, such as `app.example.com` and `shop.example.com` next to ward at `auth.example.com`, because browsers send ward's session cookie only to same-site requests.
 
 ward does not provide hosted login pages, OAuth or OpenID Connect redirect flows, social login, multi-factor authentication, or roles and permissions. If you need those, use a full identity provider such as Keycloak, Zitadel or Ory.
 
@@ -80,6 +81,7 @@ The **operator** holds the `admin_token` and manages apps and their users throug
 
 - an ID, a UUID that clients send and access tokens carry as their audience
 - a [pool of users](#accounts), its own or shared with other apps, and the kinds of identifier that new users sign up with
+- how users [sign in](#signing-in-with-codes): with a password, a one-time code or either
 - the browser origins allowed to call ward for it
 - the pages that ward's emails link to: one to verify an address, one to reset a password and one to confirm a new address. ward sends no link for a page that is not set, and without the last one users cannot change their address
 - optionally a webhook, where its backend hears of changes to its users and of ended sessions
@@ -90,7 +92,7 @@ Each **user** belongs to a pool and has one or more [identifiers](#accounts). A 
 
 A password has 12 to 128 printable characters and differs from what the account signs in with. Set `passwords.breach_check_url` to also refuse passwords known from data breaches, at sign-up, reset and change, with the validation reason `BREACHED`. ward then asks a range API such as [Pwned Passwords](https://haveibeenpwned.com/API/v3#PwnedPasswords), sending only the first five characters of the password's SHA-1 hash. Should the API not answer within 2 seconds, ward logs a warning and accepts the password.
 
-ward stores no password or credential in a form it could give back. Passwords are hashed with Argon2id, but for the bcrypt hashes of [moved users](#moving-users-in) until they first sign in. The secrets that sign webhooks are stored as they are, since ward signs with them. Secret keys, refresh tokens and the tokens in emailed links are stored as SHA-256 digests. Logs never contain request fields.
+ward stores no password or credential in a form it could give back. Passwords are hashed with Argon2id, but for the bcrypt hashes of [moved users](#moving-users-in) until they first sign in. The secrets that sign webhooks are stored as they are, since ward signs with them. Secret keys, refresh tokens and the tokens in emailed links are stored as SHA-256 digests, as one-time codes are to check them; a code is also in the queued email or text that carries it, until that is sent. Logs never contain request fields.
 
 ## Accounts
 
@@ -100,9 +102,7 @@ An account is named by its **identifiers**, at most one of each kind. They are u
 |---|---|---|
 | Email | Holds an `@` | Sign-up, change of email, or the operator |
 | Username | 3 to 32 letters, digits, `.`, `-` or `_`, starting with a letter | Sign-up, `POST /v1/me:setUsername`, or the operator |
-| Phone | E.164, with the country code: `+8613800138000` | The operator |
-
-Phone numbers cannot be signed up with yet, since ward has no way to check that a number is the user's.
+| Phone | E.164, with the country code: `+8613800138000` | [Signing in with a code](#signing-in-with-codes), `POST /v1/me:changePhone`, or the operator |
 
 **Sign-up.** An app signs new users up with an email address unless told otherwise:
 
@@ -111,7 +111,7 @@ curl -s "${admin[@]}" -d '{"identifiers":["username","email"]}' "$base/v1/apps/$
 curl -s "${user[@]}" "$base/v1/users:register" -d '{"username":"countess","password":"correct horse battery"}'
 ```
 
-A sign-up gives an address or a username, not both. A taken username is refused with `USERNAME_TAKEN`, since usernames are chosen to be seen, while a taken address is answered like a new one. The setting limits sign-up only: every account signs in with whatever identifiers it has, and can add an address by [changing email](#signed-in-users). An account without an address gets no mail, so it cannot reset a forgotten password until it has one.
+Registering with a password gives an address or a username, not both; a phone number is signed up with by [entering a code](#signing-in-with-codes) texted to it, as an address can be too. A taken username is refused with `USERNAME_TAKEN`, since usernames are chosen to be seen, while a taken address is answered like a new one. The setting limits sign-up only: every account signs in with whatever identifiers it has, and can add an address by [changing email](#signed-in-users). An account without an address gets no mail, so it cannot reset a forgotten password until it has one.
 
 **Sharing users between apps.** Create an app with the ID of another to give them one pool:
 
@@ -122,6 +122,50 @@ curl -s "${admin[@]}" -d '{"name":"Blog","shareUsersWith":"'"$app"'"}' "$base/v1
 A user of either app signs in to both with one account. Each sign-in still starts a session of one app, with its own token audience, login policy, push tokens and emails. The account is shared as a whole: `/v1/me/sessions` lists the sessions of every app, changing or resetting the password ends them all, disabling or deleting the user takes effect everywhere, and each app's webhook hears of every change to the user. Deleting an app keeps the users while another app shares them. An app joins a pool when it is created and does not move later.
 
 This shares accounts, not sessions: signing in to one app does not sign the user in to the next.
+
+## Signing in with codes
+
+An app signs users in by password unless told otherwise. Turn codes on, on their own or beside passwords:
+
+```sh
+curl -s "${admin[@]}" -d '{"methods":["password","code"]}' "$base/v1/apps/${app}:setSignIn"
+curl -s "${admin[@]}" -d '{"identifiers":["email","phone"]}' "$base/v1/apps/${app}:setSignUp"
+```
+
+A sign-in then takes two calls. The first sends a six-digit code to an address or a number, and the second trades it for tokens, as a password sign-in returns them:
+
+```sh
+curl -s "${user[@]}" "$base/v1/sessions:sendCode" -d '{"identifier":"+8613800138000"}'
+# {"challengeId":"…","expireTime":"…"}
+curl -s "${user[@]}" "$base/v1/sessions:signInWithCode" -d '{"challengeId":"…","code":"042917"}'
+```
+
+- **Methods come first.** Every kind an app signs up needs a method that can sign it up: a phone number the code method, a username the password one. Turn the method on before adding the kind, and drop the kind before turning the method off. Without the password method, `/v1/users:register` fails with `SIGN_IN_METHOD_OFF`.
+- **No separate sign-up.** An address or number without an account gets one at its first sign-in, verified and without a password, when the app's sign-up includes its kind. Where it does not, no code is sent, but the answer is the same, so it tells nothing. The same holds for a disabled account.
+- **Codes are short-lived, and guesses few.** One works once, for 10 minutes, for at most 5 tries. Asking for another does not stop it, so nobody else can void the code you are typing. What bounds guessing is how often codes may be entered for an address or number: 10 times a day from one client address and 30 from all, right or wrong. Sending them counts against the same limit as other mail, 3 in 36 minutes from one address by default.
+- **Proof wins.** A code proves that whoever enters it receives at the address or number. When nothing on the account was proven before, someone else may have made it, to sign in as you once you use it. So the first such sign-in removes the account's password, ends its sessions and voids its emailed links, and records `password_removed`. For the same reason, an account whose email address is unproven gets no other way in: it cannot add a phone number. An unproven address or number of an account that has a proven one, such as a number copied wrong from another system, does not sign in by code at all.
+- **Accounts without a password** can set one with `POST /v1/me:changePassword` and an empty `currentPassword`. Wherever a change to the account asks for the password, they instead need to have signed in within the last 10 minutes, or get `REAUTHENTICATION_REQUIRED`: sign in again with a code and retry.
+
+**Adding a phone number.** In an app that signs in by code, a signed-in user gives an account a number, or moves it to another, by entering the code texted to it:
+
+```sh
+curl -s "${me[@]}" "$base/v1/me:changePhone" -d '{"phone":"+8613800138000","password":"…"}'  # {"challengeId":"…",…}
+curl -s "${me[@]}" "$base/v1/me:confirmPhoneChange" -d '{"challengeId":"…","code":"042917"}'
+```
+
+The account's address is mailed about it, and the number it left is texted, so that a change the owner did not make is noticed. An account with an unverified email address fails with `EMAIL_NOT_VERIFIED`: it verifies the address first.
+
+**Sending texts.** ward talks to no SMS provider. Set `sms.url` to an endpoint of yours and `sms.secret` to a `whsec_` secret, and ward posts it each message, signed as [webhooks](#hearing-of-changes) are and retried for as long as the code works:
+
+```json
+{"type": "sms.code", "timestamp": "2026-12-14T09:00:00Z",
+ "data": {"appId": "…", "appName": "Shop", "to": "+8613800138000", "code": "042917",
+  "purpose": "sign_in", "language": "en", "expireTime": "2026-12-14T09:10:00Z"}}
+```
+
+Check the signature before sending anything, answer with a 2xx status once the message is accepted, and ignore a `Webhook-Id` you have already handled. `purpose` is `sign_in` or `change_phone`. A message of type `sms.notice`, with the purpose `phone_changed` and no code, tells a number that its account moved to another; word it so.
+
+Texts cost money, and anyone can ask for one, so ward limits them more than mail: 5 at once and 10 an hour from one client address or signed-in user, and 600 an hour for one app, set by `rate_limits.texts`. Send only to countries you serve, and answer the rest with a 2xx status too. Without `sms.url`, a call that needs a text fails with `TEXTS_UNAVAILABLE`, and codes reach addresses only.
 
 ## Calling ward from a browser
 
@@ -146,7 +190,7 @@ async function refresh() {
 }
 ```
 
-Refresh shortly before `accessTokenExpireTime`. A replaced refresh token still works for `tokens.refresh_reuse_grace`, 10 seconds by default, so a retry after a lost response, or two tabs refreshing with the same cookie, keep the session; a replaced token used later ends it. Sign out with `POST /v1/sessions:logout`, which also clears the cookie.
+Signing in with a [code](#signing-in-with-codes) sets the same cookie. Refresh shortly before `accessTokenExpireTime`. A replaced refresh token still works for `tokens.refresh_reuse_grace`, 10 seconds by default, so a retry after a lost response, or two tabs refreshing with the same cookie, keep the session; a replaced token used later ends it. Sign out with `POST /v1/sessions:logout`, which also clears the cookie.
 
 The cookie is named `__Host-ward_rt_<app ID>` and is `Secure`, `HttpOnly` and `SameSite=Strict`. Browsers accept it only over HTTPS, except on `localhost`.
 
@@ -192,7 +236,7 @@ curl -s "${admin[@]}" "$base/v1/apps/${app}:setLoginPolicy" \
 |---|---|
 | `allow` | Keeps them. The default for every platform without a rule. |
 | `replace` | Ends them, as `replaced`. |
-| `reject` | Fails with 409 `ALREADY_SIGNED_IN`, and is recorded as the security event `sign_in_rejected`. The user signs the other device out first, from it or with Revoke. A user who lost that device, or reinstalled the app under a new `deviceId`, and has no other to revoke it from, resets their password, or waits for the session to expire. |
+| `reject` | Fails with 409 `ALREADY_SIGNED_IN`, and is recorded as the security event `sign_in_rejected`. The user signs the other device out first, from it or with Revoke. A user who lost that device, or reinstalled the app under a new `deviceId`, and has no other to revoke it from, resets their password, or waits for the session to expire. An account without a password has only the last way, or the operator, so prefer `replace` where users sign in by code. |
 
 The rules apply in that order: same device, then the platform's rule, then `maxSessions`, which, when the sessions left and the new one exceed it, ends the least recently used as `session_limit`. A sign-in or a session that names no platform has no platform rule but counts against the limit. The policy is checked only after the password matched, so a refusal tells nothing to someone without it. Each call replaces the whole policy; `maxSessions` is at most 1000, and `0` means no limit. Changes apply to later sign-ins and end no session by themselves.
 
@@ -226,9 +270,10 @@ const res = await fetch(`${ward}/v1/me`, {
 });
 ```
 
-Unlike your API, which verifies a token on its own, ward also checks that the token's session is still open and the account enabled. Signing out, a password reset or disabling the account therefore takes effect here at once. Send the token only to `/v1/me`: every other method rejects an expired one, except the browser's login, refresh and logout, which ignore it.
+Unlike your API, which verifies a token on its own, ward also checks that the token's session is still open and the account enabled. Signing out, a password reset or disabling the account therefore takes effect here at once. Send the token only to `/v1/me`: every other method rejects an expired one, except the browser's calls to `/v1/sessions:*`, which ignore it.
 
-- **Set username** takes the password. A username another account of the pool has is refused with `USERNAME_TAKEN`.
+- **Set username** takes the password. A username another account of the pool has is refused with `USERNAME_TAKEN`. An [account without a password](#signing-in-with-codes) confirms this and the changes below by having signed in lately instead.
+- **Change phone** takes the password and texts a code to the new number, which `POST /v1/me:confirmPhoneChange` takes.
 - **Change password** takes the current one. It ends every other session, voids emailed links and mails a notice.
 - **Change email** takes the password and mails a link to the new address, and a notice to the current one if there is one; it is also how an account without an address gets its first. Nothing changes until your page posts the link's token to `POST /v1/users:confirmEmailChange`. A new request cancels the link of an earlier one. Asking for an address that already has an account is answered the same way, and its owner is told instead.
 - **Delete account** takes the password and removes the user and their sessions for good.
@@ -236,7 +281,7 @@ Unlike your API, which verifies a token on its own, ward also checks that the to
 
 A wrong password on any of these counts against the same per-account limit as a failed sign-in.
 
-**Security events.** `GET /v1/me/events` lists what happened to the account, newest first, with the time, address and User-Agent: `registered`, `email_verified`, `signed_in`, `sign_in_failed`, `sign_in_rejected`, `signed_out`, `token_reused`, `password_rejected`, `password_changed`, `password_reset`, `email_change_requested`, `email_changed`, `username_changed`, `session_revoked`, `sessions_revoked`, `created`, `disabled` and `enabled`. The last three are the operator's doing and carry no address or User-Agent. The operator reads the same list at `GET /v1/apps/{app_id}/users/{user_id}/events`. Events are kept for `events.retention`, 90 days by default, and go with the account.
+**Security events.** `GET /v1/me/events` lists what happened to the account, newest first, with the time, address and User-Agent: `registered`, `email_verified`, `signed_in`, `sign_in_failed`, `sign_in_rejected`, `signed_out`, `token_reused`, `password_rejected`, `password_changed`, `password_reset`, `email_change_requested`, `email_changed`, `username_changed`, `phone_changed`, `password_removed`, `session_revoked`, `sessions_revoked`, `created`, `disabled` and `enabled`. The last three are the operator's doing and carry no address or User-Agent. The operator reads the same list at `GET /v1/apps/{app_id}/users/{user_id}/events`. Events are kept for `events.retention`, 90 days by default, and go with the account.
 
 The address and User-Agent are what was reported, and are not proof of anything. For a backend that calls with its secret key they come from `X-Ward-Client-IP` and `X-Ward-Client-User-Agent`; send both. A backend that calls `/v1/me` with a user's access token is recorded as itself: ward ignores those headers there.
 
@@ -334,6 +379,7 @@ The URL is `https`, or `http` to a host that only a private network reaches: loo
 | `replaced` | The device signed in again, or another device of the platform did under a `replace` rule. |
 | `session_limit` | A newer sign-in took the user over `maxSessions`. |
 | `password_changed`, `password_reset` | The user changed their password elsewhere, or reset it. |
+| `password_removed` | A code proved the account's address or number for the first time, which removes a password someone else may have set. |
 | `user_disabled`, `user_deleted` | The operator disabled the user, or the account was deleted, after which `user.deleted` follows. |
 | `token_reused` | A replaced refresh token came back, so it leaked. |
 | `expired` | It was not refreshed in time, or reached `tokens.session_ttl`. ward finds these hourly, so the webhook may come up to an hour after `endTime`. |
@@ -389,7 +435,7 @@ curl -s "${admin[@]}" "$base/v1/apps/${app}/users" \
 
 `passwordHash` is an Argon2id PHC string (`$argon2id$v=19$m=…,t=…,p=…$salt$hash`) with `m` up to 131072 (128 MiB) and `t` and `p` up to 16, or a bcrypt hash (`$2a$`, `$2b$` or `$2y$`) of cost 4 to 14. Users sign in with the password they had, even one ward's policy would now refuse, and ward replaces the hash with its own at their first sign-in. Leave it out for hashes of other kinds: the user then sets a password with the reset link. Set `emailVerified` only for addresses the old system confirmed.
 
-A user is created with any of `email`, `username` and `phone`, and at least one, though one without an `email` needs a `passwordHash`, having no other way to sign in; set `phoneVerified` only for numbers the old system confirmed.
+A user is created with any of `email`, `username` and `phone`, and at least one, though one with a `username` alone needs a `passwordHash`, having no other way to sign in; set `phoneVerified` only for numbers the old system confirmed.
 
 No mail is sent. An identifier that already has an account is refused with `EMAIL_TAKEN`, `USERNAME_TAKEN` or `PHONE_TAKEN` and left as it is, so a move that stopped half way can run again and skip those. A webhook set beforehand hears of every user created.
 
@@ -407,7 +453,7 @@ curl -s "${admin[@]}" -d '{"subject":"欢迎加入 {{.AppName}}","text":"请打�
   "$base/v1/apps/${app}/mailTemplates/verify_email:set"
 ```
 
-The list gives each email as the app sends it now, with `custom` set on the replaced ones, so ward's own wording is there to start from. `:reset` returns to it. The emails are `verify_email`, `account_exists`, `reset_password`, `password_changed`, `change_email`, `email_change_requested`, `email_changed` and `account_deleted`.
+The list gives each email as the app sends it now, with `custom` set on the replaced ones, so ward's own wording is there to start from. `:reset` returns to it. The emails are `verify_email`, `account_exists`, `reset_password`, `password_changed`, `change_email`, `email_change_requested`, `email_changed`, `account_deleted`, `verification_code` and `phone_changed`.
 
 A subject, of at most 200 characters, and a text, of at most 10,000, are plain text with these placeholders:
 
@@ -418,8 +464,10 @@ A subject, of at most 200 characters, and a text, of at most 10,000, are plain t
 | `{{.Link}}` | The link to open, in `verify_email`, `reset_password` and `change_email`, whose text must include it |
 | `{{.LinkHours}}` | For how many hours that link works, in the same three |
 | `{{.NewEmail}}` | The requested or new address, in `email_change_requested` and `email_changed` |
+| `{{.Code}}` | The one-time code, in `verification_code`, whose text must include it |
+| `{{.CodeMinutes}}` | For how many minutes the code works, in the same one |
 
-A template that holds any other `{{` is refused when it is set. A replaced email is sent as written, whatever the language of the request, and the list shows ward's own wording in English.
+A template that holds any other `{{` is refused when it is set, as is a subject with `{{.Link}}` or `{{.Code}}`, since ward logs the subject of each email it sends. A replaced email is sent as written, whatever the language of the request, and the list shows ward's own wording in English.
 
 ### Languages
 
@@ -443,6 +491,8 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `GET /v1/users/{user_id}/pushTargets` | Backend | List the push tokens of a user's open sessions. |
 | `POST /v1/users:unregisterPushToken` | Backend | Clear a token its provider no longer accepts. |
 | `POST /v1/sessions:login` | Browser, backend | Sign in with an identifier and a password, optionally on a described device. |
+| `POST /v1/sessions:sendCode` | Browser, backend | Mail or text a one-time code. |
+| `POST /v1/sessions:signInWithCode` | Browser, backend | Sign in with the code, making the account if there is none. |
 | `POST /v1/sessions:refresh` | Browser, backend | Exchange a refresh token for new tokens. |
 | `POST /v1/sessions:logout` | Browser, backend | End the session of a refresh token. |
 | `GET /v1/me` | Signed-in user | Read their profile. |
@@ -450,6 +500,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/me:setUsername` | Signed-in user | Set the username they sign in with. |
 | `POST /v1/me:changePassword` | Signed-in user | Set a new password, ending their other sessions. |
 | `POST /v1/me:changeEmail` | Signed-in user | Ask to move to another address. |
+| `POST /v1/me:changePhone`, `POST /v1/me:confirmPhoneChange` | Signed-in user | Add or change their phone number with a code texted to it. |
 | `POST /v1/me:delete` | Signed-in user | Delete their account. |
 | `GET /v1/me/sessions` | Signed-in user | List their open sessions. |
 | `POST /v1/me/sessions/{session_id}:revoke`, `POST /v1/me/sessions:revokeAll` | Signed-in user | End one session, or all of them. |
@@ -462,6 +513,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/apps/{app_id}/users/{user_id}:disable`, `:enable`, `:delete` | Operator | Disable, enable or delete a user. |
 | `GET /v1/apps/{app_id}/users/{user_id}/events` | Operator | List a user's security events. |
 | `POST /v1/apps/{app_id}:setSignUp` | Operator | Set which identifiers new users sign up with. |
+| `POST /v1/apps/{app_id}:setSignIn` | Operator | Set whether users sign in by password, code or either. |
 | `POST /v1/apps/{app_id}:setAllowedOrigins` | Operator | Set the browser origins of an app. |
 | `POST /v1/apps/{app_id}:setEmailLinks` | Operator | Set the pages that emails link to. |
 | `POST /v1/apps/{app_id}:setWebhook` | Operator | Set where changes to the app's users and ended sessions are posted. |
@@ -482,6 +534,11 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 400 | `INVALID_TOKEN` | An emailed link is unknown, used or expired. |
 | 400 | `INVALID_PASSWORD` | The password that confirms a change to one's own account is wrong. |
 | 400 | `EMAIL_CHANGE_UNAVAILABLE` | The app has no page to confirm a new address. |
+| 400 | `EMAIL_NOT_VERIFIED` | An account with an unverified email address may not add a phone number. |
+| 400 | `INVALID_CODE` | A one-time code is wrong, used, expired or tried too often. |
+| 400 | `SIGN_IN_METHOD_OFF` | The app does not sign in that way. |
+| 400 | `TEXTS_UNAVAILABLE` | ward has no SMS endpoint to text a code with. |
+| 400 | `REAUTHENTICATION_REQUIRED` | An account without a password must have signed in within 10 minutes to make this change. |
 | 401 | `INVALID_LOGIN` | Wrong identifier or password, or a disabled account. |
 | 401 | `INVALID_REFRESH_TOKEN` | The refresh token is unknown, used, expired, or its session ended. |
 | 401 | `INVALID_ACCESS_TOKEN` | The access token is not ward's or has expired, its session ended, or the account may not be used. |
@@ -493,7 +550,7 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 409 | `ALREADY_SIGNED_IN` | The app's login policy refuses a second device of the platform. |
 | 429 | `RATE_LIMITED` | Too many requests. Try again later. |
 
-ward limits each client address to 60 requests a minute after a burst of 30, or each user instead for calls to `/v1/me`; sign-in attempts to 10 an hour per account, and mail to 3 in 36 minutes per address. The limits per account are counted in the database, so they hold however many instances run; each instance counts client addresses on its own.
+ward limits each client address to 60 requests a minute after a burst of 30, or each user instead for calls to `/v1/me`; sign-in attempts to 10 an hour per account, and mail and codes to 3 in 36 minutes per address or number, and entries of codes to 10 a day per address or number. [Texts](#signing-in-with-codes) have limits of their own. The limits per account are counted in the database, so they hold however many instances run; each instance counts client addresses on its own.
 
 ## Configuration
 
@@ -543,7 +600,11 @@ The file holds ward's secrets too, so make it readable by ward's user alone. war
 | `smtp.local_name` | The host name | The name ward gives in `EHLO`. In a container the host name is the container ID; set a name that resolves to the sending address if the server checks it. |
 | `rate_limits.client_ip` | `60/1m burst=30` | Calls per end-user address, an IPv6 address counting by its /64, written `rate/period burst=n`. A signed-in user's calls to `/v1/me` count per user instead. |
 | `rate_limits.login.per_source`, `per_account` | `10/1h burst=10`, `50/1h burst=50` | Sign-in attempts per account from one client address, and from all of them, counting the passwords a signed-in user enters to change or delete their account. A source stopped by `per_source` spends nothing more of `per_account`, so the owner signing in from elsewhere is locked out only when several sources join in. Calls with no client address count against `per_account` alone. The database counts these and the mail limits as `burst` calls in the time the burst takes to come back, `burst` over `rate` periods: `5/1h burst=3` is 3 calls in any 36 minutes, estimated from the counts of two fixed windows, and a spent burst comes back whole a window later. While the database cannot be reached, each instance counts them on its own and logs a warning. |
-| `rate_limits.mail.per_source`, `per_account` | `5/1h burst=3`, `10/1h burst=6` | Emails per address requested from one client address, and from all of them. |
+| `rate_limits.mail.per_source`, `per_account` | `5/1h burst=3`, `10/1h burst=6` | Emails and codes per address or number, requested from one client address, and from all of them. |
+| `rate_limits.codes.per_source`, `per_account`, `per_address` | `10/24h burst=10`, `30/24h burst=30`, `300/24h burst=300` | Entries of one-time codes, right or wrong: per address or number from one client address and from all of them, and from one client address for whatever numbers. |
+| `rate_limits.texts.per_source`, `per_app` | `10/1h burst=5`, `600/1h burst=300` | Texts caused by one client address or signed-in user, and texts of one app. |
+| `sms.url` | Empty | Your endpoint that texts codes: https, or http on a private network. Empty sends no text. |
+| `sms.secret` | Empty | The `whsec_` secret that signs requests to `sms.url`, required with it. Secret. |
 | `rate_limits.max_keys` | `100000` | Client addresses each instance remembers. |
 | `auth_cache.ttl`, `secret_key_ttl`, `capacity` | `30s`, `5s`, `10000` | How long apps and origin checks, and secret keys, are reused to identify callers, and how many entries each cache holds, unknown ones included. Changes made through one instance apply there at once and on the others after the TTL: a revoked key keeps working elsewhere for up to `secret_key_ttl`. |
 | `events.retention` | `2160h` | How long security events are kept. |
@@ -561,7 +622,7 @@ The file holds ward's secrets too, so make it readable by ward's user alone. war
 sudo chown 65532 ward.local.yaml && chmod 400 ward.local.yaml
 ```
 
-Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' site, and list the proxy in `http.trusted_proxies`. ward applies its database migrations at startup, and every hour ends the sessions that expired, telling of each, and deletes expired sessions, link tokens, rate limit counts and old security events. Every call gets a deadline of 10 seconds unless the caller asks for less.
+Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' site, and list the proxy in `http.trusted_proxies`. ward applies its database migrations at startup, and every hour ends the sessions that expired, telling of each, and deletes expired sessions, link tokens, codes, rate limit counts and old security events. Every call gets a deadline of 10 seconds unless the caller asks for less.
 
 **Upgrading from 0.3.** The migration to user pools moves each user's address to a new table and drops the old columns, which a running 0.3 instance cannot work with: stop every instance before starting the new version, and back up the database first. Accounts, sessions and emailed links carry over, and each app keeps its users in a pool of its own. Clients must send `identifier` instead of `email` to sign in, and the operator's user list takes `identifier` instead of `email`.
 
@@ -595,7 +656,7 @@ api/proto                  gRPC services with their HTTP bindings and access rul
 cmd/ward                   the program
 internal/domain            aggregates, value objects and repository interfaces
 internal/application       use cases in apps, accounts and sessions, declaring what they need from adapters
-internal/adapter           requests going out: PostgreSQL repositories and migrations, Argon2id, mail staged in an outbox, webhooks staged in hail's queue, access tokens
+internal/adapter           requests going out: PostgreSQL repositories and migrations, Argon2id, mail staged in an outbox, webhooks and texts staged in hail's queues, access tokens
 internal/port              requests coming in: gRPC servers, authentication, and the HTTP gateway's cross-origin policy and cookies
 internal/ward              configuration and wiring with ioc, and the logger
 pkg/clock, pkg/page        the clock, and lists cut into pages

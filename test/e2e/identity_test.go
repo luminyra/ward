@@ -36,8 +36,8 @@ func TestAccountsByUsernameAndPhone(t *testing.T) {
 	if r := c.do("POST", "/v1/apps", admin(), `{"name":"Lost","shareUsersWith":"`+uuid.NewV7().String()+`"}`); r.status != http.StatusBadRequest {
 		t.Fatalf("sharing with no app: %d %v", r.status, r.body)
 	}
-	if r := c.do("POST", "/v1/apps/"+shop+":setSignUp", admin(), `{"identifiers":["phone"]}`); r.status != http.StatusBadRequest {
-		t.Fatalf("sign up by phone: %d %v", r.status, r.body)
+	if r := c.do("POST", "/v1/apps/"+shop+":setSignUp", admin(), `{"identifiers":["nickname"]}`); r.status != http.StatusBadRequest {
+		t.Fatalf("sign up by nickname: %d %v", r.status, r.body)
 	}
 	set := c.do("POST", "/v1/apps/"+shop+":setSignUp", admin(), `{"identifiers":["username","email"]}`)
 	if set.status != http.StatusOK {

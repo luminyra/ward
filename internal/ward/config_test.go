@@ -232,6 +232,8 @@ rate_limits:
     per_source: often
   login:
     per_account: 0/1h
+sms:
+  url: http://texts.example.com/send
 `
 	doc = strings.Replace(doc, "  url: postgres://ward@127.0.0.1:1/ward", "  url: postgres://ward@127.0.0.1:1/ward\n  max_idle_conns: 50", 1)
 	_, err := load(t, doc)
@@ -246,9 +248,29 @@ rate_limits:
 		"conf: telemetry.trace_sample_ratio (validate): must be between 0 and 1",
 		"rate_limits.mail.per_source: invalid",
 		"conf: rate_limits.login.per_account (validate): rate must be positive",
+		"conf: sms.url (validate): must be an https URL, or an http one on a private network",
+		"conf: sms.secret (validate): is required",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("no problem says %q:\n%v", want, err)
 		}
+	}
+}
+
+// Text messages go to a private endpoint or an https one, signed.
+func TestSMSEndpoint(t *testing.T) {
+	cfg, err := load(t, testYAML(t)+"sms:\n  url: http://sms.internal/send\n  secret: whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if endpoint, err := cfg.SMS.endpoint(); err != nil || endpoint.URL != "http://sms.internal/send" || len(endpoint.Secrets) != 1 {
+		t.Fatalf("got %v, %v", endpoint.URL, err)
+	}
+	if endpoint, err := (SMSConfig{}).endpoint(); err != nil || endpoint.URL != "" {
+		t.Fatalf("without one: %v, %v", endpoint.URL, err)
+	}
+	_, err = load(t, testYAML(t)+"sms:\n  url: https://api.example.com/sms\n  secret: nonsense!\n")
+	if err == nil || !strings.Contains(err.Error(), "conf: sms.secret (validate): must be whsec_") {
+		t.Fatalf("a bad secret: %v", err)
 	}
 }

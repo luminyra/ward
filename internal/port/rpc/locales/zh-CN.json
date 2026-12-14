@@ -22,6 +22,11 @@
   "ward.luminyra.dev/INTERNAL": "服务器内部错误。",
   "ward.luminyra.dev/USERNAME_TAKEN": "该用户名已被占用。",
   "ward.luminyra.dev/PHONE_TAKEN": "该手机号已注册账号。",
+  "ward.luminyra.dev/EMAIL_NOT_VERIFIED": "请先验证邮箱。",
+  "ward.luminyra.dev/INVALID_CODE": "验证码错误或已过期。",
+  "ward.luminyra.dev/SIGN_IN_METHOD_OFF": "该应用不支持这种登录方式。",
+  "ward.luminyra.dev/TEXTS_UNAVAILABLE": "无法发送短信。",
+  "ward.luminyra.dev/REAUTHENTICATION_REQUIRED": "请重新登录后再确认此操作。",
   "veto/UNCHANGED": "必须与当前邮箱不同",
   "veto/UNSUPPORTED_HASH": "必须是 Argon2id 哈希（m 不超过 131072，t 和 p 不超过 16），或 cost 为 4 到 14 的 bcrypt 哈希",
   "veto/NAME_MISMATCH": "必须与应用名称一致",
@@ -76,5 +81,14 @@
   "field/identifiers": "账号类型",
   "field/username": "用户名",
   "field/phone": "手机号",
-  "field/share_users_with": "共享用户的应用"
+  "field/share_users_with": "共享用户的应用",
+  "veto/UNDELIVERABLE": "须为邮箱或手机号",
+  "veto/SAME_PHONE": "必须与当前手机号不同",
+  "veto/DUPLICATE_METHOD": "登录方式不能重复",
+  "veto/SIGN_UP_NEEDS_METHOD": "用手机号注册需要开启验证码登录，用用户名注册需要开启密码登录",
+  "veto/SECRET_IN_SUBJECT": "不能包含 {{{{.Link}}}} 或 {{{{.Code}}}}，因为日志会记录邮件标题",
+  "veto/MISSING_CODE": "必须包含 {{{{.Code}}}}",
+  "field/code": "验证码",
+  "field/challenge_id": "验证码编号",
+  "field/methods": "登录方式"
 }

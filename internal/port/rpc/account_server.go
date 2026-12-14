@@ -5,8 +5,10 @@ import (
 	"uuid"
 
 	accountv1 "github.com/luminyra/ward/api/gen/go/ward/account/v1"
+	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
 	"github.com/luminyra/ward/internal/application/accounts"
+	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -21,6 +23,8 @@ type OwnAccount interface {
 	SetUsername(ctx context.Context, who session.Identity, username, password string) (*user.User, error)
 	ChangePassword(ctx context.Context, who session.Identity, c accounts.PasswordChange) error
 	ChangeEmail(ctx context.Context, who session.Identity, c accounts.EmailChange) error
+	ChangePhone(ctx context.Context, who session.Identity, c accounts.PhoneChange) (codes.Sent, error)
+	ConfirmPhoneChange(ctx context.Context, who session.Identity, challengeID, code string) (*user.User, error)
 	Delete(ctx context.Context, who session.Identity, password string) error
 	History(ctx context.Context, who session.Identity, before uuid.UUID, size int) ([]*activity.Event, uuid.UUID, error)
 }
@@ -78,6 +82,30 @@ func (s *AccountServer) SetUsername(ctx context.Context, req *accountv1.SetUsern
 		return nil, err
 	}
 	u, err := s.account.SetUsername(ctx, who, req.GetUsername(), req.GetPassword())
+	if err != nil {
+		return nil, err
+	}
+	return userToProto(u), nil
+}
+
+func (s *AccountServer) ChangePhone(ctx context.Context, req *accountv1.ChangePhoneRequest) (*sessionv1.SentCode, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sent, err := s.account.ChangePhone(ctx, who, accounts.PhoneChange{Phone: req.GetPhone(), Password: req.GetPassword()})
+	if err != nil {
+		return nil, err
+	}
+	return sentCodeToProto(sent), nil
+}
+
+func (s *AccountServer) ConfirmPhoneChange(ctx context.Context, req *accountv1.ConfirmPhoneChangeRequest) (*userv1.User, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	u, err := s.account.ConfirmPhoneChange(ctx, who, req.GetChallengeId(), req.GetCode())
 	if err != nil {
 		return nil, err
 	}

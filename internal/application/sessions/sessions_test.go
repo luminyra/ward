@@ -31,7 +31,10 @@ var (
 
 type users map[uuid.UUID]*user.User
 
-func (r users) Add(context.Context, *user.User) error { return errors.New("not used") }
+func (r users) Add(_ context.Context, u *user.User) error {
+	r[u.ID()] = u
+	return nil
+}
 
 func (r users) Get(_ context.Context, id uuid.UUID) (*user.User, error) {
 	if u, ok := r[id]; ok {

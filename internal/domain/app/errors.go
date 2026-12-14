@@ -12,4 +12,7 @@ var (
 	// ErrNoEmailChange reports that the app has no page to confirm a new
 	// address on, so its users cannot change theirs.
 	ErrNoEmailChange = errors.New("app: changing email addresses is off")
+	// ErrMethodDisabled reports a way of signing in that the app's users may
+	// not use.
+	ErrMethodDisabled = errors.New("app: this way of signing in is off")
 )

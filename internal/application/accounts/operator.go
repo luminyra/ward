@@ -86,8 +86,9 @@ func (o *Operator) Create(ctx context.Context, n NewUser) (*user.User, error) {
 	claims, claimsErr := n.claims(now)
 	var hashErr error
 	switch {
-	case n.PasswordHash == "" && n.Email == "" && (n.Username != "" || n.Phone != ""):
-		// With no address to reset it by, such a user could never sign in.
+	case n.PasswordHash == "" && n.Email == "" && n.Phone == "" && n.Username != "":
+		// With nowhere to reset it by or to send a code to, such a user could
+		// never sign in.
 		hashErr = veto.Field("password_hash", n.PasswordHash, veto.Required)
 	case n.PasswordHash != "":
 		hashErr = veto.Field("password_hash", n.PasswordHash, veto.NewRule("UNSUPPORTED_HASH",

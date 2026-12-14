@@ -8,6 +8,7 @@ package accountv1
 
 import (
 	context "context"
+	v11 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
 	v1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
 	grpc "google.golang.org/grpc"
 	codes "google.golang.org/grpc/codes"
@@ -20,17 +21,19 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AccountService_GetProfile_FullMethodName        = "/ward.account.v1.AccountService/GetProfile"
-	AccountService_UpdateProfile_FullMethodName     = "/ward.account.v1.AccountService/UpdateProfile"
-	AccountService_SetUsername_FullMethodName       = "/ward.account.v1.AccountService/SetUsername"
-	AccountService_ChangePassword_FullMethodName    = "/ward.account.v1.AccountService/ChangePassword"
-	AccountService_ChangeEmail_FullMethodName       = "/ward.account.v1.AccountService/ChangeEmail"
-	AccountService_DeleteAccount_FullMethodName     = "/ward.account.v1.AccountService/DeleteAccount"
-	AccountService_ListSessions_FullMethodName      = "/ward.account.v1.AccountService/ListSessions"
-	AccountService_RevokeSession_FullMethodName     = "/ward.account.v1.AccountService/RevokeSession"
-	AccountService_ListEvents_FullMethodName        = "/ward.account.v1.AccountService/ListEvents"
-	AccountService_SetPushToken_FullMethodName      = "/ward.account.v1.AccountService/SetPushToken"
-	AccountService_RevokeAllSessions_FullMethodName = "/ward.account.v1.AccountService/RevokeAllSessions"
+	AccountService_GetProfile_FullMethodName         = "/ward.account.v1.AccountService/GetProfile"
+	AccountService_UpdateProfile_FullMethodName      = "/ward.account.v1.AccountService/UpdateProfile"
+	AccountService_SetUsername_FullMethodName        = "/ward.account.v1.AccountService/SetUsername"
+	AccountService_ChangePhone_FullMethodName        = "/ward.account.v1.AccountService/ChangePhone"
+	AccountService_ConfirmPhoneChange_FullMethodName = "/ward.account.v1.AccountService/ConfirmPhoneChange"
+	AccountService_ChangePassword_FullMethodName     = "/ward.account.v1.AccountService/ChangePassword"
+	AccountService_ChangeEmail_FullMethodName        = "/ward.account.v1.AccountService/ChangeEmail"
+	AccountService_DeleteAccount_FullMethodName      = "/ward.account.v1.AccountService/DeleteAccount"
+	AccountService_ListSessions_FullMethodName       = "/ward.account.v1.AccountService/ListSessions"
+	AccountService_RevokeSession_FullMethodName      = "/ward.account.v1.AccountService/RevokeSession"
+	AccountService_ListEvents_FullMethodName         = "/ward.account.v1.AccountService/ListEvents"
+	AccountService_SetPushToken_FullMethodName       = "/ward.account.v1.AccountService/SetPushToken"
+	AccountService_RevokeAllSessions_FullMethodName  = "/ward.account.v1.AccountService/RevokeAllSessions"
 )
 
 // AccountServiceClient is the client API for AccountService service.
@@ -52,6 +55,16 @@ type AccountServiceClient interface {
 	// email address. A username that another account of the pool has fails with
 	// USERNAME_TAKEN.
 	SetUsername(ctx context.Context, in *SetUsernameRequest, opts ...grpc.CallOption) (*v1.User, error)
+	// ChangePhone texts a code to a new number for ConfirmPhoneChange, once
+	// the caller confirms it with their password, or, having none, has signed
+	// in within the last 10 minutes; otherwise it fails with
+	// REAUTHENTICATION_REQUIRED. The app must sign in by code, or it fails with
+	// SIGN_IN_METHOD_OFF, and an account with an unproven email address fails
+	// with EMAIL_NOT_VERIFIED.
+	ChangePhone(ctx context.Context, in *ChangePhoneRequest, opts ...grpc.CallOption) (*v11.SentCode, error)
+	// ConfirmPhoneChange gives the account the number that a code was texted
+	// to. A number that another account of the pool has fails with PHONE_TAKEN.
+	ConfirmPhoneChange(ctx context.Context, in *ConfirmPhoneChangeRequest, opts ...grpc.CallOption) (*v1.User, error)
 	// ChangePassword replaces the password and ends every other session. It
 	// mails a notice.
 	ChangePassword(ctx context.Context, in *ChangePasswordRequest, opts ...grpc.CallOption) (*ChangePasswordResponse, error)
@@ -111,6 +124,26 @@ func (c *accountServiceClient) SetUsername(ctx context.Context, in *SetUsernameR
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(v1.User)
 	err := c.cc.Invoke(ctx, AccountService_SetUsername_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accountServiceClient) ChangePhone(ctx context.Context, in *ChangePhoneRequest, opts ...grpc.CallOption) (*v11.SentCode, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(v11.SentCode)
+	err := c.cc.Invoke(ctx, AccountService_ChangePhone_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accountServiceClient) ConfirmPhoneChange(ctx context.Context, in *ConfirmPhoneChangeRequest, opts ...grpc.CallOption) (*v1.User, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(v1.User)
+	err := c.cc.Invoke(ctx, AccountService_ConfirmPhoneChange_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -216,6 +249,16 @@ type AccountServiceServer interface {
 	// email address. A username that another account of the pool has fails with
 	// USERNAME_TAKEN.
 	SetUsername(context.Context, *SetUsernameRequest) (*v1.User, error)
+	// ChangePhone texts a code to a new number for ConfirmPhoneChange, once
+	// the caller confirms it with their password, or, having none, has signed
+	// in within the last 10 minutes; otherwise it fails with
+	// REAUTHENTICATION_REQUIRED. The app must sign in by code, or it fails with
+	// SIGN_IN_METHOD_OFF, and an account with an unproven email address fails
+	// with EMAIL_NOT_VERIFIED.
+	ChangePhone(context.Context, *ChangePhoneRequest) (*v11.SentCode, error)
+	// ConfirmPhoneChange gives the account the number that a code was texted
+	// to. A number that another account of the pool has fails with PHONE_TAKEN.
+	ConfirmPhoneChange(context.Context, *ConfirmPhoneChangeRequest) (*v1.User, error)
 	// ChangePassword replaces the password and ends every other session. It
 	// mails a notice.
 	ChangePassword(context.Context, *ChangePasswordRequest) (*ChangePasswordResponse, error)
@@ -259,6 +302,12 @@ func (UnimplementedAccountServiceServer) UpdateProfile(context.Context, *UpdateP
 }
 func (UnimplementedAccountServiceServer) SetUsername(context.Context, *SetUsernameRequest) (*v1.User, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetUsername not implemented")
+}
+func (UnimplementedAccountServiceServer) ChangePhone(context.Context, *ChangePhoneRequest) (*v11.SentCode, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ChangePhone not implemented")
+}
+func (UnimplementedAccountServiceServer) ConfirmPhoneChange(context.Context, *ConfirmPhoneChangeRequest) (*v1.User, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ConfirmPhoneChange not implemented")
 }
 func (UnimplementedAccountServiceServer) ChangePassword(context.Context, *ChangePasswordRequest) (*ChangePasswordResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ChangePassword not implemented")
@@ -355,6 +404,42 @@ func _AccountService_SetUsername_Handler(srv interface{}, ctx context.Context, d
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AccountServiceServer).SetUsername(ctx, req.(*SetUsernameRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccountService_ChangePhone_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ChangePhoneRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountServiceServer).ChangePhone(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountService_ChangePhone_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountServiceServer).ChangePhone(ctx, req.(*ChangePhoneRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccountService_ConfirmPhoneChange_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ConfirmPhoneChangeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountServiceServer).ConfirmPhoneChange(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountService_ConfirmPhoneChange_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountServiceServer).ConfirmPhoneChange(ctx, req.(*ConfirmPhoneChangeRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -521,6 +606,14 @@ var AccountService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetUsername",
 			Handler:    _AccountService_SetUsername_Handler,
+		},
+		{
+			MethodName: "ChangePhone",
+			Handler:    _AccountService_ChangePhone_Handler,
+		},
+		{
+			MethodName: "ConfirmPhoneChange",
+			Handler:    _AccountService_ConfirmPhoneChange_Handler,
 		},
 		{
 			MethodName: "ChangePassword",

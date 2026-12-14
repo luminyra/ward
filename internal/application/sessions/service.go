@@ -7,8 +7,10 @@ import (
 	"sync"
 	"uuid"
 
+	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/challenge"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
@@ -24,6 +26,10 @@ type Service struct {
 	Issuer   AccessTokenIssuer
 	Verifier AccessTokenVerifier
 	Events   activity.Repository
+	// Codes sends and checks one-time codes, and Links are the mailed links
+	// of users, voided when a password goes.
+	Codes    Codes
+	Links    LinkTokens
 	Throttle Throttle
 	Tx       Transactor
 	Policy   session.Policy
@@ -48,6 +54,17 @@ type PasswordHasher interface {
 type Apps interface {
 	// Get fails with app.ErrNotFound for an unknown app.
 	Get(ctx context.Context, id uuid.UUID) (*app.App, error)
+}
+
+// Codes sends and checks one-time codes; see codes.Service.
+type Codes interface {
+	Send(ctx context.Context, r codes.Request) (codes.Sent, error)
+	Check(ctx context.Context, a *app.App, id string, purpose challenge.Purpose, code string) (*challenge.Challenge, error)
+}
+
+// LinkTokens voids the links mailed to a user.
+type LinkTokens interface {
+	DeleteAllOfUser(ctx context.Context, userID uuid.UUID) error
 }
 
 // Throttle refuses a call when its account has had too many.

@@ -17,7 +17,9 @@ import (
 type appPO struct {
 	ID     uuid.UUID `db:"id,pk"`
 	PoolID uuid.UUID `db:"pool_id"`
-	// SignUp is the kinds a new account may be made with, comma-separated.
+	// SignIn is the ways to sign in, and SignUp the kinds a new account may be
+	// made with, both comma-separated.
+	SignIn           string `db:"sign_in"`
 	SignUp           string `db:"sign_up"`
 	Name             string `db:"name"`
 	VerifyEmailURL   string `db:"verify_email_url"`
@@ -41,12 +43,8 @@ func newAppPO(a *app.App) (appPO, error) {
 	if err != nil {
 		return appPO{}, err
 	}
-	signUp := make([]string, len(a.SignUp()))
-	for i, k := range a.SignUp() {
-		signUp[i] = string(k)
-	}
 	return appPO{
-		ID: a.ID(), PoolID: a.PoolID(), SignUp: strings.Join(signUp, ","), Name: a.Name(), VerifyEmailURL: string(links.VerifyEmail),
+		ID: a.ID(), PoolID: a.PoolID(), SignIn: join(a.SignIn()), SignUp: join(a.SignUp()), Name: a.Name(), VerifyEmailURL: string(links.VerifyEmail),
 		ResetPasswordURL: string(links.ResetPassword), ChangeEmailURL: string(links.ChangeEmail), CreatedAt: a.CreatedAt(),
 		WebhookURL: a.Webhook().URL, WebhookSecret: a.Webhook().Secret,
 		PlatformRules: string(encoded), MaxSessions: policy.MaxSessions,
@@ -96,11 +94,11 @@ func (po appPO) toDomain(origins []appOriginPO) (*app.App, error) {
 	}
 	a := app.Restore(po.ID, po.Name, allowed, links, app.Webhook{URL: po.WebhookURL, Secret: po.WebhookSecret}, po.CreatedAt)
 	a.JoinPool(po.PoolID)
-	var signUp []user.Kind
-	for k := range strings.SplitSeq(po.SignUp, ",") {
-		signUp = append(signUp, user.Kind(k))
+	// The methods first: what an app signs up needs one of them.
+	if err := a.SetSignIn(split[app.Method](po.SignIn)); err != nil {
+		return nil, err
 	}
-	if err := a.SetSignUp(signUp); err != nil {
+	if err := a.SetSignUp(split[user.Kind](po.SignUp)); err != nil {
 		return nil, err
 	}
 	var rules map[session.Platform]session.Conflict
@@ -198,7 +196,7 @@ func (r *AppRepository) Update(ctx context.Context, id uuid.UUID, fn func(*app.A
 		if err != nil {
 			return err
 		}
-		if err := r.apps.Update(ctx, &po, &po.SignUp, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL, &po.ChangeEmailURL,
+		if err := r.apps.Update(ctx, &po, &po.SignIn, &po.SignUp, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL, &po.ChangeEmailURL,
 			&po.WebhookURL, &po.WebhookSecret, &po.PlatformRules, &po.MaxSessions); err != nil {
 			return err
 		}
@@ -248,6 +246,23 @@ func (r *AppRepository) Delete(ctx context.Context, id uuid.UUID, confirm func(*
 		_, err = r.db.Exec(ctx, `DELETE FROM pools WHERE id = @pool`, pool)
 		return err
 	})
+}
+
+// join and split keep a list of names in one column.
+func join[T ~string](names []T) string {
+	all := make([]string, len(names))
+	for i, n := range names {
+		all[i] = string(n)
+	}
+	return strings.Join(all, ",")
+}
+
+func split[T ~string](column string) []T {
+	var names []T
+	for n := range strings.SplitSeq(column, ",") {
+		names = append(names, T(n))
+	}
+	return names
 }
 
 // AppsOfPool returns the IDs of the apps that share the pool.

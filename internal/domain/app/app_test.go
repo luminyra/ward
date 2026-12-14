@@ -10,6 +10,7 @@ import (
 
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/domain/session"
+	"github.com/luminyra/ward/internal/domain/user"
 )
 
 func TestParseID(t *testing.T) {
@@ -170,5 +171,40 @@ func TestSetLoginPolicy(t *testing.T) {
 	}
 	if err := a.SetLoginPolicy(session.LoginPolicy{MaxSessions: -1}); err == nil || a.LoginPolicy().MaxSessions != 3 {
 		t.Fatalf("an invalid policy: %v", err)
+	}
+}
+
+// Every kind an app signs up has a method that can sign it up.
+func TestSignUpNeedsAMethod(t *testing.T) {
+	a, err := New(uuid.NewV7(), "Shop", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.SignsIn(Password) || a.SignsIn(Code) {
+		t.Fatalf("a new app signs in by %v", a.SignIn())
+	}
+	refused := func(err error) {
+		t.Helper()
+		if _, ok := errors.AsType[*veto.Error](err); !ok {
+			t.Fatalf("got %v", err)
+		}
+	}
+	refused(a.SetSignUp([]user.Kind{user.PhoneKind}))
+	for _, bad := range [][]Method{nil, {"otp"}, {Code, Code}} {
+		refused(a.SetSignIn(bad))
+	}
+	if err := a.SetSignIn([]Method{Code}); err != nil {
+		t.Fatal(err)
+	}
+	refused(a.SetSignUp([]user.Kind{user.UsernameKind}))
+	if err := a.SetSignUp([]user.Kind{user.PhoneKind, user.EmailKind}); err != nil {
+		t.Fatal(err)
+	}
+	refused(a.SetSignIn([]Method{Password}))
+	if err := a.SetSignIn(Methods); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetSignUp([]user.Kind{user.UsernameKind, user.PhoneKind}); err != nil || !a.SignsIn(Code) {
+		t.Fatal(err)
 	}
 }

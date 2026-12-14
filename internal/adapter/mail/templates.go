@@ -79,6 +79,21 @@ longer does.
 
 If you did not do this, contact the people who run {{.AppName}} right away.
 `},
+	accounts.VerificationCodeMail: {Subject: "Your {{.AppName}} code", Text: `Hello,
+
+Enter this code in {{.AppName}} to continue:
+
+{{.Code}}
+
+The code works once and expires in {{.CodeMinutes}} minutes. If you did not
+ask for it, you can ignore this email.
+`},
+	accounts.PhoneChangedMail: {Subject: "The phone number of your {{.AppName}} account changed", Text: `Hello,
+
+The phone number that signs in to your {{.AppName}} account was just changed.
+If you did not do this, sign in, set your number back and change your
+password.
+`},
 	accounts.AccountDeletedMail: {Subject: "Your {{.AppName}} account was deleted", Text: `Hello,
 
 Your {{.AppName}} account was deleted at your request.
@@ -92,6 +107,10 @@ func placeholders(m accounts.Mail) map[string]string {
 	if m.Link != "" {
 		p["{{.Link}}"] = m.Link
 		p["{{.LinkHours}}"] = strconv.FormatFloat(m.LinkLifetime.Hours(), 'f', -1, 64)
+	}
+	if m.Code != "" {
+		p["{{.Code}}"] = m.Code
+		p["{{.CodeMinutes}}"] = strconv.Itoa(int(m.CodeLifetime.Minutes()))
 	}
 	if m.NewEmail != "" {
 		p["{{.NewEmail}}"] = m.NewEmail
@@ -108,9 +127,12 @@ func replacer(values map[string]string) *strings.Replacer {
 }
 
 // render fills t with m's values. The subject drops line breaks, which an
-// app name could otherwise smuggle into the headers.
+// app name could otherwise smuggle into the headers, and carries no link or
+// code, which logs would record: a template saved before that was refused
+// may still hold them.
 func render(t app.MailTemplate, m accounts.Mail) smtp.Mail {
 	values := replacer(placeholders(m))
+	t.Subject = strings.NewReplacer("{{.Link}}", "", "{{.Code}}", "").Replace(t.Subject)
 	return smtp.Mail{
 		To:      m.To,
 		Subject: strings.Join(strings.Fields(values.Replace(t.Subject)), " "),

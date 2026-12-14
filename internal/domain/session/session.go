@@ -80,6 +80,9 @@ const (
 	PasswordChanged EndReason = "password_changed"
 	// PasswordReset is a password reset with a mailed link.
 	PasswordReset EndReason = "password_reset"
+	// PasswordRemoved: a code proved the account's address or number for the
+	// first time, which removes the password someone else may have set.
+	PasswordRemoved EndReason = "password_removed"
 	// UserDisabled is the operator disabling the user.
 	UserDisabled EndReason = "user_disabled"
 	// UserDeleted is the account being deleted.

@@ -57,6 +57,18 @@ var translated = map[string]map[accounts.Template]app.MailTemplate{
 
 如果不是你本人操作，请立即联系 {{.AppName}} 的运营方。
 `},
+		accounts.VerificationCodeMail: {Subject: "你的 {{.AppName}} 验证码", Text: `你好，
+
+请在 {{.AppName}} 中输入下面的验证码以继续：
+
+{{.Code}}
+
+验证码只能使用一次，{{.CodeMinutes}} 分钟内有效。如果不是你本人操作，请忽略这封邮件。
+`},
+		accounts.PhoneChangedMail: {Subject: "你的 {{.AppName}} 账号手机号已更换", Text: `你好，
+
+用于登录你的 {{.AppName}} 账号的手机号刚刚被更换。如果不是你本人操作，请登录后改回手机号并修改密码。
+`},
 		accounts.AccountDeletedMail: {Subject: "你的 {{.AppName}} 账号已删除", Text: `你好，
 
 按照你的请求，你的 {{.AppName}} 账号已删除。

@@ -103,6 +103,17 @@ service AppService {
     option (trans.v1.access) = {scopes: ["ward.admin"]};
   }
 
+  // SetSignIn replaces the ways users may sign in to the app, by password
+  // alone by default. Turning code on also makes accounts for new addresses
+  // and numbers of the kinds the app signs up.
+  rpc SetSignIn(SetSignInRequest) returns (App) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}:setSignIn"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
   // RenameApp changes the name that emails show.
   rpc RenameApp(RenameAppRequest) returns (App) {
     option (google.api.http) = {
@@ -198,8 +209,11 @@ message App {
   LoginPolicy login_policy = 9;
   // The pool of users. Apps with the same pool_id share their accounts.
   string pool_id = 10;
-  // The kinds of identifier a new account may be made with: email, username.
+  // The kinds of identifier a new account may be made with: email, username,
+  // phone.
   repeated string sign_up = 11;
+  // The ways users may sign in: password, code.
+  repeated string sign_in = 12;
 }
 
 // LoginPolicy is what a sign-in does to the user's other open sessions; see
@@ -318,11 +332,12 @@ message RevokeSecretKeyRequest {
 
 // MailTemplate is the subject and text of one email, in plain text with the
 // placeholders {{.AppName}} and {{.To}}, {{.Link}} and {{.LinkHours}} in the
-// emails that carry a link, and {{.NewEmail}} in those about a change of
-// address.
+// emails that carry a link, {{.Code}} and {{.CodeMinutes}} in the one that
+// carries a code, and {{.NewEmail}} in those about a change of address.
 message MailTemplate {
   // verify_email, account_exists, reset_password, password_changed,
-  // change_email, email_change_requested, email_changed or account_deleted.
+  // change_email, email_change_requested, email_changed, account_deleted,
+  // verification_code or phone_changed.
   string name = 1;
   string subject = 2;
   string text = 3;
@@ -341,10 +356,11 @@ message ListMailTemplatesResponse {
 message SetMailTemplateRequest {
   string app_id = 1;
   string name = 2;
-  // At most 200 characters.
+  // At most 200 characters, without {{.Link}} and {{.Code}}, since logs
+  // record subjects.
   string subject = 3;
   // At most 10000 characters. The emails that carry a link must include
-  // {{.Link}}.
+  // {{.Link}}, and verification_code {{.Code}}.
   string text = 4;
 }
 
@@ -355,6 +371,14 @@ message ResetMailTemplateRequest {
 
 message SetSignUpRequest {
   string app_id = 1;
-  // email, username or both.
+  // email, username, phone. A phone number is signed up by signing in with a
+  // code texted to it, so it needs the code method, and a username needs the
+  // password method.
   repeated string identifiers = 2;
+}
+
+message SetSignInRequest {
+  string app_id = 1;
+  // password, code or both.
+  repeated string methods = 2;
 }

@@ -51,6 +51,9 @@ func (s *Service) Login(ctx context.Context, c Credentials) (Tokens, error) {
 		return Tokens{}, err
 	}
 	a, err := s.Apps.Get(ctx, c.AppID)
+	if err == nil && !a.SignsIn(app.Password) {
+		err = app.ErrMethodDisabled
+	}
 	if err != nil {
 		return Tokens{}, err
 	}
@@ -131,59 +134,62 @@ func (s *Service) signIn(ctx context.Context, c Credentials, a *app.App, id user
 			return Tokens{}, err
 		}
 	}
+	return s.open(ctx, a, u.ID(), c.Device, func(ctx context.Context, current *user.User) (*user.User, error) {
+		if current.PasswordHash() != u.PasswordHash() {
+			return nil, errPasswordChanged
+		}
+		if upgraded == "" {
+			return current, nil
+		}
+		return current, s.Users.Update(ctx, current.ID(), func(u *user.User) error { return u.ChangePassword(upgraded) })
+	})
+}
+
+// open starts a session of the app for the user on the device and returns
+// its tokens, ending the app's open sessions that its policy says the new one
+// ends. It locks the user, so that a password reset either comes first and is
+// seen by prepare, or comes after and ends the session, and so that sign-ins
+// of one user apply the policy one after another. prepare accepts the user as
+// found under the lock, or refuses, and returns them as they are to be. A
+// user who may not sign in fails with session.ErrInvalidCredentials.
+func (s *Service) open(ctx context.Context, a *app.App, userID uuid.UUID, device session.Device,
+	prepare func(context.Context, *user.User) (*user.User, error)) (Tokens, error) {
 	now := s.Clock.Now()
-	started, refresh := session.Start(uuid.NewV7(), c.AppID, u.ID(), now, s.Policy)
-	started.SetDevice(c.Device)
+	started, refresh := session.Start(uuid.NewV7(), a.ID(), userID, now, s.Policy)
+	started.SetDevice(device)
 	started.Seen(activity.ClientFrom(ctx), now)
-	stored, err := s.store(ctx, started, a.LoginPolicy(), u.PasswordHash(), upgraded)
+	var current *user.User
+	err := s.Tx.Tx(ctx, func(ctx context.Context) error {
+		found, err := s.Users.Lock(ctx, userID)
+		switch {
+		case errors.Is(err, user.ErrNotFound):
+			return session.ErrInvalidCredentials
+		case err != nil:
+			return err
+		case !found.CanSignIn():
+			return session.ErrInvalidCredentials
+		}
+		if current, err = prepare(ctx, found); err != nil {
+			return err
+		}
+		if err := s.admit(ctx, started, a.LoginPolicy()); err != nil {
+			return err
+		}
+		if err := s.Sessions.Add(ctx, started); err != nil {
+			return err
+		}
+		return s.record(ctx, userID, activity.SignedIn)
+	})
 	if errors.Is(err, session.ErrSignInRejected) {
 		// The refusal rolled the transaction back, and is recorded on its own.
-		if err := s.record(ctx, u.ID(), activity.SignInRejected); err != nil {
+		if err := s.record(ctx, userID, activity.SignInRejected); err != nil {
 			return Tokens{}, err
 		}
 	}
 	if err != nil {
 		return Tokens{}, err
 	}
-	return s.tokens(ctx, started, stored, refresh)
-}
-
-// store adds the session, and the upgraded hash if there is one, provided
-// the user may still sign in with the password that matched verified, and
-// ends the app's open sessions that the policy says the new one ends. It locks
-// the user, so that a password reset either comes first and is seen here,
-// or comes after and ends the session, and so that sign-ins of one user
-// apply their policy one after another.
-func (s *Service) store(ctx context.Context, started *session.Session, policy session.LoginPolicy, verified, upgraded string) (*user.User, error) {
-	var current *user.User
-	err := s.Tx.Tx(ctx, func(ctx context.Context) error {
-		var err error
-		current, err = s.Users.Lock(ctx, started.UserID())
-		switch {
-		case errors.Is(err, user.ErrNotFound):
-			return session.ErrInvalidCredentials
-		case err != nil:
-			return err
-		case current.PasswordHash() != verified:
-			return errPasswordChanged
-		case !current.CanSignIn():
-			return session.ErrInvalidCredentials
-		}
-		if upgraded != "" {
-			err = s.Users.Update(ctx, started.UserID(), func(u *user.User) error { return u.ChangePassword(upgraded) })
-			if err != nil {
-				return err
-			}
-		}
-		if err := s.admit(ctx, started, policy); err != nil {
-			return err
-		}
-		if err := s.Sessions.Add(ctx, started); err != nil {
-			return err
-		}
-		return s.record(ctx, started.UserID(), activity.SignedIn)
-	})
-	return current, err
+	return s.tokens(ctx, started, current, refresh)
 }
 
 // admit ends the open sessions of the user in the app that its policy says the

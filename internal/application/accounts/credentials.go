@@ -27,10 +27,10 @@ func (s *Service) ChangePassword(ctx context.Context, who session.Identity, c Pa
 		return err
 	}
 	password, passwordErr := s.newPassword(ctx, "new_password", c.New, identifiers(u)...)
-	if err := veto.All(veto.Field("current_password", c.Current, veto.Required), passwordErr); err != nil {
+	if err := veto.All(passwordGiven(u, "current_password", c.Current), passwordErr); err != nil {
 		return err
 	}
-	if err := s.checkPassword(ctx, u, c.Current); err != nil {
+	if err := s.confirm(ctx, who, u, c.Current); err != nil {
 		return err
 	}
 	hash, err := s.Hasher.Hash(ctx, password.Plain())
@@ -54,6 +54,38 @@ func (s *Service) ChangePassword(ctx context.Context, who session.Identity, c Pa
 		}
 		return s.notify(ctx, a, PasswordChangedMail, current.Email())
 	})
+}
+
+// recentSignIn is how lately a user without a password must have signed in to
+// do what otherwise takes the password.
+const recentSignIn = 10 * time.Minute
+
+// passwordGiven reports the field a user with a password left empty.
+func passwordGiven(u *user.User, field, password string) error {
+	if !u.HasPassword() {
+		return nil
+	}
+	return veto.Field(field, password, veto.Required)
+}
+
+// confirm checks that it is the account's owner who asks: by the password,
+// or, for a user without one, by their having signed in lately, failing with
+// session.ErrReauthenticate otherwise.
+func (s *Service) confirm(ctx context.Context, who session.Identity, u *user.User, password string) error {
+	if u.HasPassword() {
+		return s.checkPassword(ctx, u, password)
+	}
+	signedIn, err := s.Sessions.Get(ctx, who.SessionID)
+	if errors.Is(err, session.ErrNotFound) {
+		return session.ErrInvalidAccessToken
+	}
+	if err != nil {
+		return err
+	}
+	if s.Clock.Now().Sub(signedIn.CreatedAt()) > recentSignIn {
+		return session.ErrReauthenticate
+	}
+	return nil
 }
 
 // checkPassword fails with user.ErrWrongPassword unless password is u's.
@@ -123,10 +155,10 @@ func (s *Service) Delete(ctx context.Context, who session.Identity, password str
 	if err != nil {
 		return err
 	}
-	if err := veto.Field("password", password, veto.Required); err != nil {
+	if err := passwordGiven(u, "password", password); err != nil {
 		return err
 	}
-	if err := s.checkPassword(ctx, u, password); err != nil {
+	if err := s.confirm(ctx, who, u, password); err != nil {
 		return err
 	}
 	a, err := s.Apps.Get(ctx, who.AppID)

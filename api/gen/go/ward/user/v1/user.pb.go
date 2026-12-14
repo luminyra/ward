@@ -579,8 +579,9 @@ type SecurityEvent struct {
 	// registered, created, email_verified, signed_in, sign_in_failed,
 	// sign_in_rejected, signed_out,
 	// token_reused, password_rejected, password_changed, password_reset,
-	// email_change_requested, email_changed, username_changed, session_revoked,
-	// sessions_revoked, disabled or enabled. More may be added.
+	// email_change_requested, email_changed, username_changed, phone_changed,
+	// password_removed, session_revoked, sessions_revoked, disabled or enabled.
+	// More may be added.
 	Type string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
 	Time *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=time,proto3" json:"time,omitempty"`
 	// As reported by the browser or the app's backend; either may be empty.
@@ -1173,9 +1174,10 @@ type CreateUserRequest struct {
 	// A hash of the user's password, as the system they come from stored it:
 	// an Argon2id PHC string with m up to 131072 and t and p up to 16, or a
 	// bcrypt hash of cost 4 to 14. It is replaced
-	// by ward's own at the first sign-in. Empty for a user with an email
-	// address who is to set a password with RequestPasswordReset; required
-	// without an address, since such a user could not set one.
+	// by ward's own at the first sign-in. Empty for a user who is to sign in by
+	// a code to their address or number, or set a password with
+	// RequestPasswordReset; required with a username alone, since such a user
+	// could do neither.
 	PasswordHash string `protobuf:"bytes,5,opt,name=password_hash,json=passwordHash,proto3" json:"password_hash,omitempty"`
 	// At least one of email, username and phone is required.
 	Username string `protobuf:"bytes,6,opt,name=username,proto3" json:"username,omitempty"`

@@ -34,7 +34,7 @@ func (a *App) SetWebhook(raw string) (Webhook, error) {
 		return a.webhook, nil
 	}
 	if err := veto.Field("url", raw, veto.NewRule("INVALID_URL",
-		"must be an https URL, or an http one on a private network", isWebhookURL)); err != nil {
+		"must be an https URL, or an http one on a private network", IsEndpointURL)); err != nil {
 		return Webhook{}, err
 	}
 	var key [32]byte
@@ -48,7 +48,10 @@ func (w Webhook) Key() ([]byte, error) {
 	return base64.StdEncoding.DecodeString(strings.TrimPrefix(w.Secret, secretPrefix))
 }
 
-func isWebhookURL(raw string) bool {
+// IsEndpointURL reports whether ward may send signed requests to raw: an
+// https URL, or an http one to a private network, as SetWebhook describes,
+// without credentials or a fragment.
+func IsEndpointURL(raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil || len(raw) > maxLinkLength || u.Opaque != "" || u.User != nil || u.Hostname() == "" || u.Fragment != "" {
 		return false

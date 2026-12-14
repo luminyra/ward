@@ -10,17 +10,26 @@ Upgrading from 0.3 needs every instance stopped before the new one starts: the m
 
 ### Added
 
+- Sign-in by one-time code: `SessionService.SendCode` (`POST /v1/sessions:sendCode`) mails or texts a six-digit code, and `SignInWithCode` (`POST /v1/sessions:signInWithCode`) trades it for tokens, making a verified account without a password on the first sign-in. `AppService.SetSignIn` (`POST /v1/apps/{app_id}:setSignIn`) sets whether an app signs in by `password`, `code` or both; apps have a `sign_in`, `password` by default.
+- The first code entered for an account on which nothing was proven removes its password, ends its sessions (`password_removed`) and voids its emailed links, and an account with an unverified address can add no phone number (`EMAIL_NOT_VERIFIED`), so that nobody keeps access to an account they made with someone else's address. An unproven address or number beside a proven one does not sign in by code.
+- Limits on entries of codes (`rate_limits.codes`), which bound guessing, and on texts per client address, user and app (`rate_limits.texts`).
+- A number is changed only in an app that signs in by code, and the change is mailed to the account and texted to the number it left (`sms.notice`, the `phone_changed` email).
+- An app signs up only kinds that one of its sign-in methods can sign up (`SIGN_UP_NEEDS_METHOD`), and `Register` fails with `SIGN_IN_METHOD_OFF` without the password method.
+- Texts: with `sms.url` and `sms.secret`, ward posts each code for a phone number to your endpoint as a signed Standard Webhooks request. Apps can then sign users up by `phone`, and `AccountService.ChangePhone` and `ConfirmPhoneChange` (`POST /v1/me:changePhone`, `:confirmPhoneChange`) let signed-in users add or change their number.
+- Accounts without a password set one with `ChangePassword` and an empty `current_password`, and confirm sensitive changes by having signed in within the last 10 minutes.
+- The `verification_code` email, with `{{.Code}}` and `{{.CodeMinutes}}`; the `phone_changed` and `password_removed` security events; and the errors `INVALID_CODE`, `SIGN_IN_METHOD_OFF`, `TEXTS_UNAVAILABLE` and `REAUTHENTICATION_REQUIRED`.
 - User pools: apps that share a pool share its accounts. `CreateApp` takes `share_users_with`, the ID of an app whose pool the new one joins, and apps have a `pool_id`.
 - Usernames and phone numbers next to email addresses. Users have `username`, `phone` and `phone_verified`; `AccountService.SetUsername` (`POST /v1/me:setUsername`) sets the caller's username; `UserAdminService.CreateUser` takes any of the three; `RegisterRequest` takes a `username` instead of an `email`.
 - `AppService.SetSignUp` (`POST /v1/apps/{app_id}:setSignUp`) sets whether new users of an app sign up with an email address, a username or either. Apps have a `sign_up`, `email` by default.
 - Access tokens carry `preferred_username`, `phone_number` and `phone_number_verified`, and webhooks `username`, `phone` and `phoneVerified`.
 - `Session` has the `app_id` it was started in.
 - The `username_changed` security event, and the errors `USERNAME_TAKEN` and `PHONE_TAKEN`.
-- `CreateUser` needs a `password_hash` for a user without an email address, who would have no way to set one.
+- `CreateUser` needs a `password_hash` for a user with a username alone, who would have no way to sign in.
 - A new username or email address that equals the password is refused with `EQUALS_PASSWORD`, and the limit on sign-in attempts counts per account, whichever of its identifiers is typed.
 
 ### Changed
 
+- A custom email subject may no longer hold `{{.Link}}`, which logs would record.
 - **Breaking:** `LoginRequest` takes `identifier`, an email address, username or phone number, instead of `email`, and `ListUsersRequest` filters by `identifier` instead of `email`.
 - Access tokens of an account without an address have no `email` or `email_verified` claim.
 - Users belong to a pool rather than an app. `GET /v1/me/sessions` lists the sessions of every app of the pool, ending all sessions ends them all, and each app's webhook hears of every change to the pool's users. Login policies and push targets remain per app.

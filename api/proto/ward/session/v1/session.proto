@@ -33,6 +33,37 @@ service SessionService {
     option (trans.v1.access) = {public: true};
   }
 
+  // SendCode mails a one-time code to an email address, or texts one to a
+  // phone number, for SignInWithCode. An account that is disabled gets none,
+  // nor does an address or number without an account that the app does not
+  // sign up, or an unproven one of an account that has a proven one; the
+  // answer is the same. It fails with
+  // SIGN_IN_METHOD_OFF unless the app signs in by code, and a phone number
+  // with TEXTS_UNAVAILABLE when ward has no SMS endpoint.
+  rpc SendCode(SendCodeRequest) returns (SentCode) {
+    option (google.api.http) = {
+      post: "/v1/sessions:sendCode"
+      body: "*"
+    };
+    option (trans.v1.access) = {public: true};
+  }
+
+  // SignInWithCode signs in the account of the address or number that a code
+  // was sent to, first making the account if there is none and the app signs
+  // that kind up. Entering the code proves the address or number; if it was
+  // not proven before, the account's password goes, with its sessions, since
+  // someone else may have set it. A wrong, used or expired code fails with
+  // INVALID_CODE, as does every attempt after the fifth at one code, and too
+  // many entries for one address or number fail with RATE_LIMITED. It takes a
+  // device as Login does.
+  rpc SignInWithCode(SignInWithCodeRequest) returns (Tokens) {
+    option (google.api.http) = {
+      post: "/v1/sessions:signInWithCode"
+      body: "*"
+    };
+    option (trans.v1.access) = {public: true};
+  }
+
   // Refresh exchanges a refresh token for new tokens. Each refresh token
   // works once: presenting a used one ends the whole session.
   rpc Refresh(RefreshRequest) returns (Tokens) {
@@ -58,6 +89,26 @@ message LoginRequest {
   // An email address, a username, or a phone number with its country code.
   string identifier = 1;
   string password = 2;
+  // The device that signs in. Browsers may leave it out.
+  Device device = 3;
+}
+
+message SendCodeRequest {
+  // An email address, or a phone number with its country code.
+  string identifier = 1;
+}
+
+// SentCode names a code on its way.
+message SentCode {
+  // Send it back with the code.
+  string challenge_id = 1;
+  google.protobuf.Timestamp expire_time = 2;
+}
+
+message SignInWithCodeRequest {
+  string challenge_id = 1;
+  // The six digits that were sent.
+  string code = 2;
   // The device that signs in. Browsers may leave it out.
   Device device = 3;
 }

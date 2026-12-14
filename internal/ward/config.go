@@ -11,10 +11,12 @@ import (
 	"github.com/luminyra/codec/yaml"
 	"github.com/luminyra/conf"
 	"github.com/luminyra/dove/smtp"
+	"github.com/luminyra/hail"
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/resil"
 	"github.com/luminyra/sl"
 	"github.com/luminyra/veto"
+	"github.com/luminyra/ward/internal/domain/app"
 )
 
 // Config is ward's configuration, secrets included, read from the YAML
@@ -33,6 +35,7 @@ type Config struct {
 	GRPC       GRPCConfig       `yaml:"grpc"`
 	Tokens     TokenConfig      `yaml:"tokens"`
 	SMTP       smtp.Config      `yaml:"smtp"`
+	SMS        SMSConfig        `yaml:"sms"`
 	RateLimits RateLimitConfig  `yaml:"rate_limits"`
 	AuthCache  AuthCacheConfig  `yaml:"auth_cache"`
 	Events     EventsConfig     `yaml:"events"`
@@ -68,6 +71,15 @@ type TokenConfig struct {
 	RefreshReuseGrace time.Duration `yaml:"refresh_reuse_grace" default:"10s" usage:"how long a replaced refresh token still works; 0 ends the session on reuse"`
 }
 
+// SMSConfig names the endpoint that texts one-time codes to phones, as
+// ward talks to no SMS provider itself. Without one, ward sends no code to a
+// phone number.
+type SMSConfig struct {
+	URL string `yaml:"url" usage:"endpoint that texts codes, posted a signed request; empty sends none"`
+	// Secret signs the requests, as Standard Webhooks describes.
+	Secret string `yaml:"secret" secret:"true" usage:"whsec_ secret that signs requests to sms.url"`
+}
+
 // EventsConfig sets how long the record of what happened to accounts is
 // kept.
 type EventsConfig struct {
@@ -90,6 +102,8 @@ type RateLimitConfig struct {
 	ClientIP resil.LimiterConfig `yaml:"client_ip" default:"60/1m burst=30" usage:"calls per end-user address"`
 	Login    LoginLimitConfig    `yaml:"login"`
 	Mail     MailLimitConfig     `yaml:"mail"`
+	Codes    CodeLimitConfig     `yaml:"codes"`
+	Texts    TextLimitConfig     `yaml:"texts"`
 	MaxKeys  int                 `yaml:"max_keys" default:"100000" usage:"client addresses remembered"`
 }
 
@@ -111,6 +125,25 @@ type LoginLimitConfig struct {
 type MailLimitConfig struct {
 	PerSource  resil.LimiterConfig `yaml:"per_source" default:"5/1h burst=3" usage:"emails per address requested from one client address"`
 	PerAccount resil.LimiterConfig `yaml:"per_account" default:"10/1h burst=6" usage:"emails per address requested from all addresses"`
+}
+
+// CodeLimitConfig limits the entries of one-time codes, right or wrong, which
+// is what bounds guessing six digits. PerSource and PerAccount count them per
+// address or number a code was sent to, as LoginLimitConfig does per account;
+// PerAddress counts those of one client address whatever they were sent to.
+type CodeLimitConfig struct {
+	PerSource  resil.LimiterConfig `yaml:"per_source" default:"10/24h burst=10" usage:"codes entered per address or number from one client address"`
+	PerAccount resil.LimiterConfig `yaml:"per_account" default:"30/24h burst=30" usage:"codes entered per address or number from all addresses"`
+	PerAddress resil.LimiterConfig `yaml:"per_address" default:"300/24h burst=300" usage:"codes entered from one client address"`
+}
+
+// TextLimitConfig limits the text messages, which cost money, on top of the
+// limits per number that MailLimitConfig sets for codes. PerSource counts the
+// texts that one client address causes, and those that one signed-in user
+// does; PerApp all of an app's.
+type TextLimitConfig struct {
+	PerSource resil.LimiterConfig `yaml:"per_source" default:"10/1h burst=5" usage:"texts caused by one client address or signed-in user"`
+	PerApp    resil.LimiterConfig `yaml:"per_app" default:"600/1h burst=300" usage:"texts of one app"`
 }
 
 // AuthCacheConfig sets up the cache of the lookups that identify callers
@@ -150,6 +183,8 @@ func (cfg Config) Validate() error {
 		veto.Field("tokens.refresh_reuse_grace", cfg.Tokens.RefreshReuseGrace, veto.Between(0, time.Minute)),
 		veto.Field("rate_limits.max_keys", cfg.RateLimits.MaxKeys, veto.Min(1)),
 		veto.Field("events.retention", cfg.Events.Retention, positive),
+		veto.Field("sms.url", cfg.SMS.URL, smsEndpoint),
+		cfg.SMS.checkSecret(),
 		veto.Field("passwords.breach_check_url", cfg.Passwords.BreachCheckURL, rangeAPI),
 		veto.Field("auth_cache.ttl", cfg.AuthCache.TTL, positive, veto.Max(5*time.Minute)),
 		veto.Field("auth_cache.secret_key_ttl", cfg.AuthCache.SecretKeyTTL, positive, veto.Max(cfg.AuthCache.TTL)),
@@ -176,6 +211,40 @@ func rangeAPI(s string) error {
 		return veto.Fail("INVALID_URL", "must be a URL such as https://api.pwnedpasswords.com/range")
 	}
 	return nil
+}
+
+// smsEndpoint accepts an empty URL, which sends no text, or one that ward
+// may post codes to, by the rule for webhooks.
+func smsEndpoint(s string) error {
+	if s != "" && !app.IsEndpointURL(s) {
+		return veto.Fail("INVALID_URL", "must be an https URL, or an http one on a private network")
+	}
+	return nil
+}
+
+// checkSecret requires a secret that signs, when there is an endpoint.
+func (c SMSConfig) checkSecret() error {
+	if c.URL == "" {
+		return nil
+	}
+	return veto.Field("sms.secret", c.Secret, veto.Required, func(s string) error {
+		if _, err := hail.ParseSecret(s); err != nil {
+			return veto.Fail("INVALID_SECRET", "must be whsec_ followed by base64, as openssl rand -base64 32 makes")
+		}
+		return nil
+	})
+}
+
+// endpoint is where text messages go; it has no URL when none is configured.
+func (c SMSConfig) endpoint() (hail.Endpoint, error) {
+	if c.URL == "" {
+		return hail.Endpoint{}, nil
+	}
+	secret, err := hail.ParseSecret(c.Secret)
+	if err != nil {
+		return hail.Endpoint{}, err
+	}
+	return hail.Endpoint{URL: c.URL, Secrets: []hail.Secret{secret}}, nil
 }
 
 // isBaseURL reports whether s is an absolute http(s) URL without a query or

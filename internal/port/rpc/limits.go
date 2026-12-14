@@ -71,6 +71,9 @@ type Counter interface {
 type AccountLimit struct {
 	PerSource  Counter
 	PerAccount Counter
+	// PerAddress, when set, counts the calls from one client address across
+	// every account, for what is worth trying on many.
+	PerAddress Counter
 }
 
 // Allow counts a call on the pool's account with the identifier, from the
@@ -81,8 +84,36 @@ func (a AccountLimit) Allow(ctx context.Context, poolID uuid.UUID, id user.Ident
 		if err := take(ctx, a.PerSource, account+"|"+ipKey(ip)); err != nil {
 			return err
 		}
+		if err := take(ctx, a.PerAddress, ipKey(ip)); err != nil {
+			return err
+		}
 	}
 	return take(ctx, a.PerAccount, account)
+}
+
+// TextLimit limits the text messages, which cost money, by who causes them:
+// PerSource counts those of one client address and, apart from it, those of
+// one signed-in user, and PerApp those of one app, to whatever numbers. What
+// PerSource refuses takes nothing from PerApp.
+type TextLimit struct {
+	PerSource Counter
+	PerApp    Counter
+}
+
+// Allow counts a text of the app, asked from the client address of ctx by the
+// user, who is zero for someone not signed in.
+func (t TextLimit) Allow(ctx context.Context, appID, userID uuid.UUID) error {
+	if ip := ClientIP(ctx); ip.IsValid() {
+		if err := take(ctx, t.PerSource, ipKey(ip)); err != nil {
+			return err
+		}
+	}
+	if userID != (uuid.UUID{}) {
+		if err := take(ctx, t.PerSource, "user/"+userID.String()); err != nil {
+			return err
+		}
+	}
+	return take(ctx, t.PerApp, appID.String())
 }
 
 // take counts a call against the key, failing with errRateLimited when the

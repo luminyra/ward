@@ -27,6 +27,7 @@ const (
 	AppService_SetWebhook_FullMethodName        = "/ward.app.v1.AppService/SetWebhook"
 	AppService_SetLoginPolicy_FullMethodName    = "/ward.app.v1.AppService/SetLoginPolicy"
 	AppService_SetSignUp_FullMethodName         = "/ward.app.v1.AppService/SetSignUp"
+	AppService_SetSignIn_FullMethodName         = "/ward.app.v1.AppService/SetSignIn"
 	AppService_RenameApp_FullMethodName         = "/ward.app.v1.AppService/RenameApp"
 	AppService_DeleteApp_FullMethodName         = "/ward.app.v1.AppService/DeleteApp"
 	AppService_ListMailTemplates_FullMethodName = "/ward.app.v1.AppService/ListMailTemplates"
@@ -86,6 +87,10 @@ type AppServiceClient interface {
 	// with in the app, email by default. Accounts sign in with whatever they
 	// have.
 	SetSignUp(ctx context.Context, in *SetSignUpRequest, opts ...grpc.CallOption) (*App, error)
+	// SetSignIn replaces the ways users may sign in to the app, by password
+	// alone by default. Turning code on also makes accounts for new addresses
+	// and numbers of the kinds the app signs up.
+	SetSignIn(ctx context.Context, in *SetSignInRequest, opts ...grpc.CallOption) (*App, error)
 	// RenameApp changes the name that emails show.
 	RenameApp(ctx context.Context, in *RenameAppRequest, opts ...grpc.CallOption) (*App, error)
 	// DeleteApp removes the app with its sessions and keys for good, and with
@@ -192,6 +197,16 @@ func (c *appServiceClient) SetSignUp(ctx context.Context, in *SetSignUpRequest, 
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(App)
 	err := c.cc.Invoke(ctx, AppService_SetSignUp_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *appServiceClient) SetSignIn(ctx context.Context, in *SetSignInRequest, opts ...grpc.CallOption) (*App, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(App)
+	err := c.cc.Invoke(ctx, AppService_SetSignIn_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -327,6 +342,10 @@ type AppServiceServer interface {
 	// with in the app, email by default. Accounts sign in with whatever they
 	// have.
 	SetSignUp(context.Context, *SetSignUpRequest) (*App, error)
+	// SetSignIn replaces the ways users may sign in to the app, by password
+	// alone by default. Turning code on also makes accounts for new addresses
+	// and numbers of the kinds the app signs up.
+	SetSignIn(context.Context, *SetSignInRequest) (*App, error)
 	// RenameApp changes the name that emails show.
 	RenameApp(context.Context, *RenameAppRequest) (*App, error)
 	// DeleteApp removes the app with its sessions and keys for good, and with
@@ -382,6 +401,9 @@ func (UnimplementedAppServiceServer) SetLoginPolicy(context.Context, *SetLoginPo
 }
 func (UnimplementedAppServiceServer) SetSignUp(context.Context, *SetSignUpRequest) (*App, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetSignUp not implemented")
+}
+func (UnimplementedAppServiceServer) SetSignIn(context.Context, *SetSignInRequest) (*App, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetSignIn not implemented")
 }
 func (UnimplementedAppServiceServer) RenameApp(context.Context, *RenameAppRequest) (*App, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RenameApp not implemented")
@@ -572,6 +594,24 @@ func _AppService_SetSignUp_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AppService_SetSignIn_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetSignInRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AppServiceServer).SetSignIn(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AppService_SetSignIn_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AppServiceServer).SetSignIn(ctx, req.(*SetSignInRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AppService_RenameApp_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RenameAppRequest)
 	if err := dec(in); err != nil {
@@ -754,6 +794,10 @@ var AppService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetSignUp",
 			Handler:    _AppService_SetSignUp_Handler,
+		},
+		{
+			MethodName: "SetSignIn",
+			Handler:    _AppService_SetSignIn_Handler,
 		},
 		{
 			MethodName: "RenameApp",

@@ -22,6 +22,7 @@ type Apps interface {
 	SetLoginPolicy(ctx context.Context, id uuid.UUID, p session.LoginPolicy) (*app.App, error)
 	Rename(ctx context.Context, id uuid.UUID, name string) (*app.App, error)
 	SetSignUp(ctx context.Context, id uuid.UUID, kinds []user.Kind) (*app.App, error)
+	SetSignIn(ctx context.Context, id uuid.UUID, methods []app.Method) (*app.App, error)
 	Delete(ctx context.Context, id uuid.UUID, confirmName string) error
 	MailTemplates(ctx context.Context, appID uuid.UUID) ([]apps.MailTemplate, error)
 	SetMailTemplate(ctx context.Context, appID uuid.UUID, t app.MailTemplate) (apps.MailTemplate, error)
@@ -101,6 +102,22 @@ func (s *AppServer) SetSignUp(ctx context.Context, req *appv1.SetSignUpRequest) 
 		kinds[i] = user.Kind(k)
 	}
 	a, err := s.apps.SetSignUp(ctx, id, kinds)
+	if err != nil {
+		return nil, err
+	}
+	return appToProto(a), nil
+}
+
+func (s *AppServer) SetSignIn(ctx context.Context, req *appv1.SetSignInRequest) (*appv1.App, error) {
+	id, err := app.ParseID(req.GetAppId())
+	if err != nil {
+		return nil, err
+	}
+	methods := make([]app.Method, len(req.GetMethods()))
+	for i, m := range req.GetMethods() {
+		methods[i] = app.Method(m)
+	}
+	a, err := s.apps.SetSignIn(ctx, id, methods)
 	if err != nil {
 		return nil, err
 	}

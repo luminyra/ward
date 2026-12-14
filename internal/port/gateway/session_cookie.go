@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 	"uuid"
@@ -20,10 +21,15 @@ import (
 
 // The paths of the SessionService methods, as session.proto maps them.
 var (
-	loginPath   = sessionPath("Login")
-	refreshPath = sessionPath("Refresh")
-	logoutPath  = sessionPath("Logout")
+	loginPath      = sessionPath("Login")
+	sendCodePath   = sessionPath("SendCode")
+	codeSignInPath = sessionPath("SignInWithCode")
+	refreshPath    = sessionPath("Refresh")
+	logoutPath     = sessionPath("Logout")
 )
+
+// sessionPaths are the paths SessionCookies handles.
+var sessionPaths = []string{loginPath, sendCodePath, codeSignInPath, refreshPath, logoutPath}
 
 // maxSessionBody bounds the session requests this wrapper reads.
 const maxSessionBody = 64 << 10
@@ -64,13 +70,14 @@ func SessionCookies(next http.Handler) http.Handler {
 		appID, err := uuid.Parse(r.Header.Get(rpc.AppHeader))
 		authorization := r.Header.Get("Authorization")
 		if r.Method != http.MethodPost || err != nil || authorization != "" && !rpc.IsAccessToken(authorization) ||
-			(r.URL.Path != loginPath && r.URL.Path != refreshPath && r.URL.Path != logoutPath) {
+			!slices.Contains(sessionPaths, r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return
 		}
 		r.Header.Del("Authorization")
 		name := CookieName(appID)
-		if r.URL.Path != loginPath {
+		// The other calls carry no refresh token.
+		if r.URL.Path == refreshPath || r.URL.Path == logoutPath {
 			if err := fillRefreshToken(w, r, name); err != nil {
 				trans.WriteError(w, r, errSessionBody)
 				return

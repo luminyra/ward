@@ -106,8 +106,9 @@ func (i Identifier) IsZero() bool   { return i == Identifier{} }
 func (i Identifier) Key() string { return strings.ToLower(i.value) }
 
 // SignUpKinds lists the kinds an account may be signed up with. A number
-// takes proof that it is the user's, which ward cannot ask for yet.
-var SignUpKinds = []Kind{EmailKind, UsernameKind}
+// takes proof that it is the user's: an account is made for one by signing
+// in with a code texted to it.
+var SignUpKinds = []Kind{EmailKind, UsernameKind, PhoneKind}
 
 // ValidateKinds checks the kinds an app signs accounts up with: it reports an
 // empty list, a kind not in SignUpKinds and a repeated one.

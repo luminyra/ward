@@ -19,4 +19,7 @@ var (
 	// ErrWrongPassword reports that a signed-in user did not confirm an
 	// action with their password.
 	ErrWrongPassword = errors.New("user: wrong password")
+	// ErrEmailUnverified reports an account that must prove its address
+	// before it gains another way to sign in.
+	ErrEmailUnverified = errors.New("user: email address not verified")
 )

@@ -17,6 +17,7 @@ import (
 	"github.com/luminyra/ward/internal/adapter/webhook"
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/application/apps"
+	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/pkg/clock"
@@ -42,6 +43,7 @@ func registerUseCases(c *ioc.Container) {
 			Sessions: c.Need[*webhook.Sessions](),
 			Hasher:   c.Need[*password.Argon2Hasher](),
 			Mailer:   c.Need[*mail.Outbox](),
+			Codes:    c.Need[*codes.Service](),
 			Events:   c.Need[*persistence.EventRepository](),
 			Breaches: breaches(c.Need[Config]().Passwords, c.Need[*slog.Logger]()),
 			Throttle: c.Need[limits]().mail,
@@ -78,6 +80,8 @@ func registerUseCases(c *ioc.Container) {
 			Issuer:   issuer,
 			Verifier: jwt.NewVerifier(cfg.Issuer, c.Need[*seal.KeyRing](), clk),
 			Events:   c.Need[*persistence.EventRepository](),
+			Codes:    c.Need[*codes.Service](),
+			Links:    c.Need[*persistence.LinkTokenRepository](),
 			Throttle: c.Need[limits]().login,
 			Tx:       c.Need[*cask.DB](),
 			Policy:   session.Policy{Idle: cfg.Tokens.RefreshTTL, Lifetime: cfg.Tokens.SessionTTL, ReuseGrace: cfg.Tokens.RefreshReuseGrace},
