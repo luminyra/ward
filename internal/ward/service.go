@@ -18,11 +18,11 @@ import (
 	"github.com/luminyra/obs/oteldove"
 	"github.com/luminyra/obs/oteltrans"
 	"github.com/luminyra/obs/telemetry"
-	"github.com/luminyra/resil"
 	"github.com/luminyra/sl"
 	"github.com/luminyra/srv"
 	"github.com/luminyra/tick"
 	"github.com/luminyra/trans/rest"
+	"github.com/luminyra/trans/rpc/mw"
 	"github.com/luminyra/ward/internal/adapter/appcache"
 	"github.com/luminyra/ward/internal/adapter/jwt"
 	"github.com/luminyra/ward/internal/adapter/mail"
@@ -43,10 +43,12 @@ import (
 
 // Service is the assembled ward process. srv runs it: migrations first,
 // then the mail relay, the webhook dispatcher, housekeeping and the server, with
-// readiness tied to the database. The container closes the resources after Run returns.
+// readiness tied to the database. The internal listener starts before them all
+// and stops after. The container closes the resources after Run returns.
 type Service struct {
 	lifecycle *srv.App
 	server    *rest.Server
+	internal  *srv.HTTPServer // nil when disabled
 }
 
 // Run serves until ctx ends, then shuts down gracefully.
@@ -57,6 +59,15 @@ func (s *Service) GRPCAddr() net.Addr { return s.server.GRPCAddr() }
 
 // HTTPAddr returns the bound HTTP address once the service has started.
 func (s *Service) HTTPAddr() net.Addr { return s.server.HTTPAddr() }
+
+// InternalAddr returns the bound address of the internal listener once the
+// service has started, and nil when it is disabled.
+func (s *Service) InternalAddr() net.Addr {
+	if s.internal == nil {
+		return nil
+	}
+	return s.internal.Addr()
+}
 
 func registerService(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (*Service, error) {
@@ -79,6 +90,14 @@ func registerService(c *ioc.Container) {
 			return nil, err
 		}
 		lifecycle.Check("postgres", db.Ping)
+		service := &Service{lifecycle: lifecycle, server: server}
+		if cfg := c.Need[Config]().Internal; !cfg.Disabled {
+			// First, so that ward answers /livez while it migrates.
+			service.internal = lifecycle.InternalServer(cfg.Addr, map[string]http.Handler{
+				"GET /metrics": c.Need[*telemetry.Instruments]().PrometheusHandler(),
+			})
+			lifecycle.Add(srv.Serve("internal", service.internal))
+		}
 		lifecycle.Add(
 			srv.Hook("migrations", func(ctx context.Context) error { return db.Migrate(ctx, migrations.FS) }, nil),
 			srv.Serve("mail-relay", relay),
@@ -87,7 +106,7 @@ func registerService(c *ioc.Container) {
 			srv.Serve("housekeeping", newHousekeeping(c, webhooks, texts)),
 			srv.Serve("server", server),
 		)
-		return &Service{lifecycle: lifecycle, server: server}, nil
+		return service, nil
 	})
 }
 
@@ -95,7 +114,8 @@ func registerService(c *ioc.Container) {
 // gateway through the apps' cross-origin policy, with refresh tokens in
 // cookies. Behind trusted proxies, the client is the address they report.
 // Requests are logged at Info, and at Error only when ward fails: a 4xx is
-// ward refusing a bad request, not a warning.
+// ward refusing a bad request, not a warning. Without the access log, only
+// the requests that warn or fail are.
 func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	cfg, logger := c.Need[Config](), c.Need[*slog.Logger]()
 	maskHints()
@@ -119,7 +139,7 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	server := rest.NewServer(rest.ServerOptions{
 		Translator: messages,
 		GRPCAddr:   cfg.GRPC.Addr, HTTPAddr: cfg.HTTP.Addr, Logger: logger,
-		Middleware: rpc.Middleware(rpc.NewAuth(directory, users, cfg.AdminToken), c.Need[limits]().client, logger, messages),
+		Middleware: rpc.Middleware(rpc.NewAuth(directory, users, cfg.AdminToken), c.Need[limits]().client, logger, mw.LogConfig{Quiet: !cfg.AccessLog}, messages),
 		// The cross-origin policy is the apps' own, enforced by cors.
 		Gateway: rest.Options{
 			ForwardHeaders:   []string{rpc.AppHeader, rpc.ClientIPHeader, rpc.ClientUserAgentHeader, rpc.UserAgentHeader},
@@ -128,7 +148,7 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 		WrapGateway:     func(h http.Handler) http.Handler { return cors(gateway.SessionCookies(gateway.UserAgent(h))) },
 		Handlers:        handlers,
 		Ready:           lifecycle.ReadyHandler(),
-		HTTPMiddleware:  []func(http.Handler) http.Handler{sl.HTTPMiddleware(logger, sl.HTTPConfig{Level: sl.ServerErrorLevel})},
+		HTTPMiddleware:  []func(http.Handler) http.Handler{sl.HTTPMiddleware(logger, sl.HTTPConfig{Level: sl.ServerErrorLevel, Quiet: !cfg.AccessLog})},
 		Instrumentation: oteltrans.Instrumentation(c.Need[*telemetry.Instruments]()),
 		TrustedProxies:  cfg.HTTP.TrustedProxies,
 	})
@@ -217,7 +237,7 @@ const expiredBatch = 500
 func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.Scheduler {
 	sessions, tokens := c.Need[*persistence.SessionRepository](), c.Need[*persistence.LinkTokenRepository]()
 	ending := c.Need[*webhook.Sessions]()
-	clk, counters := c.Need[clock.Clock](), c.Need[*resil.SQLCounterStore]()
+	clk, counters := c.Need[clock.Clock](), c.Need[rateCounters]()
 	events, retention := c.Need[*persistence.EventRepository](), c.Need[Config]().Events.Retention
 	challenges := c.Need[*persistence.ChallengeRepository]()
 	pending := c.Need[*persistence.PendingRepository]()

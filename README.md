@@ -44,13 +44,13 @@ ward does not show consent screens for third-party apps, and it records who has 
 
 ## Quick start
 
-This runs ward, PostgreSQL and the [Mailpit](https://mailpit.axllent.org) mail catcher with Docker Compose. The image builds from a checkout of the Luminyra workspace, the parent of this directory, because ward uses the workspace's `go.work`. You also need OpenSSL, `curl` and `jq`.
+This runs ward, PostgreSQL, Redis and the [Mailpit](https://mailpit.axllent.org) mail catcher with Docker Compose. The image builds from a checkout of the Luminyra workspace, the parent of this directory, because ward uses the workspace's `go.work`. You also need OpenSSL, `curl` and `jq`.
 
 ```sh
 make dev
 ```
 
-The first run of `make dev` writes `deploy/ward.local.yaml`, a copy of [`deploy/ward.yaml`](deploy/ward.yaml) with a fresh database password, admin token and signing key, and gives PostgreSQL the same password; later runs keep them. ward listens on `127.0.0.1:8080` for HTTP and `127.0.0.1:9090` for gRPC, and Mailpit shows the mail at <http://127.0.0.1:8025>.
+The first run of `make dev` writes `deploy/ward.local.yaml`, a copy of [`deploy/ward.yaml`](deploy/ward.yaml) with a fresh database password, admin token and signing key, and gives PostgreSQL the same password; later runs keep them. ward listens on `127.0.0.1:8080` for HTTP, `127.0.0.1:9090` for gRPC and `127.0.0.1:9100` for [metrics and probes](#operating-ward), and Mailpit shows the mail at <http://127.0.0.1:8025>.
 
 Create an app as the operator. A browser on `http://localhost:3000` may call ward for it, and the emails link to pages on the same origin:
 
@@ -749,7 +749,7 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 429 | `RATE_LIMITED` | Too many requests. Try again later. |
 | 503 | `IDENTITY_PROVIDER_UNAVAILABLE` | A provider cannot be reached, or its discovery document cannot be used. |
 
-ward limits each client address to 60 requests a minute after a burst of 30, or each user instead for calls to `/v1/me`; sign-in attempts to 10 an hour per account, mail and codes to 3 in 36 minutes per address or number, entries of codes to 10 a day per address or number, and of second factors to 20 a day per account. [Texts](#signing-in-with-codes) have limits of their own. The limits per account are counted in the database, so they hold however many instances run; each instance counts client addresses on its own.
+ward limits each client address to 60 requests a minute after a burst of 30, or each user instead for calls to `/v1/me`; sign-in attempts to 10 an hour per account, mail and codes to 3 in 36 minutes per address or number, entries of codes to 10 a day per address or number, and of second factors to 20 a day per account. [Texts](#signing-in-with-codes) have limits of their own. The limits per account are counted in the database, or in [Redis](#configuration), so they hold however many instances run; each instance counts client addresses on its own.
 
 ## Configuration
 
@@ -786,6 +786,8 @@ The file holds ward's secrets too, so make it readable by ward's user alone. war
 | `database.password` | Empty | The database password, added to the URL. Secret. |
 | `database.max_open_conns`, `max_idle_conns`, `conn_max_lifetime`, `conn_max_idle_time` | `20`, `10`, `30m`, none | Connection pool size and reuse. |
 | `http.addr`, `grpc.addr` | `:8080`, `:9090` | Listen addresses. |
+| `redis.url` | Empty | A Redis, or a server that speaks its protocol such as Valkey, that counts the limits instances share in place of the database, such as `redis://:password@redis:6379/0`, or `rediss://` for TLS. ward keeps nothing else there. Empty counts in the database. Secret. |
+| `redis.prefix` | `ward:` | Start of every key ward writes to Redis, which keeps deployments that share one apart. |
 | `http.trusted_proxies` | Empty | CIDRs of reverse proxies whose `X-Forwarded-For` ward believes. |
 | `tokens.signing_keys` | Required | PEM PKCS #8 private keys, as a YAML block: P-256, Ed25519, or RSA of 2048 bits or more. The first signs. The keys of ID tokens are derived from them. Secret. |
 | `tokens.access_ttl` | `15m` | Access token lifetime, at most `24h`. |
@@ -798,7 +800,7 @@ The file holds ward's secrets too, so make it readable by ward's user alone. war
 | `smtp.timeout` | `30s` | Time allowed for one delivery. |
 | `smtp.local_name` | The host name | The name ward gives in `EHLO`. In a container the host name is the container ID; set a name that resolves to the sending address if the server checks it. |
 | `rate_limits.client_ip` | `60/1m burst=30` | Calls per end-user address, an IPv6 address counting by its /64, written `rate/period burst=n`. A signed-in user's calls to `/v1/me` count per user instead. |
-| `rate_limits.login.per_source`, `per_account` | `10/1h burst=10`, `50/1h burst=50` | Sign-in attempts per account from one client address, and from all of them, counting the passwords a signed-in user enters to change or delete their account. A source stopped by `per_source` spends nothing more of `per_account`, so the owner signing in from elsewhere is locked out only when several sources join in. Calls with no client address count against `per_account` alone. The database counts these and the mail limits as `burst` calls in the time the burst takes to come back, `burst` over `rate` periods: `5/1h burst=3` is 3 calls in any 36 minutes, estimated from the counts of two fixed windows, and a spent burst comes back whole a window later. While the database cannot be reached, each instance counts them on its own and logs a warning. |
+| `rate_limits.login.per_source`, `per_account` | `10/1h burst=10`, `50/1h burst=50` | Sign-in attempts per account from one client address, and from all of them, counting the passwords a signed-in user enters to change or delete their account. A source stopped by `per_source` spends nothing more of `per_account`, so the owner signing in from elsewhere is locked out only when several sources join in. Calls with no client address count against `per_account` alone. These and the mail limits are counted in the database, or in Redis, as `burst` calls in the time the burst takes to come back, `burst` over `rate` periods: `5/1h burst=3` is 3 calls in any 36 minutes, estimated from the counts of two fixed windows, and a spent burst comes back whole a window later. While it cannot be reached, each instance counts them on its own and logs a warning. |
 | `rate_limits.mail.per_source`, `per_account` | `5/1h burst=3`, `10/1h burst=6` | Emails and codes per address or number, requested from one client address, and from all of them. |
 | `rate_limits.codes.per_source`, `per_account`, `per_address` | `10/24h burst=10`, `30/24h burst=30`, `300/24h burst=300` | Entries of one-time codes, right or wrong: per address or number from one client address and from all of them, and from one client address for whatever numbers. |
 | `rate_limits.factors.per_source`, `per_account`, `per_address` | `20/24h burst=20`, `30/24h burst=30`, `300/24h burst=300` | Entries of second factors, right or wrong: per account and password from one client address and from all of them, and from one client address for whatever accounts. |
@@ -811,13 +813,16 @@ The file holds ward's secrets too, so make it readable by ward's user alone. war
 | `events.retention` | `2160h` | How long security events are kept. |
 | `passwords.breach_check_url` | Empty | A range API that new passwords are checked with, such as `https://api.pwnedpasswords.com/range`. Empty checks nothing. |
 | `log.level`, `log.format` | `info`, `json` | `debug`, `info`, `warn` or `error`; `json` or `text`. |
+| `access_log` | `true` | Log every request. `false` logs only those ward fails to serve. |
+| `internal.addr` | `:9100` | Listen address of `/metrics`, `/livez` and `/readyz`, which ask for no credentials: keep it private. |
+| `internal.disabled` | `false` | Serve no internal listener, and keep no metrics for Prometheus. |
 | `telemetry.otlp_endpoint` | Empty | OTLP/gRPC collector `host:port`. Empty exports nothing. |
 | `telemetry.otlp_insecure` | `false` | Send to the collector without TLS. |
 | `telemetry.trace_sample_ratio`, `metric_interval` | `1`, `30s` | Share of new traces recorded, and how often metrics are exported. |
 
 ## Operating ward
 
-[`deploy/compose.yaml`](deploy/compose.yaml) runs ward and PostgreSQL, with ward configured by `deploy/ward.local.yaml` and PostgreSQL's password in `deploy/postgres-password`. For production, copy [`deploy/ward.yaml`](deploy/ward.yaml) to `ward.local.yaml` and fill it in: `issuer`, `admin_token`, `database.password`, `tokens.signing_keys`, `smtp` and, for two-factor authentication, `factors.encryption_keys`. Write the same database password to `postgres-password`, or point `database.url` at your own PostgreSQL. ward runs as user 65532, so make that user the owner of the configuration instead of widening its permissions:
+[`deploy/compose.yaml`](deploy/compose.yaml) runs ward, PostgreSQL and Redis, with ward configured by `deploy/ward.local.yaml` and PostgreSQL's password in `deploy/postgres-password`. For production, copy [`deploy/ward.yaml`](deploy/ward.yaml) to `ward.local.yaml` and fill it in: `issuer`, `admin_token`, `database.password`, `tokens.signing_keys`, `smtp` and, for two-factor authentication, `factors.encryption_keys`. Write the same database password to `postgres-password`, or point `database.url` at your own PostgreSQL. `redis.url` names the Redis that Compose runs, which has no password and no published port: point it at your own, or empty it to count rate limits in PostgreSQL. ward runs as user 65532, so make that user the owner of the configuration instead of widening its permissions:
 
 ```sh
 sudo chown 65532 ward.local.yaml && chmod 400 ward.local.yaml
@@ -826,6 +831,10 @@ sudo chown 65532 ward.local.yaml && chmod 400 ward.local.yaml
 Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' site, and list the proxy in `http.trusted_proxies`. ward applies its database migrations at startup, and every hour ends the sessions that expired, telling of each, and deletes expired sessions, link tokens, one-time and authorization codes, waiting sign-ins, rate limit counts and old security events. Every call gets a deadline of 10 seconds unless the caller asks for less.
 
 **Upgrading from 0.3.** The migration to user pools moves each user's address to a new table and drops the old columns, which a running 0.3 instance cannot work with: stop every instance before starting the new version, and back up the database first. Accounts, sessions and emailed links carry over, and each app keeps its users in a pool of its own. Clients must send `identifier` instead of `email` to sign in, and the operator's user list takes `identifier` instead of `email`.
+
+**Redis.** ward needs none: PostgreSQL counts the rate limits that instances share. Every sign-in attempt, code and message then writes a row, so give ward a Redis through `redis.url` when that traffic weighs on the database. Only the counts move there, each expiring by itself; accounts and sessions stay in PostgreSQL. ward starts and stays ready without Redis: while it does not answer, each instance counts on its own, admitting up to the number of instances times each limit, and logs a warning.
+
+**Metrics and probes.** The internal listener, `internal.addr`, serves Prometheus metrics at `/metrics`, among them the durations of HTTP requests, RPCs and SQL statements, and the probes at `/livez` and `/readyz`, which answer while migrations run: live, and not yet ready. The public listener serves the probes too, once ward has started. Neither asks for credentials, so keep the internal port inside your network.
 
 **The encryption keys.** Back up `factors.encryption_keys` apart from the database: without the key that sealed a secret, its user can sign in by recovery code only, until the operator resets their factor. To rotate:
 
@@ -838,7 +847,7 @@ Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' sit
    WHERE substring(secret FROM 1 FOR 4) <> substring(sha256(decode('<new key>', 'base64')) FROM 1 FOR 4);
    ```
 
-**Logs, traces and metrics.** ward logs JSON to standard output: one record when it starts, with its configuration and the secrets masked; one per HTTP request, except health checks; one per webhook delivered, with its ID, and a warning per attempt refused; one per RPC call, named `rpc call`, with its method, status code and duration, logged at `debug` when it succeeds, `info` when the caller made a mistake, `warn` when it ran out of time and `error` for a fault in ward; and one per email delivered, with its outbox ID and subject but not its recipient. Every record logged during a request carries its `trace_id` and `span_id`, and the calling app's `app.id`, so one search finds everything a request did; an email's or webhook's record carries the trace of the request that caused it. A request's record logs the client's address as found through `http.trusted_proxies`, and durations are written as text, such as `1.5ms`. A 4xx response, such as a wrong password, logs at `info`, since it is the service working; only 5xx responses log at `error`. Values under keys such as `password`, `token` and `secret` are masked even if they reach a log call by mistake, as are `id_token_hint` and `login_hint` in a request's query. Set `telemetry.otlp_endpoint` to send traces and metrics to an OpenTelemetry collector. A request's trace covers the HTTP request, the RPC it becomes, each SQL statement, and the email or webhook it causes, including its delivery after the request.
+**Logs, traces and metrics.** ward logs JSON to standard output: one record when it starts, with its configuration and the secrets masked; one per HTTP request, except health checks; one per webhook delivered, with its ID, and a warning per attempt refused; one per RPC call, named `rpc call`, with its method, status code and duration, logged at `debug` when it succeeds, `info` when the caller made a mistake, `warn` when it ran out of time and `error` for a fault in ward; and one per email delivered, with its outbox ID and subject but not its recipient. Every record logged during a request carries its `trace_id` and `span_id`, and the calling app's `app.id`, so one search finds everything a request did; an email's or webhook's record carries the trace of the request that caused it. A request's record logs the client's address as found through `http.trusted_proxies`, and durations are written as text, such as `1.5ms`. A 4xx response, such as a wrong password, logs at `info`, since it is the service working; only 5xx responses log at `error`. Values under keys such as `password`, `token` and `secret` are masked even if they reach a log call by mistake, as are `id_token_hint` and `login_hint` in a request's query. With `access_log: false`, the records of requests and calls are written only when they warn or fail. Set `telemetry.otlp_endpoint` to send traces and metrics to an OpenTelemetry collector. A request's trace covers the HTTP request, the RPC it becomes, each SQL statement, and the email or webhook it causes, including its delivery after the request.
 
 **Rotating the signing key.** ward reads its keys at startup, and only the first key signs. To rotate without rejecting valid tokens:
 
@@ -851,10 +860,10 @@ Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' sit
 ward needs Go 1.27 and builds against the other Luminyra modules through the workspace's `go.work`, which the Makefile finds by itself. A standalone checkout builds once the Luminyra module versions that ward requires are released.
 
 ```sh
-make dev          # Run ward, PostgreSQL and Mailpit with Compose
+make dev          # Run ward, PostgreSQL, Redis and Mailpit with Compose
 make run          # Run ward from source with deploy/ward.local.yaml, or CONFIG=<file>
 make check        # Formatting, vet, unit tests and integration coverage, at least 90%
-make integration  # Integration and end-to-end tests against PostgreSQL in Docker
+make integration  # Integration and end-to-end tests against PostgreSQL and Redis in Docker
 make lint         # golangci-lint with .golangci.yml; needs golangci-lint v2, and is not part of check
 make generate     # Regenerate the Go code under api/gen from api/proto
 make image        # Build the ward:dev image

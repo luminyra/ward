@@ -14,7 +14,7 @@ import (
 )
 
 // limits are the rate limiters: of each client address, which each instance
-// counts on its own, and, counted by the database for all of them, of each
+// counts on its own, and, counted in one store for all of them, of each
 // account for sign-in, mail, codes and second factors, and of text messages.
 type limits struct {
 	client             rpc.Limiter

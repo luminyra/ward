@@ -14,6 +14,7 @@ import (
 	"github.com/luminyra/hail"
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/resil"
+	"github.com/luminyra/resil/redis"
 	"github.com/luminyra/sl"
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/adapter/secretbox"
@@ -32,6 +33,7 @@ type Config struct {
 	AdminToken string `yaml:"admin_token" secret:"true" usage:"operator bearer token; empty turns the admin API off"`
 
 	Database   cask.PoolConfig  `yaml:"database"`
+	Redis      redis.Config     `yaml:"redis"`
 	HTTP       HTTPConfig       `yaml:"http"`
 	GRPC       GRPCConfig       `yaml:"grpc"`
 	Tokens     TokenConfig      `yaml:"tokens"`
@@ -43,7 +45,19 @@ type Config struct {
 	Events     EventsConfig     `yaml:"events"`
 	Passwords  PasswordConfig   `yaml:"passwords"`
 	Log        sl.Config        `yaml:"log"`
+	Internal   InternalConfig   `yaml:"internal"`
 	Telemetry  telemetry.Config `yaml:"telemetry"`
+	// AccessLog logs every request. Without it, ward logs only the calls it
+	// fails to serve.
+	AccessLog bool `yaml:"access_log" default:"true" usage:"log every request; false logs only those ward fails to serve"`
+}
+
+// InternalConfig sets up the listener of those who run ward, which serves
+// /metrics, /livez and /readyz without credentials: clients must not reach
+// it.
+type InternalConfig struct {
+	Addr     string `yaml:"addr" default:":9100" usage:"listen address of /metrics, /livez and /readyz; keep it private"`
+	Disabled bool   `yaml:"disabled" usage:"serve no internal listener"`
 }
 
 // HTTPConfig sets up the HTTP/JSON listener.
@@ -106,8 +120,8 @@ type PasswordConfig struct {
 
 // RateLimitConfig limits end users, each written "rate/period burst=n".
 // Each ward instance counts the calls of a client address on its own, for up
-// to MaxKeys addresses; the database counts those on an account for all of
-// them, as burst calls in the time the burst takes to come back.
+// to MaxKeys addresses; the database, or Redis, counts those on an account
+// for all of them, as burst calls in the time the burst takes to come back.
 type RateLimitConfig struct {
 	ClientIP resil.LimiterConfig `yaml:"client_ip" default:"60/1m burst=30" usage:"calls per end-user address"`
 	Login    LoginLimitConfig    `yaml:"login"`
@@ -209,7 +223,19 @@ func (cfg Config) Validate() error {
 		veto.Field("auth_cache.ttl", cfg.AuthCache.TTL, positive, veto.Max(5*time.Minute)),
 		veto.Field("auth_cache.secret_key_ttl", cfg.AuthCache.SecretKeyTTL, positive, veto.Max(cfg.AuthCache.TTL)),
 		veto.Field("auth_cache.capacity", cfg.AuthCache.Capacity, veto.Min(1)),
+		cfg.checkPrometheus(),
 	)
+}
+
+// checkPrometheus requires the listener that serves the metrics, when they
+// are asked for.
+func (cfg Config) checkPrometheus() error {
+	if !cfg.Telemetry.Prometheus || !cfg.Internal.Disabled {
+		return nil
+	}
+	return veto.Field("telemetry.prometheus", true, func(bool) error {
+		return veto.Fail("NOT_SERVED", "needs the internal listener, which serves /metrics")
+	})
 }
 
 // adminToken accepts an empty token, which disables the admin API, or a

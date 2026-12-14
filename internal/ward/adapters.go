@@ -1,6 +1,7 @@
 package ward
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/luminyra/obs/oteldove"
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/resil"
+	"github.com/luminyra/resil/redis"
 	"github.com/luminyra/ward/internal/adapter/jwt"
 	"github.com/luminyra/ward/internal/adapter/mail"
 	"github.com/luminyra/ward/internal/adapter/password"
@@ -27,7 +29,10 @@ import (
 
 func registerAdapters(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (*telemetry.Instruments, error) {
-		return telemetry.Setup(context.Background(), c.Need[Config]().Telemetry,
+		cfg := c.Need[Config]()
+		// The internal listener serves /metrics, so the metrics are kept for it.
+		cfg.Telemetry.Prometheus = !cfg.Internal.Disabled
+		return telemetry.Setup(context.Background(), cfg.Telemetry,
 			telemetry.WithService("ward", ""), telemetry.WithErrorLogger(c.Need[*slog.Logger]()))
 	})
 	c.Provide(func(c *ioc.Container) (*cask.DB, error) {
@@ -83,9 +88,17 @@ func registerAdapters(c *ioc.Container) {
 		db := c.Need[*cask.DB]()
 		return webhook.NewSessions(c.Need[*persistence.SessionRepository](), db, c.Need[webhookPublisher](), c.Need[clock.Clock]()), nil
 	})
-	// The per-account rate limits are counted in the database, so that
-	// every instance counts against the same ones.
-	c.Provide(func(c *ioc.Container) (*resil.SQLCounterStore, error) {
+	// The per-account rate limits are counted in Redis or the database, so
+	// that every instance counts against the same ones.
+	c.Provide(func(c *ioc.Container) (*redis.CounterStore, error) {
+		cfg := c.Need[Config]().Redis
+		cfg.Prefix = cmp.Or(cfg.Prefix, "ward:")
+		return redis.Open(cfg)
+	})
+	c.Provide(func(c *ioc.Container) (rateCounters, error) {
+		if c.Need[Config]().Redis.URL != "" {
+			return c.Need[*redis.CounterStore](), nil
+		}
 		return resil.NewSQLCounterStore(c.Need[*cask.DB]().Pool(), "rate_limits")
 	})
 	c.Provide(func(c *ioc.Container) (jwt.Keys, error) {
@@ -116,6 +129,13 @@ func registerAdapters(c *ioc.Container) {
 	repository(c, persistence.NewLinkTokenRepository)
 	repository(c, persistence.NewEventRepository)
 	repository(c, persistence.NewMailTemplateRepository)
+}
+
+// rateCounters is where the rate limits that instances share are counted,
+// which housekeeping sweeps.
+type rateCounters interface {
+	resil.CounterStore
+	DeleteExpired(ctx context.Context) (int64, error)
 }
 
 // textQueue is the queue of text messages, apart from that of webhooks.

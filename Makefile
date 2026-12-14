@@ -51,7 +51,7 @@ check: fmt-check vet fix caskvet test cover ## Run lint, tests, and coverage
 integration: ## Run integration tests in a disposable Compose project
 	./deploy/integration.sh "$(GO)"
 
-dev: ## Run ward, PostgreSQL and Mailpit with Compose, with local secrets from deploy/dev.sh
+dev: ## Run ward, PostgreSQL, Redis and Mailpit with Compose, with local secrets from deploy/dev.sh
 	./deploy/dev.sh
 	docker compose --file deploy/compose.yaml --profile dev up --build --wait
 

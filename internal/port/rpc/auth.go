@@ -131,10 +131,10 @@ func NewAuth(apps Directory, users Authenticator, adminToken string) *Auth {
 // caller's app and address; log the call, with the caller known; check
 // access; limit the client; note the language of the call; and turn domain errors into ward's public ones,
 // so the servers return them as they are.
-func Middleware(auth *Auth, clients Limiter, logger *slog.Logger, messages *glot.Bundle) []mw.Server {
+func Middleware(auth *Auth, clients Limiter, logger *slog.Logger, logs mw.LogConfig, messages *glot.Bundle) []mw.Server {
 	return []mw.Server{
 		mw.Identify(auth.identify),
-		mw.Log(logger, mw.LogConfig{}),
+		mw.Log(logger, logs),
 		mw.Authorize(auth.authorize),
 		ClientLimit(clients),
 		Language(messages),

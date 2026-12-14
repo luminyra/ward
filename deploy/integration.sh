@@ -16,6 +16,11 @@ password=$(openssl rand -hex 24)
 printf '%s\n' "$password" > "$scratch/postgres-password"
 chmod 644 "$scratch/postgres-password"
 cat > "$scratch/compose.yaml" <<YAML
+services:
+  redis:
+    ports:
+      - target: 6379
+        host_ip: 127.0.0.1
 secrets:
   postgres_password:
     file: $scratch/postgres-password
@@ -33,8 +38,10 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-compose up --wait postgres
+compose up --wait postgres redis
 database=$(compose port postgres 5432)
+WARD_TEST_REDIS_URL="redis://$(compose port redis 6379)/0"
+export WARD_TEST_REDIS_URL
 WARD_TEST_DATABASE_URL="postgres://ward:$password@$database/ward?sslmode=disable"
 export WARD_TEST_DATABASE_URL
 

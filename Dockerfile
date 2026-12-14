@@ -22,5 +22,5 @@ FROM gcr.io/distroless/static-debian13:nonroot
 
 COPY --from=build /out/ward /ward
 USER 65532:65532
-EXPOSE 8080/tcp 9090/tcp
+EXPOSE 8080/tcp 9090/tcp 9100/tcp
 ENTRYPOINT ["/ward"]

@@ -97,7 +97,8 @@ func TestLoadConfigDefaults(t *testing.T) {
 		cfg.Tokens.RefreshReuseGrace != 10*time.Second ||
 		cfg.AuthCache != (AuthCacheConfig{TTL: 30 * time.Second, SecretKeyTTL: 5 * time.Second, Capacity: 10_000}) ||
 		cfg.Log.Level != slog.LevelInfo || cfg.Log.Format != sl.JSON || cfg.Telemetry.Endpoint != "" || cfg.Telemetry.SampleRatio == nil || *cfg.Telemetry.SampleRatio != 1 ||
-		cfg.Database.MaxOpenConns != 20 || len(cfg.HTTP.TrustedProxies) != 0 {
+		cfg.Database.MaxOpenConns != 20 || len(cfg.HTTP.TrustedProxies) != 0 ||
+		cfg.Redis.URL != "" || cfg.Internal != (InternalConfig{Addr: ":9100"}) || !cfg.AccessLog {
 		t.Fatalf("defaults: %+v", cfg)
 	}
 }
@@ -118,13 +119,19 @@ log:
 telemetry:
   otlp_endpoint: collector:4317
   trace_sample_ratio: 0.25
+redis:
+  url: rediss://:secret@redis.internal:6380/1
+internal:
+  disabled: true
+access_log: false
 `)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cfg.AdminToken == "" || cfg.HTTP.Addr != ":8081" || len(cfg.HTTP.TrustedProxies) != 2 ||
 		cfg.RateLimits.Mail.PerSource != (resil.LimiterConfig{Rate: 2, Per: time.Hour, Burst: 2}) || cfg.Log.Level != slog.LevelDebug ||
-		cfg.Log.Format != sl.Text || cfg.Telemetry.Endpoint != "collector:4317" || cfg.Telemetry.SampleRatio == nil || *cfg.Telemetry.SampleRatio != 0.25 {
+		cfg.Log.Format != sl.Text || cfg.Telemetry.Endpoint != "collector:4317" || cfg.Telemetry.SampleRatio == nil || *cfg.Telemetry.SampleRatio != 0.25 ||
+		cfg.Redis.URL != "rediss://:secret@redis.internal:6380/1" || !cfg.Internal.Disabled || cfg.AccessLog {
 		t.Fatalf("from the file: %+v", cfg)
 	}
 	for name, doc := range map[string]string{
@@ -170,7 +177,8 @@ func TestLoadConfigIgnoresTheEnvironment(t *testing.T) {
 }
 
 // The shipped example, its secrets filled in as deploy/dev.sh fills them,
-// loads, and matches the defaults it documents.
+// loads, and matches the defaults it documents, but for counting in the Redis
+// that Compose runs.
 func TestShippedConfigLoads(t *testing.T) {
 	shipped, err := os.ReadFile("../../deploy/ward.yaml")
 	if err != nil {
@@ -184,7 +192,8 @@ func TestShippedConfigLoads(t *testing.T) {
 	defaults := testConfig(t)
 	if cfg.Tokens.AccessTTL != defaults.Tokens.AccessTTL || cfg.Tokens.RefreshReuseGrace != defaults.Tokens.RefreshReuseGrace || cfg.RateLimits != defaults.RateLimits || cfg.AuthCache != defaults.AuthCache ||
 		cfg.Database != (cask.PoolConfig{URL: cfg.Database.URL, MaxOpenConns: 20, MaxIdleConns: 10, ConnMaxLifetime: 30 * time.Minute}) ||
-		cfg.SMTP.Timeout != defaults.SMTP.Timeout || !reflect.DeepEqual(cfg.Telemetry, defaults.Telemetry) || cfg.Log != defaults.Log {
+		cfg.SMTP.Timeout != defaults.SMTP.Timeout || !reflect.DeepEqual(cfg.Telemetry, defaults.Telemetry) || cfg.Log != defaults.Log ||
+		cfg.Redis.URL != "redis://redis:6379/0" || cfg.Internal != defaults.Internal || cfg.AccessLog != defaults.AccessLog {
 		t.Fatalf("deploy/ward.yaml differs from the defaults: %+v", cfg)
 	}
 }
@@ -227,6 +236,7 @@ log:
   format: xml
 telemetry:
   trace_sample_ratio: 2
+  prometheus: true
 rate_limits:
   mail:
     per_source: often
@@ -236,6 +246,10 @@ sms:
   url: http://texts.example.com/send
 factors:
   encryption_keys: c2hvcnQ=
+redis:
+  url: redis-password-in-a-url-without-a-scheme
+internal:
+  disabled: true
 `
 	doc = strings.Replace(doc, "  url: postgres://ward@127.0.0.1:1/ward", "  url: postgres://ward@127.0.0.1:1/ward\n  max_idle_conns: 50", 1)
 	_, err := load(t, doc)
@@ -253,10 +267,15 @@ factors:
 		"conf: sms.url (validate): must be an https URL, or an http one on a private network",
 		"conf: sms.secret (validate): is required",
 		"conf: factors.encryption_keys (validate): must be 32 bytes in base64",
+		"conf: redis.url (validate): must be a URL such as redis://",
+		"conf: telemetry.prometheus (validate): needs the internal listener",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("no problem says %q:\n%v", want, err)
 		}
+	}
+	if strings.Contains(err.Error(), "redis-password") {
+		t.Errorf("a secret is in the report: %v", err)
 	}
 }
 

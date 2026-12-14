@@ -14,8 +14,12 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
       - "127.0.0.1:9090:9090"
+      # /metrics and the probes, which clients must not reach.
+      - "127.0.0.1:9100:9100"
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   postgres:
@@ -34,6 +38,16 @@ services:
       - postgres:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "ward", "-d", "ward"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Counts the rate limits, as ward.yaml's redis.url says. It has no password
+  # and no published port: ward alone reaches it.
+  redis:
+    image: redis:8-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 2s
       timeout: 3s
       retries: 30

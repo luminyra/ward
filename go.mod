@@ -21,15 +21,17 @@ require (
 	github.com/luminyra/obs/oteltrans v0.1.1
 	github.com/luminyra/obs/telemetry v0.5.0
 	github.com/luminyra/resil v0.5.0
+	github.com/luminyra/resil/redis v0.1.0
 	github.com/luminyra/seal v0.3.0
-	github.com/luminyra/sl v0.3.0
-	github.com/luminyra/srv v0.4.0
+	github.com/luminyra/sl v0.4.0
+	github.com/luminyra/srv v0.5.0
 	github.com/luminyra/tick v0.2.0
 	github.com/luminyra/trans v0.5.0
 	github.com/luminyra/trans/proto v0.3.1
 	github.com/luminyra/trans/rest v0.3.0
-	github.com/luminyra/trans/rpc v0.4.0
+	github.com/luminyra/trans/rpc v0.5.0
 	github.com/luminyra/veto v0.3.0
+	github.com/redis/go-redis/v9 v9.24.1
 	golang.org/x/crypto v0.61.0
 	google.golang.org/genproto/googleapis/api v0.0.0-20261208174415-ec42e8b014cb
 	google.golang.org/grpc v1.86.0
@@ -66,6 +68,7 @@ require (
 	go.opentelemetry.io/otel/sdk/metric v1.48.0 // indirect
 	go.opentelemetry.io/otel/trace v1.48.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
+	go.uber.org/atomic v1.12.0 // indirect
 	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect

@@ -126,6 +126,8 @@ http:
   trusted_proxies: [127.0.0.0/8]
 grpc:
   addr: 127.0.0.1:0
+internal:
+  addr: 127.0.0.1:0
 tokens:
   signing_keys: |
     %s

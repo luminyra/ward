@@ -25,6 +25,15 @@ database:
   max_idle_conns: 10
   conn_max_lifetime: 30m
 
+# Redis, or a server that speaks its protocol such as Valkey, which counts the
+# rate limits that instances share instead of the database. ward keeps nothing
+# else in it, and serves without it, each instance counting on its own until it
+# answers. Empty counts in the database, which is enough until the sign-in
+# traffic is heavy. This is the Redis that Compose runs.
+redis:
+  url: redis://redis:6379/0 # redis://:password@host:6379/0; rediss:// for TLS
+  prefix: ""                # start of every key; empty is ward:
+
 http:
   addr: ":8080"
   # CIDRs of the reverse proxies whose X-Forwarded-For ward believes, such
@@ -90,16 +99,16 @@ events:
 # to max_keys addresses. client_ip counts a signed-in user's calls on their own
 # account per user instead.
 #
-# The database counts the sign-in attempts and messages on an account, so every
-# instance shares them; login counts the passwords a signed-in user enters to
-# change their account too. Each counts twice: per_source from one client
-# address, which soon stops a single source, and per_account from all of them,
-# which stops many sources together. A source that per_source stops spends
+# Redis, or without it the database, counts the sign-in attempts and messages on
+# an account, so every instance shares them; login counts the passwords a
+# signed-in user enters to change their account too. Each counts twice:
+# per_source from one client address, which soon stops a single source, and
+# per_account from all of them, which stops many sources together. A source that per_source stops spends
 # nothing more of per_account, so shutting the owner out takes per_account's
 # burst over per_source's in sources: 5 for login, 2 for mail. per_account caps
 # what a distributed attack gets: 50 guesses an hour at one password, 10 emails
 # an hour to one inbox or phone. Calls from a backend that reports no client address
-# count against per_account alone. The database counts burst calls in the
+# count against per_account alone. The shared counts allow burst calls in the
 # time the burst takes to come back, burst over rate periods: 5/1h burst=3 is
 # 3 emails in any 36 minutes, and a spent burst comes back whole a window
 # later rather than one call at a time.
@@ -139,8 +148,18 @@ log:
   level: info  # debug, info, warn or error
   format: json # json or text
 
+# Every request is logged. false logs only those ward fails to serve.
+access_log: true
+
+# A listener for those who run ward: /metrics for Prometheus, /livez and
+# /readyz. It asks for no credentials, so clients must not reach it.
+internal:
+  addr: ":9100"
+  disabled: false
+
 # OpenTelemetry. Requests are always traced, so the records each one logs
-# share a trace_id; set otlp_endpoint to export traces and metrics.
+# share a trace_id; set otlp_endpoint to export traces and metrics. The
+# metrics are at internal's /metrics either way.
 telemetry:
   otlp_endpoint: ""    # an OTLP/gRPC collector, such as otel-collector:4317
   otlp_insecure: false # true sends without TLS, inside a private network only

@@ -4,13 +4,57 @@ package e2e
 
 import (
 	"net/http"
+	"os"
 	"testing"
 
 	"github.com/luminyra/ward/internal/port/rpc"
+	"github.com/redis/go-redis/v9"
 )
 
+// The limits hold wherever their counts are kept.
 func TestRateLimits(t *testing.T) {
-	h := start(t)
+	testRateLimits(t, start(t))
+}
+
+func TestRateLimitsInRedis(t *testing.T) {
+	url := os.Getenv("WARD_TEST_REDIS_URL")
+	if url == "" {
+		t.Fatal("set WARD_TEST_REDIS_URL or run make integration")
+	}
+	options, err := redis.ParseURL(url)
+	if err != nil {
+		t.Fatal("cannot read WARD_TEST_REDIS_URL")
+	}
+	client := redis.NewClient(options)
+	t.Cleanup(func() { _ = client.Close() })
+	// The accounts of this test are new, so each counter it makes is too.
+	counters := func() int {
+		keys, err := client.Keys(t.Context(), "ward:login/*").Result()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(keys)
+	}
+	before := counters()
+	testRateLimits(t, start(t, "redis:\n  url: "+url+"\n"))
+	if counters() <= before {
+		t.Error("no sign-in was counted in Redis")
+	}
+}
+
+// While Redis cannot be reached, each instance counts on its own, and says
+// so.
+func TestRateLimitsWithoutRedis(t *testing.T) {
+	h := start(t, "redis:\n  url: redis://:redis-password-0123@127.0.0.1:1/0\n")
+	testRateLimits(t, h)
+	if len(h.logRecords(t, func(r map[string]any) bool { return r["msg"] == "rate limit counted by this instance alone" })) == 0 {
+		t.Error("nothing said that Redis was not counting")
+	}
+	h.secretsStayOutOfLogs(t, "redis-password-0123")
+}
+
+func testRateLimits(t *testing.T, h *harness) {
+	t.Helper()
 	c := h.c
 	appID, _ := c.do("POST", "/v1/apps", admin(), `{"name":"Shop"}`).body["appId"].(string)
 	app := map[string]string{rpc.AppHeader: appID}

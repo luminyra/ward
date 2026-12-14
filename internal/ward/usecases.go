@@ -6,7 +6,6 @@ import (
 	"github.com/luminyra/cask"
 	"github.com/luminyra/hail"
 	"github.com/luminyra/ioc"
-	"github.com/luminyra/resil"
 	"github.com/luminyra/ward/internal/adapter/appcache"
 	"github.com/luminyra/ward/internal/adapter/breach"
 	"github.com/luminyra/ward/internal/adapter/jwt"
@@ -36,7 +35,7 @@ func breaches(cfg PasswordConfig, logger *slog.Logger) accounts.Breaches {
 
 func registerUseCases(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (limits, error) {
-		return newLimits(c.Need[Config]().RateLimits, c.Need[*resil.SQLCounterStore](), c.Need[*slog.Logger]())
+		return newLimits(c.Need[Config]().RateLimits, c.Need[rateCounters](), c.Need[*slog.Logger]())
 	})
 	c.Provide(func(c *ioc.Container) (*accounts.Service, error) {
 		return &accounts.Service{

@@ -12,6 +12,7 @@ import (
 
 	"github.com/luminyra/glot"
 	"github.com/luminyra/trans/rpc"
+	"github.com/luminyra/trans/rpc/mw"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"google.golang.org/grpc"
@@ -92,7 +93,7 @@ func code(err error) codes.Code { return status.Code(rpc.Public(err)) }
 // with the metadata md reaches it.
 func chain(ctx context.Context, a *Auth, clients Limiter, method string, md metadata.MD, req any, handler grpc.UnaryHandler) (any, error) {
 	info := &grpc.UnaryServerInfo{FullMethod: method}
-	for _, m := range slices.Backward(Middleware(a, clients, slog.New(slog.DiscardHandler), translations())) {
+	for _, m := range slices.Backward(Middleware(a, clients, slog.New(slog.DiscardHandler), mw.LogConfig{}, translations())) {
 		next := handler
 		handler = func(ctx context.Context, req any) (any, error) { return m.Unary(ctx, req, info, next) }
 	}
