@@ -16,7 +16,7 @@ require (
 	github.com/luminyra/memo v0.2.0
 	github.com/luminyra/obs/otelcask v0.1.0
 	github.com/luminyra/obs/oteldove v0.1.0
-	github.com/luminyra/obs/oteltrans v0.1.0
+	github.com/luminyra/obs/oteltrans v0.1.1
 	github.com/luminyra/obs/telemetry v0.4.0
 	github.com/luminyra/resil v0.4.0
 	github.com/luminyra/seal v0.2.0
@@ -24,7 +24,7 @@ require (
 	github.com/luminyra/srv v0.3.0
 	github.com/luminyra/tick v0.2.0
 	github.com/luminyra/trans v0.4.0
-	github.com/luminyra/trans/proto v0.3.0
+	github.com/luminyra/trans/proto v0.3.1
 	github.com/luminyra/trans/rest v0.2.1
 	github.com/luminyra/trans/rpc v0.3.0
 	github.com/luminyra/veto v0.2.0
