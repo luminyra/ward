@@ -13,6 +13,7 @@ import (
 	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
 	"github.com/luminyra/ward/internal/port/rpc"
 	"google.golang.org/genproto/googleapis/api/annotations"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -77,7 +78,12 @@ func SessionCookies(next http.Handler) http.Handler {
 			r.URL.Path == refreshPath && rec.status == http.StatusUnauthorized:
 			http.SetCookie(w, &http.Cookie{Name: name, Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 		case rec.status == http.StatusOK:
-			body = moveTokenToCookie(w, name, body)
+			moved, err := moveTokenToCookie(w, name, body)
+			if err != nil {
+				trans.WriteError(w, r, errSessionResponse)
+				return
+			}
+			body = moved
 		}
 		for k, v := range rec.header { // Add, keeping the CORS headers already set.
 			w.Header()[k] = append(w.Header()[k], v...)
@@ -88,26 +94,30 @@ func SessionCookies(next http.Handler) http.Handler {
 	})
 }
 
-// fillRefreshToken puts the cookie's token into a request body that lacks
-// one. The body may be empty, as a browser's refresh often is.
+// protoJSON reads the gateway's messages, whichever spelling of a field name
+// they use.
+var protoJSON = protojson.UnmarshalOptions{DiscardUnknown: true}
+
+// fillRefreshToken puts the cookie's token into a request body that names
+// none. The body may be empty, as a browser's refresh often is.
 func fillRefreshToken(w http.ResponseWriter, r *http.Request, cookieName string) error {
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxSessionBody))
 	if err != nil {
 		return err
 	}
-	fields := map[string]any{}
-	if len(bytes.TrimSpace(data)) > 0 {
-		if err := json.Unmarshal(data, &fields); err != nil {
+	if len(bytes.TrimSpace(data)) == 0 {
+		data = []byte("{}")
+	}
+	// LogoutRequest has the same single field as RefreshRequest.
+	var request sessionv1.RefreshRequest
+	if err := protoJSON.Unmarshal(data, &request); err != nil {
+		return err
+	}
+	if c, err := r.Cookie(cookieName); err == nil && c.Value != "" && request.GetRefreshToken() == "" {
+		request.RefreshToken = c.Value
+		if data, err = protojson.Marshal(&request); err != nil {
 			return err
 		}
-	}
-	if token, _ := fields["refreshToken"].(string); token == "" {
-		if c, err := r.Cookie(cookieName); err == nil && c.Value != "" {
-			fields["refreshToken"] = c.Value
-		}
-	}
-	if data, err = json.Marshal(fields); err != nil {
-		return err
 	}
 	r.Body = io.NopCloser(bytes.NewReader(data))
 	r.ContentLength = int64(len(data))
@@ -116,30 +126,40 @@ func fillRefreshToken(w http.ResponseWriter, r *http.Request, cookieName string)
 	return nil
 }
 
+// refreshTokenField is the field of Tokens that a page must not see.
+var refreshTokenField = (&sessionv1.Tokens{}).ProtoReflect().Descriptor().Fields().ByName("refresh_token")
+
 // moveTokenToCookie sets the cookie from a Tokens response and returns the
-// body without the refresh token.
-func moveTokenToCookie(w http.ResponseWriter, cookieName string, body []byte) []byte {
-	var tokens map[string]any
-	if err := json.Unmarshal(body, &tokens); err != nil {
-		return body
+// body without the refresh token, otherwise as the gateway wrote it. It
+// fails on a body it cannot read, which may hold the token and so must not
+// reach the page.
+func moveTokenToCookie(w http.ResponseWriter, cookieName string, body []byte) ([]byte, error) {
+	var tokens sessionv1.Tokens
+	if err := protoJSON.Unmarshal(body, &tokens); err != nil {
+		return nil, err
 	}
-	token, _ := tokens["refreshToken"].(string)
-	if token == "" {
-		return body
+	if tokens.GetRefreshToken() == "" {
+		return body, nil
 	}
-	cookie := &http.Cookie{Name: cookieName, Value: token, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	if raw, _ := tokens["refreshTokenExpireTime"].(string); raw != "" {
-		if expires, err := time.Parse(time.RFC3339Nano, raw); err == nil {
-			cookie.MaxAge = max(int(time.Until(expires).Seconds()), 1)
-		}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(body, &fields); err != nil {
+		return nil, err
+	}
+	delete(fields, refreshTokenField.JSONName())
+	delete(fields, string(refreshTokenField.Name()))
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return nil, err
+	}
+	cookie := &http.Cookie{
+		Name: cookieName, Value: tokens.GetRefreshToken(), Path: "/",
+		Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode,
+	}
+	if expires := tokens.GetRefreshTokenExpireTime(); expires != nil {
+		cookie.MaxAge = max(int(time.Until(expires.AsTime()).Seconds()), 1)
 	}
 	http.SetCookie(w, cookie)
-	delete(tokens, "refreshToken")
-	out, err := json.Marshal(tokens)
-	if err != nil {
-		return body
-	}
-	return out
+	return out, nil
 }
 
 // recorder buffers a response so the wrapper can rewrite it.

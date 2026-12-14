@@ -116,13 +116,59 @@ func TestSessionCookies(t *testing.T) {
 	}
 }
 
-func TestMoveTokenToCookieKeepsOddBodies(t *testing.T) {
-	for _, body := range []string{`not json`, `{"accessToken":"jwt"}`} {
+func TestMoveTokenToCookie(t *testing.T) {
+	// A response without a token is kept as it is.
+	w := httptest.NewRecorder()
+	const plain = `{"accessToken":"jwt"}`
+	if got, err := moveTokenToCookie(w, "c", []byte(plain)); err != nil || string(got) != plain || len(w.Result().Cookies()) != 0 {
+		t.Fatalf("got %s, %v", got, err)
+	}
+	// Either spelling of the field leaves the body, and the rest stays.
+	for _, body := range []string{`{"refreshToken":"rt","accessToken":"jwt"}`, `{"refresh_token":"rt","accessToken":"jwt"}`} {
 		w := httptest.NewRecorder()
-		if got := moveTokenToCookie(w, "c", []byte(body)); string(got) != body || len(w.Result().Cookies()) != 0 {
-			t.Errorf("%s was changed", body)
+		got, err := moveTokenToCookie(w, "c", []byte(body))
+		if err != nil || string(got) != plain || len(w.Result().Cookies()) != 1 || w.Result().Cookies()[0].Value != "rt" {
+			t.Errorf("%s became %s, %v", body, got, err)
 		}
 	}
+	if _, err := moveTokenToCookie(httptest.NewRecorder(), "c", []byte(`not json`)); err == nil {
+		t.Fatal("an unreadable body was passed on")
+	}
+}
+
+// A response the wrapper cannot read does not reach the page, as it may hold
+// the refresh token.
+func TestSessionCookiesWithholdUnreadableResponses(t *testing.T) {
+	handler := SessionCookies(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `refreshToken=rt-secret`)
+	}))
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, loginPath, strings.NewReader(`{}`))
+	r.Header.Set(rpc.AppHeader, uuid.NewV7().String())
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, r)
+	if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "rt-secret") {
+		t.Fatalf("got %d %s", w.Code, w.Body)
+	}
+}
+
+// A token the request names in either spelling is not overridden by the
+// cookie, nor duplicated.
+func TestSessionCookiesKeepAnExplicitToken(t *testing.T) {
+	appID := uuid.NewV7()
+	next := &echo{}
+	handler := SessionCookies(next)
+	for _, body := range []string{`{"refresh_token":"explicit"}`, `{"refreshToken":"explicit"}`} {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, refreshPath, strings.NewReader(body))
+		r.Header.Set(rpc.AppHeader, appID.String())
+		r.AddCookie(&http.Cookie{Name: CookieName(appID), Value: "rt-cookie"})
+		handler.ServeHTTP(httptest.NewRecorder(), r)
+		if len(next.body) != 1 || (next.body["refresh_token"] != "explicit" && next.body["refreshToken"] != "explicit") {
+			t.Errorf("%s reached the gateway as %v", body, next.body)
+		}
+	}
+}
+
+func TestRecorderKeepsTheFirstStatus(t *testing.T) {
 	rec := &recorder{header: http.Header{}, status: http.StatusOK}
 	rec.WriteHeader(http.StatusTeapot)
 	rec.WriteHeader(http.StatusOK)

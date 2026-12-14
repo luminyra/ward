@@ -10,6 +10,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A sign-in that was checking the old password while a password reset committed could leave a session that the reset did not end. If the stored hash was outdated, the sign-in could also write the old password back over the new one. A session is now stored only if the password that matched is still the user's, under a lock that a reset also takes.
 - How long a password reset request or a verification resend took told whether the address was registered. Both now take at least 250ms.
+- A browser's `refresh` or `logout` request that spelled the field `refresh_token` while the cookie was also present was refused, and a session response that the cookie handling could not read was passed on with the refresh token in it. It now answers 500 instead.
 
 ### Changed
 
