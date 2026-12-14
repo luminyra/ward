@@ -290,18 +290,17 @@ make image        # Build the ward:dev image
 make help         # Every target
 ```
 
-The code is organized by layer, with each layer split into the `app`, `user` and `session` modules:
+The code is organized by layer, with each layer split by what it serves: apps, end users' accounts and their sessions:
 
 ```text
 api/proto                  gRPC services with their HTTP bindings and access rules
 cmd/ward                   the program
 internal/domain            aggregates, value objects and repository interfaces
-internal/application       commands and queries, each declaring the interfaces it needs from adapters
+internal/application       use cases, one service each in apps, accounts and sessions, declaring what they need from adapters
 internal/adapter           requests going out: PostgreSQL repositories and migrations, Argon2id, mail staged in the outbox, access tokens
 internal/port              requests coming in: gRPC servers, authentication, and the HTTP gateway's cross-origin policy and cookies
 internal/ward              configuration and wiring with ioc, and the logger
 pkg/clock, pkg/token       the clock, and opaque tokens stored as digests
-pkg/usecase                the shape of command and query handlers
 test/e2e                   end-to-end tests over HTTP and gRPC
 ```
 

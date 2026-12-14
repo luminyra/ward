@@ -9,25 +9,23 @@ import (
 	"strings"
 	"testing"
 	"uuid"
-
-	"github.com/luminyra/ward/internal/application/app/query"
 )
 
-type checkOrigin func(context.Context, query.CheckOriginQuery) (bool, error)
+type origins func(appID uuid.UUID, origin string) (bool, error)
 
-func (f checkOrigin) Handle(ctx context.Context, q query.CheckOriginQuery) (bool, error) {
-	return f(ctx, q)
+func (f origins) OriginAllowed(_ context.Context, appID uuid.UUID, origin string) (bool, error) {
+	return f(appID, origin)
 }
 
 func TestCORS(t *testing.T) {
 	const site, evil = "https://shop.example.com", "https://evil.example.com"
 	shopID := uuid.NewV7()
 	shop := shopID.String()
-	policy := checkOrigin(func(_ context.Context, q query.CheckOriginQuery) (bool, error) {
-		if q.Origin == "https://broken.example.com" {
+	policy := origins(func(appID uuid.UUID, origin string) (bool, error) {
+		if origin == "https://broken.example.com" {
 			return false, errors.New("database down")
 		}
-		return q.Origin == site && (q.AppID == uuid.UUID{} || q.AppID == shopID), nil
+		return origin == site && (appID == uuid.UUID{} || appID == shopID), nil
 	})
 	reached := 0
 	h := CORS(policy, slog.New(slog.DiscardHandler))(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

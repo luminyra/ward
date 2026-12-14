@@ -1,0 +1,146 @@
+// Package apps holds the use cases for apps: managing them, and the
+// lookups that identify callers and check browser origins.
+package apps
+
+import (
+	"context"
+	"uuid"
+
+	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/pkg/clock"
+)
+
+// Cache holds lookups that a change makes stale.
+type Cache interface {
+	ForgetApp(id uuid.UUID)
+	ForgetOrigins()
+	ForgetSecretKey(digest app.Digest)
+}
+
+// Manager is what the operator does with apps. After a change it makes the
+// Cache forget what the change made stale, whether or not the change
+// reported success, as a failed one may still have been applied. All fields
+// are required.
+type Manager struct {
+	Apps app.Repository
+	Keys app.SecretKeyRepository
+	// Reads answers the operator, who must see the current state, so it is
+	// not cached.
+	Reads ReadModel
+	Cache Cache
+	Clock clock.Clock
+}
+
+// Create adds an app with no allowed origins and no keys. It reports an
+// invalid name as a validation error.
+func (m *Manager) Create(ctx context.Context, name string) (*app.App, error) {
+	a, err := app.New(uuid.NewV7(), name, m.Clock.Now())
+	if err != nil {
+		return nil, err
+	}
+	defer m.Cache.ForgetApp(a.ID())
+	if err := m.Apps.Add(ctx, a); err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+// Get fails with app.ErrNotFound for an unknown app.
+func (m *Manager) Get(ctx context.Context, id uuid.UUID) (*app.App, error) {
+	return m.Reads.AppByID(ctx, id)
+}
+
+// List returns every app, oldest first. An instance serves a handful of
+// apps, so the list is not paginated.
+func (m *Manager) List(ctx context.Context) ([]*app.App, error) {
+	return m.Reads.AllApps(ctx)
+}
+
+// SetAllowedOrigins replaces the browser origins of an app. It fails with
+// app.ErrNotFound for an unknown app, and reports invalid origins as a
+// validation error.
+func (m *Manager) SetAllowedOrigins(ctx context.Context, id uuid.UUID, origins []string) (*app.App, error) {
+	defer m.Cache.ForgetOrigins()
+	return m.update(ctx, id, func(a *app.App) error { return a.SetAllowedOrigins(origins) })
+}
+
+// SetEmailLinks sets the app pages that emails link to. It fails with
+// app.ErrNotFound for an unknown app, and reports invalid links as a
+// validation error.
+func (m *Manager) SetEmailLinks(ctx context.Context, id uuid.UUID, verifyEmail, resetPassword string) (*app.App, error) {
+	return m.update(ctx, id, func(a *app.App) error { return a.SetEmailLinks(verifyEmail, resetPassword) })
+}
+
+func (m *Manager) update(ctx context.Context, id uuid.UUID, change func(*app.App) error) (*app.App, error) {
+	defer m.Cache.ForgetApp(id)
+	var updated *app.App
+	err := m.Apps.Update(ctx, id, func(a *app.App) error {
+		updated = a
+		return change(a)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
+}
+
+// CreatedSecretKey carries the only copy of the secret. Ward keeps its
+// digest.
+type CreatedSecretKey struct {
+	Key    *app.SecretKey
+	Secret string
+}
+
+// CreateSecretKey issues a backend credential for an app. It fails with
+// app.ErrNotFound for an unknown app. The cache has nothing to forget: no
+// one could have looked up the new key before.
+func (m *Manager) CreateSecretKey(ctx context.Context, appID uuid.UUID) (CreatedSecretKey, error) {
+	a, err := m.Apps.Get(ctx, appID)
+	if err != nil {
+		return CreatedSecretKey{}, err
+	}
+	secret := app.GenerateSecretKey()
+	k, err := app.NewSecretKey(uuid.NewV7(), a.ID(), secret, m.Clock.Now())
+	if err != nil {
+		return CreatedSecretKey{}, err
+	}
+	if err := m.Keys.Add(ctx, k); err != nil {
+		return CreatedSecretKey{}, err
+	}
+	return CreatedSecretKey{Key: k, Secret: secret}, nil
+}
+
+// ListSecretKeys lists an app's keys, revoked ones included. It fails with
+// app.ErrNotFound for an unknown app.
+func (m *Manager) ListSecretKeys(ctx context.Context, appID uuid.UUID) ([]*app.SecretKey, error) {
+	a, err := m.Reads.AppByID(ctx, appID)
+	if err != nil {
+		return nil, err
+	}
+	return m.Reads.SecretKeysOfApp(ctx, a.ID())
+}
+
+// RevokeSecretKey stops one of an app's keys from authenticating. Revoking
+// twice is not an error. It fails with app.ErrNotFound for an unknown app,
+// and with app.ErrSecretKeyNotFound for a key the app does not have.
+func (m *Manager) RevokeSecretKey(ctx context.Context, appID, keyID uuid.UUID) (*app.SecretKey, error) {
+	a, err := m.Apps.Get(ctx, appID)
+	if err != nil {
+		return nil, err
+	}
+	var revoked *app.SecretKey
+	defer func() {
+		if revoked != nil {
+			m.Cache.ForgetSecretKey(revoked.Digest())
+		}
+	}()
+	err = m.Keys.Update(ctx, a.ID(), keyID, func(k *app.SecretKey) error {
+		k.Revoke(m.Clock.Now())
+		revoked = k
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return revoked, nil
+}

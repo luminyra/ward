@@ -16,7 +16,7 @@ import (
 	"github.com/luminyra/dove/smtp/smtptest"
 	"github.com/luminyra/ward/internal/adapter/mail"
 	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
-	"github.com/luminyra/ward/internal/application/user/command"
+	"github.com/luminyra/ward/internal/application/accounts"
 )
 
 // The relay as ward configures it keeps no mail: a delivered mail's row and
@@ -31,7 +31,7 @@ func TestRelayKeepsNoMailInTheTable(t *testing.T) {
 	mailer := mail.NewOutbox(db, box.TxPublisher(db.TxOf))
 	ctx := t.Context()
 	for _, to := range []string{"ada@example.test", "bounce@example.test"} {
-		if err := mailer.Send(ctx, command.Mail{Template: command.ResetPasswordMail, To: to, AppName: "Shop",
+		if err := mailer.Send(ctx, accounts.Mail{Template: accounts.ResetPasswordMail, To: to, AppName: "Shop",
 			Link: "https://shop.example.test/r?token=secret-token", LinkLifetime: time.Hour}); err != nil {
 			t.Fatal(err)
 		}

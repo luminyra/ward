@@ -25,9 +25,9 @@ import (
 	"github.com/luminyra/ward/internal/adapter/mail"
 	"github.com/luminyra/ward/internal/adapter/persistence"
 	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
-	appbus "github.com/luminyra/ward/internal/application/app"
-	sessionbus "github.com/luminyra/ward/internal/application/session"
-	userbus "github.com/luminyra/ward/internal/application/user"
+	"github.com/luminyra/ward/internal/application/accounts"
+	"github.com/luminyra/ward/internal/application/apps"
+	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/port/gateway"
 	"github.com/luminyra/ward/internal/port/rpc"
 	"github.com/luminyra/ward/pkg/clock"
@@ -79,16 +79,13 @@ func registerService(c *ioc.Container) {
 // Requests are logged at Info, and at Error only when ward fails: a 4xx is
 // ward refusing a bad request, not a warning.
 func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
-	cfg, logger, apps := c.Need[Config](), c.Need[*slog.Logger](), c.Need[appbus.QueryBus]()
-	limits, err := newLimits(cfg.RateLimits)
-	if err != nil {
-		return nil, err
-	}
-	auth := authQueries(c.Need[*appcache.ReadModel]())
-	cors := gateway.CORS(auth.CheckOrigin, logger)
+	cfg, logger := c.Need[Config](), c.Need[*slog.Logger]()
+	// The lookups that identify callers and check origins are cached.
+	directory := apps.Directory{Reads: c.Need[*appcache.ReadModel]()}
+	cors := gateway.CORS(directory, logger)
 	server := rest.NewServer(rest.ServerOptions{
 		GRPCAddr: cfg.GRPC.Addr, HTTPAddr: cfg.HTTP.Addr, Logger: logger,
-		Middleware: rpc.Middleware(rpc.NewAuth(auth, cfg.AdminToken), limits, logger),
+		Middleware: rpc.Middleware(rpc.NewAuth(directory, cfg.AdminToken), c.Need[limits]().client, logger),
 		// The cross-origin policy is the apps' own, enforced by cors.
 		Gateway:         rest.Options{ForwardHeaders: []string{rpc.AppHeader, rpc.ClientIPHeader}, AllowCrossOrigin: true},
 		WrapGateway:     func(h http.Handler) http.Handler { return cors(gateway.SessionCookies(h)) },
@@ -99,29 +96,36 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 		TrustedProxies:  cfg.HTTP.TrustedProxies,
 	})
 	return server, rpc.RegisterServices(server.Gateway(), rpc.Servers{
-		User:    rpc.NewUserServer(c.Need[userbus.CommandBus]()),
-		Session: rpc.NewSessionServer(c.Need[sessionbus.CommandBus]()),
-		App:     rpc.NewAppServer(c.Need[appbus.CommandBus](), apps),
+		User:    rpc.NewUserServer(c.Need[*accounts.Service]()),
+		Session: rpc.NewSessionServer(c.Need[*sessions.Service]()),
+		App:     rpc.NewAppServer(c.Need[*apps.Manager]()),
 	})
 }
 
+// limits are the rate limiters: of each client address, and of each
+// account for sign-in and for mail.
+type limits struct {
+	client      rpc.Limiter
+	login, mail rpc.AccountLimit
+}
+
 // newLimits builds the rate limiters the configuration describes.
-func newLimits(cfg RateLimitConfig) (rpc.Limits, error) {
+func newLimits(cfg RateLimitConfig) (limits, error) {
 	var errs []error
 	limiter := func(c resil.LimiterConfig) rpc.Limiter {
 		l, err := resil.NewKeyedLimiter(c, cfg.MaxKeys)
 		errs = append(errs, err)
 		return l
 	}
-	limits := rpc.Limits{
-		ClientIP: limiter(cfg.ClientIP),
-		Login:    rpc.AccountLimit{PerSource: limiter(cfg.Login.PerSource), PerAccount: limiter(cfg.Login.PerAccount)},
-		Mail:     rpc.AccountLimit{PerSource: limiter(cfg.Mail.PerSource), PerAccount: limiter(cfg.Mail.PerAccount)},
+	built := limits{
+		client: limiter(cfg.ClientIP),
+		login:  rpc.AccountLimit{PerSource: limiter(cfg.Login.PerSource), PerAccount: limiter(cfg.Login.PerAccount)},
+		mail:   rpc.AccountLimit{PerSource: limiter(cfg.Mail.PerSource), PerAccount: limiter(cfg.Mail.PerAccount)},
 	}
 	if err := errors.Join(errs...); err != nil {
-		return rpc.Limits{}, err
+		return limits{}, err
 	}
-	return limits, nil
+	return built, nil
 }
 
 // newRelay sends committed mail.

@@ -14,8 +14,6 @@ import (
 	"github.com/luminyra/seal"
 	"github.com/luminyra/sl"
 	"github.com/luminyra/trans/rpc/mw"
-	appbus "github.com/luminyra/ward/internal/application/app"
-	"github.com/luminyra/ward/internal/application/app/query"
 	"github.com/luminyra/ward/internal/domain/app"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
@@ -72,31 +70,39 @@ type (
 	clientIPKey struct{}
 )
 
+// Directory looks up the app that a request names.
+type Directory interface {
+	// App fails with app.ErrNotFound for an unknown app.
+	App(ctx context.Context, id uuid.UUID) (*app.App, error)
+	// BySecretKey fails with app.ErrNotFound for a key no app has.
+	BySecretKey(ctx context.Context, secret string) (*app.App, error)
+}
+
 // Auth identifies callers and enforces method scopes.
 type Auth struct {
-	apps  appbus.QueryBus
+	apps  Directory
 	admin [sha256.Size]byte
 	// adminEnabled is false when no admin token is configured.
 	adminEnabled bool
 }
 
-// NewAuth checks app credentials through the app queries. An empty
+// NewAuth checks app credentials in apps. An empty
 // adminToken disables the operator credential.
-func NewAuth(apps appbus.QueryBus, adminToken string) *Auth {
+func NewAuth(apps Directory, adminToken string) *Auth {
 	return &Auth{apps: apps, admin: sha256.Sum256([]byte(adminToken)), adminEnabled: adminToken != ""}
 }
 
 // Middleware returns ward's RPC middleware in the order the server must
 // run it: identify the caller, on public methods too, which need the
 // caller's app and address; log the call, with the caller known; check
-// access; apply the limits; and turn domain errors into ward's public ones,
+// access; limit the client's address; and turn domain errors into ward's public ones,
 // so the servers return them as they are.
-func Middleware(auth *Auth, limits Limits, logger *slog.Logger) []mw.Server {
+func Middleware(auth *Auth, clients Limiter, logger *slog.Logger) []mw.Server {
 	return []mw.Server{
 		mw.Identify(auth.identify),
 		mw.Log(logger, mw.LogConfig{}),
 		mw.Authorize(auth.authorize),
-		limits.Middleware(),
+		ClientLimit(clients),
 		mw.MapErrors(toPublic),
 	}
 }
@@ -129,7 +135,7 @@ func (a *Auth) caller(ctx context.Context, authorization string) (caller, error)
 			return caller{}, errs.Wrap(errCredentials, "malformed authorization header")
 		}
 		if strings.HasPrefix(token, secretKeyPrefix) {
-			found, err := a.apps.AuthenticateSecretKey.Handle(ctx, query.AuthenticateSecretKeyQuery{Secret: token})
+			found, err := a.apps.BySecretKey(ctx, token)
 			if errors.Is(err, app.ErrNotFound) {
 				return caller{}, errs.Wrap(errCredentials, "unknown secret key")
 			}
@@ -155,7 +161,7 @@ func (a *Auth) caller(ctx context.Context, authorization string) (caller, error)
 	if err != nil {
 		return caller{}, errs.Wrap(errUnknownApp, "malformed app ID")
 	}
-	found, err := a.apps.GetApp.Handle(ctx, query.GetAppQuery{AppID: id})
+	found, err := a.apps.App(ctx, id)
 	if errors.Is(err, app.ErrNotFound) {
 		return caller{}, errs.Wrap(errUnknownApp, "no such app")
 	}

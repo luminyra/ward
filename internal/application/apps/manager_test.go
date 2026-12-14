@@ -1,0 +1,179 @@
+package apps_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+	"uuid"
+
+	"github.com/luminyra/ward/internal/application/apps"
+	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/pkg/clock"
+)
+
+// store keeps apps and keys in memory. Updates work on the stored value, so
+// a failed update would leave changes behind; the tests below check results,
+// not rollback, which the PostgreSQL tests cover.
+type store struct {
+	apps map[uuid.UUID]*app.App
+	keys map[uuid.UUID]*app.SecretKey
+	err  error
+}
+
+func newStore() *store {
+	return &store{apps: map[uuid.UUID]*app.App{}, keys: map[uuid.UUID]*app.SecretKey{}}
+}
+
+func (s *store) Add(_ context.Context, a *app.App) error {
+	if s.err != nil {
+		return s.err
+	}
+	s.apps[a.ID()] = a
+	return nil
+}
+
+func (s *store) Get(_ context.Context, id uuid.UUID) (*app.App, error) {
+	if a, ok := s.apps[id]; ok {
+		return a, nil
+	}
+	return nil, app.ErrNotFound
+}
+
+func (s *store) Update(ctx context.Context, id uuid.UUID, fn func(*app.App) error) error {
+	a, err := s.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	return fn(a)
+}
+
+type keyStore struct{ *store }
+
+func (s keyStore) Add(_ context.Context, k *app.SecretKey) error {
+	if s.err != nil {
+		return s.err
+	}
+	s.keys[k.ID()] = k
+	return nil
+}
+
+func (s keyStore) Update(_ context.Context, appID, keyID uuid.UUID, fn func(*app.SecretKey) error) error {
+	k, ok := s.keys[keyID]
+	if !ok || k.AppID() != appID {
+		return app.ErrSecretKeyNotFound
+	}
+	return fn(k)
+}
+
+var now = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+
+// cache records what it is told to forget.
+type cache struct{ got []string }
+
+func (c *cache) ForgetApp(id uuid.UUID) { c.got = append(c.got, "app "+id.String()) }
+func (c *cache) ForgetOrigins()         { c.got = append(c.got, "origins") }
+func (c *cache) ForgetSecretKey(digest app.Digest) {
+	c.got = append(c.got, "key "+string(digest[:]))
+}
+
+// forgot returns what was forgotten since the last call.
+func (c *cache) forgot() []string {
+	got := c.got
+	c.got = nil
+	return got
+}
+
+func TestManager(t *testing.T) {
+	s := newStore()
+	ctx := t.Context()
+	c := &cache{}
+	manager := &apps.Manager{Apps: s, Keys: keyStore{s}, Cache: c, Clock: clock.Fixed(now)}
+	forgot := func(what ...string) {
+		t.Helper()
+		if got := c.forgot(); !slices.Equal(got, what) {
+			t.Fatalf("forgot %q, want %q", got, what)
+		}
+	}
+
+	a, err := manager.Create(ctx, "Shop")
+	if err != nil || a.Name() != "Shop" || !a.CreatedAt().Equal(now) || s.apps[a.ID()] != a {
+		t.Fatalf("create: %v", err)
+	}
+	forgot("app " + a.ID().String())
+	if _, err := manager.Create(ctx, " "); err == nil {
+		t.Fatal("an app without a name was created")
+	}
+	forgot()
+
+	got, err := manager.SetAllowedOrigins(ctx, a.ID(), []string{"https://shop.example.com"})
+	if err != nil || !slices.Equal(got.AllowedOrigins(), []app.Origin{"https://shop.example.com"}) {
+		t.Fatalf("set origins: %v", err)
+	}
+	forgot("app "+a.ID().String(), "origins")
+	// A failed change may have been partly applied: forget anyway.
+	if _, err := manager.SetAllowedOrigins(ctx, a.ID(), []string{"ftp://x"}); err == nil {
+		t.Fatal("an invalid origin was accepted")
+	}
+	forgot("app "+a.ID().String(), "origins")
+
+	got, err = manager.SetEmailLinks(ctx, a.ID(), "https://shop.example.com/verify", "")
+	if err != nil || got.EmailLinks() != (app.EmailLinks{VerifyEmail: "https://shop.example.com/verify"}) {
+		t.Fatalf("set links: %v", err)
+	}
+	forgot("app " + a.ID().String())
+	if _, err := manager.SetEmailLinks(ctx, a.ID(), "", "ftp://x"); err == nil {
+		t.Fatal("an invalid link was accepted")
+	}
+	unknown := uuid.NewV7()
+	if _, err := manager.SetEmailLinks(ctx, unknown, "", ""); !errors.Is(err, app.ErrNotFound) {
+		t.Fatal("links were set on an unknown app")
+	}
+	c.forgot()
+
+	created, err := manager.CreateSecretKey(ctx, a.ID())
+	if err != nil || created.Key.AppID() != a.ID() {
+		t.Fatalf("create key: %v", err)
+	}
+	if digest, _ := app.DigestOf(created.Secret); digest != created.Key.Digest() {
+		t.Fatal("the returned secret does not match the stored digest")
+	}
+	forgot()
+
+	revoked, err := manager.RevokeSecretKey(ctx, a.ID(), created.Key.ID())
+	if err != nil || revoked.RevokedAt() == nil || !revoked.RevokedAt().Equal(now) {
+		t.Fatalf("revoke: %v", err)
+	}
+	digest := created.Key.Digest()
+	forgot("key " + string(digest[:]))
+
+	other, _ := manager.Create(ctx, "Blog")
+	for name, err := range map[string]error{
+		"origins of unknown app": second(manager.SetAllowedOrigins(ctx, unknown, nil)),
+		"key for unknown app":    second(manager.CreateSecretKey(ctx, unknown)),
+		"revoke for unknown app": second(manager.RevokeSecretKey(ctx, unknown, created.Key.ID())),
+	} {
+		if !errors.Is(err, app.ErrNotFound) {
+			t.Errorf("%s: got %v, want ErrNotFound", name, err)
+		}
+	}
+	for name, err := range map[string]error{
+		"unknown key":        second(manager.RevokeSecretKey(ctx, a.ID(), uuid.NewV7())),
+		"key of another app": second(manager.RevokeSecretKey(ctx, other.ID(), created.Key.ID())),
+	} {
+		if !errors.Is(err, app.ErrSecretKeyNotFound) {
+			t.Errorf("%s: got %v, want ErrSecretKeyNotFound", name, err)
+		}
+	}
+
+	s.err = errors.New("database down")
+	if _, err := manager.Create(ctx, "Shop"); !errors.Is(err, s.err) {
+		t.Fatal("a store failure was hidden from Create")
+	}
+	if _, err := manager.CreateSecretKey(ctx, a.ID()); !errors.Is(err, s.err) {
+		t.Fatal("a store failure was hidden from CreateSecretKey")
+	}
+}
+
+func second[T any](_ T, err error) error { return err }

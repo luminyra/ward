@@ -17,7 +17,7 @@ import (
 	"github.com/luminyra/dove/smtp/smtptest"
 	"github.com/luminyra/ward/internal/adapter/mail"
 	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
-	"github.com/luminyra/ward/internal/application/user/command"
+	"github.com/luminyra/ward/internal/application/accounts"
 )
 
 // Mail staged in a transaction leaves only if it commits, and the relay
@@ -30,11 +30,11 @@ func TestOutboxDeliversCommittedMail(t *testing.T) {
 	}
 	mailer := mail.NewOutbox(db, box.TxPublisher(db.TxOf))
 	ctx := t.Context()
-	welcome := command.Mail{Template: command.VerifyEmailMail, To: "ada@example.test", AppName: "Shop", Link: "https://shop.example.test/v?token=t"}
+	welcome := accounts.Mail{Template: accounts.VerifyEmailMail, To: "ada@example.test", AppName: "Shop", Link: "https://shop.example.test/v?token=t"}
 
 	rolledBack := errors.New("roll back")
 	if err := db.Tx(ctx, func(ctx context.Context) error {
-		if err := mailer.Send(ctx, command.Mail{Template: command.VerifyEmailMail, To: "lost@example.test", AppName: "Shop"}); err != nil {
+		if err := mailer.Send(ctx, accounts.Mail{Template: accounts.VerifyEmailMail, To: "lost@example.test", AppName: "Shop"}); err != nil {
 			return err
 		}
 		return rolledBack
@@ -44,7 +44,7 @@ func TestOutboxDeliversCommittedMail(t *testing.T) {
 	if err := mailer.Send(ctx, welcome); err != nil {
 		t.Fatal(err)
 	}
-	if err := mailer.Send(ctx, command.Mail{Template: "nope"}); err == nil {
+	if err := mailer.Send(ctx, accounts.Mail{Template: "nope"}); err == nil {
 		t.Fatal("an unknown template was staged")
 	}
 

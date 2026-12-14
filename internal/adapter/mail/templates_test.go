@@ -6,12 +6,12 @@ import (
 	"time"
 
 	"github.com/luminyra/dove/smtp"
-	"github.com/luminyra/ward/internal/application/user/command"
+	"github.com/luminyra/ward/internal/application/accounts"
 )
 
 func TestRender(t *testing.T) {
 	for template := range layouts {
-		m, err := render(command.Mail{Template: template, To: "ada@example.test", AppName: "Shop\r\nBcc: evil@example.test",
+		m, err := render(accounts.Mail{Template: template, To: "ada@example.test", AppName: "Shop\r\nBcc: evil@example.test",
 			Link: "https://shop.example.com/x?token=abc", LinkLifetime: time.Hour})
 		if err != nil {
 			t.Fatal(err)
@@ -23,13 +23,13 @@ func TestRender(t *testing.T) {
 		if strings.ContainsAny(m.Subject, "\r\n") || !strings.Contains(m.Subject, "Shop Bcc") {
 			t.Errorf("%s: subject %q kept a line break", template, m.Subject)
 		}
-		wantsLink := template == command.VerifyEmailMail || template == command.ResetPasswordMail
+		wantsLink := template == accounts.VerifyEmailMail || template == accounts.ResetPasswordMail
 		if strings.Contains(m.Text, "https://shop.example.com/x?token=abc") != wantsLink ||
 			strings.Contains(m.Text, "expires in 1 hour.") != wantsLink {
 			t.Errorf("%s: the link or its lifetime is wrongly present or missing:\n%s", template, m.Text)
 		}
 	}
-	if _, err := render(command.Mail{Template: "nope"}); err == nil {
+	if _, err := render(accounts.Mail{Template: "nope"}); err == nil {
 		t.Fatal("an unknown template rendered")
 	}
 }

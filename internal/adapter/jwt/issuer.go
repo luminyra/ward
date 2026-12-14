@@ -6,11 +6,11 @@ import (
 	"time"
 
 	"github.com/luminyra/seal"
-	"github.com/luminyra/ward/internal/application/session/command"
+	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/pkg/clock"
 )
 
-// Issuer implements command.AccessTokenIssuer with RFC 9068 access tokens:
+// Issuer implements sessions.AccessTokenIssuer with RFC 9068 access tokens:
 // typ at+jwt, the app ID as audience and the user ID as subject, plus sid,
 // email and email_verified claims.
 type Issuer struct {
@@ -29,7 +29,7 @@ func NewIssuer(issuer string, keys *seal.KeyRing, ttl time.Duration, clk clock.C
 	return &Issuer{signer: signer, ttl: ttl, clock: clk}, nil
 }
 
-func (i *Issuer) Issue(ctx context.Context, t command.AccessToken) (string, time.Time, error) {
+func (i *Issuer) Issue(ctx context.Context, t sessions.AccessToken) (string, time.Time, error) {
 	// Sign reads the clock again, so the reported expiry may come up to a
 	// second before exp: clients refresh slightly early, never late.
 	expiresAt := i.clock.Now().Truncate(time.Second).Add(i.ttl)

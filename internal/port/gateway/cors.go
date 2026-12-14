@@ -3,15 +3,20 @@
 package gateway
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"uuid"
 
 	"github.com/luminyra/trans"
-	"github.com/luminyra/ward/internal/application/app/query"
 	"github.com/luminyra/ward/internal/port/rpc"
-	"github.com/luminyra/ward/pkg/usecase"
 )
+
+// Origins says which browser origins apps allow. With the zero appID it
+// asks whether any app allows the origin.
+type Origins interface {
+	OriginAllowed(ctx context.Context, appID uuid.UUID, origin string) (bool, error)
+}
 
 // CORS admits browser requests from the origins an app allows and rejects
 // every other request that carries an Origin header. Requests without
@@ -21,7 +26,7 @@ import (
 // the origin; the request that follows is checked against the app it names.
 // Browsers may not send Authorization: secret keys and the admin token never
 // belong in a browser.
-func CORS(checkOrigin usecase.Query[query.CheckOriginQuery, bool], logger *slog.Logger) func(http.Handler) http.Handler {
+func CORS(origins Origins, logger *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			origin := r.Header.Get("Origin")
@@ -41,7 +46,7 @@ func CORS(checkOrigin usecase.Query[query.CheckOriginQuery, bool], logger *slog.
 				}
 				appID = id
 			}
-			ok, err := checkOrigin.Handle(r.Context(), query.CheckOriginQuery{AppID: appID, Origin: origin})
+			ok, err := origins.OriginAllowed(r.Context(), appID, origin)
 			if err != nil {
 				logger.ErrorContext(r.Context(), "origin check failed", slog.Any("error", err))
 				trans.WriteError(w, r, errOriginCheck)

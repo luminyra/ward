@@ -10,15 +10,15 @@ import (
 	"time"
 
 	"github.com/luminyra/dove/smtp"
-	"github.com/luminyra/ward/internal/application/user/command"
+	"github.com/luminyra/ward/internal/application/accounts"
 )
 
 type layout struct {
 	subject, body *template.Template
 }
 
-var layouts = map[command.Template]layout{
-	command.VerifyEmailMail: parse("Confirm your email address for {{.AppName}}", `
+var layouts = map[accounts.Template]layout{
+	accounts.VerifyEmailMail: parse("Confirm your email address for {{.AppName}}", `
 Hello,
 
 Please confirm your email address for {{.AppName}} by opening this link:
@@ -28,7 +28,7 @@ Please confirm your email address for {{.AppName}} by opening this link:
 The link works once and expires in {{lifetime .LinkLifetime}}. If you did
 not sign up, you can ignore this email.
 `),
-	command.AccountExistsMail: parse("Sign-up attempt for {{.AppName}}", `
+	accounts.AccountExistsMail: parse("Sign-up attempt for {{.AppName}}", `
 Hello,
 
 Someone tried to sign up for {{.AppName}} with this email address, which
@@ -37,7 +37,7 @@ already has an account.
 If it was you, sign in instead, or reset your password if you forgot it.
 If it was not you, you can ignore this email: your account is unchanged.
 `),
-	command.ResetPasswordMail: parse("Reset your {{.AppName}} password", `
+	accounts.ResetPasswordMail: parse("Reset your {{.AppName}} password", `
 Hello,
 
 Open this link to choose a new password for {{.AppName}}:
@@ -47,7 +47,7 @@ Open this link to choose a new password for {{.AppName}}:
 The link works once and expires in {{lifetime .LinkLifetime}}. If you did
 not ask for it, you can ignore this email: your password is unchanged.
 `),
-	command.PasswordChangedMail: parse("Your {{.AppName}} password was changed", `
+	accounts.PasswordChangedMail: parse("Your {{.AppName}} password was changed", `
 Hello,
 
 The password of your {{.AppName}} account was just reset, and every device
@@ -79,7 +79,7 @@ func lifetime(d time.Duration) string {
 
 // render fills the template of m. Subjects drop line breaks, which an app
 // name could otherwise smuggle into the headers.
-func render(m command.Mail) (smtp.Mail, error) {
+func render(m accounts.Mail) (smtp.Mail, error) {
 	l, ok := layouts[m.Template]
 	if !ok {
 		return smtp.Mail{}, fmt.Errorf("mail: unknown template %q", m.Template)

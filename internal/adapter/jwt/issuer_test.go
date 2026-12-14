@@ -7,7 +7,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/seal"
-	"github.com/luminyra/ward/internal/application/session/command"
+	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/pkg/clock"
 )
 
@@ -25,7 +25,7 @@ func TestIssuer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	claims := command.AccessToken{AppID: uuid.NewV7(), UserID: uuid.NewV7(), SessionID: uuid.NewV7(), Email: "ada@example.test", EmailVerified: true}
+	claims := sessions.AccessToken{AppID: uuid.NewV7(), UserID: uuid.NewV7(), SessionID: uuid.NewV7(), Email: "ada@example.test", EmailVerified: true}
 	signed, expiresAt, err := issuer.Issue(t.Context(), claims)
 	if err != nil {
 		t.Fatal(err)

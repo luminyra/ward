@@ -1,0 +1,24 @@
+package accounts
+
+import (
+	"context"
+	"uuid"
+
+	"github.com/luminyra/ward/internal/domain/user"
+)
+
+// VerifyEmail confirms an address with the token from a verification link.
+// It fails with user.ErrInvalidLinkToken for an unknown, used or expired
+// token, or one from another app.
+func (s *Service) VerifyEmail(ctx context.Context, appID uuid.UUID, token string) error {
+	return s.Tx.Tx(ctx, func(ctx context.Context) error {
+		id, err := s.redeem(ctx, appID, token, user.VerifyEmail)
+		if err != nil {
+			return err
+		}
+		return s.Users.Update(ctx, id, func(u *user.User) error {
+			u.VerifyEmail(s.Clock.Now())
+			return nil
+		})
+	})
+}

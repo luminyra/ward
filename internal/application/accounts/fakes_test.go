@@ -1,0 +1,241 @@
+package accounts_test
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+	"uuid"
+
+	"github.com/luminyra/ward/internal/application/accounts"
+	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/user"
+	"github.com/luminyra/ward/pkg/clock"
+	"github.com/luminyra/ward/pkg/token"
+)
+
+var now = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+
+// world keeps users, tokens and mail in memory. Its transactions roll back:
+// a failed Tx restores what it found.
+type world struct {
+	t      *testing.T
+	app    *app.App
+	users  map[uuid.UUID]*user.User
+	tokens map[token.Digest]*user.LinkToken
+	mail   []accounts.Mail
+	ended  []uuid.UUID
+	hashes int
+	// inTx is true while a transaction runs, and hashedInTx records a hash
+	// made during one.
+	inTx, hashedInTx bool
+	// onHash, if set, runs as a password is hashed.
+	onHash func()
+	// throttled records the accounts the use cases asked about.
+	throttled []string
+	// fail makes the named operation return its error.
+	fail map[string]error
+}
+
+func newWorld(t *testing.T) *world {
+	a := app.Restore(uuid.NewV7(), "Shop", nil, app.EmailLinks{
+		VerifyEmail: "https://shop.example.com/verify", ResetPassword: "https://shop.example.com/reset?lang=en",
+	}, now)
+	return &world{t: t, app: a, users: map[uuid.UUID]*user.User{}, tokens: map[token.Digest]*user.LinkToken{}, fail: map[string]error{}}
+}
+
+func (w *world) service() *accounts.Service { return w.serviceAt(now) }
+
+// serviceAt is service with the clock stopped at t.
+func (w *world) serviceAt(t time.Time) *accounts.Service {
+	return &accounts.Service{
+		Users: users{w}, Apps: apps{w}, Tokens: tokens{w}, Sessions: sessions{w}, Hasher: hasher{w},
+		Mailer: mailer{w}, Throttle: throttle{w}, Tx: w, Clock: clock.Fixed(t),
+	}
+}
+
+func (w *world) Tx(ctx context.Context, fn func(context.Context) error) error {
+	users, toks, mail := maps.Clone(w.users), maps.Clone(w.tokens), slices.Clone(w.mail)
+	w.inTx = true
+	err := fn(ctx)
+	w.inTx = false
+	if err != nil {
+		w.users, w.tokens, w.mail = users, toks, mail
+		return err
+	}
+	return nil
+}
+
+// register adds a user directly.
+func (w *world) register(address string, status user.Status, verified bool) *user.User {
+	var at *time.Time
+	if verified {
+		at = &now
+	}
+	u := user.Restore(uuid.NewV7(), w.app.ID(), user.RestoreEmail(address), "", "hashed:old password", status, at, now)
+	w.users[u.ID()] = u
+	return u
+}
+
+// lastLinkToken returns the token in the last mail's link, and checks the
+// mail went to ada@example.test with the template.
+func (w *world) lastLinkToken(template accounts.Template) string {
+	const to = "ada@example.test"
+	w.t.Helper()
+	if len(w.mail) == 0 {
+		w.t.Fatal("no mail was sent")
+	}
+	m := w.mail[len(w.mail)-1]
+	if m.To != to || m.Template != template || m.AppName != "Shop" {
+		w.t.Fatalf("got %+v, want %s to %s", m, template, to)
+	}
+	lifetimes := map[accounts.Template]time.Duration{accounts.VerifyEmailMail: 24 * time.Hour, accounts.ResetPasswordMail: time.Hour}
+	if m.LinkLifetime != lifetimes[template] {
+		w.t.Fatalf("%s link lasts %v, want %v", template, m.LinkLifetime, lifetimes[template])
+	}
+	u, err := url.Parse(m.Link)
+	if err != nil || u.Query().Get("token") == "" {
+		w.t.Fatalf("mail link %q has no token", m.Link)
+	}
+	return u.Query().Get("token")
+}
+
+type users struct{ *world }
+
+func (r users) Add(ctx context.Context, u *user.User) error {
+	if err := r.fail["users.add"]; err != nil {
+		return err
+	}
+	if _, err := r.FindByEmail(ctx, u.AppID(), u.Email()); err == nil {
+		return user.ErrEmailTaken
+	}
+	r.users[u.ID()] = u
+	return nil
+}
+
+func (r users) Get(_ context.Context, id uuid.UUID) (*user.User, error) {
+	if u, ok := r.users[id]; ok {
+		return u, nil
+	}
+	return nil, user.ErrNotFound
+}
+
+func (r users) FindByEmail(_ context.Context, appID uuid.UUID, email user.Email) (*user.User, error) {
+	if err := r.fail["users.find"]; err != nil {
+		return nil, err
+	}
+	for _, u := range r.users {
+		if u.AppID() == appID && strings.EqualFold(u.Email().String(), email.String()) {
+			return u, nil
+		}
+	}
+	return nil, user.ErrNotFound
+}
+
+// Update works on a copy, so a failed fn changes nothing.
+func (r users) Lock(ctx context.Context, id uuid.UUID) (*user.User, error) { return r.Get(ctx, id) }
+
+func (r users) Update(ctx context.Context, id uuid.UUID, fn func(*user.User) error) error {
+	u, err := r.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	c := *u
+	if err := fn(&c); err != nil {
+		return err
+	}
+	r.users[id] = &c
+	return nil
+}
+
+type tokens struct{ *world }
+
+func (r tokens) Replace(_ context.Context, t *user.LinkToken) error {
+	for d, other := range r.tokens {
+		if other.UserID() == t.UserID() && other.Purpose() == t.Purpose() {
+			delete(r.tokens, d)
+		}
+	}
+	r.tokens[t.Digest()] = t
+	return nil
+}
+
+func (r tokens) Find(_ context.Context, digest token.Digest, purpose user.Purpose) (*user.LinkToken, error) {
+	t, ok := r.tokens[digest]
+	if !ok || t.Purpose() != purpose {
+		return nil, user.ErrInvalidLinkToken
+	}
+	return t, nil
+}
+
+func (r tokens) Take(ctx context.Context, digest token.Digest, purpose user.Purpose) (*user.LinkToken, error) {
+	t, err := r.Find(ctx, digest, purpose)
+	if err == nil {
+		delete(r.tokens, digest)
+	}
+	return t, err
+}
+
+type apps struct{ *world }
+
+func (r apps) Add(context.Context, *app.App) error { return errors.New("not used") }
+
+func (r apps) Get(_ context.Context, id uuid.UUID) (*app.App, error) {
+	if err := r.fail["apps.get"]; err != nil {
+		return nil, err
+	}
+	if id != r.app.ID() {
+		return nil, app.ErrNotFound
+	}
+	return r.app, nil
+}
+
+func (r apps) Update(context.Context, uuid.UUID, func(*app.App) error) error {
+	return errors.New("not used")
+}
+
+type mailer struct{ *world }
+
+func (m mailer) Send(_ context.Context, mail accounts.Mail) error {
+	if err := m.fail["mail"]; err != nil {
+		return err
+	}
+	m.mail = append(m.mail, mail)
+	return nil
+}
+
+type hasher struct{ *world }
+
+func (h hasher) Hash(_ context.Context, password string) (string, error) {
+	h.hashes++
+	h.hashedInTx = h.hashedInTx || h.inTx
+	if h.onHash != nil {
+		h.onHash()
+	}
+	if err := h.fail["hash"]; err != nil {
+		return "", err
+	}
+	return "hashed:" + password, nil
+}
+
+type sessions struct{ *world }
+
+func (s sessions) EndAllOfUser(_ context.Context, userID uuid.UUID, _ time.Time) error {
+	if err := s.fail["sessions"]; err != nil {
+		return err
+	}
+	s.ended = append(s.ended, userID)
+	return nil
+}
+
+// throttle allows every call, unless "throttle" is to fail.
+type throttle struct{ *world }
+
+func (l throttle) Allow(_ context.Context, _ uuid.UUID, email user.Email) error {
+	l.throttled = append(l.throttled, email.String())
+	return l.fail["throttle"]
+}

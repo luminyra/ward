@@ -126,7 +126,7 @@ func (r *AppRepository) Update(ctx context.Context, id uuid.UUID, fn func(*app.A
 	})
 }
 
-// AppReadModel implements the app query.ReadModel.
+// AppReadModel implements apps.ReadModel.
 type AppReadModel struct {
 	appTables
 	keys *cask.Table[secretKeyPO]

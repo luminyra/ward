@@ -1,0 +1,50 @@
+// Package sessions holds the use cases that start, refresh and end
+// sessions.
+package sessions
+
+import (
+	"context"
+	"sync"
+	"uuid"
+
+	"github.com/luminyra/ward/internal/domain/session"
+	"github.com/luminyra/ward/internal/domain/user"
+	"github.com/luminyra/ward/pkg/clock"
+)
+
+// Service signs end users in and out. All exported fields are required.
+type Service struct {
+	Users    user.Repository
+	Sessions session.Repository
+	Hasher   PasswordHasher
+	Issuer   AccessTokenIssuer
+	Throttle Throttle
+	Tx       Transactor
+	Policy   session.Policy
+	Clock    clock.Clock
+
+	// decoy is a hash to verify against when the address is unknown, so
+	// that unknown addresses take as long as wrong passwords. It is made
+	// on first use; a failure, such as a request that gave up, is not kept.
+	decoy   string
+	decoyMu sync.Mutex
+}
+
+// PasswordHasher checks passwords against their stored encoding.
+type PasswordHasher interface {
+	Hash(ctx context.Context, password string) (string, error)
+	// Verify reports whether password matches, and whether the encoding
+	// uses outdated parameters and should be replaced.
+	Verify(ctx context.Context, password, encoded string) (matched, rehash bool, err error)
+}
+
+// Throttle refuses a call when its account has had too many.
+type Throttle interface {
+	Allow(ctx context.Context, appID uuid.UUID, email user.Email) error
+}
+
+// Transactor runs fn in one transaction, which the repositories join through
+// fn's context. *cask.DB implements it.
+type Transactor interface {
+	Tx(ctx context.Context, fn func(ctx context.Context) error) error
+}

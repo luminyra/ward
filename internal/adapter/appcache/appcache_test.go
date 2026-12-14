@@ -9,13 +9,13 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/luminyra/ward/internal/application/app/query"
+	"github.com/luminyra/ward/internal/application/apps"
 	"github.com/luminyra/ward/internal/domain/app"
 )
 
 // counting answers lookups for one app and counts them.
 type counting struct {
-	query.ReadModel
+	apps.ReadModel
 	mu      sync.Mutex
 	app     *app.App
 	digest  app.Digest

@@ -11,8 +11,6 @@ import (
 	"uuid"
 
 	"github.com/luminyra/trans/rpc"
-	appbus "github.com/luminyra/ward/internal/application/app"
-	"github.com/luminyra/ward/internal/application/app/query"
 	"github.com/luminyra/ward/internal/domain/app"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -33,41 +31,40 @@ var (
 	errBroken  = errors.New("database down")
 )
 
-type queryFunc[Q, R any] func(context.Context, Q) (R, error)
+// directory knows the shop and backend apps and the key sk_backend, and
+// fails for brokenApp and sk_broken.
+type directory struct{}
 
-func (f queryFunc[Q, R]) Handle(ctx context.Context, q Q) (R, error) { return f(ctx, q) }
-
-func testAuth(token string) *Auth {
-	return NewAuth(appbus.QueryBus{
-		GetApp: queryFunc[query.GetAppQuery, *app.App](func(_ context.Context, q query.GetAppQuery) (*app.App, error) {
-			switch q.AppID {
-			case shop.ID():
-				return shop, nil
-			case brokenApp:
-				return nil, errBroken
-			}
-			return nil, app.ErrNotFound
-		}),
-		AuthenticateSecretKey: queryFunc[query.AuthenticateSecretKeyQuery, *app.App](func(_ context.Context, q query.AuthenticateSecretKeyQuery) (*app.App, error) {
-			switch q.Secret {
-			case "sk_backend":
-				return backendApp, nil
-			case "sk_broken":
-				return nil, errBroken
-			}
-			return nil, app.ErrNotFound
-		}),
-	}, token)
+func (directory) App(_ context.Context, id uuid.UUID) (*app.App, error) {
+	switch id {
+	case shop.ID():
+		return shop, nil
+	case brokenApp:
+		return nil, errBroken
+	}
+	return nil, app.ErrNotFound
 }
+
+func (directory) BySecretKey(_ context.Context, secret string) (*app.App, error) {
+	switch secret {
+	case "sk_backend":
+		return backendApp, nil
+	case "sk_broken":
+		return nil, errBroken
+	}
+	return nil, app.ErrNotFound
+}
+
+func testAuth(token string) *Auth { return NewAuth(directory{}, token) }
 
 // code reads the gRPC code a client would see.
 func code(err error) codes.Code { return status.Code(rpc.Public(err)) }
 
 // chain runs handler for method behind ward's middleware, as a request
 // with the metadata md reaches it.
-func chain(ctx context.Context, a *Auth, limits Limits, method string, md metadata.MD, req any, handler grpc.UnaryHandler) (any, error) {
+func chain(ctx context.Context, a *Auth, clients Limiter, method string, md metadata.MD, req any, handler grpc.UnaryHandler) (any, error) {
 	info := &grpc.UnaryServerInfo{FullMethod: method}
-	for _, m := range slices.Backward(Middleware(a, limits, slog.New(slog.DiscardHandler))) {
+	for _, m := range slices.Backward(Middleware(a, clients, slog.New(slog.DiscardHandler))) {
 		next := handler
 		handler = func(ctx context.Context, req any) (any, error) { return m.Unary(ctx, req, info, next) }
 	}
@@ -78,7 +75,7 @@ func chain(ctx context.Context, a *Auth, limits Limits, method string, md metada
 func call(t *testing.T, a *Auth, method string, md metadata.MD) (uuid.UUID, error) {
 	t.Helper()
 	var appID uuid.UUID
-	_, err := chain(t.Context(), a, Limits{}, method, md, nil, func(ctx context.Context, _ any) (any, error) {
+	_, err := chain(t.Context(), a, nil, method, md, nil, func(ctx context.Context, _ any) (any, error) {
 		if id, err := CallerApp(ctx); err == nil {
 			appID = id
 		}

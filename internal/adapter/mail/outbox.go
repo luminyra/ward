@@ -6,13 +6,13 @@ import (
 	"github.com/luminyra/cask"
 	"github.com/luminyra/dove"
 	"github.com/luminyra/dove/smtp"
-	"github.com/luminyra/ward/internal/application/user/command"
+	"github.com/luminyra/ward/internal/application/accounts"
 )
 
 // Topic is the outbox topic of ward's emails.
 const Topic = "ward.email"
 
-// Outbox implements command.Mailer by staging rendered mail in the dove
+// Outbox implements accounts.Mailer by staging rendered mail in the dove
 // outbox. Mail staged inside a transaction leaves only if it commits.
 type Outbox struct {
 	db        *cask.DB
@@ -27,7 +27,7 @@ func NewOutbox(db *cask.DB, publisher dove.Publisher) *Outbox {
 }
 
 // Send stages m in the context's transaction, or in one of its own.
-func (o *Outbox) Send(ctx context.Context, m command.Mail) error {
+func (o *Outbox) Send(ctx context.Context, m accounts.Mail) error {
 	rendered, err := render(m)
 	if err != nil {
 		return err

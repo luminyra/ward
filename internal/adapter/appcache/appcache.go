@@ -10,7 +10,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/memo"
-	"github.com/luminyra/ward/internal/application/app/query"
+	"github.com/luminyra/ward/internal/application/apps"
 	"github.com/luminyra/ward/internal/domain/app"
 )
 
@@ -37,19 +37,19 @@ type originKey struct {
 	origin app.Origin
 }
 
-// ReadModel is a query.ReadModel that caches AppByID, AppBySecretKey and
+// ReadModel is a apps.ReadModel that caches AppByID, AppBySecretKey and
 // OriginAllowed, what is found and what is not, and passes the operator's
 // listings through. Changes made in this process take effect at once
 // through ForgetApp, ForgetOrigins and ForgetSecretKey.
 type ReadModel struct {
-	query.ReadModel
+	apps.ReadModel
 	apps    *memo.Cache[uuid.UUID, *app.App]
 	keys    *memo.Cache[app.Digest, *app.App]
 	origins *memo.Cache[originKey, bool]
 }
 
 // New returns a ReadModel that caches next. Close it to stop its loads.
-func New(next query.ReadModel, cfg Config) (*ReadModel, error) {
+func New(next apps.ReadModel, cfg Config) (*ReadModel, error) {
 	apps, appsErr := memo.New(memo.Config[uuid.UUID, *app.App]{
 		Capacity: cfg.Capacity, TTL: cfg.TTL, Jitter: 0.1, CacheMissing: true, LoadTimeout: loadTimeout,
 		Loader: one(func(ctx context.Context, id uuid.UUID) (*app.App, error) { return next.AppByID(ctx, id) }),

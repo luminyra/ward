@@ -2,29 +2,39 @@ package rpc
 
 import (
 	"context"
+	"uuid"
 
 	appv1 "github.com/luminyra/ward/api/gen/go/ward/app/v1"
-	appbus "github.com/luminyra/ward/internal/application/app"
-	"github.com/luminyra/ward/internal/application/app/command"
-	"github.com/luminyra/ward/internal/application/app/query"
+	"github.com/luminyra/ward/internal/application/apps"
 	"github.com/luminyra/ward/internal/domain/app"
 )
+
+// Apps are the operator's use cases; see apps.Manager.
+type Apps interface {
+	Create(ctx context.Context, name string) (*app.App, error)
+	Get(ctx context.Context, id uuid.UUID) (*app.App, error)
+	List(ctx context.Context) ([]*app.App, error)
+	SetAllowedOrigins(ctx context.Context, id uuid.UUID, origins []string) (*app.App, error)
+	SetEmailLinks(ctx context.Context, id uuid.UUID, verifyEmail, resetPassword string) (*app.App, error)
+	CreateSecretKey(ctx context.Context, appID uuid.UUID) (apps.CreatedSecretKey, error)
+	ListSecretKeys(ctx context.Context, appID uuid.UUID) ([]*app.SecretKey, error)
+	RevokeSecretKey(ctx context.Context, appID, keyID uuid.UUID) (*app.SecretKey, error)
+}
 
 // AppServer implements AppService, the operator's management API. Malformed
 // IDs are reported as unknown apps and keys.
 type AppServer struct {
 	appv1.UnimplementedAppServiceServer
-	commands appbus.CommandBus
-	queries  appbus.QueryBus
+	apps Apps
 }
 
-// NewAppServer serves AppService with the app commands and queries.
-func NewAppServer(commands appbus.CommandBus, queries appbus.QueryBus) *AppServer {
-	return &AppServer{commands: commands, queries: queries}
+// NewAppServer serves AppService with the operator's use cases.
+func NewAppServer(apps Apps) *AppServer {
+	return &AppServer{apps: apps}
 }
 
 func (s *AppServer) CreateApp(ctx context.Context, req *appv1.CreateAppRequest) (*appv1.App, error) {
-	a, err := s.commands.CreateApp.Handle(ctx, command.CreateAppCommand{Name: req.GetName()})
+	a, err := s.apps.Create(ctx, req.GetName())
 	if err != nil {
 		return nil, err
 	}
@@ -32,12 +42,12 @@ func (s *AppServer) CreateApp(ctx context.Context, req *appv1.CreateAppRequest) 
 }
 
 func (s *AppServer) ListApps(ctx context.Context, _ *appv1.ListAppsRequest) (*appv1.ListAppsResponse, error) {
-	apps, err := s.queries.ListApps.Handle(ctx, query.ListAppsQuery{})
+	all, err := s.apps.List(ctx)
 	if err != nil {
 		return nil, err
 	}
-	resp := &appv1.ListAppsResponse{Apps: make([]*appv1.App, len(apps))}
-	for i, a := range apps {
+	resp := &appv1.ListAppsResponse{Apps: make([]*appv1.App, len(all))}
+	for i, a := range all {
 		resp.Apps[i] = appToProto(a)
 	}
 	return resp, nil
@@ -48,7 +58,7 @@ func (s *AppServer) GetApp(ctx context.Context, req *appv1.GetAppRequest) (*appv
 	if err != nil {
 		return nil, err
 	}
-	a, err := s.queries.GetApp.Handle(ctx, query.GetAppQuery{AppID: id})
+	a, err := s.apps.Get(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -60,9 +70,7 @@ func (s *AppServer) SetEmailLinks(ctx context.Context, req *appv1.SetEmailLinksR
 	if err != nil {
 		return nil, err
 	}
-	a, err := s.commands.SetEmailLinks.Handle(ctx, command.SetEmailLinksCommand{
-		AppID: id, VerifyEmail: req.GetVerifyEmailUrl(), ResetPassword: req.GetResetPasswordUrl(),
-	})
+	a, err := s.apps.SetEmailLinks(ctx, id, req.GetVerifyEmailUrl(), req.GetResetPasswordUrl())
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +82,7 @@ func (s *AppServer) SetAllowedOrigins(ctx context.Context, req *appv1.SetAllowed
 	if err != nil {
 		return nil, err
 	}
-	a, err := s.commands.SetAllowedOrigins.Handle(ctx, command.SetAllowedOriginsCommand{AppID: id, Origins: req.GetAllowedOrigins()})
+	a, err := s.apps.SetAllowedOrigins(ctx, id, req.GetAllowedOrigins())
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +94,7 @@ func (s *AppServer) CreateSecretKey(ctx context.Context, req *appv1.CreateSecret
 	if err != nil {
 		return nil, err
 	}
-	created, err := s.commands.CreateSecretKey.Handle(ctx, command.CreateSecretKeyCommand{AppID: id})
+	created, err := s.apps.CreateSecretKey(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +106,7 @@ func (s *AppServer) ListSecretKeys(ctx context.Context, req *appv1.ListSecretKey
 	if err != nil {
 		return nil, err
 	}
-	keys, err := s.queries.ListSecretKeys.Handle(ctx, query.ListSecretKeysQuery{AppID: id})
+	keys, err := s.apps.ListSecretKeys(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +126,7 @@ func (s *AppServer) RevokeSecretKey(ctx context.Context, req *appv1.RevokeSecret
 	if err != nil {
 		return nil, err
 	}
-	k, err := s.commands.RevokeSecretKey.Handle(ctx, command.RevokeSecretKeyCommand{AppID: appID, KeyID: keyID})
+	k, err := s.apps.RevokeSecretKey(ctx, appID, keyID)
 	if err != nil {
 		return nil, err
 	}

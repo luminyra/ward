@@ -181,7 +181,7 @@ func TestUserLockHoldsOffUpdates(t *testing.T) {
 		}()
 		select {
 		case err := <-updated:
-			return fmt.Errorf("the update did not wait for the lock: %v", err)
+			return fmt.Errorf("the update did not wait for the lock: %w", err)
 		case <-time.After(200 * time.Millisecond):
 			return nil
 		}
@@ -192,7 +192,11 @@ func TestUserLockHoldsOffUpdates(t *testing.T) {
 	if err := <-updated; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := users.Lock(ctx, uuid.NewV7()); !errors.Is(err, user.ErrNotFound) {
+	err = db.Tx(ctx, func(ctx context.Context) error {
+		_, err := users.Lock(ctx, uuid.NewV7())
+		return err
+	})
+	if !errors.Is(err, user.ErrNotFound) {
 		t.Fatalf("got %v, want ErrNotFound", err)
 	}
 }
