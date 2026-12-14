@@ -13,8 +13,9 @@ type Repository interface {
 	Add(ctx context.Context, s *Session) error
 	// UpdateByToken loads the session that issued the token, current or
 	// earlier, with the token's state, applies fn, and saves the result
-	// even when fn fails, so that a session ended for token reuse stays
-	// ended. When the session rotated, every token that was current is
+	// when fn succeeds, and also when it returns ErrInvalidToken, so that a
+	// session ended for token reuse stays ended. Any other error of fn
+	// changes nothing. When the session rotated, every token that was current is
 	// recorded as replaced. Concurrent updates of one session apply one
 	// after another. fn runs inside the update and receives its context:
 	// anything fn reads through it joins the update rather than waiting for

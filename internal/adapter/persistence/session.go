@@ -83,7 +83,9 @@ func (r *SessionRepository) Add(ctx context.Context, s *session.Session) error {
 }
 
 // UpdateByToken locks the session row, runs fn in the same transaction and
-// saves the session whatever fn returns, then reports fn's error.
+// saves the session if fn accepts or refuses the token, then reports the
+// refusal. Another error of fn rolls back and reaches the transaction as it
+// is, so that a deadlock is retried.
 func (r *SessionRepository) UpdateByToken(ctx context.Context, digest token.Digest,
 	fn func(context.Context, *session.Session, session.Presented) error) error {
 	var fnErr error
@@ -100,6 +102,9 @@ func (r *SessionRepository) UpdateByToken(ctx context.Context, digest token.Dige
 		}
 		s := po.toDomain()
 		fnErr = fn(ctx, s, session.Presented{Digest: digest, ReplacedAt: po.PresentedReplacedAt})
+		if fnErr != nil && !errors.Is(fnErr, session.ErrInvalidToken) {
+			return fnErr
+		}
 		next := newSessionPO(s)
 		if err := r.sessions.Update(ctx, &next, &next.TokenDigest, &next.TokenExpiresAt, &next.EndedAt,
 			&next.IP, &next.UserAgent, &next.LastUsedAt); err != nil {
