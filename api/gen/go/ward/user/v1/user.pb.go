@@ -946,8 +946,9 @@ func (x *ListPushTargetsResponse) GetPushTargets() []*PushTarget {
 	return nil
 }
 
-// PushTarget is where push notifications reach the device of one of a
-// user's open sessions.
+// PushTarget is where push notifications of one provider reach the device
+// of one of a user's open sessions. A session with several providers has one
+// for each.
 type PushTarget struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`

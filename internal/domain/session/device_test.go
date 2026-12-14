@@ -5,8 +5,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
-	"uuid"
 
 	"github.com/luminyra/veto"
 )
@@ -73,25 +71,18 @@ func TestPushTargetValidate(t *testing.T) {
 	}
 }
 
-func TestPush(t *testing.T) {
-	s, _ := Start(uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), t0, policy)
-	s.SetDevice(Device{ID: "d", Platform: Android})
-	target := PushTarget{Provider: FCM, Token: "t"}
-	s.SetPush(target, t0.Add(time.Minute))
-	if s.Push() != target || !s.PushSetAt().Equal(t0.Add(time.Minute)) || s.Device().Platform != Android {
-		t.Fatal("the push target was not kept")
+// A token is what every provider's are made of, so that its size in bytes is
+// bounded and it holds nothing a database refuses.
+func TestValidatePushToken(t *testing.T) {
+	if err := ValidatePushToken(WNS, "https://x.notify.windows.com/?t=a%2Bb"); err != nil {
+		t.Fatal(err)
 	}
-	s.SetPush(PushTarget{}, t0.Add(2*time.Minute))
-	if !s.Push().IsZero() || !s.PushSetAt().IsZero() {
-		t.Fatal("clearing kept the target")
+	for _, bad := range []string{"", "a b", "a\x00b", "tok\n", "é", strings.Repeat("界", 2048), strings.Repeat("t", 2049)} {
+		if got := fields(ValidatePushToken(FCM, bad)); !slices.Equal(got, []string{"token"}) {
+			t.Errorf("%.20q: got %v", bad, got)
+		}
 	}
-	s.SetPush(target, t0)
-	s.End(t0.Add(time.Hour), Logout)
-	if !s.Push().IsZero() || s.EndReason() != Logout {
-		t.Fatal("ending kept the target")
-	}
-	s.SetPush(target, t0.Add(2*time.Hour))
-	if !s.Push().IsZero() {
-		t.Fatal("an ended session took a target")
+	if got := fields(ValidatePushToken("huawei", "t")); !slices.Equal(got, []string{"provider"}) {
+		t.Fatalf("got %v", got)
 	}
 }

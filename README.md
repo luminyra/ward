@@ -158,7 +158,7 @@ curl -s "${admin[@]}" "$base/v1/apps/${app}:setLoginPolicy" \
 |---|---|
 | `allow` | Keeps them. The default for every platform without a rule. |
 | `replace` | Ends them, as `replaced`. |
-| `reject` | Fails with 409 `ALREADY_SIGNED_IN`, and is recorded as the security event `sign_in_rejected`. The user signs the other device out first, from it or with Revoke. |
+| `reject` | Fails with 409 `ALREADY_SIGNED_IN`, and is recorded as the security event `sign_in_rejected`. The user signs the other device out first, from it or with Revoke. A user who lost that device, or reinstalled the app under a new `deviceId`, and has no other to revoke it from, resets their password, or waits for the session to expire. |
 
 The rules apply in that order: same device, then the platform's rule, then `maxSessions`, which, when the sessions left and the new one exceed it, ends the least recently used as `session_limit`. A sign-in or a session that names no platform has no platform rule but counts against the limit. The policy is checked only after the password matched, so a refusal tells nothing to someone without it. Each call replaces the whole policy; `maxSessions` is at most 1000, and `0` means no limit. Changes apply to later sign-ins and end no session by themselves.
 
@@ -169,9 +169,9 @@ curl -s -H "Authorization: Bearer $access_token" -H "X-Ward-App: $app" -H 'Conte
   "$base/v1/me:setPushToken" -d '{"provider":"apns","token":"00fc13ad…","environment":"production"}'
 ```
 
-`provider` is `apns`, `apns_voip` (the PushKit token), `fcm` or `wns`, and `environment`, `sandbox` or `production`, is required for the two APNs providers and refused for the others. An empty `token` clears the session's. A token belongs to one session at a time: registering it moves it from any other session of the app, as when another user signs in on the device. Ending a session drops its token.
+`provider` is `apns`, `apns_voip` (the PushKit token), `fcm` or `wns`, and `environment`, `sandbox` or `production`, is required for the two APNs providers and refused for the others. A session holds one token of each provider, so that an iPhone that takes calls registers both of its own. An empty `token` clears the provider's, and `{}` clears them all. A token belongs to one session at a time: registering it moves it from any other session of the app, as when another user signs in on the device. Ending a session drops its tokens.
 
-The app's backend reads a user's tokens with its secret key, and passes them to a sender such as [beam](https://github.com/luminyra/beam), which names its providers as the backend registers them. When the provider reports a token as no longer valid, which beam calls `Unregistered`, the backend tells ward, which clears it from whichever session holds it:
+The app's backend reads a user's tokens with its secret key, and passes them to a sender such as [beam](https://github.com/luminyra/beam), which names its providers as the backend registers them. Each entry is one token, so a session with two providers has two, with the same `sessionId`. When the provider reports a token as no longer valid, which beam calls `Unregistered`, the backend tells ward, which clears it from whichever session holds it:
 
 ```sh
 curl -s -H "Authorization: Bearer $secret" "$base/v1/users/${user_id}/pushTargets"
@@ -197,7 +197,7 @@ Unlike your API, which verifies a token on its own, ward also checks that the to
 - **Change password** takes the current one. It ends every other session, voids emailed links and mails a notice.
 - **Change email** takes the password and mails a link to the new address and a notice to the current one. Nothing changes until your page posts the link's token to `POST /v1/users:confirmEmailChange`. A new request cancels the link of an earlier one. Asking for an address that already has an account is answered the same way, and its owner is told instead.
 - **Delete account** takes the password and removes the user and their sessions for good.
-- **Sessions** are listed with when they started, were last used and expire, the address and User-Agent they were last used from, the device they run on, the provider of their push token, and which one is asking. Revoking one, or all, stops their refresh tokens at once; access tokens already issued stay valid at your API until they expire, unless it [hears of the end](#hearing-of-changes).
+- **Sessions** are listed with when they started, were last used and expire, the address and User-Agent they were last used from, the device they run on, the providers of their push tokens, and which one is asking. Revoking one, or all, stops their refresh tokens at once; access tokens already issued stay valid at your API until they expire, unless it [hears of the end](#hearing-of-changes).
 
 A wrong password on any of these counts against the same per-account limit as a failed sign-in.
 

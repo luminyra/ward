@@ -84,11 +84,12 @@ service AccountService {
     option (trans.v1.access) = {scopes: ["ward.user"]};
   }
 
-  // SetPushToken sets where push notifications reach the device of the
-  // calling session, or clears it when the token is empty. A token that
-  // another session of the app holds moves to this one. Ending the session
-  // clears its token, and the app's backend reads the tokens with
-  // UserService.ListPushTargets.
+  // SetPushToken sets where push notifications of one provider reach the
+  // device of the calling session, which holds at most one token of each. An
+  // empty token clears that of the provider, or every one when the provider
+  // is empty too. A token that another session of the app holds moves to this
+  // one. Ending the session drops its tokens, and the app's backend reads
+  // them with UserService.ListPushTargets.
   rpc SetPushToken(SetPushTokenRequest) returns (SetPushTokenResponse) {
     option (google.api.http) = {
       post: "/v1/me:setPushToken"
@@ -149,8 +150,8 @@ message Session {
   // The device it was started on, as its client told; empty fields when it
   // told nothing.
   ward.session.v1.Device device = 8;
-  // The provider of its push token, such as apns, or empty when it has none.
-  string push_provider = 9;
+  // The providers it has a push token of, such as apns and apns_voip.
+  repeated string push_providers = 9;
 }
 
 message ListEventsRequest {
@@ -182,7 +183,7 @@ message SetPushTokenRequest {
   // apns, apns_voip, fcm or wns.
   string provider = 1;
   // The device token, registration token or WNS channel URI, at most 2048
-  // characters. Empty clears the session's token.
+  // ASCII characters. Empty clears the session's token of the provider.
   string token = 2;
   // sandbox or production for APNs tokens, and empty for the others.
   string environment = 3;

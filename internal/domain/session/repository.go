@@ -39,7 +39,26 @@ type Repository interface {
 	// Open at now but keep, which may be zero to keep none, and returns
 	// them.
 	EndAllOfUser(ctx context.Context, userID, keep uuid.UUID, now time.Time, reason EndReason) ([]*Session, error)
-	// DropPushToken clears the provider's token from every session of the
-	// app that holds it but except, which may be zero.
-	DropPushToken(ctx context.Context, appID uuid.UUID, p PushTarget, except uuid.UUID) error
+	// EndAllOfDeleted ends every session not yet ended of a user who is
+	// about to be deleted, and returns them: those Open at now as
+	// UserDeleted, and those whose refresh token expired before it as
+	// Expired, at that time.
+	EndAllOfDeleted(ctx context.Context, userID uuid.UUID, now time.Time) ([]*Session, error)
+}
+
+// PushRepository stores where push notifications reach the devices of
+// sessions: at most one token of a provider for a session, and one session
+// for a token in an app.
+type PushRepository interface {
+	// Put registers the token for the session, replacing the one it had of
+	// the provider, and taking it from whichever session of the app held it.
+	Put(ctx context.Context, appID uuid.UUID, r PushRegistration) error
+	// Remove forgets the session's token of the provider, or all of its
+	// tokens when the provider is empty.
+	Remove(ctx context.Context, sessionID uuid.UUID, provider PushProvider) error
+	// Drop forgets the token, whichever session of the app holds it.
+	Drop(ctx context.Context, appID uuid.UUID, provider PushProvider, token string) error
+	// OfUser returns the registrations of the user's sessions that are Open
+	// at now, the oldest session first and each one's by provider.
+	OfUser(ctx context.Context, userID uuid.UUID, now time.Time) ([]PushRegistration, error)
 }

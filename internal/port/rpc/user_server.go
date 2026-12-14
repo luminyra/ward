@@ -6,6 +6,7 @@ import (
 
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
 	"github.com/luminyra/ward/internal/application/accounts"
+	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -29,7 +30,7 @@ type UserReader interface {
 // PushTargets are the use cases of the push tokens of an app's users; see
 // sessions.Service.
 type PushTargets interface {
-	PushTargets(ctx context.Context, appID, userID uuid.UUID) ([]*session.Session, error)
+	PushTargets(ctx context.Context, appID, userID uuid.UUID) ([]sessions.PushTarget, error)
 	UnregisterPush(ctx context.Context, appID uuid.UUID, provider session.PushProvider, token string) error
 }
 
@@ -149,10 +150,9 @@ func (s *UserServer) ListPushTargets(ctx context.Context, req *userv1.ListPushTa
 	}
 	resp := &userv1.ListPushTargetsResponse{PushTargets: make([]*userv1.PushTarget, len(targets))}
 	for i, t := range targets {
-		push := t.Push()
 		resp.PushTargets[i] = &userv1.PushTarget{
-			SessionId: t.ID().String(), Device: deviceToProto(t.Device()), Provider: string(push.Provider),
-			Token: push.Token, Environment: string(push.Environment), UpdateTime: timestamppb.New(t.PushSetAt()),
+			SessionId: t.Session.ID().String(), Device: deviceToProto(t.Session.Device()), Provider: string(t.Provider),
+			Token: t.Token, Environment: string(t.Environment), UpdateTime: timestamppb.New(t.SetAt),
 		}
 	}
 	return resp, nil

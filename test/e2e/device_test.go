@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -86,6 +88,16 @@ func TestDevicesPolicyPushAndSessionEnds(t *testing.T) {
 	if r := c.do("POST", "/v1/me:setPushToken", phone, `{"provider":"apns","token":"00fc13ad","environment":"sandbox"}`); r.status != http.StatusOK {
 		t.Fatalf("set push: %d %v", r.status, r.body)
 	}
+	// It holds a VoIP token beside it, for calls.
+	if r := c.do("POST", "/v1/me:setPushToken", phone, `{"provider":"apns_voip","token":"beef","environment":"sandbox"}`); r.status != http.StatusOK {
+		t.Fatalf("set voip: %d %v", r.status, r.body)
+	}
+	open := c.do("GET", "/v1/me/sessions", phone, "").body["sessions"].([]any)
+	if !slices.ContainsFunc(open, func(s any) bool {
+		return reflect.DeepEqual(s.(map[string]any)["pushProviders"], []any{"apns", "apns_voip"})
+	}) {
+		t.Fatalf("sessions %v", open)
+	}
 	userID := c.do("GET", "/v1/me", phone, "").body["userId"].(string)
 	targets := func() []any {
 		t.Helper()
@@ -96,7 +108,7 @@ func TestDevicesPolicyPushAndSessionEnds(t *testing.T) {
 		list, _ := r.body["pushTargets"].([]any)
 		return list
 	}
-	if list := targets(); len(list) != 1 || list[0].(map[string]any)["token"] != "00fc13ad" ||
+	if list := targets(); len(list) != 2 || list[1].(map[string]any)["provider"] != "apns_voip" || list[0].(map[string]any)["token"] != "00fc13ad" ||
 		list[0].(map[string]any)["environment"] != "sandbox" || list[0].(map[string]any)["sessionId"] != phoneSession {
 		t.Fatalf("targets %v", list)
 	}

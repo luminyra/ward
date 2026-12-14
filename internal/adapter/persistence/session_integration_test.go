@@ -155,20 +155,18 @@ func TestSessionRepositoryRecordsReplacedTokens(t *testing.T) {
 	}
 }
 
-// Sessions keep their device and push target, and lose the target when they
-// end; a token belongs to one session at a time.
-func TestSessionRepositoryDevicesAndPush(t *testing.T) {
+// Sessions keep their device and why they ended.
+func TestSessionRepositoryDevicesAndEnding(t *testing.T) {
 	db := dbtest.DB(t)
 	ctx := t.Context()
-	shop, blog := newApp(t, db), newApp(t, db)
+	shop := newApp(t, db)
 	ada := newUser(t, db, shop.ID(), "ada@example.test")
-	cat := newUser(t, db, blog.ID(), "cat@example.test")
 	repo := persistence.NewSessionRepository(db)
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	policy := session.Policy{Idle: time.Hour, Lifetime: 2 * time.Hour}
-	start := func(appID, userID uuid.UUID, d session.Device, at time.Time) *session.Session {
+	start := func(userID uuid.UUID, d session.Device, at time.Time) *session.Session {
 		t.Helper()
-		s, _ := session.Start(uuid.NewV7(), appID, userID, at, policy)
+		s, _ := session.Start(uuid.NewV7(), shop.ID(), userID, at, policy)
 		s.SetDevice(d)
 		if err := repo.Add(ctx, s); err != nil {
 			t.Fatal(err)
@@ -176,66 +174,33 @@ func TestSessionRepositoryDevicesAndPush(t *testing.T) {
 		return s
 	}
 	device := session.Device{ID: "d-1", Platform: session.Android, Name: "Pixel", Model: "Pixel 9", AppVersion: "3.1"}
-	phone := start(shop.ID(), ada.ID(), device, now)
-	laptop := start(shop.ID(), ada.ID(), session.Device{}, now)
-	other := start(blog.ID(), cat.ID(), session.Device{}, now)
-	fcm := session.PushTarget{Provider: session.FCM, Token: "registration"}
-	setPush := func(id uuid.UUID, p session.PushTarget) {
-		t.Helper()
-		if err := repo.Update(ctx, id, func(_ context.Context, s *session.Session) error {
-			s.SetPush(p, now)
-			return nil
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	setPush(phone.ID(), fcm)
-	setPush(other.ID(), fcm)
+	phone := start(ada.ID(), device, now)
+	laptop := start(ada.ID(), session.Device{}, now)
 	got, err := repo.Get(ctx, phone.ID())
-	if err != nil || got.Device() != device || got.Push() != fcm || !got.PushSetAt().Equal(now) {
+	if err != nil || got.Device() != device {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 	if err := repo.Update(ctx, uuid.NewV7(), func(context.Context, *session.Session) error { return nil }); !errors.Is(err, session.ErrNotFound) {
 		t.Fatalf("an unknown session: %v", err)
 	}
-	boom := errors.New("boom")
-	if err := repo.Update(ctx, phone.ID(), func(_ context.Context, s *session.Session) error {
-		s.SetPush(session.PushTarget{}, now)
-		return boom
-	}); !errors.Is(err, boom) {
-		t.Fatalf("got %v", err)
-	}
-	// The token moves to the laptop; the other app's session keeps its own.
-	if err := repo.DropPushToken(ctx, shop.ID(), fcm, laptop.ID()); err != nil {
+	// An ended session comes back with its reason.
+	if _, err := repo.End(ctx, ada.ID(), laptop.ID(), now, session.Revoked); err != nil {
 		t.Fatal(err)
 	}
-	setPush(laptop.ID(), fcm)
-	for id, want := range map[uuid.UUID]session.PushTarget{phone.ID(): {}, laptop.ID(): fcm, other.ID(): fcm} {
-		if got, err := repo.Get(ctx, id); err != nil || got.Push() != want {
-			t.Errorf("%v holds %+v, want %+v: %v", id, got.Push(), want, err)
-		}
-	}
-	// Ending clears the target, and an ended session comes back with its
-	// reason.
-	ended, err := repo.End(ctx, ada.ID(), laptop.ID(), now, session.Revoked)
-	if err != nil || !ended.Push().IsZero() {
-		t.Fatalf("end: %+v, %v", ended, err)
-	}
-	if got, err := repo.Get(ctx, laptop.ID()); err != nil || got.EndReason() != session.Revoked || !got.Push().IsZero() || !got.EndedAt().Equal(now) {
+	if got, err := repo.Get(ctx, laptop.ID()); err != nil || got.EndReason() != session.Revoked || !got.EndedAt().Equal(now) {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 
 	// Housekeeping ends sessions whose refresh token expired, at its
 	// expiry, a batch at a time.
 	later := now.Add(policy.Idle)
-	old := start(shop.ID(), ada.ID(), session.Device{}, now.Add(-time.Minute))
-	setPush(old.ID(), session.PushTarget{Provider: session.WNS, Token: "https://x.notify.windows.com/?t"})
-	first, err := repo.EndExpired(ctx, later, 2)
-	if err != nil || len(first) != 2 || first[0].ID() != old.ID() || !first[0].EndedAt().Equal(old.TokenExpiresAt()) ||
-		first[0].EndReason() != session.Expired || !first[0].Push().IsZero() {
+	old := start(ada.ID(), session.Device{}, now.Add(-time.Minute))
+	first, err := repo.EndExpired(ctx, later, 1)
+	if err != nil || len(first) != 1 || first[0].ID() != old.ID() || !first[0].EndedAt().Equal(old.TokenExpiresAt()) ||
+		first[0].EndReason() != session.Expired {
 		t.Fatalf("first batch: %v, %v", first, err)
 	}
-	rest, err := repo.EndExpired(ctx, later, 2)
+	rest, err := repo.EndExpired(ctx, later, 1)
 	if err != nil || len(rest) != 1 {
 		t.Fatalf("second batch: %v, %v", rest, err)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 	"uuid"
 
@@ -124,6 +125,12 @@ func (r *Sessions) EndExpired(ctx context.Context, now time.Time, limit int) ([]
 	})
 }
 
+func (r *Sessions) EndAllOfDeleted(ctx context.Context, userID uuid.UUID, now time.Time) ([]*session.Session, error) {
+	return r.endMany(ctx, func(ctx context.Context) ([]*session.Session, error) {
+		return r.SessionStore.EndAllOfDeleted(ctx, userID, now)
+	})
+}
+
 func (r *Sessions) endMany(ctx context.Context, end func(context.Context) ([]*session.Session, error)) ([]*session.Session, error) {
 	var ended []*session.Session
 	err := r.tx.Tx(ctx, func(ctx context.Context) error {
@@ -131,7 +138,11 @@ func (r *Sessions) endMany(ctx context.Context, end func(context.Context) ([]*se
 		if ended, err = end(ctx); err != nil {
 			return err
 		}
-		for _, s := range ended {
+		// Staging locks each user's queue until the transaction ends. Taking
+		// them in one order keeps two instances from deadlocking.
+		ordered := slices.Clone(ended)
+		slices.SortStableFunc(ordered, func(a, b *session.Session) int { return a.UserID().Compare(b.UserID()) })
+		for _, s := range ordered {
 			if err := r.stage(ctx, s); err != nil {
 				return err
 			}

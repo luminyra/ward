@@ -155,8 +155,13 @@ func (o *Operator) Delete(ctx context.Context, appID, userID uuid.UUID) error {
 		return err
 	}
 	return o.Tx.Tx(ctx, func(ctx context.Context) error {
+		// The lock keeps a sign-in from adding a session that would go
+		// with the user untold.
+		if _, err := o.Users.Lock(ctx, userID); err != nil {
+			return err
+		}
 		// The sessions go with the user; ending them first tells of it.
-		if _, err := o.Sessions.EndAllOfUser(ctx, userID, uuid.UUID{}, o.Clock.Now(), session.UserDeleted); err != nil {
+		if _, err := o.Sessions.EndAllOfDeleted(ctx, userID, o.Clock.Now()); err != nil {
 			return err
 		}
 		return o.Users.Delete(ctx, userID)

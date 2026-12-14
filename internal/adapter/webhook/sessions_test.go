@@ -81,6 +81,10 @@ func (s *sessionStore) EndAllOfUser(_ context.Context, userID, keep uuid.UUID, n
 	return s.ending(now, reason, func(found *session.Session) bool { return found.UserID() == userID && found.ID() != keep })
 }
 
+func (s *sessionStore) EndAllOfDeleted(ctx context.Context, userID uuid.UUID, now time.Time) ([]*session.Session, error) {
+	return s.EndAllOfUser(ctx, userID, uuid.UUID{}, now, session.UserDeleted)
+}
+
 func (s *sessionStore) EndExpired(_ context.Context, now time.Time, _ int) ([]*session.Session, error) {
 	return s.ending(now, session.Expired, func(found *session.Session) bool { return !found.Open(now) })
 }

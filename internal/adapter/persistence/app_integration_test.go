@@ -162,6 +162,7 @@ func TestReadsFailWithTheDatabase(t *testing.T) {
 	email, _ := user.ParseEmail("ada@example.test")
 	tokens := persistence.NewLinkTokenRepository(db)
 	sessions := persistence.NewSessionRepository(db)
+	pushes := persistence.NewPushRepository(db)
 	for name, err := range map[string]error{
 		"user get":        second(users.Get(ctx, uuid.NewV7())),
 		"user find":       second(users.FindByEmail(ctx, uuid.NewV7(), email)),
@@ -174,7 +175,10 @@ func TestReadsFailWithTheDatabase(t *testing.T) {
 		"session end one": second(sessions.End(ctx, uuid.NewV7(), uuid.NewV7(), time.Now(), session.Revoked)),
 		"session lock":    sessions.Update(ctx, uuid.NewV7(), func(context.Context, *session.Session) error { return nil }),
 		"session expiry":  second(sessions.EndExpired(ctx, time.Now(), 1)),
-		"push drop":       sessions.DropPushToken(ctx, uuid.NewV7(), session.PushTarget{Provider: session.FCM, Token: "t"}, uuid.UUID{}),
+		"push put":        pushes.Put(ctx, uuid.NewV7(), session.PushRegistration{}),
+		"push drop":       pushes.Drop(ctx, uuid.NewV7(), session.FCM, "t"),
+		"push list":       second(pushes.OfUser(ctx, uuid.NewV7(), time.Now())),
+		"session delete":  second(sessions.EndAllOfDeleted(ctx, uuid.NewV7(), time.Now())),
 		"session get":     second(sessions.Get(ctx, uuid.NewV7())),
 		"sessions open":   second(sessions.OpenOfUser(ctx, uuid.NewV7(), time.Now())),
 		"user list":       second(users.List(ctx, uuid.NewV7(), user.Page{Limit: 1})),

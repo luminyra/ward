@@ -171,16 +171,66 @@ func (r *repo) EndAllOfUser(_ context.Context, userID, keep uuid.UUID, now time.
 	return ended, nil
 }
 
-func (r *repo) DropPushToken(_ context.Context, appID uuid.UUID, p session.PushTarget, except uuid.UUID) error {
-	if r.broken {
+// pushes keeps push tokens for the sessions of repo.
+type pushes struct {
+	sessions *repo
+	kept     []registered
+}
+
+type registered struct {
+	appID uuid.UUID
+	session.PushRegistration
+}
+
+func (p *pushes) Put(ctx context.Context, appID uuid.UUID, r session.PushRegistration) error {
+	if err := p.Remove(ctx, r.SessionID, r.Provider); err != nil {
+		return err
+	}
+	if err := p.Drop(ctx, appID, r.Provider, r.Token); err != nil {
+		return err
+	}
+	p.kept = append(p.kept, registered{appID, r})
+	return nil
+}
+
+func (p *pushes) Remove(_ context.Context, sessionID uuid.UUID, provider session.PushProvider) error {
+	return p.forget(func(k registered) bool {
+		return k.SessionID == sessionID && (provider == "" || k.Provider == provider)
+	})
+}
+
+func (p *pushes) Drop(_ context.Context, appID uuid.UUID, provider session.PushProvider, token string) error {
+	return p.forget(func(k registered) bool { return k.appID == appID && k.Provider == provider && k.Token == token })
+}
+
+func (p *pushes) forget(match func(registered) bool) error {
+	if p.sessions.broken {
 		return errors.New("database down")
 	}
-	for _, s := range r.all() {
-		if s.AppID() == appID && s.ID() != except && s.Push().Provider == p.Provider && s.Push().Token == p.Token {
-			s.SetPush(session.PushTarget{}, now)
+	p.kept = slices.DeleteFunc(p.kept, match)
+	return nil
+}
+
+func (p *pushes) OfUser(ctx context.Context, userID uuid.UUID, now time.Time) ([]session.PushRegistration, error) {
+	open, err := p.sessions.OpenOfUser(ctx, userID, now)
+	if err != nil {
+		return nil, err
+	}
+	var found []session.PushRegistration
+	for _, s := range open {
+		for _, provider := range session.PushProviders {
+			for _, k := range p.kept {
+				if k.SessionID == s.ID() && k.Provider == provider {
+					found = append(found, k.PushRegistration)
+				}
+			}
 		}
 	}
-	return nil
+	return found, nil
+}
+
+func (r *repo) EndAllOfDeleted(ctx context.Context, userID uuid.UUID, now time.Time) ([]*session.Session, error) {
+	return r.EndAllOfUser(ctx, userID, uuid.UUID{}, now, session.UserDeleted)
 }
 
 // apps knows the app of appID, with the login policy.
@@ -287,7 +337,7 @@ func setup(at time.Time) *fixture {
 // serviceWith returns a service over the fixture with the policy and clock.
 func (f *fixture) serviceWith(p session.Policy, c clock.Clock) *sessions.Service {
 	return &sessions.Service{
-		Users: f.users, Apps: apps{&f.policy}, Sessions: f.sessions, Hasher: f.hasher, Issuer: issuer{},
+		Users: f.users, Apps: apps{&f.policy}, Sessions: f.sessions, Pushes: &pushes{sessions: f.sessions}, Hasher: f.hasher, Issuer: issuer{},
 		Events: f.history, Throttle: open{}, Tx: f.users, Policy: p, Clock: c,
 	}
 }

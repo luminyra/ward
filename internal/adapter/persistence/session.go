@@ -26,17 +26,13 @@ type sessionPO struct {
 	IP             string     `db:"ip"`
 	UserAgent      string     `db:"user_agent"`
 	// LastUsedAt is null for sessions started before it was kept.
-	LastUsedAt      *time.Time `db:"last_used_at"`
-	DeviceID        string     `db:"device_id"`
-	Platform        string     `db:"platform"`
-	DeviceName      string     `db:"device_name"`
-	DeviceModel     string     `db:"device_model"`
-	AppVersion      string     `db:"app_version"`
-	PushProvider    string     `db:"push_provider"`
-	PushToken       string     `db:"push_token"`
-	PushEnvironment string     `db:"push_environment"`
-	PushSetAt       *time.Time `db:"push_set_at"`
-	EndReason       string     `db:"end_reason"`
+	LastUsedAt  *time.Time `db:"last_used_at"`
+	DeviceID    string     `db:"device_id"`
+	Platform    string     `db:"platform"`
+	DeviceName  string     `db:"device_name"`
+	DeviceModel string     `db:"device_model"`
+	AppVersion  string     `db:"app_version"`
+	EndReason   string     `db:"end_reason"`
 }
 
 type sessionTokenPO struct {
@@ -53,19 +49,13 @@ type presentedSessionPO struct {
 }
 
 func newSessionPO(s *session.Session) sessionPO {
-	digest, used, device, push := s.Token(), s.LastUsedAt(), s.Device(), s.Push()
-	var pushSetAt *time.Time
-	if !push.IsZero() {
-		at := s.PushSetAt()
-		pushSetAt = &at
-	}
+	digest, used, device := s.Token(), s.LastUsedAt(), s.Device()
 	return sessionPO{
 		IP: s.Client().IP, UserAgent: s.Client().UserAgent, LastUsedAt: &used,
 		ID: s.ID(), AppID: s.AppID(), UserID: s.UserID(), TokenDigest: digest[:], TokenExpiresAt: s.TokenExpiresAt(),
 		CreatedAt: s.CreatedAt(), ExpiresAt: s.ExpiresAt(), EndedAt: s.EndedAt(), EndReason: string(s.EndReason()),
 		DeviceID: device.ID, Platform: string(device.Platform), DeviceName: device.Name, DeviceModel: device.Model,
-		AppVersion: device.AppVersion, PushProvider: string(push.Provider), PushToken: push.Token,
-		PushEnvironment: string(push.Environment), PushSetAt: pushSetAt,
+		AppVersion: device.AppVersion,
 	}
 }
 
@@ -80,12 +70,6 @@ func (po sessionPO) toDomain() *session.Session {
 		ID: po.DeviceID, Platform: session.Platform(po.Platform), Name: po.DeviceName, Model: po.DeviceModel,
 		AppVersion: po.AppVersion,
 	})
-	if po.PushToken != "" && po.PushSetAt != nil {
-		s.SetPush(session.PushTarget{
-			Provider: session.PushProvider(po.PushProvider), Token: po.PushToken,
-			Environment: session.PushEnvironment(po.PushEnvironment),
-		}, *po.PushSetAt)
-	}
 	if po.EndedAt != nil {
 		s.End(*po.EndedAt, session.EndReason(po.EndReason))
 	}
@@ -99,9 +83,6 @@ func toDomain(pos []sessionPO) []*session.Session {
 	}
 	return sessions
 }
-
-// clearPush sets no push target.
-const clearPush = `push_provider = '', push_token = '', push_environment = '', push_set_at = NULL`
 
 // SessionRepository implements session.Repository.
 type SessionRepository struct {
@@ -173,8 +154,7 @@ func (r *SessionRepository) UpdateByToken(ctx context.Context, digest token.Dige
 // save writes what can change of a session.
 func (r *SessionRepository) save(ctx context.Context, po *sessionPO) error {
 	return r.sessions.Update(ctx, po, &po.TokenDigest, &po.TokenExpiresAt, &po.EndedAt, &po.EndReason,
-		&po.IP, &po.UserAgent, &po.LastUsedAt,
-		&po.PushProvider, &po.PushToken, &po.PushEnvironment, &po.PushSetAt)
+		&po.IP, &po.UserAgent, &po.LastUsedAt)
 }
 
 // Update locks the session row and saves what fn changed, which may not
@@ -236,6 +216,10 @@ func (r *SessionRepository) EndAllOfUser(ctx context.Context, userID, keep uuid.
 		cask.Args{"user_id": userID, "keep": keep, "now": now, "reason": string(reason)})
 }
 
+func byCreation(a, b sessionPO) int {
+	return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), a.ID.Compare(b.ID))
+}
+
 // end ends the sessions that where selects and that are open at @now, and
 // returns them, in order of creation.
 func (r *SessionRepository) end(ctx context.Context, where string, args cask.Args) ([]*session.Session, error) {
@@ -243,7 +227,7 @@ func (r *SessionRepository) end(ctx context.Context, where string, args cask.Arg
 	err := r.db.Tx(ctx, func(ctx context.Context) error {
 		var err error
 		pos, err = r.db.List[sessionPO](ctx, `
-			UPDATE sessions SET ended_at = @now, end_reason = @reason, `+clearPush+`
+			UPDATE sessions SET ended_at = @now, end_reason = @reason
 			WHERE `+where+` AND ended_at IS NULL AND token_expires_at > @now AND expires_at > @now
 			RETURNING *`, args)
 		return err
@@ -251,9 +235,7 @@ func (r *SessionRepository) end(ctx context.Context, where string, args cask.Arg
 	if err != nil {
 		return nil, err
 	}
-	slices.SortFunc(pos, func(a, b sessionPO) int {
-		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), a.ID.Compare(b.ID))
-	})
+	slices.SortFunc(pos, byCreation)
 	return toDomain(pos), nil
 }
 
@@ -266,7 +248,7 @@ func (r *SessionRepository) EndExpired(ctx context.Context, now time.Time, limit
 	err := r.db.Tx(ctx, func(ctx context.Context) error {
 		var err error
 		pos, err = r.db.List[sessionPO](ctx, `
-			UPDATE sessions SET ended_at = token_expires_at, end_reason = @reason, `+clearPush+`
+			UPDATE sessions SET ended_at = token_expires_at, end_reason = @reason
 			WHERE id IN (
 				SELECT id FROM sessions WHERE ended_at IS NULL AND token_expires_at <= @now
 				ORDER BY token_expires_at LIMIT @limit FOR UPDATE SKIP LOCKED)
@@ -282,20 +264,31 @@ func (r *SessionRepository) EndExpired(ctx context.Context, now time.Time, limit
 	return toDomain(pos), nil
 }
 
-func (r *SessionRepository) DropPushToken(ctx context.Context, appID uuid.UUID, p session.PushTarget, except uuid.UUID) error {
-	_, err := r.db.Exec(ctx, `
-		UPDATE sessions SET `+clearPush+`
-		WHERE app_id = @app_id AND push_token = @token AND push_provider = @provider AND id <> @except`,
-		cask.Args{"app_id": appID, "token": p.Token, "provider": string(p.Provider), "except": except})
-	return err
+func (r *SessionRepository) EndAllOfDeleted(ctx context.Context, userID uuid.UUID, now time.Time) ([]*session.Session, error) {
+	var pos []sessionPO
+	err := r.db.Tx(ctx, func(ctx context.Context) error {
+		var err error
+		pos, err = r.db.List[sessionPO](ctx, `
+			UPDATE sessions SET ended_at = LEAST(token_expires_at, @now),
+				end_reason = CASE WHEN token_expires_at <= @now THEN @expired ELSE @deleted END
+			WHERE user_id = @user_id AND ended_at IS NULL
+			RETURNING *`, cask.Args{"user_id": userID, "now": now,
+			"expired": string(session.Expired), "deleted": string(session.UserDeleted)})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(pos, byCreation)
+	return toDomain(pos), nil
 }
 
-// DeleteExpired removes sessions past their lifetime, and ended sessions a
-// day after they ended, with their tokens. Until then a replaced token
-// still fails as reused rather than as unknown, which reads the same to a
-// client.
+// DeleteExpired removes ended sessions that are past their lifetime, or
+// ended a day ago, with their tokens. Until then a replaced token still fails
+// as reused rather than as unknown, which reads the same to a client. It
+// leaves those nobody has ended for EndExpired, which tells of them.
 func (r *SessionRepository) DeleteExpired(ctx context.Context, now time.Time) (int64, error) {
-	res, err := r.db.Exec(ctx, `DELETE FROM sessions WHERE expires_at < @now OR ended_at < @ended`,
+	res, err := r.db.Exec(ctx, `DELETE FROM sessions WHERE ended_at < @ended OR (ended_at IS NOT NULL AND expires_at < @now)`,
 		cask.Args{"now": now, "ended": now.Add(-24 * time.Hour)})
 	if err != nil {
 		return 0, err

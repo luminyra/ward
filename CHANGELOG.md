@@ -11,9 +11,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Webhooks: `AppService.SetWebhook` sets where ward posts `user.created`, `user.updated` and `user.deleted`, signed as Standard Webhooks describes and retried for about three days. Apps have a `webhook_url`.
 - `UserAdminService.CreateUser` creates a user, without mail, optionally with an Argon2id or bcrypt password hash from another system, which ward replaces at the first sign-in. It refuses a taken address with `EMAIL_TAKEN`.
 - The `created` security event, for accounts the operator creates.
-- Devices: `SessionService.Login` takes an optional `device` with a client-generated `device_id`, `platform` (`ios`, `android`, `macos`, `windows`, `web` or `other`), `name`, `model` and `app_version`. Sessions keep it, `AccountService.ListSessions` shows it with the session's `push_provider`, and access tokens carry `device_id` and `platform` claims next to `sid`. A sign-in with the `device_id` of an open session ends that session. Clients that send no device sign in as before.
+- Devices: `SessionService.Login` takes an optional `device` with a client-generated `device_id`, `platform` (`ios`, `android`, `macos`, `windows`, `web` or `other`), `name`, `model` and `app_version`. Sessions keep it, `AccountService.ListSessions` shows it with the session's `push_providers`, and access tokens carry `device_id` and `platform` claims next to `sid`. A sign-in with the `device_id` of an open session ends that session. Clients that send no device sign in as before.
 - Login policies: `AppService.SetLoginPolicy` sets, per app, what a sign-in does on a platform where the user has open sessions, `allow`, `replace` or `reject`, and an optional `max_sessions`, beyond which the least recently used sessions end. A rejected sign-in fails with 409 `ALREADY_SIGNED_IN` and is recorded as the security event `sign_in_rejected`. Apps have a `login_policy`.
-- Push tokens: `AccountService.SetPushToken` (`POST /v1/me:setPushToken`) sets or clears the APNs, APNs VoIP, FCM or WNS token of the calling session; `UserService.ListPushTargets` (`GET /v1/users/{user_id}/pushTargets`) gives an app's backend the tokens of a user's open sessions, and `UserService.UnregisterPushToken` (`POST /v1/users:unregisterPushToken`) clears one its provider no longer accepts. Ending a session drops its token.
+- Push tokens: `AccountService.SetPushToken` (`POST /v1/me:setPushToken`) sets or clears the APNs, APNs VoIP, FCM or WNS tokens of the calling session, one of each; `UserService.ListPushTargets` (`GET /v1/users/{user_id}/pushTargets`) gives an app's backend the tokens of a user's open sessions, and `UserService.UnregisterPushToken` (`POST /v1/users:unregisterPushToken`) clears one its provider no longer accepts. Ending a session drops its tokens.
 - The `session.ended` webhook, staged in the transaction that ends a session, with the session, user and device and why it ended: `logout`, `revoked`, `replaced`, `session_limit`, `password_changed`, `password_reset`, `user_disabled`, `user_deleted`, `token_reused` or `expired`. Housekeeping now ends expired sessions hourly to tell of them.
 
 ### Changed
@@ -23,8 +23,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Upgrading
 
-- Migrations 0012 and 0013 run at startup. 0012 adds the webhook columns and a queue of webhooks; ward needs to reach the webhook URLs that apps set. 0013 adds the device, push token and end reason of sessions and the login policy of apps, and marks sessions that had already expired as ended, without telling of them.
-- A webhook receiver now also gets `session.ended`. Answer 2xx to webhook types you do not handle, or ward retries them for about three days.
+- Migrations 0012 and 0013 run at startup. 0012 adds the webhook columns and a queue of webhooks; ward needs to reach the webhook URLs that apps set. 0013 adds the device, push tokens and end reason of sessions and the login policy of apps, and marks sessions that had already expired as ended, without telling of them.
+- While instances of 0.2.0 still run beside new ones, the sessions they end or clean up send no `session.ended`.
+- A webhook receiver is sent `session.ended` as well as the `user.*` types: answer 2xx to types you do not handle, or ward retries them for about three days.
 
 ## [0.2.0] - 2026-12-14
 

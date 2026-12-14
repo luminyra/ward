@@ -15,6 +15,7 @@ import (
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/application/apps"
+	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
@@ -30,7 +31,9 @@ var ada = user.Restore(uuid.NewV7(), shop.ID(), user.RestoreEmail("ada@example.t
 type ownAccount struct {
 	*spy
 	sessions []*session.Session
-	next     uuid.UUID
+	// registrations are the push tokens of sessions.
+	registrations []session.PushRegistration
+	next          uuid.UUID
 }
 
 func (o ownAccount) Profile(_ context.Context, who session.Identity) (*user.User, error) {
@@ -69,13 +72,17 @@ func (o ownAccount) SetPush(_ context.Context, who session.Identity, p session.P
 	return o.record("SetPush", who, p)
 }
 
+func (o ownAccount) PushRegistrations(context.Context, session.Identity) ([]session.PushRegistration, error) {
+	return o.registrations, nil
+}
+
 // pushes implements PushTargets over a spy.
 type pushes struct {
 	*spy
-	targets []*session.Session
+	targets []sessions.PushTarget
 }
 
-func (p pushes) PushTargets(_ context.Context, appID, userID uuid.UUID) ([]*session.Session, error) {
+func (p pushes) PushTargets(_ context.Context, appID, userID uuid.UUID) ([]sessions.PushTarget, error) {
 	return p.targets, p.record("PushTargets", appID, userID)
 }
 
@@ -139,8 +146,10 @@ func TestAccountServer(t *testing.T) {
 	current := session.Restore(signedInAs.SessionID, signedInAs.AppID, signedInAs.UserID, time.Now(), time.Now().Add(time.Hour), nil, [32]byte{}, time.Now())
 	other := session.Restore(uuid.NewV7(), signedInAs.AppID, signedInAs.UserID, time.Now(), time.Now().Add(time.Hour), nil, [32]byte{1}, time.Now())
 	other.SetDevice(session.Device{ID: "d-1", Platform: session.Android, Name: "Pixel", Model: "Pixel 9", AppVersion: "1.2"})
-	other.SetPush(session.PushTarget{Provider: session.FCM, Token: "t"}, time.Now())
-	own := ownAccount{spy: used, sessions: []*session.Session{current, other}}
+	own := ownAccount{spy: used, sessions: []*session.Session{current, other}, registrations: []session.PushRegistration{
+		{SessionID: other.ID(), Provider: session.APNs, Token: "a"},
+		{SessionID: other.ID(), Provider: session.APNsVoIP, Token: "v"},
+	}}
 	s := NewAccountServer(own, own)
 	md := bearer(userToken)
 
@@ -172,9 +181,9 @@ func TestAccountServer(t *testing.T) {
 	if len(listed.GetSessions()) != 2 || !listed.GetSessions()[0].GetCurrent() || listed.GetSessions()[1].GetCurrent() {
 		t.Fatalf("sessions %v", listed)
 	}
-	if browser, phone := listed.GetSessions()[0], listed.GetSessions()[1]; browser.GetDevice().GetPlatform() != "" || browser.GetPushProvider() != "" ||
+	if browser, phone := listed.GetSessions()[0], listed.GetSessions()[1]; browser.GetDevice().GetPlatform() != "" || len(browser.GetPushProviders()) != 0 ||
 		phone.GetDevice().GetDeviceId() != "d-1" || phone.GetDevice().GetPlatform() != "android" || phone.GetDevice().GetName() != "Pixel" ||
-		phone.GetDevice().GetModel() != "Pixel 9" || phone.GetDevice().GetAppVersion() != "1.2" || phone.GetPushProvider() != "fcm" {
+		phone.GetDevice().GetModel() != "Pixel 9" || phone.GetDevice().GetAppVersion() != "1.2" || !slices.Equal(phone.GetPushProviders(), []string{"apns", "apns_voip"}) {
 		t.Fatalf("devices %v", listed)
 	}
 	_, err = serve(t, md, accountv1.AccountService_SetPushToken_FullMethodName, s.SetPushToken,
@@ -272,8 +281,9 @@ func TestPushTargets(t *testing.T) {
 	set := time.Unix(100, 0)
 	phone := session.Restore(uuid.NewV7(), backendApp.ID(), ada.ID(), time.Now(), time.Now().Add(time.Hour), nil, [32]byte{}, time.Now())
 	phone.SetDevice(session.Device{ID: "d-1", Platform: session.IOS})
-	phone.SetPush(session.PushTarget{Provider: session.APNsVoIP, Token: "abc", Environment: session.Production}, set)
-	s := NewUserServer(used, nil, pushes{spy: used, targets: []*session.Session{phone}})
+	s := NewUserServer(used, nil, pushes{spy: used, targets: []sessions.PushTarget{{Session: phone,
+		SessionID: phone.ID(), SetAt: set,
+		Provider: session.APNsVoIP, Token: "abc", Environment: session.Production}}})
 	backend := bearer("sk_backend")
 
 	listed, err := serve(t, backend, userv1.UserService_ListPushTargets_FullMethodName, s.ListPushTargets,

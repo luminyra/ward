@@ -63,11 +63,12 @@ type AccountServiceClient interface {
 	RevokeSession(ctx context.Context, in *RevokeSessionRequest, opts ...grpc.CallOption) (*RevokeSessionResponse, error)
 	// ListEvents lists what happened to the account, newest first.
 	ListEvents(ctx context.Context, in *ListEventsRequest, opts ...grpc.CallOption) (*ListEventsResponse, error)
-	// SetPushToken sets where push notifications reach the device of the
-	// calling session, or clears it when the token is empty. A token that
-	// another session of the app holds moves to this one. Ending the session
-	// clears its token, and the app's backend reads the tokens with
-	// UserService.ListPushTargets.
+	// SetPushToken sets where push notifications of one provider reach the
+	// device of the calling session, which holds at most one token of each. An
+	// empty token clears that of the provider, or every one when the provider
+	// is empty too. A token that another session of the app holds moves to this
+	// one. Ending the session drops its tokens, and the app's backend reads
+	// them with UserService.ListPushTargets.
 	SetPushToken(ctx context.Context, in *SetPushTokenRequest, opts ...grpc.CallOption) (*SetPushTokenResponse, error)
 	// RevokeAllSessions signs every device out, this one included.
 	RevokeAllSessions(ctx context.Context, in *RevokeAllSessionsRequest, opts ...grpc.CallOption) (*RevokeAllSessionsResponse, error)
@@ -212,11 +213,12 @@ type AccountServiceServer interface {
 	RevokeSession(context.Context, *RevokeSessionRequest) (*RevokeSessionResponse, error)
 	// ListEvents lists what happened to the account, newest first.
 	ListEvents(context.Context, *ListEventsRequest) (*ListEventsResponse, error)
-	// SetPushToken sets where push notifications reach the device of the
-	// calling session, or clears it when the token is empty. A token that
-	// another session of the app holds moves to this one. Ending the session
-	// clears its token, and the app's backend reads the tokens with
-	// UserService.ListPushTargets.
+	// SetPushToken sets where push notifications of one provider reach the
+	// device of the calling session, which holds at most one token of each. An
+	// empty token clears that of the provider, or every one when the provider
+	// is empty too. A token that another session of the app holds moves to this
+	// one. Ending the session drops its tokens, and the app's backend reads
+	// them with UserService.ListPushTargets.
 	SetPushToken(context.Context, *SetPushTokenRequest) (*SetPushTokenResponse, error)
 	// RevokeAllSessions signs every device out, this one included.
 	RevokeAllSessions(context.Context, *RevokeAllSessionsRequest) (*RevokeAllSessionsResponse, error)

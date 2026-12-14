@@ -56,9 +56,6 @@ type Session struct {
 	lastUsedAt time.Time
 	// device is what the client told of itself when it signed in.
 	device Device
-	// push is where notifications reach the device, as set at pushSetAt.
-	push      PushTarget
-	pushSetAt time.Time
 	// endReason says why the session ended, once it has.
 	endReason EndReason
 }
@@ -191,12 +188,11 @@ func (s *Session) Rotated() (time.Time, bool) {
 	return *s.rotatedAt, true
 }
 
-// End signs the session out for the reason, and forgets its push target.
+// End signs the session out for the reason.
 // Ending an ended session keeps the first time and reason.
 func (s *Session) End(now time.Time, reason EndReason) {
 	if s.endedAt == nil {
 		s.endedAt, s.endReason = &now, reason
-		s.push, s.pushSetAt = PushTarget{}, time.Time{}
 	}
 }
 

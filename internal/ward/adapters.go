@@ -64,6 +64,7 @@ func registerAdapters(c *ioc.Container) {
 	// The repositories that several use cases share.
 	repository(c, persistence.NewAppRepository)
 	repository(c, persistence.NewSessionRepository)
+	repository(c, persistence.NewPushRepository)
 	repository(c, persistence.NewLinkTokenRepository)
 	repository(c, persistence.NewEventRepository)
 	repository(c, persistence.NewMailTemplateRepository)

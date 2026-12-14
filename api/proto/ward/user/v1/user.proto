@@ -260,8 +260,9 @@ message ListPushTargetsResponse {
   repeated PushTarget push_targets = 1;
 }
 
-// PushTarget is where push notifications reach the device of one of a
-// user's open sessions.
+// PushTarget is where push notifications of one provider reach the device
+// of one of a user's open sessions. A session with several providers has one
+// for each.
 message PushTarget {
   string session_id = 1;
   ward.session.v1.Device device = 2;

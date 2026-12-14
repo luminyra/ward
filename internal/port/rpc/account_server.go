@@ -31,6 +31,7 @@ type OwnSessions interface {
 	Revoke(ctx context.Context, who session.Identity, id uuid.UUID) error
 	RevokeAll(ctx context.Context, who session.Identity) error
 	SetPush(ctx context.Context, who session.Identity, p session.PushTarget) error
+	PushRegistrations(ctx context.Context, who session.Identity) ([]session.PushRegistration, error)
 }
 
 // AccountServer implements AccountService for signed-in users.
@@ -116,18 +117,26 @@ func (s *AccountServer) ListSessions(ctx context.Context, _ *accountv1.ListSessi
 	if err != nil {
 		return nil, err
 	}
+	registrations, err := s.sessions.PushRegistrations(ctx, who)
+	if err != nil {
+		return nil, err
+	}
+	providers := make(map[uuid.UUID][]string, len(open))
+	for _, r := range registrations {
+		providers[r.SessionID] = append(providers[r.SessionID], string(r.Provider))
+	}
 	resp := &accountv1.ListSessionsResponse{Sessions: make([]*accountv1.Session, len(open))}
 	for i, o := range open {
 		resp.Sessions[i] = &accountv1.Session{
-			SessionId:    o.ID().String(),
-			CreateTime:   timestamppb.New(o.CreatedAt()),
-			ExpireTime:   timestamppb.New(o.TokenExpiresAt()),
-			Current:      o.ID() == who.SessionID,
-			LastUsedTime: timestamppb.New(o.LastUsedAt()),
-			IpAddress:    o.Client().IP,
-			UserAgent:    o.Client().UserAgent,
-			Device:       deviceToProto(o.Device()),
-			PushProvider: string(o.Push().Provider),
+			SessionId:     o.ID().String(),
+			CreateTime:    timestamppb.New(o.CreatedAt()),
+			ExpireTime:    timestamppb.New(o.TokenExpiresAt()),
+			Current:       o.ID() == who.SessionID,
+			LastUsedTime:  timestamppb.New(o.LastUsedAt()),
+			IpAddress:     o.Client().IP,
+			UserAgent:     o.Client().UserAgent,
+			Device:        deviceToProto(o.Device()),
+			PushProviders: providers[o.ID()],
 		}
 	}
 	return resp, nil

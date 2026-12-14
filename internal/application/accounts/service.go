@@ -61,6 +61,9 @@ type Sessions interface {
 	// EndAllOfUser ends for the reason every open session of the user but
 	// keep, which may be zero, and returns them.
 	EndAllOfUser(ctx context.Context, userID, keep uuid.UUID, now time.Time, reason session.EndReason) ([]*session.Session, error)
+	// EndAllOfDeleted ends every session not yet ended of a user who is
+	// about to be deleted, and returns them.
+	EndAllOfDeleted(ctx context.Context, userID uuid.UUID, now time.Time) ([]*session.Session, error)
 }
 
 // Mailer queues mail. Inside a Transactor's transaction the mail is sent

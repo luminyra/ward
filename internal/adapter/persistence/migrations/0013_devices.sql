@@ -6,13 +6,19 @@ ALTER TABLE sessions ADD COLUMN device_name text NOT NULL DEFAULT '';
 ALTER TABLE sessions ADD COLUMN device_model text NOT NULL DEFAULT '';
 ALTER TABLE sessions ADD COLUMN app_version text NOT NULL DEFAULT '';
 
--- Where push notifications reach the session's device; empty when unset.
--- Ending a session clears it, and a token belongs to one session at a time.
-ALTER TABLE sessions ADD COLUMN push_provider text NOT NULL DEFAULT '';
-ALTER TABLE sessions ADD COLUMN push_token text NOT NULL DEFAULT '';
-ALTER TABLE sessions ADD COLUMN push_environment text NOT NULL DEFAULT '';
-ALTER TABLE sessions ADD COLUMN push_set_at timestamptz;
-CREATE INDEX sessions_push_token ON sessions (app_id, push_token) WHERE push_token <> '';
+-- Where push notifications reach the devices of sessions: at most one token
+-- of a provider for a session, and one session for a token in an app. Those of
+-- an ended session are never read again and go when it is deleted.
+CREATE TABLE push_tokens (
+    session_id  uuid        NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+    provider    text        NOT NULL,
+    app_id      uuid        NOT NULL,
+    token       text        NOT NULL,
+    environment text        NOT NULL,
+    set_at      timestamptz NOT NULL,
+    PRIMARY KEY (session_id, provider),
+    UNIQUE (app_id, provider, token)
+);
 
 -- Why a session ended; empty while it is open, and for sessions that ended
 -- before the reason was kept.

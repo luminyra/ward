@@ -19,6 +19,7 @@ type Service struct {
 	Users    user.Repository
 	Apps     Apps
 	Sessions session.Repository
+	Pushes   session.PushRepository
 	Hasher   PasswordHasher
 	Issuer   AccessTokenIssuer
 	Verifier AccessTokenVerifier

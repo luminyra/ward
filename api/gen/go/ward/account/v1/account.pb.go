@@ -379,8 +379,8 @@ type Session struct {
 	// The device it was started on, as its client told; empty fields when it
 	// told nothing.
 	Device *v1.Device `protobuf:"bytes,8,opt,name=device,proto3" json:"device,omitempty"`
-	// The provider of its push token, such as apns, or empty when it has none.
-	PushProvider  string `protobuf:"bytes,9,opt,name=push_provider,json=pushProvider,proto3" json:"push_provider,omitempty"`
+	// The providers it has a push token of, such as apns and apns_voip.
+	PushProviders []string `protobuf:"bytes,9,rep,name=push_providers,json=pushProviders,proto3" json:"push_providers,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -471,11 +471,11 @@ func (x *Session) GetDevice() *v1.Device {
 	return nil
 }
 
-func (x *Session) GetPushProvider() string {
+func (x *Session) GetPushProviders() []string {
 	if x != nil {
-		return x.PushProvider
+		return x.PushProviders
 	}
-	return ""
+	return nil
 }
 
 type ListEventsRequest struct {
@@ -750,7 +750,7 @@ type SetPushTokenRequest struct {
 	// apns, apns_voip, fcm or wns.
 	Provider string `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
 	// The device token, registration token or WNS channel URI, at most 2048
-	// characters. Empty clears the session's token.
+	// ASCII characters. Empty clears the session's token of the provider.
 	Token string `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`
 	// sandbox or production for APNs tokens, and empty for the others.
 	Environment   string `protobuf:"bytes,3,opt,name=environment,proto3" json:"environment,omitempty"`
@@ -935,7 +935,7 @@ const file_ward_account_v1_account_proto_rawDesc = "" +
 	"\x13ChangeEmailResponse\"2\n" +
 	"\x14DeleteAccountRequest\x12\x1a\n" +
 	"\bpassword\x18\x01 \x01(\tR\bpassword\"\x17\n" +
-	"\x15DeleteAccountResponse\"\x92\x03\n" +
+	"\x15DeleteAccountResponse\"\x94\x03\n" +
 	"\aSession\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12;\n" +
@@ -949,8 +949,8 @@ const file_ward_account_v1_account_proto_rawDesc = "" +
 	"ip_address\x18\x06 \x01(\tR\tipAddress\x12\x1d\n" +
 	"\n" +
 	"user_agent\x18\a \x01(\tR\tuserAgent\x12/\n" +
-	"\x06device\x18\b \x01(\v2\x17.ward.session.v1.DeviceR\x06device\x12#\n" +
-	"\rpush_provider\x18\t \x01(\tR\fpushProvider\"O\n" +
+	"\x06device\x18\b \x01(\v2\x17.ward.session.v1.DeviceR\x06device\x12%\n" +
+	"\x0epush_providers\x18\t \x03(\tR\rpushProviders\"O\n" +
 	"\x11ListEventsRequest\x12\x1b\n" +
 	"\tpage_size\x18\x01 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +

@@ -316,6 +316,10 @@ func (s sessions) EndAllOfUser(_ context.Context, userID, keep uuid.UUID, _ time
 	return nil, nil
 }
 
+func (s sessions) EndAllOfDeleted(ctx context.Context, userID uuid.UUID, now time.Time) ([]*session.Session, error) {
+	return s.EndAllOfUser(ctx, userID, uuid.UUID{}, now, session.UserDeleted)
+}
+
 func (s sessions) Get(_ context.Context, id uuid.UUID) (*session.Session, error) {
 	if err := s.fail["sessions.get"]; err != nil {
 		return nil, err

@@ -180,33 +180,65 @@ func TestPush(t *testing.T) {
 	laptop, _, _ := f.signIn(t, session.Device{})
 	who := session.Identity{AppID: appID, UserID: ada.ID(), SessionID: phone.ID()}
 	apns := session.PushTarget{Provider: session.APNs, Token: "abc", Environment: session.Sandbox}
+	voip := session.PushTarget{Provider: session.APNsVoIP, Token: "voip", Environment: session.Sandbox}
+	set := func(who session.Identity, p session.PushTarget) {
+		t.Helper()
+		if err := f.service.SetPush(t.Context(), who, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// held lists what the backend reads, as session/provider=token.
+	held := func() []string {
+		t.Helper()
+		targets, err := f.service.PushTargets(t.Context(), appID, ada.ID())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, target := range targets {
+			name := "phone"
+			if target.Session == laptop {
+				name = "laptop"
+			}
+			got = append(got, name+"/"+string(target.Provider)+"="+target.Token)
+		}
+		return got
+	}
+	expect := func(want ...string) {
+		t.Helper()
+		if got := held(); !slices.Equal(got, want) {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	}
 
-	if err := f.service.SetPush(t.Context(), who, apns); err != nil || phone.Push() != apns || !phone.PushSetAt().Equal(now) {
-		t.Fatalf("set: %v", err)
+	// A session holds one token of each provider.
+	set(who, apns)
+	set(who, voip)
+	expect("phone/apns=abc", "phone/apns_voip=voip")
+	if own, err := f.service.PushRegistrations(t.Context(), who); err != nil || len(own) != 2 || !own[0].SetAt.Equal(now) {
+		t.Fatalf("own: %v, %v", own, err)
 	}
-	targets, err := f.service.PushTargets(t.Context(), appID, ada.ID())
-	if err != nil || len(targets) != 1 || targets[0] != phone {
-		t.Fatalf("targets: %v, %v", targets, err)
-	}
-	// The token moves with the device to another session.
-	if err := f.service.SetPush(t.Context(), session.Identity{AppID: appID, UserID: ada.ID(), SessionID: laptop.ID()}, apns); err != nil {
+	// A token moves with the device to another session.
+	set(session.Identity{AppID: appID, UserID: ada.ID(), SessionID: laptop.ID()}, apns)
+	expect("phone/apns_voip=voip", "laptop/apns=abc")
+	if err := f.service.UnregisterPush(t.Context(), appID, session.APNs, "abc"); err != nil {
 		t.Fatal(err)
 	}
-	if !phone.Push().IsZero() || laptop.Push() != apns {
-		t.Fatal("the token did not move")
-	}
-	if err := f.service.UnregisterPush(t.Context(), appID, session.APNs, "abc"); err != nil || !laptop.Push().IsZero() {
-		t.Fatalf("unregister: %v", err)
-	}
-	if err := f.service.SetPush(t.Context(), who, apns); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.service.SetPush(t.Context(), who, session.PushTarget{Provider: session.FCM}); err != nil || !phone.Push().IsZero() {
-		t.Fatalf("clear: %v", err)
-	}
+	expect("phone/apns_voip=voip")
+
+	// An empty token clears its provider's, and without one, all of them.
+	set(who, apns)
+	set(who, session.PushTarget{Provider: session.APNsVoIP})
+	expect("phone/apns=abc")
+	set(who, voip)
+	set(who, session.PushTarget{})
+	expect()
 
 	if err := f.service.SetPush(t.Context(), who, session.PushTarget{Provider: session.APNs, Token: "abc"}); !slices.Equal(fieldsOf(err), []string{"environment"}) {
 		t.Fatalf("no environment: %v", err)
+	}
+	if err := f.service.SetPush(t.Context(), who, session.PushTarget{Provider: "huawei"}); !slices.Equal(fieldsOf(err), []string{"provider"}) {
+		t.Fatalf("clearing an unknown provider: %v", err)
 	}
 	if err := f.service.UnregisterPush(t.Context(), appID, "huawei", ""); !slices.Equal(fieldsOf(err), []string{"provider", "token"}) {
 		t.Fatalf("unregister nothing: %v", err)

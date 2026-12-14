@@ -135,7 +135,7 @@ func (s *Service) Delete(ctx context.Context, who session.Identity, password str
 	}
 	return s.confirmed(ctx, who, u, func(ctx context.Context, current *user.User) error {
 		// The sessions go with the user; ending them first tells of it.
-		if _, err := s.Sessions.EndAllOfUser(ctx, current.ID(), uuid.UUID{}, s.Clock.Now(), session.UserDeleted); err != nil {
+		if _, err := s.Sessions.EndAllOfDeleted(ctx, current.ID(), s.Clock.Now()); err != nil {
 			return err
 		}
 		if err := s.Users.Delete(ctx, current.ID()); err != nil {

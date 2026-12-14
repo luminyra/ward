@@ -3,7 +3,6 @@ package sessions
 import (
 	"context"
 	"errors"
-	"slices"
 	"uuid"
 
 	"github.com/luminyra/veto"
@@ -11,31 +10,41 @@ import (
 	"github.com/luminyra/ward/internal/domain/user"
 )
 
-// SetPush sets where push notifications reach the device of the caller's
-// session, or clears it when the target's token is empty. A token that
+// PushTarget is a registered push token with the session that registered it.
+type PushTarget struct {
+	Session *session.Session
+	session.PushRegistration
+}
+
+// SetPush sets where push notifications of the target's provider reach the
+// device of the caller's session. An empty token clears the session's one of
+// the provider, or all of them when the provider is empty too. A token that
 // another session of the app holds moves to this one, as when another user
 // signs in on the device. It fails with session.ErrInvalidAccessToken when
 // the session has ended, and reports an invalid target as a validation
 // error.
 func (s *Service) SetPush(ctx context.Context, who session.Identity, p session.PushTarget) error {
-	if p.Token == "" {
-		p = session.PushTarget{}
-	} else if err := p.Validate(); err != nil {
+	var err error
+	switch {
+	case p.Token != "":
+		err = p.Validate()
+	case p.Provider != "":
+		err = veto.Field("provider", p.Provider, veto.OneOf(session.PushProviders...))
+	}
+	if err != nil {
 		return err
 	}
 	now := s.Clock.Now()
 	return s.Tx.Tx(ctx, func(ctx context.Context) error {
-		if !p.IsZero() {
-			if err := s.Sessions.DropPushToken(ctx, who.AppID, p, who.SessionID); err != nil {
-				return err
-			}
-		}
-		err := s.Sessions.Update(ctx, who.SessionID, func(_ context.Context, found *session.Session) error {
+		// The update locks the session, so that it does not end meanwhile.
+		err := s.Sessions.Update(ctx, who.SessionID, func(ctx context.Context, found *session.Session) error {
 			if found.UserID() != who.UserID || found.AppID() != who.AppID || !found.Open(now) {
 				return session.ErrInvalidAccessToken
 			}
-			found.SetPush(p, now)
-			return nil
+			if p.Token == "" {
+				return s.Pushes.Remove(ctx, who.SessionID, p.Provider)
+			}
+			return s.Pushes.Put(ctx, who.AppID, session.PushRegistration{SessionID: who.SessionID, PushTarget: p, SetAt: now})
 		})
 		if errors.Is(err, session.ErrNotFound) {
 			return session.ErrInvalidAccessToken
@@ -44,10 +53,15 @@ func (s *Service) SetPush(ctx context.Context, who session.Identity, p session.P
 	})
 }
 
-// PushTargets returns the open sessions of the app's user that have a push
-// target, oldest first. It fails with user.ErrNotFound for a user the app
+// PushRegistrations returns the push tokens of the caller's open sessions.
+func (s *Service) PushRegistrations(ctx context.Context, who session.Identity) ([]session.PushRegistration, error) {
+	return s.Pushes.OfUser(ctx, who.UserID, s.Clock.Now())
+}
+
+// PushTargets returns the push tokens of the open sessions of the app's user,
+// the oldest session first. It fails with user.ErrNotFound for a user the app
 // does not have.
-func (s *Service) PushTargets(ctx context.Context, appID, userID uuid.UUID) ([]*session.Session, error) {
+func (s *Service) PushTargets(ctx context.Context, appID, userID uuid.UUID) ([]PushTarget, error) {
 	u, err := s.Users.Get(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -55,21 +69,34 @@ func (s *Service) PushTargets(ctx context.Context, appID, userID uuid.UUID) ([]*
 	if u.AppID() != appID {
 		return nil, user.ErrNotFound
 	}
-	open, err := s.Sessions.OpenOfUser(ctx, userID, s.Clock.Now())
+	now := s.Clock.Now()
+	registrations, err := s.Pushes.OfUser(ctx, userID, now)
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(open, func(o *session.Session) bool { return o.Push().IsZero() }), nil
+	open, err := s.Sessions.OpenOfUser(ctx, userID, now)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[uuid.UUID]*session.Session, len(open))
+	for _, o := range open {
+		byID[o.ID()] = o
+	}
+	targets := make([]PushTarget, 0, len(registrations))
+	for _, r := range registrations {
+		// A session that ended between the two reads is left out.
+		if o := byID[r.SessionID]; o != nil {
+			targets = append(targets, PushTarget{Session: o, PushRegistration: r})
+		}
+	}
+	return targets, nil
 }
 
-// UnregisterPush clears a token that its provider no longer accepts from
-// the app's sessions. A token that no session holds is no error.
+// UnregisterPush forgets a token that its provider no longer accepts. A token
+// that no session holds is no error.
 func (s *Service) UnregisterPush(ctx context.Context, appID uuid.UUID, provider session.PushProvider, token string) error {
-	if err := veto.All(
-		veto.Field("provider", provider, veto.OneOf(session.PushProviders...)),
-		veto.Field("token", token, veto.Required),
-	); err != nil {
+	if err := session.ValidatePushToken(provider, token); err != nil {
 		return err
 	}
-	return s.Sessions.DropPushToken(ctx, appID, session.PushTarget{Provider: provider, Token: token}, uuid.UUID{})
+	return s.Pushes.Drop(ctx, appID, provider, token)
 }

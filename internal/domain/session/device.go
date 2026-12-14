@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"uuid"
 
 	"github.com/luminyra/veto"
 )
@@ -96,8 +97,8 @@ const (
 	Production PushEnvironment = "production"
 )
 
-// PushTarget is where push notifications reach a session's device. The zero
-// PushTarget is none.
+// PushTarget is where push notifications of one provider reach a session's
+// device.
 type PushTarget struct {
 	Provider PushProvider
 	// Token is the provider's device token, registration token or channel
@@ -107,8 +108,21 @@ type PushTarget struct {
 	Environment PushEnvironment
 }
 
+// PushRegistration is a PushTarget that a session registered.
+type PushRegistration struct {
+	SessionID uuid.UUID
+	PushTarget
+	SetAt time.Time
+}
+
 // maxPushToken bounds a token. A WNS channel URI is the longest kind.
 const maxPushToken = 2048
+
+// visibleASCII admits what the tokens of every provider are made of, which
+// also bounds their size in bytes.
+var visibleASCII = veto.NewRule("FORMAT", "must be ASCII without spaces or control characters", func(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool { return r <= ' ' || r > '~' })
+})
 
 // Validate reports an unknown provider, a missing, overlong or garbled
 // token, and an environment that is missing for APNs or set for another
@@ -120,30 +134,20 @@ func (p PushTarget) Validate() error {
 		environment = veto.Field("environment", p.Environment, veto.NewRule("NOT_ALLOWED",
 			"applies to APNs tokens only", func(e PushEnvironment) bool { return e == "" }))
 	}
-	return veto.All(
-		veto.Field("provider", p.Provider, veto.OneOf(PushProviders...)),
-		veto.Field("token", p.Token, veto.Required, veto.MaxRunes(maxPushToken), veto.Printable, noSpaces),
-		environment,
-	)
+	return veto.All(ValidatePushToken(p.Provider, p.Token), environment)
 }
 
-// IsZero reports whether p is none.
-func (p PushTarget) IsZero() bool { return p == PushTarget{} }
+// ValidatePushToken reports an unknown provider and a missing, overlong or
+// garbled token.
+func ValidatePushToken(provider PushProvider, token string) error {
+	return veto.All(
+		veto.Field("provider", provider, veto.OneOf(PushProviders...)),
+		veto.Field("token", token, veto.Required, veto.MaxRunes(maxPushToken), visibleASCII),
+	)
+}
 
 // SetDevice records the device the session runs on. Call it right after
 // Start, and in repositories when restoring.
 func (s *Session) SetDevice(d Device) { s.device = d }
 
-// SetPush records where push notifications reach the session's device, as
-// of at. The zero PushTarget clears it. An ended session keeps none.
-func (s *Session) SetPush(p PushTarget, at time.Time) {
-	if s.endedAt != nil || p.IsZero() {
-		s.push, s.pushSetAt = PushTarget{}, time.Time{}
-		return
-	}
-	s.push, s.pushSetAt = p, at
-}
-
-func (s *Session) Device() Device       { return s.device }
-func (s *Session) Push() PushTarget     { return s.push }
-func (s *Session) PushSetAt() time.Time { return s.pushSetAt }
+func (s *Session) Device() Device { return s.device }
