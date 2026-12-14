@@ -8,6 +8,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
@@ -28,6 +29,7 @@ type Service struct {
 	Hasher   PasswordHasher
 	Mailer   Mailer
 	Events   activity.Repository
+	Breaches Breaches
 	// Throttle limits the mail sent to an address, and Guesses how often a
 	// signed-in user's password may be tried, together with sign-ins.
 	Throttle Throttle
@@ -41,6 +43,13 @@ type PasswordHasher interface {
 	Hash(ctx context.Context, password string) (string, error)
 	// Verify reports whether password matches the encoding.
 	Verify(ctx context.Context, password, encoded string) (matched, rehash bool, err error)
+}
+
+// Breaches knows the passwords that data breaches have exposed.
+type Breaches interface {
+	// Breached reports whether password is one of them, and false when that
+	// cannot be told.
+	Breached(ctx context.Context, password string) bool
 }
 
 // Sessions reads the session a signed-in user acts through, and ends the
@@ -68,6 +77,16 @@ type Throttle interface {
 // mail it sends, happens or none of it does. *cask.DB implements it.
 type Transactor interface {
 	Tx(ctx context.Context, fn func(ctx context.Context) error) error
+}
+
+// unexposed refuses a new password that attackers can be expected to try.
+func (s *Service) unexposed(ctx context.Context, password user.Password) error {
+	if !s.Breaches.Breached(ctx, password.Plain()) {
+		return nil
+	}
+	return veto.Field("password", password.Plain(), func(string) error {
+		return veto.Fail("BREACHED", "has appeared in a data breach; choose another")
+	})
 }
 
 // record stores that kind happened to the user.

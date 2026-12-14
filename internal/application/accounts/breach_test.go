@@ -1,0 +1,39 @@
+package accounts_test
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/luminyra/veto"
+	"github.com/luminyra/ward/internal/application/accounts"
+	"github.com/luminyra/ward/internal/domain/user"
+)
+
+// An exposed password cannot be set by signing up, resetting or changing.
+func TestExposedPasswordsAreRefused(t *testing.T) {
+	refused := func(t *testing.T, w *world, err error) {
+		t.Helper()
+		var ve *veto.Error
+		if !errors.As(err, &ve) || len(ve.Violations) != 1 || ve.Violations[0].Field != "password" || ve.Violations[0].Reason != "BREACHED" {
+			t.Fatalf("got %v", err)
+		}
+		if w.hashes != 0 || len(w.ended) != 0 {
+			t.Fatal("something happened all the same")
+		}
+	}
+
+	w := newWorld(t)
+	refused(t, w, w.service().Register(t.Context(), accounts.Registration{AppID: w.app.ID(), Email: "new@example.test", Password: exposedPassword}))
+	if len(w.users) != 0 {
+		t.Fatal("the user was stored")
+	}
+
+	_, who := w.signedIn()
+	refused(t, w, w.service().ChangePassword(t.Context(), who, accounts.PasswordChange{Current: "old password", New: exposedPassword}))
+
+	plain := w.issue(t, user.ResetPassword)
+	refused(t, w, w.service().ResetPassword(t.Context(), accounts.PasswordReset{AppID: w.app.ID(), Token: plain, Password: exposedPassword}))
+	if len(w.tokens) != 1 {
+		t.Fatal("the reset link was used up")
+	}
+}

@@ -56,6 +56,13 @@ smtp:
   timeout: 30s       # time allowed for one delivery
   local_name: ""     # host name sent in EHLO; empty uses the machine's, a container ID in Compose
 
+passwords:
+  # A range API that new passwords are checked with, such as
+  # https://api.pwnedpasswords.com/range, refusing those known from data
+  # breaches. ward sends it the first five characters of the password's SHA-1
+  # hash, and accepts the password if it does not answer. Empty checks nothing.
+  breach_check_url: ""
+
 # What happened to accounts, such as sign-ins and password changes, for users
 # and the operator to look back on.
 events:

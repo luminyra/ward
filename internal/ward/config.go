@@ -36,6 +36,7 @@ type Config struct {
 	RateLimits RateLimitConfig  `yaml:"rate_limits"`
 	AuthCache  AuthCacheConfig  `yaml:"auth_cache"`
 	Events     EventsConfig     `yaml:"events"`
+	Passwords  PasswordConfig   `yaml:"passwords"`
 	Log        sl.Config        `yaml:"log"`
 	Telemetry  telemetry.Config `yaml:"telemetry"`
 }
@@ -71,6 +72,14 @@ type TokenConfig struct {
 // kept.
 type EventsConfig struct {
 	Retention time.Duration `yaml:"retention" default:"2160h" usage:"how long security events are kept"`
+}
+
+// PasswordConfig sets up what new passwords are checked against.
+type PasswordConfig struct {
+	// BreachCheckURL is a range API such as Have I Been Pwned's, which is
+	// sent the first five characters of a new password's SHA-1 hash. Empty
+	// checks nothing.
+	BreachCheckURL string `yaml:"breach_check_url" usage:"range API that new passwords are checked with; empty checks nothing"`
 }
 
 // RateLimitConfig limits end users, each written "rate/period burst=n".
@@ -141,6 +150,7 @@ func (cfg Config) Validate() error {
 		veto.Field("tokens.refresh_reuse_grace", cfg.Tokens.RefreshReuseGrace, veto.Between(0, time.Minute)),
 		veto.Field("rate_limits.max_keys", cfg.RateLimits.MaxKeys, veto.Min(1)),
 		veto.Field("events.retention", cfg.Events.Retention, positive),
+		veto.Field("passwords.breach_check_url", cfg.Passwords.BreachCheckURL, rangeAPI),
 		veto.Field("auth_cache.ttl", cfg.AuthCache.TTL, positive, veto.Max(5*time.Minute)),
 		veto.Field("auth_cache.secret_key_ttl", cfg.AuthCache.SecretKeyTTL, positive, veto.Max(cfg.AuthCache.TTL)),
 		veto.Field("auth_cache.capacity", cfg.AuthCache.Capacity, veto.Min(1)),
@@ -159,14 +169,26 @@ func adminToken(token string) error {
 	return veto.MinRunes(32)(token)
 }
 
+// rangeAPI accepts an empty URL, which checks no password, or an absolute
+// http(s) one that a hash prefix can be appended to.
+func rangeAPI(s string) error {
+	if s != "" && !isBaseURL(s) {
+		return veto.Fail("INVALID_URL", "must be a URL such as https://api.pwnedpasswords.com/range")
+	}
+	return nil
+}
+
+// isBaseURL reports whether s is an absolute http(s) URL without a query or
+// fragment.
+func isBaseURL(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" && u.RawQuery == "" && u.Fragment == ""
+}
+
 // issuer accepts an absolute http(s) URL without a query or fragment. An
 // empty issuer is left to the required tag.
 func issuer(s string) error {
-	if s == "" {
-		return nil
-	}
-	u, err := url.Parse(s)
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
+	if s != "" && !isBaseURL(s) {
 		return veto.Fail("INVALID_ISSUER", "must be a URL such as https://auth.example.com")
 	}
 	return nil

@@ -77,6 +77,8 @@ The **operator** holds the `admin_token` and manages apps and their users throug
 
 Each **user** belongs to one app and is identified by an email address, compared without regard to case. A user signs up, proves the address with a mailed link, and signs in to start a **session**. A session yields a short-lived access token and a refresh token. The refresh token keeps the session alive for `tokens.refresh_ttl` after each use, up to `tokens.session_ttl` in total.
 
+A password has 12 to 128 printable characters and differs from the address. Set `passwords.breach_check_url` to also refuse passwords known from data breaches, at sign-up, reset and change, with the validation reason `BREACHED`. ward then asks a range API such as [Pwned Passwords](https://haveibeenpwned.com/API/v3#PwnedPasswords), sending only the first five characters of the password's SHA-1 hash. Should the API not answer within 2 seconds, ward logs a warning and accepts the password.
+
 ward stores no secret in a form it could give back. Passwords are hashed with Argon2id. Secret keys, refresh tokens and the tokens in emailed links are stored as SHA-256 digests. Logs never contain request fields.
 
 ## Calling ward from a browser
@@ -337,6 +339,7 @@ The file holds ward's secrets too, so make it readable by ward's user alone. war
 | `rate_limits.max_keys` | `100000` | Client addresses each instance remembers. |
 | `auth_cache.ttl`, `secret_key_ttl`, `capacity` | `30s`, `5s`, `10000` | How long apps and origin checks, and secret keys, are reused to identify callers, and how many entries each cache holds, unknown ones included. Changes made through one instance apply there at once and on the others after the TTL: a revoked key keeps working elsewhere for up to `secret_key_ttl`. |
 | `events.retention` | `2160h` | How long security events are kept. |
+| `passwords.breach_check_url` | Empty | A range API that new passwords are checked with, such as `https://api.pwnedpasswords.com/range`. Empty checks nothing. |
 | `log.level`, `log.format` | `info`, `json` | `debug`, `info`, `warn` or `error`; `json` or `text`. |
 | `telemetry.otlp_endpoint` | Empty | OTLP/gRPC collector `host:port`. Empty exports nothing. |
 | `telemetry.otlp_insecure` | `false` | Send to the collector without TLS. |

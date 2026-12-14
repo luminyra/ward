@@ -109,7 +109,8 @@ type harness struct {
 	conn *grpc.ClientConn
 }
 
-func start(t *testing.T) *harness {
+// start runs ward, with any further settings added to its file.
+func start(t *testing.T, settings ...string) *harness {
 	t.Helper()
 	h := &harness{mail: smtptest.Start(t), logs: &syncBuffer{}}
 	// The configuration file ward would read, with the defaults for
@@ -138,6 +139,7 @@ smtp:
 log:
   level: debug
 `, issuer, testAdminToken, dbtest.URL(t), strings.ReplaceAll(strings.TrimSpace(signingKey(t)), "\n", "\n    "), h.mail.Addr)
+	doc += strings.Join(settings, "")
 	if err := os.WriteFile(config, []byte(doc), 0o600); err != nil {
 		t.Fatal(err)
 	}

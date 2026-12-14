@@ -12,6 +12,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `UserService.ConfirmEmailChange` completes a change of address from the mailed link, and `UserService.GetUser` lets an app's backend read one of its users.
 - `ward.user.v1.UserAdminService`: the operator lists, reads, disables, enables and deletes an app's users.
 - `AppService.RenameApp` and `AppService.DeleteApp`.
+- With `passwords.breach_check_url` set, new passwords known from data breaches are refused, checked with a range API such as Have I Been Pwned's, which sees only the first five characters of their SHA-1 hash.
 - Apps can word their own emails, in any language: `AppService.ListMailTemplates`, `SetMailTemplate` and `ResetMailTemplate`.
 - Apps have a `change_email_url`, set with `SetEmailLinks`. Users can change their address only when it is set.
 - Mail for a requested and a completed change of address, and for a deleted account.

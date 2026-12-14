@@ -33,6 +33,9 @@ func (s *Service) ResetPassword(ctx context.Context, r PasswordReset) error {
 	if err != nil {
 		return err
 	}
+	if err := s.unexposed(ctx, password); err != nil {
+		return err
+	}
 	hash, err := s.Hasher.Hash(ctx, password.Plain())
 	if err != nil {
 		return err

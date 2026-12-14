@@ -32,6 +32,9 @@ func (s *Service) Register(ctx context.Context, r Registration) error {
 	if err := s.Throttle.Allow(ctx, r.AppID, email); err != nil {
 		return err
 	}
+	if err := s.unexposed(ctx, password); err != nil {
+		return err
+	}
 	hash, err := s.Hasher.Hash(ctx, password.Plain())
 	if err != nil {
 		return err

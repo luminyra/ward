@@ -64,7 +64,7 @@ func (w *world) service() *accounts.Service { return w.serviceAt(now) }
 func (w *world) serviceAt(t time.Time) *accounts.Service {
 	return &accounts.Service{
 		Users: users{w}, Apps: apps{w}, Tokens: tokens{w}, Sessions: sessions{w}, Hasher: hasher{w},
-		Mailer: mailer{w}, Events: events{w}, Throttle: throttle{w}, Guesses: guesses{w}, Tx: w, Clock: clock.Fixed(t),
+		Mailer: mailer{w}, Events: events{w}, Breaches: breaches{}, Throttle: throttle{w}, Guesses: guesses{w}, Tx: w, Clock: clock.Fixed(t),
 	}
 }
 
@@ -83,6 +83,13 @@ func (w *world) Tx(ctx context.Context, fn func(context.Context) error) error {
 	}
 	return nil
 }
+
+// exposedPassword is the one password that breaches knows.
+const exposedPassword = "password1234567"
+
+type breaches struct{}
+
+func (breaches) Breached(_ context.Context, password string) bool { return password == exposedPassword }
 
 // register adds a user directly.
 func (w *world) register(address string, status user.Status, verified bool) *user.User {

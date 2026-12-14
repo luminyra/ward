@@ -1,10 +1,13 @@
 package ward
 
 import (
+	"log/slog"
+
 	"github.com/luminyra/cask"
 	"github.com/luminyra/ioc"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/adapter/appcache"
+	"github.com/luminyra/ward/internal/adapter/breach"
 	"github.com/luminyra/ward/internal/adapter/jwt"
 	"github.com/luminyra/ward/internal/adapter/mail"
 	"github.com/luminyra/ward/internal/adapter/password"
@@ -15,6 +18,14 @@ import (
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/pkg/clock"
 )
+
+// breaches checks new passwords as cfg says.
+func breaches(cfg PasswordConfig, logger *slog.Logger) accounts.Breaches {
+	if cfg.BreachCheckURL == "" {
+		return breach.Off{}
+	}
+	return breach.NewRangeAPI(cfg.BreachCheckURL, logger)
+}
 
 func registerUseCases(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (limits, error) {
@@ -29,6 +40,7 @@ func registerUseCases(c *ioc.Container) {
 			Hasher:   c.Need[*password.Argon2Hasher](),
 			Mailer:   c.Need[*mail.Outbox](),
 			Events:   c.Need[*persistence.EventRepository](),
+			Breaches: breaches(c.Need[Config]().Passwords, c.Need[*slog.Logger]()),
 			Throttle: c.Need[limits]().mail,
 			// A signed-in user's password guesses and sign-ins share a budget.
 			Guesses: c.Need[limits]().login,
