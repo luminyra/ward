@@ -6,30 +6,30 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/luminyra/cask v0.3.0
 	github.com/luminyra/codec v0.3.0
-	github.com/luminyra/conc v0.2.0
-	github.com/luminyra/conf v0.2.0
-	github.com/luminyra/dove v0.2.0
+	github.com/luminyra/conc v0.3.0
+	github.com/luminyra/conf v0.3.0
+	github.com/luminyra/dove v0.3.0
 	github.com/luminyra/dove/outbox v0.2.0
 	github.com/luminyra/dove/smtp v0.1.0
 	github.com/luminyra/errs v0.2.0
-	github.com/luminyra/glot v0.0.0
+	github.com/luminyra/glot v0.1.0
 	github.com/luminyra/hail v0.1.0
 	github.com/luminyra/ioc v0.2.0
-	github.com/luminyra/memo v0.2.0
-	github.com/luminyra/obs/otelcask v0.1.0
-	github.com/luminyra/obs/oteldove v0.1.0
+	github.com/luminyra/memo v0.3.0
+	github.com/luminyra/obs/otelcask v0.1.1
+	github.com/luminyra/obs/oteldove v0.1.1
 	github.com/luminyra/obs/oteltrans v0.1.1
-	github.com/luminyra/obs/telemetry v0.4.0
-	github.com/luminyra/resil v0.4.0
-	github.com/luminyra/seal v0.2.0
-	github.com/luminyra/sl v0.2.0
-	github.com/luminyra/srv v0.3.0
+	github.com/luminyra/obs/telemetry v0.5.0
+	github.com/luminyra/resil v0.5.0
+	github.com/luminyra/seal v0.3.0
+	github.com/luminyra/sl v0.3.0
+	github.com/luminyra/srv v0.4.0
 	github.com/luminyra/tick v0.2.0
-	github.com/luminyra/trans v0.4.0
+	github.com/luminyra/trans v0.5.0
 	github.com/luminyra/trans/proto v0.3.1
-	github.com/luminyra/trans/rest v0.2.1
-	github.com/luminyra/trans/rpc v0.3.0
-	github.com/luminyra/veto v0.2.0
+	github.com/luminyra/trans/rest v0.3.0
+	github.com/luminyra/trans/rpc v0.4.0
+	github.com/luminyra/veto v0.3.0
 	golang.org/x/crypto v0.61.0
 	google.golang.org/genproto/googleapis/api v0.0.0-20261208174415-ec42e8b014cb
 	google.golang.org/grpc v1.86.0
@@ -49,7 +49,7 @@ require (
 	github.com/jackc/puddle/v2 v2.2.3 // indirect
 	github.com/luminyra/cask/caskvet v0.2.0 // indirect
 	github.com/luminyra/coll v0.1.2 // indirect
-	github.com/luminyra/disc v0.2.0 // indirect
+	github.com/luminyra/disc v0.3.0 // indirect
 	github.com/luminyra/fp v0.3.0 // indirect
 	github.com/luminyra/obs v0.1.2 // indirect
 	github.com/luminyra/rx v0.3.0 // indirect
@@ -76,9 +76,3 @@ require (
 )
 
 tool github.com/luminyra/cask/caskvet/cmd/caskvet
-
-// glot is not released yet.
-replace github.com/luminyra/glot v0.0.0 => ../glot
-
-// hail is not released yet.
-replace github.com/luminyra/hail v0.1.0 => ../hail
