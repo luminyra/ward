@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-15
+
+Released as `v0.8.0`.
+
 - Scope invalidations by nats.subject_prefix or redis.prefix (default ward:). Update ACLs before rollout. Log NATS permission failures and share a deadline-aware Redis client with the limiter. Subscribe in the background.
 
 - Use only the verified audience of an expired logout hint and ask for confirmation. An expired hint cannot revoke a session by ID.
