@@ -23,6 +23,7 @@ import (
 	"github.com/luminyra/ward/internal/adapter/webhook"
 	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/pkg/clock"
+	goredis "github.com/redis/go-redis/v9"
 )
 
 func registerAdapters(c *ioc.Container) {
@@ -103,7 +104,7 @@ func registerAdapters(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (*redis.CounterStore, error) {
 		cfg := c.Need[Config]().Redis
 		cfg.Prefix = cmp.Or(cfg.Prefix, "ward:")
-		return redis.Open(redis.Config(cfg))
+		return redis.NewCounterStore(redis.CounterConfig{Client: c.Need[*goredis.Client](), Prefix: cfg.Prefix})
 	})
 	c.Provide(func(c *ioc.Container) (rateCounters, error) {
 		if c.Need[Config]().Redis.URL != "" {

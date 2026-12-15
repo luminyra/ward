@@ -1034,7 +1034,7 @@ Each module is checked on its own with `GOWORK=off`, against the released versio
 
 ## Authentication cache across replicas
 
-After app changes, origin changes and key revocation, ward invalidates local entries and publishes through Core NATS when `nats.url` is set, otherwise through Redis Pub/Sub when `redis.url` is set. Configure the same backend on every replica. Allow publish and subscribe on `memo.invalidate.ward.*` or `memo:invalidate:<redis.prefix>ward.*`. Keys are identified by digest. No secret or app data is shared. Rotate by issuing a replacement before revoking the old key.
+After app changes, origin changes and key revocation, ward invalidates local entries and publishes through Core NATS when `nats.url` is set, otherwise through Redis Pub/Sub when `redis.url` is set. Configure the same backend on every replica. Allow publish and subscribe on `memo.invalidate.<nats.subject_prefix>.ward.*` or `memo:invalidate:<redis.prefix>ward.*`. Defaults are `memo.invalidate.ward.events.ward.*` and `memo:invalidate:ward:ward.*` (Redis prefix `ward:`). Update broker permissions before rolling out. Mixed versions rely on local TTLs. Redis subscriptions start in the background and clear cached entries on acknowledgement. Keys are identified by digest. No secret or app data is shared. Rotate by issuing a replacement before revoking the old key.
 
 Delivery is asynchronous. Without either broker, or if delivery fails, local TTLs bound reuse. Reconnect clears local entries. App edits also clear secret-key snapshots, and preflight checks require a full origin reset. Rejected tokens stay local because clock skew can cause one instance to reject a newly valid token and propagating that decision would affect every replica.
 

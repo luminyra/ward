@@ -3,6 +3,7 @@ package ward
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -54,7 +55,15 @@ func registerEvents(c *ioc.Container) {
 	})
 	c.Provide(func(c *ioc.Container) (natsLink, error) {
 		cfg := c.Need[Config]().NATS
-		opts := []natsgo.Option{natsgo.Name("ward"), natsgo.MaxReconnects(-1), natsgo.RetryOnFailedConnect(true)}
+		logger := c.Need[*slog.Logger]()
+		opts := []natsgo.Option{natsgo.Name("ward"), natsgo.MaxReconnects(-1), natsgo.RetryOnFailedConnect(true),
+			natsgo.ErrorHandler(func(_ *natsgo.Conn, sub *natsgo.Subscription, err error) {
+				subject := ""
+				if sub != nil {
+					subject = sub.Subject
+				}
+				logger.Error("NATS asynchronous error", "subject", subject, "error", err)
+			})}
 		if cfg.CredsFile != "" {
 			opts = append(opts, natsgo.UserCredentials(cfg.CredsFile))
 		}

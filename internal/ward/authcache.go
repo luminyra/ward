@@ -1,6 +1,7 @@
 package ward
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"time"
@@ -19,6 +20,7 @@ func registerAuthBus(c *ioc.Container) {
 		if err != nil {
 			return nil, err
 		}
+		opts.ContextTimeoutEnabled = true
 		return redis.NewClient(opts), nil
 	})
 }
@@ -35,9 +37,9 @@ func authCaches(c *ioc.Container) (appcache.Config, error) {
 		var err error
 		switch {
 		case cfg.NATS.URL != "":
-			*dst, err = memonats.NewBroadcaster(c.Need[natsLink]().conn, memonats.BroadcasterConfig{Name: "ward." + name})
+			*dst, err = memonats.NewBroadcaster(c.Need[natsLink]().conn, memonats.BroadcasterConfig{Name: cfg.NATS.SubjectPrefix + ".ward." + name})
 		case cfg.Redis.URL != "":
-			*dst, err = memoredis.NewBroadcaster(c.Need[*redis.Client](), memoredis.BroadcasterConfig{Name: cfg.Redis.Prefix + "ward." + name})
+			*dst, err = memoredis.NewBroadcaster(c.Need[*redis.Client](), memoredis.BroadcasterConfig{Name: cmp.Or(cfg.Redis.Prefix, "ward:") + "ward." + name})
 		default:
 			continue
 		}
@@ -57,29 +59,28 @@ type retryBus struct {
 }
 
 func (b retryBus) Subscribe(fn func([]string), reset func()) (func() error, error) {
-	stop, err := b.Broadcaster.Subscribe(fn, reset)
-	if err == nil {
-		return stop, nil
-	}
-	b.logger.Warn("auth cache subscription deferred", "error", err)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
+	// Subscribe independently so three unavailable Redis channels cannot
+	// hold up service startup. Clear anything loaded before the first ack.
 	go func() {
-		for {
+		for attempt := 0; ctx.Err() == nil; attempt++ {
+			stop, err := b.Broadcaster.Subscribe(fn, reset)
+			if err == nil {
+				reset()
+				<-ctx.Done()
+				done <- stop()
+				return
+			}
+			if attempt%60 == 0 {
+				b.logger.Warn("auth cache subscription deferred", "error", err)
+			}
 			select {
 			case <-ctx.Done():
-				done <- nil
-				return
 			case <-time.After(time.Second):
-				stop, err := b.Broadcaster.Subscribe(fn, reset)
-				if err == nil {
-					reset()
-					<-ctx.Done()
-					done <- stop()
-					return
-				}
 			}
 		}
+		done <- nil
 	}()
 	return func() error { cancel(); return <-done }, nil
 }
