@@ -50,10 +50,6 @@ func CORS(origins Origins, logger *slog.Logger, clients rpc.Limiter) func(http.H
 					return
 				}
 			}
-			if err := rpc.CheckOrigin(clients, r.RemoteAddr); err != nil {
-				trans.WriteError(w, r, err)
-				return
-			}
 			ok, err := origins.OriginAllowed(r.Context(), appID, origin)
 			if err != nil {
 				logger.ErrorContext(r.Context(), "origin check failed", slog.Any("error", err))
@@ -61,6 +57,12 @@ func CORS(origins Origins, logger *slog.Logger, clients rpc.Limiter) func(http.H
 				return
 			}
 			if !ok {
+				if !preflight {
+					if err := rpc.CheckOrigin(clients, r.RemoteAddr); err != nil {
+						trans.WriteError(w, r, err)
+						return
+					}
+				}
 				trans.WriteError(w, r, errOriginNotAllowed)
 				return
 			}

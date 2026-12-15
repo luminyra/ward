@@ -50,16 +50,16 @@ func twoSessions(t *testing.T) (*fixture, *sessions.Service, session.Identity, u
 
 func TestAuthenticate(t *testing.T) {
 	f, s, who, _ := twoSessions(t)
-	if got, err := s.Authenticate(t.Context(), "good"); err != nil || got != who {
+	if got, err := s.Authenticate(t.Context(), "good", nil); err != nil || got != who {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 	invalid := func(name string) {
 		t.Helper()
-		if _, err := s.Authenticate(t.Context(), "good"); !errors.Is(err, session.ErrInvalidAccessToken) {
+		if _, err := s.Authenticate(t.Context(), "good", nil); !errors.Is(err, session.ErrInvalidAccessToken) {
 			t.Errorf("%s: got %v, want ErrInvalidAccessToken", name, err)
 		}
 	}
-	if _, err := s.Authenticate(t.Context(), "bad"); !errors.Is(err, session.ErrInvalidAccessToken) {
+	if _, err := s.Authenticate(t.Context(), "bad", nil); !errors.Is(err, session.ErrInvalidAccessToken) {
 		t.Fatalf("a bad token: %v", err)
 	}
 	for name, claimed := range map[string]session.Identity{
@@ -73,12 +73,12 @@ func TestAuthenticate(t *testing.T) {
 	s.Verifier = verifier{who}
 
 	f.sessions.broken = true
-	if _, err := s.Authenticate(t.Context(), "good"); err == nil || errors.Is(err, session.ErrInvalidAccessToken) {
+	if _, err := s.Authenticate(t.Context(), "good", nil); err == nil || errors.Is(err, session.ErrInvalidAccessToken) {
 		t.Fatalf("a failing store: %v", err)
 	}
 	f.sessions.broken = false
 	s.Users = brokenUsers{f.users}
-	if _, err := s.Authenticate(t.Context(), "good"); err == nil || errors.Is(err, session.ErrInvalidAccessToken) {
+	if _, err := s.Authenticate(t.Context(), "good", nil); err == nil || errors.Is(err, session.ErrInvalidAccessToken) {
 		t.Fatalf("a failing user store: %v", err)
 	}
 	s.Users = f.users
@@ -129,7 +129,7 @@ func TestOwnSessions(t *testing.T) {
 	if err := s.RevokeAll(t.Context(), who); err != nil || len(open()) != 0 {
 		t.Fatalf("revoke all: %v", err)
 	}
-	if _, err := s.Authenticate(t.Context(), "good"); !errors.Is(err, session.ErrInvalidAccessToken) {
+	if _, err := s.Authenticate(t.Context(), "good", nil); !errors.Is(err, session.ErrInvalidAccessToken) {
 		t.Fatal("the access token outlived its session")
 	}
 }

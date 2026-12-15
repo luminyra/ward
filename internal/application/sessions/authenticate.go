@@ -23,9 +23,19 @@ type AccessTokenVerifier interface {
 // Beyond the token itself, it requires the token's session to be open and
 // the account enabled, so that signing out, a password reset or disabling
 // the account takes effect at once. It fails with
-// session.ErrInvalidAccessToken.
-func (s *Service) Authenticate(ctx context.Context, accessToken string) (session.Identity, error) {
+// session.ErrInvalidAccessToken. Before accessing storage, check receives the
+// verified user ID, or a zero ID for an invalid credential.
+func (s *Service) Authenticate(ctx context.Context, accessToken string, check func(uuid.UUID) error) (session.Identity, error) {
 	who, err := s.Verifier.Verify(ctx, accessToken)
+	if check != nil && (err == nil || errors.Is(err, session.ErrInvalidAccessToken)) {
+		id := who.UserID
+		if err != nil {
+			id = uuid.UUID{}
+		}
+		if denied := check(id); denied != nil {
+			return session.Identity{}, denied
+		}
+	}
 	if err != nil {
 		return session.Identity{}, err
 	}

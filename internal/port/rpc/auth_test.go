@@ -75,9 +75,14 @@ const userToken = "header.claims.signature"
 
 type authenticator struct{}
 
-func (authenticator) Authenticate(_ context.Context, token string) (session.Identity, error) {
+func (authenticator) Authenticate(_ context.Context, token string, check func(uuid.UUID) error) (session.Identity, error) {
 	switch token {
 	case userToken:
+		if check != nil {
+			if err := check(signedInAs.UserID); err != nil {
+				return session.Identity{}, err
+			}
+		}
 		return signedInAs, nil
 	case "broken.jwt.x":
 		return session.Identity{}, errBroken

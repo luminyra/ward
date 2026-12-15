@@ -198,17 +198,13 @@ func (p *Provider) revoke(w http.ResponseWriter, r *http.Request) {
 // userInfo says who an access token is of: what ward's account API tells the
 // same token, whatever scopes were asked for.
 func (p *Provider) userInfo(w http.ResponseWriter, r *http.Request) {
-	if rpc.CheckLookup(p.Clients, rpc.ClientIP(r.Context())) != nil {
+	u, appID, err := p.SignIns.UserOf(r.Context(), bearer(r), rpc.AccessCheck(p.Clients, rpc.ClientIP(r.Context())))
+	if rpc.IsRateLimited(err) {
 		tooMany(w)
 		return
 	}
-	if !p.allowOrigin(w, r, uuid.UUID{}) {
-		return
-	}
-	u, appID, err := p.SignIns.UserOf(r.Context(), bearer(r))
 	if errors.Is(err, session.ErrInvalidAccessToken) {
-		if !rpc.Allowed(r.Context(), p.Clients) {
-			tooMany(w)
+		if !p.allowOrigin(w, r, uuid.UUID{}) {
 			return
 		}
 		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)

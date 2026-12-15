@@ -6,7 +6,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-- Limit credential and origin lookups before authentication. Restrict logout hint grace to five minutes, sign tokens within the session transaction and coalesce discovery requests. Isolate verification timestamps, reject breach API redirects and warn on webhook purge failures. Migration 0025 updates both hail queues.
+- Use only the verified audience of an expired logout hint and ask for confirmation. An expired hint cannot revoke a session by ID.
+
+- Limit verified token lookups by subject and invalid tokens by IP. Exempt preflights and allowed origins. Sign tokens within the session transaction and coalesce discovery requests. Isolate verification timestamps, reject breach API redirects and warn on webhook purge failures. Migration 0025 updates both hail queues.
 
 ## [0.7.0] - 2026-12-15
 

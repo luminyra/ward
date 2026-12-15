@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"time"
 	"uuid"
 
 	"github.com/luminyra/ward/internal/domain/app"
@@ -26,9 +25,8 @@ func (p *Provider) parseSignOut(ctx context.Context, q url.Values) (*signOutRequ
 	req := &signOutRequest{query: q}
 	clientID := q.Get("client_id")
 	if hint := q.Get("id_token_hint"); hint != "" {
-		// A matching hint suppresses confirmation. Allow only a short
-		// grace for clock skew, independent of a long session lifetime.
-		who, err := p.Hints.Hint(ctx, hint, min(p.Lifetime, 5*time.Minute))
+		// Only a live hint can identify a session or skip confirmation.
+		who, err := p.Hints.LogoutHint(ctx, hint)
 		if errors.Is(err, session.ErrInvalidAccessToken) || err == nil && clientID != "" && clientID != who.AppID.String() {
 			return nil, nil //nolint:nilnil // not a request ward can answer
 		}

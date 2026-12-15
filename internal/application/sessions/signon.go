@@ -168,8 +168,8 @@ func (s *Service) endSignOn(ctx context.Context, userID, signOnID uuid.UUID) err
 }
 
 // UserOf returns the account of an access token; see Authenticate.
-func (s *Service) UserOf(ctx context.Context, accessToken string) (*user.User, uuid.UUID, error) {
-	who, err := s.Authenticate(ctx, accessToken)
+func (s *Service) UserOf(ctx context.Context, accessToken string, check func(uuid.UUID) error) (*user.User, uuid.UUID, error) {
+	who, err := s.Authenticate(ctx, accessToken, check)
 	if err != nil {
 		return nil, uuid.UUID{}, err
 	}

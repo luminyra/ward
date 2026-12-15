@@ -205,6 +205,19 @@ func TestIDToken(t *testing.T) {
 		t.Errorf("an ID token as access token: %v", err)
 	}
 	later := NewVerifier(name, keys, clock.Fixed(now.Add(time.Hour)))
+	if who, err := verifier.LogoutHint(t.Context(), signed); err != nil || who.SessionID != claims.SessionID {
+		t.Fatal(who, err)
+	}
+	if who, err := later.LogoutHint(t.Context(), signed); err != nil || who != (session.Identity{AppID: claims.AppID}) {
+		t.Fatal(who, err)
+	}
+	parts := strings.Split(signed, ".")
+	sig, _ := base64.RawURLEncoding.DecodeString(parts[2])
+	sig[0] ^= 1
+	parts[2] = base64.RawURLEncoding.EncodeToString(sig)
+	if _, err := later.LogoutHint(t.Context(), strings.Join(parts, ".")); !errors.Is(err, session.ErrInvalidAccessToken) {
+		t.Fatal(err)
+	}
 	who, err := later.Hint(t.Context(), signed, 2*time.Hour)
 	if err != nil || who != (session.Identity{AppID: claims.AppID, UserID: claims.UserID, SessionID: claims.SessionID}) {
 		t.Errorf("an expired hint: %+v %v", who, err)

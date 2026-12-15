@@ -125,8 +125,8 @@ type denied struct{}
 
 func (denied) Allow(string) bool { return false }
 
-func TestLimitBeforeOriginLookup(t *testing.T) {
-	policy := origins(func(uuid.UUID, string) (bool, error) { t.Fatal("origin queried after limit"); return false, nil })
+func TestLimitDeniedOriginsExceptPreflight(t *testing.T) {
+	policy := origins(func(uuid.UUID, string) (bool, error) { return false, nil })
 	h := CORS(policy, slog.New(slog.DiscardHandler), denied{})(http.NotFoundHandler())
 	for _, method := range []string{"OPTIONS", "POST"} {
 		r := httptest.NewRequest(method, "/", nil)
@@ -135,7 +135,7 @@ func TestLimitBeforeOriginLookup(t *testing.T) {
 		r.Header.Set(rpc.AppHeader, uuid.NewV7().String())
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
-		if w.Code != 429 {
+		if method == "OPTIONS" && w.Code != 403 || method == "POST" && w.Code != 429 {
 			t.Errorf("%s: %d", method, w.Code)
 		}
 	}

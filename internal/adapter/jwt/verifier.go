@@ -74,6 +74,31 @@ func (v *Verifier) Hint(ctx context.Context, token string, lifetime time.Duratio
 	return v.identity(ctx, token, audience, v.keys.ID, lifetime)
 }
 
+// LogoutHint verifies an ID token at the earlier of now and its last
+// valid instant. The token only selects a verification time. The issuer,
+// audience, time claims and signature are still checked with our ID keys.
+// Once expired, only the verified app may be used for confirmation.
+func (v *Verifier) LogoutHint(ctx context.Context, token string) (session.Identity, error) {
+	parts := strings.Split(token, ".")
+	var times struct {
+		Expiry int64 `json:"exp"`
+	}
+	if len(parts) != 3 {
+		return session.Identity{}, session.ErrInvalidAccessToken
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil || json.Unmarshal(payload, &times) != nil || times.Expiry <= 0 {
+		return session.Identity{}, session.ErrInvalidAccessToken
+	}
+	expires := time.Unix(times.Expiry, 0)
+	if v.clock.Now().Before(expires) {
+		return v.Hint(ctx, token, time.Nanosecond)
+	}
+	atExpiry := NewVerifier(v.issuer, v.keys, clock.Fixed(expires.Add(-time.Nanosecond)))
+	who, err := atExpiry.Hint(ctx, token, time.Nanosecond)
+	return session.Identity{AppID: who.AppID}, err
+}
+
 // headerType returns the typ of the token's header, which its signature
 // covers.
 func headerType(token string) string {

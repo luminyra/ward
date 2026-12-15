@@ -111,7 +111,7 @@ type Directory interface {
 type Authenticator interface {
 	// Authenticate fails with session.ErrInvalidAccessToken for a token
 	// that no longer, or never did, speak for a user.
-	Authenticate(ctx context.Context, accessToken string) (session.Identity, error)
+	Authenticate(ctx context.Context, accessToken string, check func(uuid.UUID) error) (session.Identity, error)
 }
 
 // Auth identifies callers and enforces method scopes.
@@ -188,6 +188,9 @@ func (a *Auth) caller(ctx context.Context, authorization string, clients Limiter
 	if authorization != "" {
 		scheme, token, ok := strings.Cut(authorization, " ")
 		if !ok || !strings.EqualFold(scheme, "bearer") || token == "" {
+			if err := CheckLookup(clients, clientIP(ctx, caller{})); err != nil {
+				return caller{}, err
+			}
 			return caller{}, errs.Wrap(errCredentials, "malformed authorization header")
 		}
 		if strings.HasPrefix(token, secretKeyPrefix) {
@@ -211,12 +214,12 @@ func (a *Auth) caller(ctx context.Context, authorization string, clients Limiter
 			return caller{kind: operator}, nil
 		}
 		if !isJWT(token) {
+			if err := CheckLookup(clients, clientIP(ctx, caller{})); err != nil {
+				return caller{}, err
+			}
 			return caller{}, errs.Wrap(errCredentials, "wrong or disabled admin token")
 		}
-		if err := CheckLookup(clients, clientIP(ctx, caller{})); err != nil {
-			return caller{}, err
-		}
-		return a.user(ctx, token)
+		return a.user(ctx, token, clients)
 	}
 	values := metadata.ValueFromIncomingContext(ctx, AppHeader)
 	if len(values) == 0 {
@@ -244,8 +247,8 @@ func (a *Auth) caller(ctx context.Context, authorization string, clients Limiter
 
 // user identifies the signed-in user of an access token. An app named in
 // the request must be the token's.
-func (a *Auth) user(ctx context.Context, token string) (caller, error) {
-	who, err := a.users.Authenticate(ctx, token)
+func (a *Auth) user(ctx context.Context, token string, clients Limiter) (caller, error) {
+	who, err := a.users.Authenticate(ctx, token, AccessCheck(clients, clientIP(ctx, caller{})))
 	if errors.Is(err, session.ErrInvalidAccessToken) {
 		return caller{}, errs.Wrap(errAccessToken, "rejected access token")
 	}

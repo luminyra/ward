@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"time"
+	"uuid"
 
 	"github.com/luminyra/memo"
 	"github.com/luminyra/ward/internal/domain/session"
@@ -20,16 +21,15 @@ const rejectedTTL = time.Minute
 // refused again without a lookup.
 type Rejections struct {
 	next   Authenticator
-	tokens *memo.Cache[[sha256.Size]byte, struct{}]
+	tokens *memo.Cache[[sha256.Size]byte, uuid.UUID]
 }
 
 // RememberRejections returns next, refusing a token that it rejected a
 // moment ago without asking it again. Telling that a session ended takes a
-// database lookup, and a request is refused before it counts against any
-// rate limit, so a client could otherwise repeat such a token without
-// bound. It remembers up to capacity tokens, by their hashes.
+// database lookup, so cache the verified subject alongside the digest to
+// preserve per-user lookup limits on subsequent rejections.
 func RememberRejections(next Authenticator, capacity int) (*Rejections, error) {
-	tokens, err := memo.New(memo.Config[[sha256.Size]byte, struct{}]{Capacity: capacity, TTL: rejectedTTL})
+	tokens, err := memo.New(memo.Config[[sha256.Size]byte, uuid.UUID]{Capacity: capacity, TTL: rejectedTTL})
 	if err != nil {
 		return nil, err
 	}
@@ -38,16 +38,28 @@ func RememberRejections(next Authenticator, capacity int) (*Rejections, error) {
 
 // Authenticate refuses a token rejected a moment ago, and asks next about
 // any other.
-func (r *Rejections) Authenticate(ctx context.Context, accessToken string) (session.Identity, error) {
+func (r *Rejections) Authenticate(ctx context.Context, accessToken string, check func(uuid.UUID) error) (session.Identity, error) {
 	digest := sha256.Sum256([]byte(accessToken))
 	// Get, unlike Has, counts hits and misses for Stats; without a Loader it
 	// never loads.
-	if _, rejected, _ := r.tokens.Get(ctx, digest); rejected {
+	if id, rejected, _ := r.tokens.Get(ctx, digest); rejected {
+		if check != nil {
+			if err := check(id); err != nil {
+				return session.Identity{}, err
+			}
+		}
 		return session.Identity{}, session.ErrInvalidAccessToken
 	}
-	who, err := r.next.Authenticate(ctx, accessToken)
+	var subject uuid.UUID
+	who, err := r.next.Authenticate(ctx, accessToken, func(id uuid.UUID) error {
+		subject = id
+		if check != nil {
+			return check(id)
+		}
+		return nil
+	})
 	if errors.Is(err, session.ErrInvalidAccessToken) {
-		r.tokens.Set(digest, struct{}{})
+		r.tokens.Set(digest, subject)
 	}
 	return who, err
 }

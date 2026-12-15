@@ -640,7 +640,7 @@ func TestClientLimitKeysUsersOnTheirAccount(t *testing.T) {
 	}
 	key := "user/" + signedInAs.UserID.String()
 	limit := ClientLimit(limiter{key: true})
-	for method, allowed := range map[string]bool{profileMethod: true, registerMethod: false} {
+	for method, allowed := range map[string]bool{profileMethod: true, registerMethod: true} {
 		withIP := context.WithValue(ctx, clientIPKey{}, netip.MustParseAddr("203.0.113.7"))
 		_, err := limit.Unary(withIP, nil, &grpc.UnaryServerInfo{FullMethod: method}, pass)
 		if (err == nil) != allowed {

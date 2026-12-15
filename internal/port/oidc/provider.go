@@ -75,7 +75,7 @@ type SignIns interface {
 	Exchange(ctx context.Context, c sessions.CodeExchange) (sessions.Granted, error)
 	Refresh(ctx context.Context, appID uuid.UUID, refreshToken string, options ...sessions.RefreshOption) (sessions.Tokens, error)
 	Logout(ctx context.Context, appID uuid.UUID, refreshToken string) error
-	UserOf(ctx context.Context, accessToken string) (*user.User, uuid.UUID, error)
+	UserOf(ctx context.Context, accessToken string, check func(uuid.UUID) error) (*user.User, uuid.UUID, error)
 	SignInWithIdentity(ctx context.Context, c sessions.IdentityCredentials) (sessions.Tokens, error)
 }
 
@@ -106,6 +106,8 @@ type Hints interface {
 	// Hint fails with session.ErrInvalidAccessToken for a token that is not
 	// an ID token of ward's, or that expired more than lifetime ago.
 	Hint(ctx context.Context, token string, lifetime time.Duration) (session.Identity, error)
+	// LogoutHint returns only the verified app for expired tokens.
+	LogoutHint(ctx context.Context, token string) (session.Identity, error)
 }
 
 // Config is what a Provider is made of. Every field is required.
@@ -289,10 +291,6 @@ func isNotFound(err error) bool { return errors.Is(err, app.ErrNotFound) }
 // preflight answers for a page that any app allows; the request that follows
 // is checked against the app it is for.
 func (p *Provider) preflight(w http.ResponseWriter, r *http.Request) {
-	if rpc.CheckOrigin(p.Clients, r.RemoteAddr) != nil {
-		tooMany(w)
-		return
-	}
 	if !p.allowOrigin(w, r, uuid.UUID{}) {
 		return
 	}
@@ -317,6 +315,10 @@ func (p *Provider) allowOrigin(w http.ResponseWriter, r *http.Request, appID uui
 		return false
 	}
 	if !ok {
+		if r.Method != http.MethodOptions && rpc.CheckOrigin(p.Clients, r.RemoteAddr) != nil {
+			tooMany(w)
+			return false
+		}
 		writeOAuthError(w, http.StatusForbidden, "invalid_request", "Origin not allowed.")
 		return false
 	}

@@ -164,10 +164,10 @@ func TestSignOn(t *testing.T) {
 	}
 	// The access token says whose userinfo to give.
 	s.service.Verifier = verifier{session.Identity{AppID: appID, UserID: s.ada.ID(), SessionID: startedBy(s, plain.RefreshToken)}}
-	if u, of, err := s.service.UserOf(t.Context(), "good"); err != nil || u.ID() != s.ada.ID() || of != appID {
+	if u, of, err := s.service.UserOf(t.Context(), "good", nil); err != nil || u.ID() != s.ada.ID() || of != appID {
 		t.Errorf("UserOf: %v %v %v", u, of, err)
 	}
-	if _, _, err := s.service.UserOf(t.Context(), "nonsense"); !errors.Is(err, session.ErrInvalidAccessToken) {
+	if _, _, err := s.service.UserOf(t.Context(), "nonsense", nil); !errors.Is(err, session.ErrInvalidAccessToken) {
 		t.Errorf("a token that is none: %v", err)
 	}
 

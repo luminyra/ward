@@ -3,8 +3,8 @@ package rpc
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"net/netip"
-	"strings"
 	"uuid"
 
 	"github.com/luminyra/errs"
@@ -19,19 +19,16 @@ type Limiter interface {
 	Allow(key string) bool
 }
 
-// accountMethods prefixes the methods of a signed-in user's own account.
-const accountMethods = "/ward.account.v1."
-
 // ClientLimit limits each end user's address across every method except the
 // operator's. An IPv6 address counts by its /64 prefix, which is usually
-// what one subscriber or host holds. A signed-in user's calls on their own
-// account count against the user instead, wherever they come from, so that
+// what one subscriber or host holds. A signed-in user's calls
+// count against the user instead, wherever they come from, so that
 // a backend forwarding many users' calls does not share one budget among
 // them. It runs after Auth's middleware, which finds the caller and the
 // client address. A nil Limiter allows everything.
 func ClientLimit(l Limiter) mw.Server {
 	return mw.Server{Unary: func(ctx context.Context, req any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
-		if key := clientKey(ctx, info.FullMethod); key != "" && !allow(l, key) {
+		if key := clientKey(ctx); key != "" && !allow(l, key) {
 			return nil, errs.Wrap(errRateLimited, "client over its limit")
 		}
 		return next(ctx, req)
@@ -39,11 +36,11 @@ func ClientLimit(l Limiter) mw.Server {
 }
 
 // clientKey names who a call counts against, or "" for no one.
-func clientKey(ctx context.Context, method string) string {
+func clientKey(ctx context.Context) string {
 	switch c := callerOf(ctx); {
 	case c.kind == operator:
 		return ""
-	case c.kind == signedIn && strings.HasPrefix(method, accountMethods):
+	case c.kind == signedIn:
 		return "user/" + c.UserID.String()
 	}
 	if ip := ClientIP(ctx); ip.IsValid() {
@@ -51,6 +48,23 @@ func clientKey(ctx context.Context, method string) string {
 	}
 	return ""
 }
+
+// AccessCheck charges each verified subject before any session lookup.
+// Invalid credentials use the peer address, never an unverified claim.
+func AccessCheck(l Limiter, ip netip.Addr) func(uuid.UUID) error {
+	return func(id uuid.UUID) error {
+		if id == (uuid.UUID{}) {
+			return CheckLookup(l, ip)
+		}
+		if !allow(l, "lookup/user/"+id.String()) {
+			return errRateLimited
+		}
+		return nil
+	}
+}
+
+// IsRateLimited reports whether a lookup budget was exhausted.
+func IsRateLimited(err error) bool { return errors.Is(err, errRateLimited) }
 
 // CheckLookup bounds authentication work before a credential has been
 // verified. Never use an unverified backend's forwarded address here.

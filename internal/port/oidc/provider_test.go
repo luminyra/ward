@@ -11,10 +11,13 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/seal"
+	"github.com/luminyra/ward/internal/adapter/jwt"
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/identity"
 	"github.com/luminyra/ward/internal/domain/session"
+	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/internal/port/rpc"
 	"github.com/luminyra/ward/pkg/clock"
 )
@@ -85,6 +88,15 @@ func (f *fixture) BySecretKey(_ context.Context, key string) (*app.App, error) {
 func (f *fixture) OriginAllowed(context.Context, uuid.UUID, string) (bool, error) {
 	f.queries++
 	return true, nil
+}
+func (f *fixture) LogoutHint(ctx context.Context, token string) (session.Identity, error) {
+	switch token {
+	case "old":
+		return session.Identity{AppID: f.a.ID()}, nil
+	case "forged":
+		return session.Identity{}, session.ErrInvalidAccessToken
+	}
+	return f.Hint(ctx, token, 0)
 }
 func (f *fixture) Hint(_ context.Context, hint string, grace time.Duration) (session.Identity, error) {
 	who := session.Identity{AppID: f.a.ID(), UserID: f.ss.UserID(), SessionID: f.ss.ID()}
@@ -162,15 +174,18 @@ func TestCaller(t *testing.T) {
 	}
 }
 
+func (f *fixture) UserOf(_ context.Context, _ string, check func(uuid.UUID) error) (*user.User, uuid.UUID, error) {
+	return nil, uuid.UUID{}, check(uuid.UUID{})
+}
 func TestLimitBeforeOIDCOriginChecks(t *testing.T) {
 	p, f := setup(t)
 	f.deny = true
-	for _, serve := range []http.HandlerFunc{p.preflight, p.userInfo} {
-		r := httptest.NewRequest("GET", "/", nil)
+	for i, serve := range []http.HandlerFunc{p.preflight, p.userInfo} {
+		r := httptest.NewRequest([]string{"OPTIONS", "GET"}[i], "/", nil)
 		r.Header.Set("Origin", "https://shop.test")
 		w := httptest.NewRecorder()
 		p.withClient(serve).ServeHTTP(w, r)
-		if w.Code != 429 || f.queries != 0 {
+		if w.Code != []int{204, 429}[i] || f.queries != 1 {
 			t.Fatalf("status=%d lookups=%d", w.Code, f.queries)
 		}
 	}
@@ -222,7 +237,8 @@ func TestLogoutConfirmation(t *testing.T) {
 		{"matching", "valid", "", 303, 1, 1},
 		{"different user", "other", "", 200, 1, 0},
 		{"different audience", "wrong-app", "", 400, 0, 0},
-		{"expired", "old", "", 400, 0, 0},
+		{"expired", "old", "", 200, 0, 0},
+		{"forged", "forged", "", 400, 0, 0},
 		{"cross site", "", "https://other.test", 403, 0, 0},
 		{"confirmed", "", "https://auth.test", 303, 0, 1},
 	} {
@@ -307,4 +323,65 @@ func TestLinkCookies(t *testing.T) {
 			t.Fatalf("%+v: released=%d linked=%d", tc, f.released, f.linked)
 		}
 	}
+}
+
+type subjectLimit map[string]int
+
+func (l subjectLimit) Allow(k string) bool { l[k]++; return l[k] <= 30 }
+
+type signedUsers struct {
+	SignIns
+	verifier *jwt.Verifier
+}
+
+func (s signedUsers) UserOf(ctx context.Context, token string, check func(uuid.UUID) error) (*user.User, uuid.UUID, error) {
+	who, err := s.verifier.Verify(ctx, token)
+	if denied := check(who.UserID); denied != nil {
+		return nil, uuid.UUID{}, denied
+	}
+	if err != nil {
+		return nil, uuid.UUID{}, err
+	}
+	return user.Restore(who.UserID, who.AppID, nil, "", "", user.Active, time.Now()), who.AppID, nil
+}
+
+func TestUserInfoLimitsVerifiedSubjects(t *testing.T) {
+	p, f := setup(t)
+	p.Clients = subjectLimit{}
+	key, err := seal.GenerateKey("EdDSA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ring, err := seal.NewKeyRing(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := jwt.Keys{Access: ring, ID: ring}
+	clk := clock.Fixed(time.Now())
+	issuer, err := jwt.NewIssuer(p.issuer, keys, time.Hour, clk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.SignIns = signedUsers{f, jwt.NewVerifier(p.issuer, keys, clk)}
+	request := func(token string, want int) {
+		t.Helper()
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		p.withClient(p.userInfo).ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("got %d want %d", w.Code, want)
+		}
+	}
+	for range 100 {
+		token, _, err := issuer.Issue(t.Context(), sessions.AccessToken{UserID: uuid.NewV7(), AppID: f.a.ID(), SessionID: uuid.NewV7()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		request(token, 200)
+	}
+	for range 30 {
+		request("bad.jwt.token", 401)
+	}
+	request("bad.jwt.token", 429)
 }
