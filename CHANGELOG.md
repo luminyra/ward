@@ -6,6 +6,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [sdk 0.5.0, api 0.3.1] - 2026-12-15
+
+Released as `sdk/v0.5.0`, `api/v0.3.1`.
+
+- sdk requires seal v0.6.0, hail v0.7.0, dove v0.5.0 and api v0.3.1; api requires trans v0.6.0, trans/proto v0.3.3 and trans/rest v0.4.0. No API changes.
+
 ## [0.11.0] - 2026-12-15
 
 Released as `v0.11.0`.
