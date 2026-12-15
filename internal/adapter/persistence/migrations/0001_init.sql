@@ -395,7 +395,9 @@ CREATE TABLE IF NOT EXISTS webhooks (
 	created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 	attempts   INTEGER     NOT NULL DEFAULT 0,
 	due_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
-	last_error TEXT        NULL
+	last_error TEXT        NULL,
+	-- A failed dead-letter write, retried without sending the event again.
+	dead_letter_pending BOOLEAN NOT NULL DEFAULT false
 );
 CREATE INDEX IF NOT EXISTS webhooks_due ON webhooks (tenant, due_at, seq);
 CREATE INDEX IF NOT EXISTS webhooks_key ON webhooks (tenant, order_key, seq);
@@ -405,7 +407,6 @@ CREATE TABLE IF NOT EXISTS webhooks_leases (
 	expires_at TIMESTAMPTZ NOT NULL,
 	strikes    INTEGER     NOT NULL DEFAULT 0
 );
-ALTER TABLE webhooks ADD COLUMN IF NOT EXISTS dead_letter_pending BOOLEAN NOT NULL DEFAULT false;
 
 -- Text messages waiting to be handed to the SMS endpoint: the statements of
 -- hail.Schema("text_messages").
@@ -420,7 +421,9 @@ CREATE TABLE IF NOT EXISTS text_messages (
 	created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 	attempts   INTEGER     NOT NULL DEFAULT 0,
 	due_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
-	last_error TEXT        NULL
+	last_error TEXT        NULL,
+	-- A failed dead-letter write, retried without sending the event again.
+	dead_letter_pending BOOLEAN NOT NULL DEFAULT false
 );
 CREATE INDEX IF NOT EXISTS text_messages_due ON text_messages (tenant, due_at, seq);
 CREATE INDEX IF NOT EXISTS text_messages_key ON text_messages (tenant, order_key, seq);
@@ -430,7 +433,6 @@ CREATE TABLE IF NOT EXISTS text_messages_leases (
 	expires_at TIMESTAMPTZ NOT NULL,
 	strikes    INTEGER     NOT NULL DEFAULT 0
 );
-ALTER TABLE text_messages ADD COLUMN IF NOT EXISTS dead_letter_pending BOOLEAN NOT NULL DEFAULT false;
 
 -- The per-account rate limits: the statement of resil's SQLCounterStore
 -- Schema for the table rate_limits, a counter per limit, key and window. Keys
