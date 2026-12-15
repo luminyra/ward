@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-15
+
+Released as `v0.12.0`.
+
+- Webhook and text message deliveries are traced and measured with obs/otelhail: each attempt is a client span in the trace that queued it (text messages now store that trace too), with `hail.events`, `hail.attempt.duration` and `hail.event.age`. The `webhook.Traced` dove bridge is removed.
+- Hourly housekeeping is a span of its own and is counted and timed with obs/oteltick.
+- NATS is opened with dove/nats `Connect`; requires sdk v0.5.0, api v0.3.1, seal v0.6.0, memo v0.7.0, tick v0.3.0 and cask v0.4.1.
+
 ## [sdk 0.5.0, api 0.3.1] - 2026-12-15
 
 Released as `sdk/v0.5.0`, `api/v0.3.1`.
