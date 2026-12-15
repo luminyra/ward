@@ -6,6 +6,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-16
+
+Released as `v0.13.0`.
+
+- **Breaking:** the configuration file is TOML. `deploy/ward.yaml` is now `deploy/ward.toml`, `deploy/dev.sh` writes `ward.local.toml`, and the Consul key holds TOML too. Convert a YAML file key for key: sections become tables such as `[database]`, `tokens.signing_keys` is a multi-line string (`'''...'''`), and each operator webhook is a `[[webhooks]]` table at the end of the file. Environment variables and flags are unchanged.
+- Requires sdk v0.6.0, seal v0.7.0, conf v0.5.0, cask v0.5.0, sl v0.7.0, srv v0.7.0, dove nats/v0.7.0, outbox/v0.4.0, smtp/v0.3.0, obs/telemetry v0.7.0 and resil/redis v0.2.0.
+
 ## [sdk 0.6.0] - 2026-12-16
 
 Released as `sdk/v0.6.0`.

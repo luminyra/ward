@@ -10,7 +10,7 @@ import (
 )
 
 func TestDelegatedIdentity(t *testing.T) {
-	h := start(t, "coffer_origin: http://127.0.0.1:8174")
+	h := start(t, `coffer_origin = "http://127.0.0.1:8174"`)
 	app := newClient(t, h, "Delegations", "")
 	call := func(path string, headers map[string]string, body string) map[string]any {
 		t.Helper()

@@ -46,37 +46,43 @@ func writeFile(t *testing.T, name, body string) string {
 	return path
 }
 
-// testYAML returns a configuration file with every required setting, and
-// listeners that pick free ports.
-func testYAML(t *testing.T) string {
+// testTOML returns a configuration file with every required setting, and
+// listeners that pick free ports. root holds settings at the top level,
+// which TOML takes only before the first table, and tables holds tables
+// added after the others.
+func testTOML(t *testing.T, root, tables string) string {
 	t.Helper()
-	return fmt.Sprintf(`
-issuer: https://auth.example.test
-database:
-  url: postgres://ward@127.0.0.1:1/ward
-http:
-  addr: 127.0.0.1:0
-grpc:
-  addr: 127.0.0.1:0
-tokens:
-  signing_keys: |
-%s
-smtp:
-  addr: 127.0.0.1:1
-  security: none
-  from: no-reply@example.test
-`, indent(testKey(t)))
+	return root + fmt.Sprintf(`
+issuer = "https://auth.example.test"
+
+[database]
+url = "postgres://ward@127.0.0.1:1/ward"
+
+[http]
+addr = "127.0.0.1:0"
+
+[grpc]
+addr = "127.0.0.1:0"
+
+[tokens]
+signing_keys = %s
+
+[smtp]
+addr = "127.0.0.1:1"
+security = "none"
+from = "no-reply@example.test"
+`, pemString(testKey(t))) + tables
 }
 
-// indent indents a PEM block for a YAML block scalar under tokens.
-func indent(pem string) string {
-	return "    " + strings.ReplaceAll(strings.TrimSpace(pem), "\n", "\n    ")
+// pemString writes a PEM block as a TOML multi-line literal string.
+func pemString(pem string) string {
+	return "'''\n" + strings.TrimSpace(pem) + "\n'''"
 }
 
 // load loads the configuration file doc.
 func load(t *testing.T, doc string) (Config, error) {
 	t.Helper()
-	return LoadConfig([]string{"-config", writeFile(t, "ward.yaml", doc)}, noEnv)
+	return LoadConfig([]string{"-config", writeFile(t, "ward.toml", doc)}, noEnv)
 }
 
 // noEnv is an empty environment.
@@ -93,7 +99,7 @@ func env(vars map[string]string) func(string) (string, bool) {
 // testConfig returns the defaults with every required setting filled in.
 func testConfig(t *testing.T) Config {
 	t.Helper()
-	cfg, err := load(t, testYAML(t))
+	cfg, err := load(t, testTOML(t, "", ""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,27 +123,30 @@ func TestLoadConfigDefaults(t *testing.T) {
 }
 
 func TestLoadConfigFromFile(t *testing.T) {
-	doc := strings.Replace(testYAML(t), "http:\n  addr: 127.0.0.1:0\n", `http:
-  addr: ":8081"
-  trusted_proxies: [10.0.0.0/8, 192.168.1.7/32]
+	doc := strings.Replace(testTOML(t, `admin_token = "`+strings.Repeat("x", 32)+`"
+access_log = false
+`, `
+[rate_limits.mail]
+per_source = "2/1h burst=2"
+
+[log]
+level = "debug"
+format = "text"
+
+[telemetry]
+otlp_endpoint = "collector:4317"
+trace_sample_ratio = 0.25
+
+[redis]
+url = "rediss://:secret@redis.internal:6380/1"
+
+[internal]
+disabled = true
+`), "[http]\naddr = \"127.0.0.1:0\"\n", `[http]
+addr = ":8081"
+trusted_proxies = ["10.0.0.0/8", "192.168.1.7/32"]
 `, 1)
-	cfg, err := load(t, doc+`
-admin_token: `+strings.Repeat("x", 32)+`
-rate_limits:
-  mail:
-    per_source: 2/1h burst=2
-log:
-  level: debug
-  format: text
-telemetry:
-  otlp_endpoint: collector:4317
-  trace_sample_ratio: 0.25
-redis:
-  url: rediss://:secret@redis.internal:6380/1
-internal:
-  disabled: true
-access_log: false
-`)
+	cfg, err := load(t, doc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,19 +157,19 @@ access_log: false
 		t.Fatalf("from the file: %+v", cfg)
 	}
 	for name, doc := range map[string]string{
-		"misspelled key":    "smtp:\n  adress: x\n", //nolint:misspell // the misspelling is the test
-		"bad duration":      "tokens:\n  access_ttl: soon\n",
-		"bad rate limit":    "rate_limits:\n  login:\n    per_account: often\n",
-		"one login limit":   "rate_limits:\n  login: 10/1h burst=10\n",
-		"bad log level":     "log:\n  level: loud\n",
-		"bad trusted proxy": "http:\n  trusted_proxies: [nope]\n",
+		"misspelled key":    "[smtp]\nadress = \"x\"\n", //nolint:misspell // the misspelling is the test
+		"bad duration":      "[tokens]\naccess_ttl = \"soon\"\n",
+		"bad rate limit":    "[rate_limits.login]\nper_account = \"often\"\n",
+		"one login limit":   "[rate_limits]\nlogin = \"10/1h burst=10\"\n",
+		"bad log level":     "[log]\nlevel = \"loud\"\n",
+		"bad trusted proxy": "[http]\ntrusted_proxies = [\"nope\"]\n",
 		"missing every key": "",
 	} {
 		if _, err := load(t, strings.ReplaceAll(doc, `\n`, "\n")); err == nil {
 			t.Errorf("%s: the file was accepted", name)
 		}
 	}
-	if _, err := LoadConfig([]string{"-config", filepath.Join(t.TempDir(), "missing.yaml")}, noEnv); err == nil {
+	if _, err := LoadConfig([]string{"-config", filepath.Join(t.TempDir(), "missing.toml")}, noEnv); err == nil {
 		t.Error("a missing file was accepted")
 	}
 	if _, err := LoadConfig([]string{"-h"}, noEnv); !errors.Is(err, flag.ErrHelp) {
@@ -172,8 +181,8 @@ access_log: false
 // may come from the file its _FILE variable names, and ${} references in the
 // file are filled in from the environment.
 func TestLoadConfigFromTheEnvironment(t *testing.T) {
-	doc := strings.Replace(testYAML(t), "  security: none", "  security: none\n  username: ${WARD_TEST_USER}", 1)
-	path := writeFile(t, "ward.yaml", strings.Replace(doc, "issuer: https://auth.example.test", "issuer: https://file.example.test", 1))
+	doc := strings.Replace(testTOML(t, "", ""), `security = "none"`, `security = "none"`+"\nusername = \"${WARD_TEST_USER}\"", 1)
+	path := writeFile(t, "ward.toml", strings.Replace(doc, `issuer = "https://auth.example.test"`, `issuer = "https://file.example.test"`, 1))
 	token := writeFile(t, "admin-token", strings.Repeat("a", 40)+"\n")
 	cfg, err := LoadConfig(nil, env(map[string]string{
 		"WARD_TEST_USER":        "ward",
@@ -217,7 +226,7 @@ func TestProgramReadsConsul(t *testing.T) {
 // WatchConfig reloads the file: a change of webhooks or admin_token is
 // taken, one of another section waits for a restart.
 func TestWatchConfigReloads(t *testing.T) {
-	path := writeFile(t, "ward.yaml", testYAML(t))
+	path := writeFile(t, "ward.toml", testTOML(t, "", ""))
 	live, err := WatchConfig([]string{"-config", path}, noEnv)
 	if err != nil {
 		t.Fatal(err)
@@ -226,13 +235,13 @@ func TestWatchConfigReloads(t *testing.T) {
 	var problems []error
 	live.OnChange(func(_, next *Config) { changed = next })
 	live.OnError(func(err error) { problems = append(problems, err) })
-	doc := strings.Replace(testYAML(t), "  addr: 127.0.0.1:0", "  addr: 127.0.0.1:1", 1) + `admin_token: ` + strings.Repeat("b", 40) + `
-webhooks:
-  - name: audit
-    url: https://audit.example.com/ward
-    secrets: [whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0]
-    event_types: ["user.*"]
-`
+	doc := strings.Replace(testTOML(t, `admin_token = "`+strings.Repeat("b", 40)+`"`, `
+[[webhooks]]
+name = "audit"
+url = "https://audit.example.com/ward"
+secrets = ["whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0"]
+event_types = ["user.*"]
+`), `addr = "127.0.0.1:0"`, `addr = "127.0.0.1:1"`, 1)
 	if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -250,18 +259,20 @@ webhooks:
 // The operator's webhooks are checked one by one, and their names must
 // differ.
 func TestConfigWebhooks(t *testing.T) {
-	cfg, err := load(t, testYAML(t)+`
-webhooks:
-  - name: audit
-    url: https://audit.example.com/ward
-    secrets: [whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0, whsec_b2xkb2xkb2xkb2xkb2xkb2xkb2xkb2xk]
-    apps: [0193c3b0-0000-7000-8000-000000000001]
-    event_types: ["user.*", session.ended]
-  - name: paused
-    url: http://hooks.internal/ward
-    secrets: [whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0]
-    disabled: true
-`)
+	cfg, err := load(t, testTOML(t, "", `
+[[webhooks]]
+name = "audit"
+url = "https://audit.example.com/ward"
+secrets = ["whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0", "whsec_b2xkb2xkb2xkb2xkb2xkb2xkb2xkb2xk"]
+apps = ["0193c3b0-0000-7000-8000-000000000001"]
+event_types = ["user.*", "session.ended"]
+
+[[webhooks]]
+name = "paused"
+url = "http://hooks.internal/ward"
+secrets = ["whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0"]
+disabled = true
+`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,23 +284,28 @@ webhooks:
 	if v := cfg.LogValue().String(); strings.Contains(v, "whsec_") {
 		t.Fatalf("a webhook secret is logged: %s", v)
 	}
-	_, err = load(t, testYAML(t)+`
-webhooks:
-  - name: Bad Name
-    url: http://example.com/hook
-    secrets: [nope]
-    apps: [shop]
-    event_types: ["user.*.x"]
-  - name: twice
-    url: https://a.example.com
-  - name: twice
-    url: https://b.example.com
-    secrets: [whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0]
-nats:
-  stream: "bad stream"
-  subject_prefix: "ward.>"
-  max_age: 1s
-`)
+	_, err = load(t, testTOML(t, "", `
+[[webhooks]]
+name = "Bad Name"
+url = "http://example.com/hook"
+secrets = ["nope"]
+apps = ["shop"]
+event_types = ["user.*.x"]
+
+[[webhooks]]
+name = "twice"
+url = "https://a.example.com"
+
+[[webhooks]]
+name = "twice"
+url = "https://b.example.com"
+secrets = ["whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0"]
+
+[nats]
+stream = "bad stream"
+subject_prefix = "ward.>"
+max_age = "1s"
+`))
 	if err == nil {
 		t.Fatal("bad webhooks loaded")
 	}
@@ -316,11 +332,11 @@ nats:
 // loads, and matches the defaults it documents, but for counting in the Redis
 // that Compose runs.
 func TestShippedConfigLoads(t *testing.T) {
-	shipped, err := os.ReadFile("../../deploy/ward.yaml")
+	shipped, err := os.ReadFile("../../deploy/ward.toml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc := strings.Replace(string(shipped), "  signing_keys: \"\"", "  signing_keys: |\n"+indent(testKey(t)), 1)
+	doc := strings.Replace(string(shipped), `signing_keys = ""`, "signing_keys = "+pemString(testKey(t)), 1)
 	cfg, err := load(t, doc)
 	if err != nil {
 		t.Fatal(err)
@@ -330,7 +346,7 @@ func TestShippedConfigLoads(t *testing.T) {
 		cfg.Database != (cask.PoolConfig{URL: cfg.Database.URL, MaxOpenConns: 20, MaxIdleConns: 10, ConnMaxLifetime: 30 * time.Minute}) ||
 		cfg.SMTP.Timeout != defaults.SMTP.Timeout || !reflect.DeepEqual(cfg.Telemetry, defaults.Telemetry) || cfg.Log != defaults.Log ||
 		cfg.Redis.URL != "redis://redis:6379/0" || cfg.Internal != defaults.Internal || cfg.AccessLog != defaults.AccessLog {
-		t.Fatalf("deploy/ward.yaml differs from the defaults: %+v", cfg)
+		t.Fatalf("deploy/ward.toml differs from the defaults: %+v", cfg)
 	}
 }
 
@@ -365,29 +381,35 @@ func TestConfigReportsEveryProblem(t *testing.T) {
 // once, each named by its key in the file.
 func TestLoadConfigReportsEverySection(t *testing.T) {
 	doc := strings.NewReplacer(
-		"issuer: https://auth.example.test", "issuer: auth.example.test",
-		"  security: none", "  security: ssl",
-	).Replace(testYAML(t)) + `
-log:
-  format: xml
-telemetry:
-  trace_sample_ratio: 2
-  prometheus: true
-rate_limits:
-  mail:
-    per_source: often
-  login:
-    per_account: 0/1h
-sms:
-  url: http://texts.example.com/send
-factors:
-  encryption_keys: c2hvcnQ=
-redis:
-  url: redis-password-in-a-url-without-a-scheme
-internal:
-  disabled: true
-`
-	doc = strings.Replace(doc, "  url: postgres://ward@127.0.0.1:1/ward", "  url: postgres://ward@127.0.0.1:1/ward\n  max_idle_conns: 50", 1)
+		`issuer = "https://auth.example.test"`, `issuer = "auth.example.test"`,
+		`security = "none"`, `security = "ssl"`,
+		`url = "postgres://ward@127.0.0.1:1/ward"`, `url = "postgres://ward@127.0.0.1:1/ward"`+"\nmax_idle_conns = 50",
+	).Replace(testTOML(t, "", `
+[log]
+format = "xml"
+
+[telemetry]
+trace_sample_ratio = 2
+prometheus = true
+
+[rate_limits.mail]
+per_source = "often"
+
+[rate_limits.login]
+per_account = "0/1h"
+
+[sms]
+url = "http://texts.example.com/send"
+
+[factors]
+encryption_keys = "c2hvcnQ="
+
+[redis]
+url = "redis-password-in-a-url-without-a-scheme"
+
+[internal]
+disabled = true
+`))
 	_, err := load(t, doc)
 	if err == nil {
 		t.Fatal("an invalid configuration loaded")
@@ -417,7 +439,7 @@ internal:
 
 // Text messages go to a private endpoint or an https one, signed.
 func TestSMSEndpoint(t *testing.T) {
-	cfg, err := load(t, testYAML(t)+"sms:\n  url: http://sms.internal/send\n  secret: whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0\n")
+	cfg, err := load(t, testTOML(t, "", "\n[sms]\nurl = \"http://sms.internal/send\"\nsecret = \"whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0\"\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -427,7 +449,7 @@ func TestSMSEndpoint(t *testing.T) {
 	if endpoint, err := (SMSConfig{}).endpoint(); err != nil || endpoint.URL != "" {
 		t.Fatalf("without one: %v, %v", endpoint.URL, err)
 	}
-	_, err = load(t, testYAML(t)+"sms:\n  url: https://api.example.com/sms\n  secret: nonsense!\n")
+	_, err = load(t, testTOML(t, "", "\n[sms]\nurl = \"https://api.example.com/sms\"\nsecret = \"nonsense!\"\n"))
 	if err == nil || !strings.Contains(err.Error(), "conf: sms.secret (validate): must be whsec_") {
 		t.Fatalf("a bad secret: %v", err)
 	}

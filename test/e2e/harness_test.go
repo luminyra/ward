@@ -126,33 +126,50 @@ func startReplica(t *testing.T, issuerURL, dsn string, settings ...string) *harn
 	h := &harness{mail: smtptest.Start(t), logs: &syncBuffer{}}
 	// The configuration file ward would read, with the defaults for
 	// everything else.
-	config := filepath.Join(t.TempDir(), "ward.yaml")
-	doc := fmt.Sprintf(`
-issuer: %s
-admin_token: %s
-database:
-  url: %s
-http:
-  addr: 127.0.0.1:0
-  trusted_proxies: [127.0.0.0/8]
-grpc:
-  addr: 127.0.0.1:0
-internal:
-  addr: 127.0.0.1:0
-tokens:
-  signing_keys: |
-    %s
-  refresh_ttl: 1h
-  session_ttl: 24h
-  refresh_reuse_grace: 1s
-smtp:
-  addr: %s
-  security: none
-  from: Shop <no-reply@example.test>
-log:
-  level: debug
-`, issuerURL, testAdminToken, dsn, strings.ReplaceAll(strings.TrimSpace(signingKey(t)), "\n", "\n    "), h.mail.Addr)
-	doc += strings.Join(settings, "")
+	config := filepath.Join(t.TempDir(), "ward.toml")
+	// Settings at the top level go before the tables, as TOML wants, and
+	// the tables of the settings after them.
+	var root, tables strings.Builder
+	for _, s := range settings {
+		if strings.HasPrefix(strings.TrimSpace(s), "[") {
+			tables.WriteString("\n" + s + "\n")
+		} else {
+			root.WriteString(s + "\n")
+		}
+	}
+	doc := root.String() + fmt.Sprintf(`
+issuer = %q
+admin_token = %q
+
+[database]
+url = %q
+
+[http]
+addr = "127.0.0.1:0"
+trusted_proxies = ["127.0.0.0/8"]
+
+[grpc]
+addr = "127.0.0.1:0"
+
+[internal]
+addr = "127.0.0.1:0"
+
+[tokens]
+signing_keys = """
+%s
+"""
+refresh_ttl = "1h"
+session_ttl = "24h"
+refresh_reuse_grace = "1s"
+
+[smtp]
+addr = %q
+security = "none"
+from = "Shop <no-reply@example.test>"
+
+[log]
+level = "debug"
+`, issuerURL, testAdminToken, dsn, strings.TrimSpace(signingKey(t)), h.mail.Addr) + tables.String()
 	if err := os.WriteFile(config, []byte(doc), 0o600); err != nil {
 		t.Fatal(err)
 	}

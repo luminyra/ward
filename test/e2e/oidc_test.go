@@ -460,7 +460,7 @@ func TestSignInAtWard(t *testing.T) {
 func TestLoginPageWays(t *testing.T) {
 	key := make([]byte, 32)
 	_, _ = rand.Read(key)
-	h := start(t, "factors:\n  encryption_keys: "+base64.StdEncoding.EncodeToString(key)+"\n")
+	h := start(t, "[factors]\nencryption_keys = \""+base64.StdEncoding.EncodeToString(key)+"\"\n")
 	c := h.c
 	shop := newClient(t, h, "Shop", "")
 	c.do("POST", "/v1/apps/"+shop.id+":setSignIn", admin(), `{"methods":["password","code"]}`)

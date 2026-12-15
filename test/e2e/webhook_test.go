@@ -235,11 +235,11 @@ func TestImportedUsersAndWebhooks(t *testing.T) {
 func TestWebhookSubscriptions(t *testing.T) {
 	auditURL, audit := receiver(t)
 	const auditSecret = "whsec_YXVkaXRhdWRpdGF1ZGl0YXVkaXRhdWRpdGF1ZGl0"
-	h := start(t, `webhooks:
-  - name: audit
-    url: `+auditURL+`
-    secrets: [`+auditSecret+`]
-    event_types: [user.deleted]
+	h := start(t, `[[webhooks]]
+name = "audit"
+url = "`+auditURL+`"
+secrets = ["`+auditSecret+`"]
+event_types = ["user.deleted"]
 `)
 	c := h.c
 	appID, _ := c.do("POST", "/v1/apps", admin(), `{"name":"Shop"}`).body["appId"].(string)

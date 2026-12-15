@@ -59,7 +59,7 @@ func TestAccessLog(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var settings []string
 			if !on {
-				settings = []string{"access_log: false\n"}
+				settings = []string{"access_log = false\n"}
 			}
 			h := start(t, settings...)
 			if r := h.c.do("POST", "/v1/apps", admin(), `{"name":"Shop"}`); r.status != http.StatusOK {

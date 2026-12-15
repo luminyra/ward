@@ -24,7 +24,7 @@ func TestBreachedPasswords(t *testing.T) {
 		}
 	}))
 	defer api.Close()
-	h := start(t, "passwords:\n  breach_check_url: "+api.URL+"/range\n")
+	h := start(t, "[passwords]\nbreach_check_url = \""+api.URL+"/range\"\n")
 	c := h.c
 
 	appID, _ := c.do("POST", "/v1/apps", admin(), `{"name":"Shop"}`).body["appId"].(string)

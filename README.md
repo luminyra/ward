@@ -50,13 +50,13 @@ This runs ward, PostgreSQL, Redis and the [Mailpit](https://mailpit.axllent.org)
 make dev
 ```
 
-The first run of `make dev` writes `deploy/ward.local.yaml`, a copy of [`deploy/ward.yaml`](deploy/ward.yaml) with a fresh database password, admin token and signing key, and gives PostgreSQL the same password; later runs keep them. ward listens on `127.0.0.1:8080` for HTTP, `127.0.0.1:9090` for gRPC and `127.0.0.1:9100` for [metrics and probes](#operating-ward), and Mailpit shows the mail at <http://127.0.0.1:8025>.
+The first run of `make dev` writes `deploy/ward.local.toml`, a copy of [`deploy/ward.toml`](deploy/ward.toml) with a fresh database password, admin token and signing key, and gives PostgreSQL the same password; later runs keep them. ward listens on `127.0.0.1:8080` for HTTP, `127.0.0.1:9090` for gRPC and `127.0.0.1:9100` for [metrics and probes](#operating-ward), and Mailpit shows the mail at <http://127.0.0.1:8025>.
 
 Create an app as the operator. A browser on `http://localhost:3000` may call ward for it, and the emails link to pages on the same origin:
 
 ```sh
 base=http://localhost:8080
-admin_token=$(sed -n 's/^admin_token: //p' deploy/ward.local.yaml)
+admin_token=$(sed -n 's/^admin_token = "\(.*\)"/\1/p' deploy/ward.local.toml)
 admin=(-H "Authorization: Bearer $admin_token" -H 'Content-Type: application/json')
 
 app=$(curl -s "${admin[@]}" -d '{"name":"Demo"}' "$base/v1/apps" | jq -r .appId)
@@ -884,29 +884,35 @@ ward limits each client address to 60 requests a minute after a burst of 30, or 
 
 ## Configuration
 
-ward reads its configuration from up to three sources, each overriding the one before: the Consul key that `WARD_CONSUL_KEY` names, at `WARD_CONSUL_ADDR` with `WARD_CONSUL_TOKEN`; the YAML file that `-config` or `WARD_CONFIG` names; and `WARD_` variables, named after the keys, such as `WARD_DATABASE_URL` for `database.url` or `WARD_NATS_URL`. A secret may come from the file its `_FILE` variable names, such as `WARD_ADMIN_TOKEN_FILE`, and `${NAME}` in the file or the Consul key is replaced by the variable's value; write `$${` for a literal `${`. `webhooks` comes from the file or Consul alone. [`deploy/ward.yaml`](deploy/ward.yaml) lists every setting with its default and an explanation, and `ward -h` lists them with their variables. An unknown key, such as a misspelling, stops ward at startup, as does an invalid value or a missing required setting; ward reports every problem at once, naming each by its key.
+ward reads its configuration from up to three sources, each overriding the one before: the Consul key that `WARD_CONSUL_KEY` names, at `WARD_CONSUL_ADDR` with `WARD_CONSUL_TOKEN`; the TOML file that `-config` or `WARD_CONFIG` names; and `WARD_` variables, named after the keys, such as `WARD_DATABASE_URL` for `database.url` or `WARD_NATS_URL`. A secret may come from the file its `_FILE` variable names, such as `WARD_ADMIN_TOKEN_FILE`, and `${NAME}` in the file or the Consul key is replaced by the variable's value; write `$${` for a literal `${`. `webhooks` comes from the file or Consul alone. [`deploy/ward.toml`](deploy/ward.toml) lists every setting with its default and an explanation, and `ward -h` lists them with their variables. An unknown key, such as a misspelling, stops ward at startup, as does an invalid value or a missing required setting; ward reports every problem at once, naming each by its key.
 
 ward reloads its configuration on `SIGHUP` and whenever the Consul key changes. `admin_token` and `webhooks` take effect at once, for the calls and events that follow; a change to any other setting is logged as waiting for a restart, and an invalid configuration is logged and leaves the current one in place.
 
-```yaml
-issuer: https://auth.example.com
-database:
-  url: postgres://ward@db.internal:5432/ward
-  password: secret
-http:
-  trusted_proxies: [10.0.0.0/8]
-tokens:
-  signing_keys: |
-    -----BEGIN PRIVATE KEY-----
-    ...
-    -----END PRIVATE KEY-----
-smtp:
-  addr: smtp.example.com:587
-  username: ward
-  password: secret
-  from: Ward <no-reply@example.com>
-telemetry:
-  otlp_endpoint: otel-collector:4317
+```toml
+issuer = "https://auth.example.com"
+
+[database]
+url = "postgres://ward@db.internal:5432/ward"
+password = "secret"
+
+[http]
+trusted_proxies = ["10.0.0.0/8"]
+
+[tokens]
+signing_keys = '''
+-----BEGIN PRIVATE KEY-----
+...
+-----END PRIVATE KEY-----
+'''
+
+[smtp]
+addr = "smtp.example.com:587"
+username = "ward"
+password = "secret"
+from = "Ward <no-reply@example.com>"
+
+[telemetry]
+otlp_endpoint = "otel-collector:4317"
 ```
 
 The file may hold ward's secrets, as before, so make it readable by ward's user alone; or keep them in variables or `_FILE`s. ward never logs their values.
@@ -922,7 +928,7 @@ The file may hold ward's secrets, as before, so make it readable by ward's user 
 | `redis.url` | Empty | A Redis, or a server that speaks its protocol such as Valkey, that counts the limits instances share in place of the database, such as `redis://:password@redis:6379/0`, or `rediss://` for TLS. ward keeps nothing else there. Empty counts in the database. Secret. |
 | `redis.prefix` | `ward:` | Start of every key ward writes to Redis, which keeps deployments that share one apart. |
 | `http.trusted_proxies` | Empty | CIDRs of reverse proxies whose `X-Forwarded-For` ward believes. |
-| `tokens.signing_keys` | Required | PEM PKCS #8 private keys, as a YAML block: P-256, Ed25519, or RSA of 2048 bits or more. The first signs. The keys of ID tokens are derived from them. Secret. |
+| `tokens.signing_keys` | Required | PEM PKCS #8 private keys, as a multi-line string ('''...'''): P-256, Ed25519, or RSA of 2048 bits or more. The first signs. The keys of ID tokens are derived from them. Secret. |
 | `tokens.access_ttl` | `15m` | Access token lifetime, at most `24h`. |
 | `tokens.refresh_ttl` | `720h` | How long an unused session stays signed in. |
 | `tokens.session_ttl` | `2160h` | The longest a session lasts, however often it is refreshed. |
@@ -960,10 +966,10 @@ The file may hold ward's secrets, as before, so make it readable by ward's user 
 
 ## Operating ward
 
-[`deploy/compose.yaml`](deploy/compose.yaml) runs ward, PostgreSQL 18, Redis and NATS, with ward configured by `deploy/ward.local.yaml` and PostgreSQL's password in `deploy/postgres-password`. For production, copy [`deploy/ward.yaml`](deploy/ward.yaml) to `ward.local.yaml` and fill it in: `issuer`, `admin_token`, `database.password`, `tokens.signing_keys`, `smtp` and, for two-factor authentication, `factors.encryption_keys`. Write the same database password to `postgres-password`, or point `database.url` at your own PostgreSQL. `redis.url` names the Redis that Compose runs, which has no password and no published port: point it at your own, or empty it to count rate limits in PostgreSQL. `nats.url` names its NATS likewise: point it at your own, or empty it to publish no event to NATS. ward runs as user 65532, so make that user the owner of the configuration instead of widening its permissions:
+[`deploy/compose.yaml`](deploy/compose.yaml) runs ward, PostgreSQL 18, Redis and NATS, with ward configured by `deploy/ward.local.toml` and PostgreSQL's password in `deploy/postgres-password`. For production, copy [`deploy/ward.toml`](deploy/ward.toml) to `ward.local.toml` and fill it in: `issuer`, `admin_token`, `database.password`, `tokens.signing_keys`, `smtp` and, for two-factor authentication, `factors.encryption_keys`. Write the same database password to `postgres-password`, or point `database.url` at your own PostgreSQL. `redis.url` names the Redis that Compose runs, which has no password and no published port: point it at your own, or empty it to count rate limits in PostgreSQL. `nats.url` names its NATS likewise: point it at your own, or empty it to publish no event to NATS. ward runs as user 65532, so make that user the owner of the configuration instead of widening its permissions:
 
 ```sh
-sudo chown 65532 ward.local.yaml && chmod 400 ward.local.yaml
+sudo chown 65532 ward.local.toml && chmod 400 ward.local.toml
 ```
 
 Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' site, and list the proxy in `http.trusted_proxies`. ward applies its database migrations at startup, and every hour ends the sessions that expired, telling of each, and deletes expired sessions, link tokens, one-time and authorization codes, waiting sign-ins, rate limit counts and old security events. Every call gets a deadline of 10 seconds unless the caller asks for less.
@@ -999,7 +1005,7 @@ ward needs Go 1.27 and builds against the other Luminyra modules through the wor
 
 ```sh
 make dev          # Run ward, PostgreSQL, Redis, NATS and Mailpit with Compose
-make run          # Run ward from source with deploy/ward.local.yaml, or CONFIG=<file>
+make run          # Run ward from source with deploy/ward.local.toml, or CONFIG=<file>
 make check        # Formatting, vet, unit tests and coverage of the server and sdk, at least 90%
 make integration  # Integration and end-to-end tests against PostgreSQL, Redis and NATS in Docker
 make lint         # golangci-lint with .golangci.yml; needs golangci-lint v2, and is not part of check

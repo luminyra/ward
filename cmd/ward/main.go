@@ -1,11 +1,11 @@
 // Command ward serves the ward API over gRPC and HTTP/JSON.
 //
-//	ward -config /etc/ward/ward.yaml
+//	ward -config /etc/ward/ward.toml
 //
 // ward reads its configuration from a Consul key when WARD_CONSUL_KEY is
-// set, then the YAML file that -config or WARD_CONFIG names, then WARD_
+// set, then the TOML file that -config or WARD_CONFIG names, then WARD_
 // variables. It reloads it on SIGHUP and when the Consul key changes. Run
-// ward -h for every setting; deploy/ward.yaml documents them.
+// ward -h for every setting; deploy/ward.toml documents them.
 package main
 
 import (

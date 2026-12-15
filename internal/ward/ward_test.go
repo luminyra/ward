@@ -143,7 +143,7 @@ const testSecret = "whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0"
 
 // A reload applies the operator's webhooks and admin token at once.
 func TestServiceAppliesReloads(t *testing.T) {
-	path := writeFile(t, "ward.yaml", testYAML(t))
+	path := writeFile(t, "ward.toml", testTOML(t, "", ""))
 	live, err := WatchConfig([]string{"-config", path}, noEnv)
 	if err != nil {
 		t.Fatal(err)
@@ -162,7 +162,7 @@ func TestServiceAppliesReloads(t *testing.T) {
 		t.Fatal("a webhook before it was configured")
 	}
 
-	doc := testYAML(t) + "admin_token: " + strings.Repeat("c", 40) + "\nwebhooks:\n  - name: audit\n    url: https://audit.example.com/ward\n    secrets: [" + testSecret + "]\n"
+	doc := testTOML(t, "admin_token = \""+strings.Repeat("c", 40)+"\"\n", "\n[[webhooks]]\nname = \"audit\"\nurl = \"https://audit.example.com/ward\"\nsecrets = [\""+testSecret+"\"]\n")
 	if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
 		t.Fatal(err)
 	}

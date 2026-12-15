@@ -66,7 +66,7 @@ func TestSignInByCode(t *testing.T) {
 	key := []byte("the secret shared with the phone company")
 	url, texts := phoneCompany(t, key)
 	secret := "whsec_" + base64.StdEncoding.EncodeToString(key)
-	h := start(t, "sms:\n  url: "+url+"\n  secret: "+secret+"\n")
+	h := start(t, "[sms]\nurl = \""+url+"\"\nsecret = \""+secret+"\"\n")
 	c := h.c
 	created := c.do("POST", "/v1/apps", admin(), `{"name":"Shop"}`)
 	appID, _ := created.body["appId"].(string)
@@ -172,7 +172,7 @@ func TestSignInByCode(t *testing.T) {
 func TestCodeSignInCannotBePreempted(t *testing.T) {
 	key := []byte("the secret shared with the phone company")
 	url, texts := phoneCompany(t, key)
-	h := start(t, "sms:\n  url: "+url+"\n  secret: whsec_"+base64.StdEncoding.EncodeToString(key)+"\n")
+	h := start(t, "[sms]\nurl = \""+url+"\"\nsecret = \"whsec_"+base64.StdEncoding.EncodeToString(key)+"\"\n")
 	c := h.c
 	created := c.do("POST", "/v1/apps", admin(), `{"name":"Shop"}`)
 	appID, _ := created.body["appId"].(string)

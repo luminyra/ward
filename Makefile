@@ -65,8 +65,8 @@ dev: ## Run ward, PostgreSQL, Redis and Mailpit with Compose, with local secrets
 	./deploy/dev.sh
 	docker compose --file deploy/compose.yaml --profile dev up --build --wait
 
-run: ## Run ward with the configuration file CONFIG, deploy/ward.local.yaml by default
-	$(GO) run ./cmd/ward -config $(or $(CONFIG),deploy/ward.local.yaml)
+run: ## Run ward with the configuration file CONFIG, deploy/ward.local.toml by default
+	$(GO) run ./cmd/ward -config $(or $(CONFIG),deploy/ward.local.toml)
 
 image: ## Build the ward image from the workspace root, using go.work
 	docker build --build-arg GOPROXY="$$($(GO) env GOPROXY)" -f Dockerfile -t ward:dev ..

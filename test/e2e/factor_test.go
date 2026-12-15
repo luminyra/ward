@@ -22,7 +22,7 @@ func TestSecondFactor(t *testing.T) {
 	key := make([]byte, 32)
 	_, _ = rand.Read(key)
 	encryption := base64.StdEncoding.EncodeToString(key)
-	h := start(t, "factors:\n  encryption_keys: "+encryption+"\n")
+	h := start(t, "[factors]\nencryption_keys = \""+encryption+"\"\n")
 	c := h.c
 	created := c.do("POST", "/v1/apps", admin(), `{"name":"Shop"}`)
 	appID, _ := created.body["appId"].(string)

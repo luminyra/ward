@@ -1,0 +1,208 @@
+# ward's configuration. ward reads it from the Consul key that
+# WARD_CONSUL_KEY names, at WARD_CONSUL_ADDR with WARD_CONSUL_TOKEN, when it
+# is set; then from this file, named by -config or WARD_CONFIG; then from
+# WARD_ variables, such as WARD_DATABASE_URL or WARD_NATS_URL, each source
+# overriding the one before. A secret may come from the file that its _FILE
+# variable names, such as WARD_ADMIN_TOKEN_FILE. A dollar sign followed by a
+# variable's name in braces is replaced by its value anywhere in this file,
+# comments included; write $$ before the brace for a literal one.
+#
+# ward reloads its configuration on SIGHUP and when the Consul key changes:
+# admin_token and webhooks take effect at once, every other setting at the
+# next restart, which the log says.
+#
+# This copy is a template, with its secrets left empty. deploy/dev.sh fills
+# them in for local development and writes the result to ward.local.toml,
+# which Compose mounts. For production, copy this file to ward.local.toml,
+# fill in the secrets, and make it readable by ward's user alone, uid 65532
+# in the image:
+#   sudo chown 65532 ward.local.toml && chmod 400 ward.local.toml
+#
+# Run ward -h for every setting.
+
+# ward's public URL: the iss of access tokens, whose public keys are at
+# <issuer>/.well-known/jwks.json. In production, https://auth.example.com.
+issuer = "http://localhost:8080"
+
+# The operator's bearer token for the admin API, 32 characters or more,
+# such as the output of openssl rand -hex 32. Empty turns the admin API off.
+admin_token = ""
+
+# Webhooks of the operator's, on top of those the admin API gives each app:
+# each gets the events of the apps it names, or of every app, signed as
+# Standard Webhooks describes with each of its secrets. They are read from
+# this file or Consul alone, and a reload applies them at once. None by
+# default; add each as a table at the end of the file:
+#   [[webhooks]]
+#   name = "audit"                         # a-z, 0-9, _ and -; unique
+#   url = "https://audit.example.com/ward"
+#   secrets = ["whsec_..."]                # the first is new; each signs
+#   apps = []                              # app IDs; empty takes every app
+#   event_types = ["user.*"]               # exact or prefix*; empty takes all
+#   disabled = false
+
+# Every request is logged. false logs only those ward fails to serve.
+access_log = true
+
+[database]
+url = "postgres://ward@postgres:5432/ward?sslmode=disable"
+password = ""
+max_open_conns = 20
+max_idle_conns = 10
+conn_max_lifetime = "30m"
+
+# Redis, or a server that speaks its protocol such as Valkey, which counts the
+# rate limits that instances share instead of the database. ward keeps nothing
+# else in it, and serves without it, each instance counting on its own until it
+# answers. Empty counts in the database, which is enough until the sign-in
+# traffic is heavy. This is the Redis that Compose runs.
+[redis]
+url = "redis://redis:6379/0"  # redis://:password@host:6379/0; rediss:// for TLS
+prefix = ""  # start of every key; empty is ward:
+
+[http]
+addr = ":8080"
+# CIDRs of the reverse proxies whose X-Forwarded-For ward believes, such
+# as [10.0.0.0/8]. Without them, rate limits see the proxy's address.
+trusted_proxies = []
+
+[grpc]
+addr = ":9090"
+
+[tokens]
+# PEM PKCS #8 private keys, P-256, Ed25519 or RSA of 2048 bits or more,
+# in a multi-line string ('''...'''); the first signs. Create one with
+#   openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256
+signing_keys = ""
+access_ttl = "15m"  # at most 24h
+refresh_ttl = "720h"  # an unused session signs out after 30 days...
+session_ttl = "2160h"  # ...and every session after 90 days
+# A replaced refresh token still works this long, so that a retry after a
+# lost response, or browser tabs refreshing at once, keep the session; a
+# token used later ends it. 0 ends the session on any reuse; at most 1m.
+refresh_reuse_grace = "10s"
+
+[smtp]
+addr = "mailpit:1025"
+security = "none"  # starttls (port 587), tls (port 465), or none for a local relay only
+username = ""  # empty sends without a login
+password = ""
+from = "Ward <no-reply@example.test>"
+timeout = "30s"  # time allowed for one delivery
+local_name = ""  # host name sent in EHLO; empty uses the machine's, a container ID in Compose
+
+# Text messages, for codes sent to phone numbers. ward talks to no SMS
+# provider: it posts each message to url, an endpoint of yours that sends it,
+# signed with secret as webhooks are. Empty sends none, so no phone number
+# can sign in.
+[sms]
+url = ""  # https, or http on a private network, such as http://sms.internal/send
+secret = ""  # whsec_ followed by base64, such as whsec_$(openssl rand -base64 32)
+
+# Second factors. ward keeps the secrets of authenticator apps, which it must
+# read back, encrypted with these keys, so that the database alone does not
+# give them away: keys of 32 bytes in base64, as openssl rand -base64 32 makes,
+# separated by spaces. The first encrypts and any of them decrypts; to rotate,
+# see the README. Losing a key leaves its users signing in by recovery code
+# alone. Empty lets no one turn an authenticator app on.
+[factors]
+encryption_keys = ""
+
+[passwords]
+# A range API that new passwords are checked with, such as
+# https://api.pwnedpasswords.com/range, refusing those known from data
+# breaches. ward sends it the first five characters of the password's SHA-1
+# hash, and accepts the password if it does not answer. Empty checks nothing.
+breach_check_url = ""
+
+# What happened to accounts, such as sign-ins and password changes, for users
+# and the operator to look back on.
+[events]
+retention = "2160h"  # 90 days
+
+# Limits per end user, written rate/period burst=n. Each ward instance counts
+# the calls of a client address, an IPv6 address by its /64, on its own, for up
+# to max_keys addresses. client_ip counts a signed-in user's calls on their own
+# account per user instead.
+#
+# Redis, or without it the database, counts the sign-in attempts and messages on
+# an account, so every instance shares them; login counts the passwords a
+# signed-in user enters to change their account too. Each counts twice:
+# per_source from one client address, which soon stops a single source, and
+# per_account from all of them, which stops many sources together. A source that per_source stops spends
+# nothing more of per_account, so shutting the owner out takes per_account's
+# burst over per_source's in sources: 5 for login, 2 for mail. per_account caps
+# what a distributed attack gets: 50 guesses an hour at one password, 10 emails
+# an hour to one inbox or phone. Calls from a backend that reports no client address
+# count against per_account alone. The shared counts allow burst calls in the
+# time the burst takes to come back, burst over rate periods: 5/1h burst=3 is
+# 3 emails in any 36 minutes, and a spent burst comes back whole a window
+# later rather than one call at a time.
+[rate_limits]
+client_ip = "60/1m burst=30"  # calls per end-user address
+max_keys = 100000
+
+[rate_limits.login]
+per_source = "10/1h burst=10"  # sign-in attempts per account from one address
+per_account = "50/1h burst=50"  # sign-in attempts per account from all addresses
+
+[rate_limits.mail]
+per_source = "5/1h burst=3"  # emails and codes per address or number, from one address
+per_account = "10/1h burst=6"  # emails and codes per address or number, from all addresses
+
+[rate_limits.codes]
+per_source = "10/24h burst=10"  # one-time codes entered per address or number, from one address
+per_account = "30/24h burst=30"  # one-time codes entered per address or number, from all addresses
+per_address = "300/24h burst=300"  # one-time codes entered from one address
+
+[rate_limits.factors]
+per_source = "20/24h burst=20"  # second factors entered for an account, from one address
+per_account = "30/24h burst=30"  # second factors entered for an account, from all addresses
+per_address = "300/24h burst=300"  # second factors entered from one address
+
+[rate_limits.texts]
+per_source = "10/1h burst=5"  # texts caused by one address, or one signed-in user
+per_app = "600/1h burst=300"  # texts of one app, to whatever numbers
+
+# Apps, secret keys and origin checks are looked up once and reused, so a
+# request costs no queries to identify its caller. Each instance caches on
+# its own: changes made through it apply at once, changes made through
+# another instance after the TTL. A revoked key therefore keeps working on
+# other instances for up to secret_key_ttl, and a removed origin for up to
+# ttl.
+[auth_cache]
+ttl = "30s"  # at most 5m
+secret_key_ttl = "5s"  # at most ttl
+capacity = 10000  # entries per cache, unknown apps and keys included
+
+# NATS JetStream, which ward publishes every event its webhooks carry to as
+# well, with the same body and ID, at least once each: an event is staged in
+# the database with the change it reports and relayed from there. An event of
+# type session.ended goes to <subject_prefix>.session.ended, in stream, which
+# ward creates over <subject_prefix>.> when it is missing. Empty url
+# publishes nothing to NATS. This is the NATS that Compose runs.
+[nats]
+url = "nats://nats:4222"
+creds_file = ""  # a NATS credentials file, for a server that asks
+stream = "WARD_EVENTS"
+subject_prefix = "ward.events"
+max_age = "168h"  # how long a stream ward creates keeps an event
+
+[log]
+level = "info"  # debug, info, warn or error
+format = "json"  # json or text
+
+# A listener for those who run ward: /metrics for Prometheus, /livez and
+# /readyz. It asks for no credentials, so clients must not reach it.
+[internal]
+addr = ":9100"
+disabled = false
+
+# OpenTelemetry. Requests are always traced, so the records each one logs
+# share a trace_id; set otlp_endpoint to export traces and metrics. The
+# metrics are at internal's /metrics either way.
+[telemetry]
+otlp_endpoint = ""  # an OTLP/gRPC collector, such as otel-collector:4317
+otlp_insecure = false  # true sends without TLS, inside a private network only
+trace_sample_ratio = 1
+metric_interval = "30s"

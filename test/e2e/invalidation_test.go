@@ -18,11 +18,11 @@ func TestReplicaRotation(t *testing.T) {
 			if url == "" {
 				t.Fatal("run make integration")
 			}
-			cfg := "auth_cache:\n  ttl: 1m\n  secret_key_ttl: 1m\n"
+			cfg := "[auth_cache]\nttl = \"1m\"\nsecret_key_ttl = \"1m\"\n"
 			if backend == "REDIS" {
-				cfg += "redis:\n  url: " + url + "\n"
+				cfg += "\n[redis]\nurl = \"" + url + "\"\n"
 			} else {
-				cfg += "nats:\n  url: " + url + "\n"
+				cfg += "\n[nats]\nurl = \"" + url + "\"\n"
 			}
 			dsn := dbtest.URL(t)
 			a := startReplica(t, issuer, dsn, cfg).c

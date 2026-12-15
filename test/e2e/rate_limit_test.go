@@ -36,7 +36,7 @@ func TestRateLimitsInRedis(t *testing.T) {
 		return len(keys)
 	}
 	before := counters()
-	testRateLimits(t, start(t, "redis:\n  url: "+url+"\n"))
+	testRateLimits(t, start(t, "[redis]\nurl = \""+url+"\"\n"))
 	if counters() <= before {
 		t.Error("no sign-in was counted in Redis")
 	}
@@ -45,7 +45,7 @@ func TestRateLimitsInRedis(t *testing.T) {
 // While Redis cannot be reached, each instance counts on its own, and says
 // so.
 func TestRateLimitsWithoutRedis(t *testing.T) {
-	h := start(t, "redis:\n  url: redis://:redis-password-0123@127.0.0.1:1/0\n")
+	h := start(t, "[redis]\nurl = \"redis://:redis-password-0123@127.0.0.1:1/0\"\n")
 	testRateLimits(t, h)
 	if len(h.logRecords(t, func(r map[string]any) bool { return r["msg"] == "rate limit counted by this instance alone" })) == 0 {
 		t.Error("nothing said that Redis was not counting")
