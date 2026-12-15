@@ -48,19 +48,27 @@ func outboxSchema(sql string) (map[string][]string, []string) {
 	return columns, indexes
 }
 
-// The outbox tables are copied from dove, so they must follow its schema
-// when dove changes it: add a migration with the statements its changelog
-// gives.
-func TestOutboxTablesMatchDove(t *testing.T) {
-	var ours strings.Builder
-	for _, name := range []string{"0004_outbox.sql", "0005_outbox_leases.sql"} {
-		b, err := fs.ReadFile(migrations.FS, name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		ours.Write(b)
+// initSQL returns the migration that creates the schema.
+func initSQL(t *testing.T) string {
+	t.Helper()
+	b, err := fs.ReadFile(migrations.FS, "0001_init.sql")
+	if err != nil {
+		t.Fatal(err)
 	}
-	gotColumns, gotIndexes := outboxSchema(ours.String())
+	return string(b)
+}
+
+// The outbox tables are copied from dove, so they must follow its schema
+// when dove changes it: update 0001_init.sql with the statements it gives.
+func TestOutboxTablesMatchDove(t *testing.T) {
+	gotColumns, all := outboxSchema(initSQL(t))
+	// The file holds other tables' indexes too.
+	var gotIndexes []string
+	for _, index := range all {
+		if strings.HasPrefix(index, "CREATE INDEX IF NOT EXISTS dove_outbox_") {
+			gotIndexes = append(gotIndexes, index)
+		}
+	}
 	wantColumns, wantIndexes := outboxSchema(outbox.Schema(outbox.Postgres))
 	if len(wantColumns) == 0 {
 		t.Fatal("found no tables in dove's schema")
@@ -78,38 +86,27 @@ func TestOutboxTablesMatchDove(t *testing.T) {
 
 // The event outbox is dove's too, under a table of its own.
 func TestEventOutboxMatchesDove(t *testing.T) {
-	b, err := fs.ReadFile(migrations.FS, "0024_webhook_subscriptions.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := initSQL(t)
 	box, err := outbox.New(new(sql.DB), outbox.Config{Table: "event_outbox", Dialect: outbox.Postgres})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, stmt := range box.Schema() {
-		if !strings.Contains(string(b), stmt+";") {
+		if !strings.Contains(b, stmt+";") {
 			t.Errorf("missing %s", stmt)
 		}
 	}
 }
 
 // The webhook and text queues and the rate limit counters are hail's and resil's
-// tables, written out so that the migrations stay as they were applied. A
-// change to either library's schema needs a migration of its own.
+// tables, written out in 0001_init.sql, which must follow when either library
+// changes its schema.
 func TestQueueAndCounterTablesMatchTheirLibraries(t *testing.T) {
-	var b strings.Builder
-	for _, name := range []string{"0014_hail_resil.sql", "0016_codes.sql", "0025_hail_dead_letters.sql"} {
-		data, err := fs.ReadFile(migrations.FS, name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		b.Write(data)
-	}
 	counters, err := resil.NewSQLCounterStore(new(sql.DB), "rate_limits")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ours := strings.Join(strings.Fields(b.String()), " ")
+	ours := strings.Join(strings.Fields(initSQL(t)), " ")
 	for _, stmt := range slices.Concat(hail.Schema("webhooks"), hail.Schema("text_messages"), []string{counters.Schema()}) {
 		if want := strings.Join(strings.Fields(stmt), " ") + ";"; !strings.Contains(ours, want) {
 			t.Errorf("missing %s", want)

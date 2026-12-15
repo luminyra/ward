@@ -968,11 +968,7 @@ sudo chown 65532 ward.local.yaml && chmod 400 ward.local.yaml
 
 Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' site, and list the proxy in `http.trusted_proxies`. ward applies its database migrations at startup, and every hour ends the sessions that expired, telling of each, and deletes expired sessions, link tokens, one-time and authorization codes, waiting sign-ins, rate limit counts and old security events. Every call gets a deadline of 10 seconds unless the caller asks for less.
 
-**Queue migration.** Migration 0025 adds the dead-letter retry flag to webhook and text queues. Apply it before running dispatchers built with the updated hail library.
-
-**Upgrading from 0.5.** Migration 0024 moves each app's webhook to the new table of webhooks, as the first of the app's, and adds the outbox of NATS events; stop every 0.5 instance first. `:setWebhook` is gone: create, change and delete webhooks with the calls of [Hearing of changes](#hearing-of-changes). The configuration file keeps working as it was, but a `${` in a value must now be written `$${`. Compose's PostgreSQL is now 18, whose data lives in a directory of its major version under the volume: a volume of PostgreSQL 16 must be upgraded with `pg_upgrade`, or dumped and restored, before it starts.
-
-**Upgrading from 0.3.** The migration to user pools moves each user's address to a new table and drops the old columns, which a running 0.3 instance cannot work with: stop every instance before starting the new version, and back up the database first. Accounts, sessions and emailed links carry over, and each app keeps its users in a pool of its own. Clients must send `identifier` instead of `email` to sign in, and the operator's user list takes `identifier` instead of `email`.
+**Schema.** ward creates its tables at start from one migration, `0001_init`. Until 1.0 that migration changes in place instead of gaining new ones, so drop and recreate the database when you upgrade.
 
 **Redis.** ward needs none: PostgreSQL counts the rate limits that instances share. Every sign-in attempt, code and message then writes a row, so give ward a Redis through `redis.url` when that traffic weighs on the database. Only the counts move there, each expiring by itself; accounts and sessions stay in PostgreSQL. ward starts and stays ready without Redis: while it does not answer, each instance counts on its own, admitting up to the number of instances times each limit, and logs a warning.
 

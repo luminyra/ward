@@ -4,66 +4,17 @@ package persistence_test
 
 import (
 	"errors"
-	"io/fs"
 	"slices"
 	"testing"
-	"testing/fstest"
 	"time"
 	"uuid"
 
-	"github.com/luminyra/cask"
 	"github.com/luminyra/ward/internal/adapter/persistence"
 	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
-	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 )
-
-// Accounts from before there were pools keep their address, its proof and
-// their app.
-func TestIdentityMigrationKeepsAccounts(t *testing.T) {
-	db, err := cask.Open("pgx", cask.PoolConfig{URL: dbtest.URL(t), MaxOpenConns: 2}, cask.Config{Dialect: cask.Postgres})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	before := fstest.MapFS{}
-	names, _ := fs.Glob(migrations.FS, "*.sql")
-	for _, name := range names {
-		if name < "0015" {
-			data, _ := fs.ReadFile(migrations.FS, name)
-			before[name] = &fstest.MapFile{Data: data}
-		}
-	}
-	ctx := t.Context()
-	if err := db.Migrate(ctx, before); err != nil {
-		t.Fatal(err)
-	}
-	appID, userID := uuid.NewV7(), uuid.NewV7()
-	args := cask.Args{"app": appID, "user": userID}
-	for _, statement := range []string{
-		`INSERT INTO apps (id, name, created_at) VALUES (@app, 'Shop', now())`,
-		`INSERT INTO users (id, app_id, email, display_name, password_hash, status, email_verified_at, created_at, updated_at, version)
-		 VALUES (@user, @app, 'Ada@example.test', 'Ada', 'hash', 'active', now(), now(), now(), 1)`,
-	} {
-		if _, err := db.Exec(ctx, statement, args); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := db.Migrate(ctx, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
-
-	a, err := persistence.NewAppRepository(db).Get(ctx, appID)
-	if err != nil || a.PoolID() != appID || !slices.Equal(a.SignUp(), []user.Kind{user.EmailKind}) {
-		t.Fatalf("app: %v", err)
-	}
-	found, err := persistence.NewUserRepository(db).Find(ctx, a.PoolID(), user.RestoreEmail("ada@example.test").Identifier())
-	if err != nil || found.ID() != userID || found.Email().String() != "Ada@example.test" || !found.EmailVerified() {
-		t.Fatalf("user: %v", err)
-	}
-}
 
 func TestIdentifiersAreUniquePerPool(t *testing.T) {
 	db := dbtest.DB(t)
