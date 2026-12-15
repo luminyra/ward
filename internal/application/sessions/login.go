@@ -171,9 +171,10 @@ const (
 // with a second factor still to give gets no session, only the sign-in held
 // for VerifyFactor. In a context of ForSignOn the session is a sign-on, which
 // no policy counts and which has no access token. shape, if given, changes
-// the session before it is stored.
+// the session before it is stored. Sign every token under the same lock so
+// a signer failure rolls back the session and any replacements.
 func (s *Service) open(ctx context.Context, a *app.App, id, userID uuid.UUID, device session.Device, done factors,
-	prepare func(context.Context, *user.User) (*user.User, error), shape ...func(*session.Session)) (Tokens, error) {
+	prepare func(context.Context, *user.User) (*user.User, error), shape ...func(context.Context, *session.Session, *user.User) error) (Tokens, error) {
 	now := s.Clock.Now()
 	started, refresh := session.Start(id, a.ID(), userID, now, s.Policy)
 	started.SetDevice(device)
@@ -182,10 +183,8 @@ func (s *Service) open(ctx context.Context, a *app.App, id, userID uuid.UUID, de
 	if signOn {
 		started.MakeSignOn()
 	}
-	for _, change := range shape {
-		change(started)
-	}
 	var (
+		issued  Tokens
 		current *user.User
 		waiting *factor.Pending
 	)
@@ -213,13 +212,22 @@ func (s *Service) open(ctx context.Context, a *app.App, id, userID uuid.UUID, de
 		if signOn {
 			return s.Sessions.Add(ctx, started)
 		}
+		for _, change := range shape {
+			if err := change(ctx, started, current); err != nil {
+				return err
+			}
+		}
 		if err := s.admit(ctx, started, a.LoginPolicy()); err != nil {
 			return err
 		}
 		if err := s.Sessions.Add(ctx, started); err != nil {
 			return err
 		}
-		return s.record(ctx, userID, activity.SignedIn)
+		if err := s.record(ctx, userID, activity.SignedIn); err != nil {
+			return err
+		}
+		issued, err = s.tokens(ctx, started, current, refresh)
+		return err
 	})
 	if errors.Is(err, session.ErrSignInRejected) {
 		// The refusal rolled the transaction back, and is recorded on its own.
@@ -238,7 +246,7 @@ func (s *Service) open(ctx context.Context, a *app.App, id, userID uuid.UUID, de
 	if signOn {
 		return Tokens{RefreshToken: refresh, RefreshTokenExpiresAt: started.TokenExpiresAt()}, nil
 	}
-	return s.tokens(ctx, started, current, refresh)
+	return issued, nil
 }
 
 // admit ends the open sessions of the user in the app that its policy says the

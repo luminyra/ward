@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/luminyra/conc"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/application/federation"
 	"github.com/luminyra/ward/internal/domain/app"
@@ -45,6 +46,7 @@ type Client struct {
 
 	mu        sync.Mutex
 	providers map[string]*provider
+	discovery conc.Singleflight[string, *provider]
 }
 
 // provider is what ward knows of an issuer.
@@ -138,26 +140,37 @@ func prompt(m metadata, fresh bool) string {
 // discover returns what the issuer's discovery document says, fetching it
 // once an hour.
 func (c *Client) discover(ctx context.Context, issuer string) (*provider, error) {
+	if known, fresh := c.cached(issuer); fresh {
+		return known, nil
+	}
+	return c.discovery.Do(ctx, issuer, func(ctx context.Context) (*provider, error) {
+		// A previous request may have completed between the lookup and Do.
+		known, fresh := c.cached(issuer)
+		if fresh {
+			return known, nil
+		}
+		fetched, err := c.fetch(ctx, issuer)
+		if err != nil {
+			if known == nil {
+				return nil, fmt.Errorf("%w: %w", federation.ErrUnavailable, err)
+			}
+			// The last one is better than none while the provider is away.
+			kept := *known
+			kept.fetchedAt = c.clock.Now().Add(retryAfter - metadataTTL)
+			fetched = &kept
+		}
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.providers[issuer] = fetched
+		return fetched, nil
+	})
+}
+
+func (c *Client) cached(issuer string) (*provider, bool) {
 	c.mu.Lock()
 	known := c.providers[issuer]
 	c.mu.Unlock()
-	if known != nil && c.clock.Now().Sub(known.fetchedAt) < metadataTTL {
-		return known, nil
-	}
-	fetched, err := c.fetch(ctx, issuer)
-	if err != nil {
-		if known == nil {
-			return nil, fmt.Errorf("%w: %w", federation.ErrUnavailable, err)
-		}
-		// The last one is better than none while the provider is away.
-		kept := *known
-		kept.fetchedAt = c.clock.Now().Add(retryAfter - metadataTTL)
-		fetched = &kept
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.providers[issuer] = fetched
-	return fetched, nil
+	return known, known != nil && c.clock.Now().Sub(known.fetchedAt) < metadataTTL
 }
 
 func (c *Client) fetch(ctx context.Context, issuer string) (*provider, error) {

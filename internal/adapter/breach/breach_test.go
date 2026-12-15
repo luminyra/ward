@@ -75,3 +75,15 @@ func TestRangeAPI(t *testing.T) {
 		t.Fatal("Off knows of a breach")
 	}
 }
+
+func TestDoNotRedirectPasswordChecks(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/other" {
+			t.Error("followed redirect")
+			return
+		}
+		http.Redirect(w, r, "/other", http.StatusFound)
+	}))
+	defer s.Close()
+	NewRangeAPI(s.URL, slog.New(slog.DiscardHandler)).Breached(t.Context(), known)
+}

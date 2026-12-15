@@ -125,6 +125,11 @@ func (m *ReadModel) AppByID(ctx context.Context, id uuid.UUID) (*app.App, error)
 	return found(m.apps.Get(ctx, id))
 }
 
+// CachedSecretKey returns only live positive entries without starting a load.
+func (m *ReadModel) CachedSecretKey(digest app.Digest) (*app.App, bool) {
+	return m.keys.Peek(digest)
+}
+
 func (m *ReadModel) AppBySecretKey(ctx context.Context, digest app.Digest) (*app.App, error) {
 	return found(m.keys.Get(ctx, digest))
 }

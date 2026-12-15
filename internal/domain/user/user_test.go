@@ -111,3 +111,19 @@ func TestUserLifecycle(t *testing.T) {
 		t.Fatal("Restore did not keep its inputs")
 	}
 }
+
+func TestClaimsOwnVerificationTimes(t *testing.T) {
+	now := time.Now()
+	verified := now
+	u := Restore(uuid.NewV7(), uuid.NewV7(), []Claim{{Identifier: RestoreIdentifier(EmailKind, "ada@shop.test"), VerifiedAt: &verified}}, "", "", Active, now)
+	verified = time.Time{}
+	*u.Claims()[0].VerifiedAt = time.Time{}
+	c, _ := u.Claim(EmailKind)
+	if !c.VerifiedAt.Equal(now) {
+		t.Fatal("the verification time was overwritten")
+	}
+	*c.VerifiedAt = time.Time{}
+	if !u.Claims()[0].VerifiedAt.Equal(now) {
+		t.Fatal("Claim shares a timestamp")
+	}
+}

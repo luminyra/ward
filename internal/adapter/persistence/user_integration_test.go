@@ -95,6 +95,22 @@ func TestUserLookupsAndUpdates(t *testing.T) {
 	if err != nil || got.PasswordHash() != "new hash" || !got.EmailVerified() {
 		t.Fatalf("Get after Update: %v", err)
 	}
+	// Snapshots copy the verification time. A new pointer to the same
+	// instant must not cause a delete and reinsert on an unrelated update.
+	revision := func() string {
+		var xmin string
+		if err := db.Pool().QueryRowContext(ctx, `SELECT xmin::text FROM identifiers WHERE user_id = $1`, ada.ID()).Scan(&xmin); err != nil {
+			t.Fatal(err)
+		}
+		return xmin
+	}
+	before := revision()
+	if err := repo.Update(ctx, ada.ID(), func(u *user.User) error { return u.ChangePassword("new hash") }); err != nil {
+		t.Fatal(err)
+	}
+	if revision() != before {
+		t.Fatal("unchanged verified identifier was rewritten")
+	}
 	boom := errors.New("refused")
 	if err := repo.Update(ctx, ada.ID(), func(u *user.User) error { return errors.Join(u.ChangePassword("lost"), boom) }); !errors.Is(err, boom) {
 		t.Fatal("fn's error was lost")

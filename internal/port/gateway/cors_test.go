@@ -30,7 +30,7 @@ func TestCORS(t *testing.T) {
 		return origin == site && (appID == uuid.UUID{} || appID == shopID), nil
 	})
 	reached := 0
-	h := CORS(policy, slog.New(slog.DiscardHandler))(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	h := CORS(policy, slog.New(slog.DiscardHandler), nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		reached++
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -98,7 +98,7 @@ func isProblem(w *httptest.ResponseRecorder, reason string) bool {
 // A browser may carry a user's access token and no other credential.
 func TestCORSCredentials(t *testing.T) {
 	policy := origins(func(uuid.UUID, string) (bool, error) { return true, nil })
-	h := CORS(policy, slog.New(slog.DiscardHandler))(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	h := CORS(policy, slog.New(slog.DiscardHandler), nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	for authorization, code := range map[string]int{
@@ -117,6 +117,26 @@ func TestCORSCredentials(t *testing.T) {
 		h.ServeHTTP(w, r)
 		if w.Code != code || code == http.StatusForbidden && !isProblem(w, "CREDENTIAL_NOT_ALLOWED") {
 			t.Errorf("%s: got %d %s", authorization, w.Code, w.Body)
+		}
+	}
+}
+
+type denied struct{}
+
+func (denied) Allow(string) bool { return false }
+
+func TestLimitBeforeOriginLookup(t *testing.T) {
+	policy := origins(func(uuid.UUID, string) (bool, error) { t.Fatal("origin queried after limit"); return false, nil })
+	h := CORS(policy, slog.New(slog.DiscardHandler), denied{})(http.NotFoundHandler())
+	for _, method := range []string{"OPTIONS", "POST"} {
+		r := httptest.NewRequest(method, "/", nil)
+		r.Header.Set("Origin", "https://shop.test")
+		r.Header.Set("Access-Control-Request-Method", "POST")
+		r.Header.Set(rpc.AppHeader, uuid.NewV7().String())
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 429 {
+			t.Errorf("%s: %d", method, w.Code)
 		}
 	}
 }

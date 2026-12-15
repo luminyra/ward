@@ -273,7 +273,7 @@ func TestAccountServer(t *testing.T) {
 		"RevokeAllSessions": func(ctx context.Context) error { _, err := s.RevokeAllSessions(ctx, nil); return err },
 		"SetPushToken":      func(ctx context.Context) error { _, err := s.SetPushToken(ctx, nil); return err },
 	}
-	ctx, err := testAuth("").identify(t.Context(), "Bearer "+userToken)
+	ctx, err := testAuth("").identify(t.Context(), "Bearer "+userToken, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -634,7 +634,7 @@ func TestAppServerRenamesAndDeletes(t *testing.T) {
 // A signed-in user's calls on their own account count against them, wherever
 // they come from.
 func TestClientLimitKeysUsersOnTheirAccount(t *testing.T) {
-	ctx, err := testAuth("").identify(t.Context(), "Bearer "+userToken)
+	ctx, err := testAuth("").identify(t.Context(), "Bearer "+userToken, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -689,7 +689,7 @@ func TestListingEvents(t *testing.T) {
 	if _, err := admin.ListUserEvents(t.Context(), ids); !errors.Is(err, used.err) {
 		t.Fatalf("got %v", err)
 	}
-	ctx, _ := testAuth("").identify(t.Context(), "Bearer "+userToken)
+	ctx, _ := testAuth("").identify(t.Context(), "Bearer "+userToken, nil)
 	if _, err := account.ListEvents(ctx, nil); !errors.Is(err, used.err) {
 		t.Fatalf("got %v", err)
 	}
@@ -707,7 +707,7 @@ func TestIdentifiedClient(t *testing.T) {
 		"silent backend": {metadata.Pairs("authorization", "Bearer sk_backend", "user-agent", "grpc-go"), ""},
 		"nothing":        {metadata.MD{}, ""},
 	} {
-		ctx, err := testAuth("").identify(metadata.NewIncomingContext(t.Context(), tc.md), strings.Join(tc.md.Get("authorization"), ""))
+		ctx, err := testAuth("").identify(metadata.NewIncomingContext(t.Context(), tc.md), strings.Join(tc.md.Get("authorization"), ""), nil)
 		if err != nil {
 			t.Fatal(err)
 		}

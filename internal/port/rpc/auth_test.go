@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +19,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 )
 
@@ -46,6 +48,13 @@ func (directory) App(_ context.Context, id uuid.UUID) (*app.App, error) {
 		return nil, errBroken
 	}
 	return nil, app.ErrNotFound
+}
+
+func (directory) CachedSecretKey(secret string) (*app.App, bool) {
+	if secret == "sk_cached" {
+		return backendApp, true
+	}
+	return nil, false
 }
 
 func (directory) BySecretKey(_ context.Context, secret string) (*app.App, error) {
@@ -144,7 +153,7 @@ func TestLogAttrs(t *testing.T) {
 		"operator":  {"Bearer " + testAdminToken, ""},
 		"anonymous": {"", ""},
 	} {
-		ctx, err := a.identify(t.Context(), tc.header)
+		ctx, err := a.identify(t.Context(), tc.header, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -247,7 +256,7 @@ func TestSignedInUsers(t *testing.T) {
 	if _, err := call(t, a, profileMethod, bearer("broken.jwt.x")); !errors.Is(err, errBroken) {
 		t.Errorf("a lookup failure was hidden: %v", err)
 	}
-	ctx, err := a.identify(t.Context(), "Bearer "+userToken)
+	ctx, err := a.identify(t.Context(), "Bearer "+userToken, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,6 +302,19 @@ func TestIsAccessToken(t *testing.T) {
 	} {
 		if got := IsAccessToken(header); got != want {
 			t.Errorf("IsAccessToken(%q) = %v", header, got)
+		}
+	}
+}
+
+func TestLimitBeforeIdentityLookup(t *testing.T) {
+	ctx := peer.NewContext(t.Context(), &peer.Peer{Addr: &net.TCPAddr{IP: net.ParseIP("192.0.2.3"), Port: 1234}})
+	if _, err := chain(ctx, testAuth(testAdminToken), limiter{}, registerMethod, bearer("sk_cached"), nil, pass); err != nil {
+		t.Fatalf("known backend: %v", err)
+	}
+	for _, md := range []metadata.MD{metadata.Pairs(AppHeader, uuid.NewV7().String()), bearer("sk_random"), bearer("sk_backend"), bearer(userToken)} {
+		_, err := chain(ctx, testAuth(testAdminToken), limiter{}, registerMethod, md, nil, pass)
+		if code(err) != codes.ResourceExhausted {
+			t.Errorf("lookup for %v: %v", md, err)
 		}
 	}
 }

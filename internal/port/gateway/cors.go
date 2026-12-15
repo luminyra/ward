@@ -26,7 +26,7 @@ type Origins interface {
 // the origin; the request that follows is checked against the app it names.
 // The only Authorization a browser may send is a signed-in user's access
 // token: secret keys and the admin token never belong in a browser.
-func CORS(origins Origins, logger *slog.Logger) func(http.Handler) http.Handler {
+func CORS(origins Origins, logger *slog.Logger, clients rpc.Limiter) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			origin := r.Header.Get("Origin")
@@ -49,6 +49,10 @@ func CORS(origins Origins, logger *slog.Logger) func(http.Handler) http.Handler 
 					trans.WriteError(w, r, errBrowserCredential)
 					return
 				}
+			}
+			if err := rpc.CheckOrigin(clients, r.RemoteAddr); err != nil {
+				trans.WriteError(w, r, err)
+				return
 			}
 			ok, err := origins.OriginAllowed(r.Context(), appID, origin)
 			if err != nil {

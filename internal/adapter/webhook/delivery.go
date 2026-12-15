@@ -317,7 +317,7 @@ func (r *Apps) Delete(ctx context.Context, id uuid.UUID, confirm func(*app.App) 
 		return err
 	}
 	for _, hook := range hooks {
-		_, _ = r.queue.Purge(ctx, hook.ID().String())
+		purge(ctx, r.queue, hook.ID())
 	}
 	return nil
 }
@@ -339,6 +339,12 @@ func (r *Repository) Delete(ctx context.Context, appID, id uuid.UUID) error {
 	if err := r.WebhookRepository.Delete(ctx, appID, id); err != nil {
 		return err
 	}
-	_, _ = r.queue.Purge(ctx, id.String())
+	purge(ctx, r.queue, id)
 	return nil
+}
+
+func purge(ctx context.Context, q Purger, id uuid.UUID) {
+	if _, err := q.Purge(ctx, id.String()); err != nil {
+		slog.WarnContext(ctx, "failed to purge deleted webhook", "webhook_id", id.String(), "error", err)
+	}
 }

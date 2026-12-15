@@ -52,6 +52,24 @@ func clientKey(ctx context.Context, method string) string {
 	return ""
 }
 
+// CheckLookup bounds authentication work before a credential has been
+// verified. Never use an unverified backend's forwarded address here.
+func CheckLookup(l Limiter, ip netip.Addr) error {
+	if ip.IsValid() && !allow(l, "lookup/"+ipKey(ip)) {
+		return errRateLimited
+	}
+	return nil
+}
+
+// CheckOrigin counts browser checks separately so one request with Origin
+// can still use its full authentication budget.
+func CheckOrigin(l Limiter, address string) error {
+	if at, err := netip.ParseAddrPort(address); err == nil && !allow(l, "origin/"+ipKey(at.Addr().Unmap().WithZone(""))) {
+		return errRateLimited
+	}
+	return nil
+}
+
 // Counter allows a bounded number of actions per key, counted across every
 // instance of ward.
 type Counter interface {

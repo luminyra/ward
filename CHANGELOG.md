@@ -6,6 +6,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Limit credential and origin lookups before authentication. Restrict logout hint grace to five minutes, sign tokens within the session transaction and coalesce discovery requests. Isolate verification timestamps, reject breach API redirects and warn on webhook purge failures. Migration 0025 updates both hail queues.
+
 ## [0.7.0] - 2026-12-15
 
 - Invalidate app, secret-key and origin caches across replicas through NATS or Redis. Grant the cache subjects or channels publish and subscribe permissions. Local TTLs remain the fallback.

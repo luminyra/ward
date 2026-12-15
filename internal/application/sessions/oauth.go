@@ -122,10 +122,7 @@ func (s *Service) Exchange(ctx context.Context, c CodeExchange) (Granted, error)
 	}
 	// The browser that signed on, rather than the backend that asks.
 	ctx = activity.WithClient(ctx, signOn.Client())
-	var (
-		started *session.Session
-		current *user.User
-	)
+	var signedID string
 	tokens, err := s.open(ctx, a, sessionID, code.UserID, session.Device{}, bothFactors,
 		func(ctx context.Context, u *user.User) (*user.User, error) {
 			// Again, under the user's lock, under which sign-ons are ended and
@@ -140,15 +137,24 @@ func (s *Service) Exchange(ctx context.Context, c CodeExchange) (Granted, error)
 			if reserved != sessionID || u.PoolID() != a.PoolID() {
 				return nil, oauth.ErrInvalidGrant
 			}
-			current = u
 			return u, nil
-		}, func(of *session.Session) {
-			started = of
+		}, func(ctx context.Context, of *session.Session, current *user.User) error {
 			of.StartFrom(signOn.ID())
 			of.AuthenticatedOn(code.AuthTime)
 			if c.Authenticated {
 				of.MakeConfidential()
 			}
+			if !slices.Contains(code.Scopes, oauth.ScopeOpenID) {
+				return nil
+			}
+			claims := idToken(current, of, code)
+			roles, err := s.Roles.AppRoles(ctx, a.ID(), current.ID())
+			if err != nil {
+				return err
+			}
+			claims.Roles = roles
+			signedID, err = s.IDs.IssueID(ctx, claims)
+			return err
 		})
 	if errors.Is(err, session.ErrInvalidCredentials) {
 		return Granted{}, oauth.ErrInvalidGrant
@@ -156,15 +162,7 @@ func (s *Service) Exchange(ctx context.Context, c CodeExchange) (Granted, error)
 	if err != nil {
 		return Granted{}, err
 	}
-	granted := Granted{Tokens: tokens, Scopes: code.Scopes}
-	if slices.Contains(code.Scopes, oauth.ScopeOpenID) {
-		claims := idToken(current, started, code)
-		if claims.Roles, err = s.Roles.AppRoles(ctx, a.ID(), current.ID()); err != nil {
-			return Granted{}, err
-		}
-		granted.IDToken, err = s.IDs.IssueID(ctx, claims)
-	}
-	return granted, err
+	return Granted{Tokens: tokens, Scopes: code.Scopes, IDToken: signedID}, nil
 }
 
 // openSignOn returns the sign-on, which must still be open, or fails with

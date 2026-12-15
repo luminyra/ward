@@ -54,9 +54,7 @@ const maxForm = 64 << 10
 // Apps finds the apps that are the provider's clients; apps.Directory
 // implements it.
 type Apps interface {
-	// App fails with app.ErrNotFound for an unknown app.
-	App(ctx context.Context, id uuid.UUID) (*app.App, error)
-	BySecretKey(ctx context.Context, secret string) (*app.App, error)
+	rpc.Directory
 	OriginAllowed(ctx context.Context, appID uuid.UUID, origin string) (bool, error)
 }
 
@@ -291,6 +289,10 @@ func isNotFound(err error) bool { return errors.Is(err, app.ErrNotFound) }
 // preflight answers for a page that any app allows; the request that follows
 // is checked against the app it is for.
 func (p *Provider) preflight(w http.ResponseWriter, r *http.Request) {
+	if rpc.CheckOrigin(p.Clients, r.RemoteAddr) != nil {
+		tooMany(w)
+		return
+	}
 	if !p.allowOrigin(w, r, uuid.UUID{}) {
 		return
 	}

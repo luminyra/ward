@@ -26,6 +26,11 @@ const (
 	maxAnswer = 1 << 20
 )
 
+var rangeClient = &http.Client{
+	Timeout:       timeout,
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
+
 // Off implements accounts.Breaches by knowing of none.
 type Off struct{}
 
@@ -58,8 +63,6 @@ func (a *RangeAPI) Breached(ctx context.Context, password string) bool {
 func (a *RangeAPI) lookup(ctx context.Context, password string) (bool, error) {
 	sum := sha1.Sum([]byte(password)) //nolint:gosec // As above.
 	digest := strings.ToUpper(hex.EncodeToString(sum[:]))
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.base+"/"+digest[:5], nil)
 	if err != nil {
 		return false, errors.New("breach: unusable API URL")
@@ -67,7 +70,7 @@ func (a *RangeAPI) lookup(ctx context.Context, password string) (bool, error) {
 	// Padding hides from an observer how many hashes share the prefix.
 	req.Header.Set("Add-Padding", "true")
 	req.Header.Set("User-Agent", "ward")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := rangeClient.Do(req)
 	if err != nil {
 		// The URL in the error holds the prefix, which stays out of logs.
 		if failed, ok := errors.AsType[*url.Error](err); ok {

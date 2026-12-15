@@ -318,3 +318,19 @@ func TestRepositoryPurgesADeletedWebhook(t *testing.T) {
 		t.Fatalf("delete: %v, purged %v", err, q.purged)
 	}
 }
+
+func TestFailedPurgeWarns(t *testing.T) {
+	old := slog.Default()
+	defer slog.SetDefault(old)
+	var logs bytes.Buffer
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	id := uuid.NewV7()
+	if err := webhook.NewRepository(webhookStore{}, &queue{err: errors.New("queue unavailable")}).Delete(t.Context(), uuid.NewV7(), id); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"WARN", id.String(), "queue unavailable"} {
+		if !strings.Contains(logs.String(), want) {
+			t.Fatalf("missing %q from %q", want, logs.String())
+		}
+	}
+}

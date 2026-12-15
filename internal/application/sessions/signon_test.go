@@ -385,3 +385,41 @@ func TestCodeUsedTwiceAtOnce(t *testing.T) {
 		t.Errorf("the first use: %v", err)
 	}
 }
+
+type signingTx struct{ failure error }
+
+func (tx *signingTx) Tx(ctx context.Context, fn func(context.Context) error) error {
+	tx.failure = fn(ctx)
+	return tx.failure
+}
+
+type failedIDs struct{}
+
+func (failedIDs) IssueID(context.Context, sessions.IDToken) (string, error) {
+	return "", errors.New("ID signer down")
+}
+
+func TestSigningFailureAbortsSessionTransaction(t *testing.T) {
+	t.Run("access", func(t *testing.T) {
+		s := signOnSetup(t)
+		tx := new(signingTx)
+		s.service.Tx = tx
+		s.service.Issuer = issuer{fail: true}
+		tok, err := s.service.Login(t.Context(), adaSignsIn)
+		if err == nil || !errors.Is(err, tx.failure) || tok != (sessions.Tokens{}) {
+			t.Fatalf("login error %v, transaction error %v", err, tx.failure)
+		}
+	})
+	t.Run("ID", func(t *testing.T) {
+		s := signOnSetup(t)
+		ss, _ := s.signOn(t)
+		code := s.code(t, ss, appID, oauth.ScopeOpenID)
+		tx := new(signingTx)
+		s.service.Tx = tx
+		s.service.IDs = failedIDs{}
+		granted, err := s.service.Exchange(t.Context(), code)
+		if err == nil || !errors.Is(err, tx.failure) || granted.Tokens != (sessions.Tokens{}) {
+			t.Fatalf("exchange error %v, transaction error %v", err, tx.failure)
+		}
+	})
+}

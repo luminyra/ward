@@ -204,3 +204,32 @@ func TestAppChangeRefreshesBothLookups(t *testing.T) {
 		t.Fatal("stale app")
 	}
 }
+
+func TestCachedSecretRequiresFreshPositiveEntry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, next := newCache(t)
+		key := app.GenerateSecretKey()
+		next.digest, _ = app.DigestOf(key)
+		directory := apps.Directory{Reads: m}
+		if _, ok := directory.CachedSecretKey(key); ok || next.n("key") != 0 {
+			t.Fatal("cold key triggered a lookup")
+		}
+		if _, err := directory.BySecretKey(t.Context(), key); err != nil {
+			t.Fatal(err)
+		}
+		if a, ok := directory.CachedSecretKey(key); !ok || a.ID() != next.app.ID() {
+			t.Fatal("missing cached owner")
+		}
+		m.ForgetSecretKey(next.digest)
+		if _, ok := directory.CachedSecretKey(key); ok {
+			t.Fatal("revoked key accepted")
+		}
+		if _, err := directory.BySecretKey(t.Context(), key); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(6 * time.Second)
+		if _, ok := directory.CachedSecretKey(key); ok || next.n("key") != 2 {
+			t.Fatal("expired key accepted or refreshed")
+		}
+	})
+}

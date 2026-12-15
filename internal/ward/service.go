@@ -167,7 +167,7 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, *rpc.Auth, e
 	cfg, logger := c.Need[Config](), c.Need[*slog.Logger]()
 	// The lookups that identify callers and check origins are cached.
 	directory := apps.Directory{Reads: c.Need[*appcache.ReadModel]()}
-	cors := gateway.CORS(directory, logger)
+	cors := gateway.CORS(directory, logger, c.Need[limits]().client)
 	users, err := rpc.RememberRejections(c.Need[*sessions.Service](), cfg.AuthCache.Capacity)
 	if err != nil {
 		return nil, nil, err

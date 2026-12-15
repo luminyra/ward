@@ -162,7 +162,15 @@ func (r *UserRepository) Update(ctx context.Context, id uuid.UUID, fn func(*user
 func (r *UserRepository) reclaim(ctx context.Context, u *user.User, before []user.Claim) error {
 	var changed []user.Claim
 	for _, c := range u.Claims() {
-		if slices.ContainsFunc(before, func(b user.Claim) bool { return b.Identifier == c.Identifier && b.VerifiedAt == c.VerifiedAt }) {
+		if slices.ContainsFunc(before, func(b user.Claim) bool {
+			if b.Identifier != c.Identifier {
+				return false
+			}
+			if b.VerifiedAt == nil || c.VerifiedAt == nil {
+				return b.VerifiedAt == nil && c.VerifiedAt == nil
+			}
+			return b.VerifiedAt.Equal(*c.VerifiedAt)
+		}) {
 			continue
 		}
 		if _, err := r.identifiers.DeleteWhere(ctx, cask.Args{"user_id": u.ID(), "kind": string(c.Kind())}); err != nil {

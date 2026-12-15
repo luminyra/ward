@@ -27,9 +27,9 @@ type client struct {
 // alone when it can keep no secret, or with one of its secret keys, which a
 // browser may not send. It answers and returns false when it refuses.
 //
-// Only calls without a right secret count against their address: an app's
-// backend speaks for all its users. Its address and User-Agent are not the
-// user's, so the request returned for it has none.
+// Cached credentials require no database lookup. Only calls without a
+// valid secret count against the end-user limit. A backend's address and
+// User-Agent do not describe the user, so the returned request omits them.
 func (p *Provider) caller(w http.ResponseWriter, r *http.Request) (*http.Request, client, bool) {
 	refuse := func(status int, code, description string) (*http.Request, client, bool) {
 		writeOAuthError(w, status, code, description)
@@ -51,6 +51,17 @@ func (p *Provider) caller(w http.ResponseWriter, r *http.Request) (*http.Request
 	}
 	if secret != "" && r.Header.Get("Origin") != "" {
 		return refuse(http.StatusBadRequest, "invalid_request", "A secret key must not be used in a browser.")
+	}
+	if secret != "" {
+		if owner, ok := p.Apps.CachedSecretKey(secret); ok {
+			if parsed, err := uuid.Parse(id); err == nil && parsed == owner.ID() {
+				return r.WithContext(activity.WithClient(r.Context(), activity.Client{})), client{owner, true}, true
+			}
+		}
+	}
+	if rpc.CheckLookup(p.Clients, rpc.ClientIP(r.Context())) != nil {
+		tooMany(w)
+		return nil, client{}, false
 	}
 	a, err := p.client(r.Context(), id)
 	if err != nil {
@@ -187,6 +198,10 @@ func (p *Provider) revoke(w http.ResponseWriter, r *http.Request) {
 // userInfo says who an access token is of: what ward's account API tells the
 // same token, whatever scopes were asked for.
 func (p *Provider) userInfo(w http.ResponseWriter, r *http.Request) {
+	if rpc.CheckLookup(p.Clients, rpc.ClientIP(r.Context())) != nil {
+		tooMany(w)
+		return
+	}
 	if !p.allowOrigin(w, r, uuid.UUID{}) {
 		return
 	}

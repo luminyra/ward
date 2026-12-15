@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -186,5 +188,24 @@ func TestDiscoveryIsKeptWhileTheProviderIsAway(t *testing.T) {
 	}
 	if _, err := c.Exchange(t.Context(), config, request, federation.Answer{}); !errors.Is(err, federation.ErrUnavailable) {
 		t.Errorf("exchange with a provider that is away: %v", err)
+	}
+}
+
+func TestConcurrentDiscovery(t *testing.T) {
+	p := newProvider(t)
+	var calls atomic.Int32
+	p.discovery = func(map[string]any) { calls.Add(1); time.Sleep(20 * time.Millisecond) }
+	c := openid.New(clock.Fixed(time.Now()))
+	var group sync.WaitGroup
+	for range 16 {
+		group.Go(func() {
+			if _, err := c.URL(t.Context(), p.app(), request); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	group.Wait()
+	if n := calls.Load(); n != 1 {
+		t.Fatalf("discovery fetched %d times", n)
 	}
 }

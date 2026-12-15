@@ -283,7 +283,7 @@ func identifyIP(t *testing.T, p net.Addr, md metadata.MD) netip.Addr {
 	if values := md.Get("authorization"); len(values) > 0 {
 		authorization = values[0]
 	}
-	ctx, err := testAuth("").identify(ctx, authorization)
+	ctx, err := testAuth("").identify(ctx, authorization, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,8 +320,8 @@ func TestWrappedErrorsLookTheSameToClients(t *testing.T) {
 	ctx := context.WithValue(t.Context(), clientIPKey{}, netip.MustParseAddr("203.0.113.7"))
 	_, limited := ClientLimit(limiter{}).Unary(ctx, nil, &grpc.UnaryServerInfo{}, pass)
 	_, noApp := CallerApp(t.Context())
-	_, badHeader := testAuth(testAdminToken).caller(t.Context(), "Basic x")
-	_, unknownApp := testAuth(testAdminToken).caller(metadata.NewIncomingContext(t.Context(), metadata.Pairs(AppHeader, uuid.NewV7().String())), "")
+	_, badHeader := testAuth(testAdminToken).caller(t.Context(), "Basic x", nil)
+	_, unknownApp := testAuth(testAdminToken).caller(metadata.NewIncomingContext(t.Context(), metadata.Pairs(AppHeader, uuid.NewV7().String())), "", nil)
 	for _, tc := range []struct{ got, want error }{
 		{limited, errRateLimited}, {noApp, errUnknownApp}, {badHeader, errCredentials}, {unknownApp, errUnknownApp},
 	} {

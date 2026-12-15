@@ -101,6 +101,8 @@ type (
 type Directory interface {
 	// App fails with app.ErrNotFound for an unknown app.
 	App(ctx context.Context, id uuid.UUID) (*app.App, error)
+	// CachedSecretKey never loads missing keys.
+	CachedSecretKey(secret string) (*app.App, bool)
 	// BySecretKey fails with app.ErrNotFound for a key no app has.
 	BySecretKey(ctx context.Context, secret string) (*app.App, error)
 }
@@ -147,7 +149,9 @@ func (a *Auth) SetAdminToken(token string) {
 // so the servers return them as they are.
 func Middleware(auth *Auth, clients Limiter, logger *slog.Logger, logs mw.LogConfig, messages *glot.Bundle) []mw.Server {
 	return []mw.Server{
-		mw.Identify(auth.identify),
+		mw.Identify(func(ctx context.Context, authorization string) (context.Context, error) {
+			return auth.identify(ctx, authorization, clients)
+		}),
 		mw.Log(logger, logs),
 		mw.Authorize(auth.authorize),
 		ClientLimit(clients),
@@ -158,8 +162,8 @@ func Middleware(auth *Auth, clients Limiter, logger *slog.Logger, logs mw.LogCon
 
 // identify stores the caller in the context. A request without credentials
 // passes through anonymous; a bad credential fails even on a public method.
-func (a *Auth) identify(ctx context.Context, authorization string) (context.Context, error) {
-	c, err := a.caller(ctx, authorization)
+func (a *Auth) identify(ctx context.Context, authorization string, clients Limiter) (context.Context, error) {
+	c, err := a.caller(ctx, authorization, clients)
 	if err != nil {
 		return nil, err
 	}
@@ -180,13 +184,19 @@ func (a *Auth) identify(ctx context.Context, authorization string) (context.Cont
 
 // caller finds who sent the request. Each refusal says why, for the HTTP
 // gateway's debug log, while the client sees one public error.
-func (a *Auth) caller(ctx context.Context, authorization string) (caller, error) {
+func (a *Auth) caller(ctx context.Context, authorization string, clients Limiter) (caller, error) {
 	if authorization != "" {
 		scheme, token, ok := strings.Cut(authorization, " ")
 		if !ok || !strings.EqualFold(scheme, "bearer") || token == "" {
 			return caller{}, errs.Wrap(errCredentials, "malformed authorization header")
 		}
 		if strings.HasPrefix(token, secretKeyPrefix) {
+			if cached, ok := a.apps.CachedSecretKey(token); ok {
+				return caller{kind: backend, AppID: cached.ID()}, nil
+			}
+			if err := CheckLookup(clients, clientIP(ctx, caller{})); err != nil {
+				return caller{}, err
+			}
 			found, err := a.apps.BySecretKey(ctx, token)
 			if errors.Is(err, app.ErrNotFound) {
 				return caller{}, errs.Wrap(errCredentials, "unknown secret key")
@@ -203,6 +213,9 @@ func (a *Auth) caller(ctx context.Context, authorization string) (caller, error)
 		if !isJWT(token) {
 			return caller{}, errs.Wrap(errCredentials, "wrong or disabled admin token")
 		}
+		if err := CheckLookup(clients, clientIP(ctx, caller{})); err != nil {
+			return caller{}, err
+		}
 		return a.user(ctx, token)
 	}
 	values := metadata.ValueFromIncomingContext(ctx, AppHeader)
@@ -215,6 +228,9 @@ func (a *Auth) caller(ctx context.Context, authorization string) (caller, error)
 	id, err := app.ParseID(values[0])
 	if err != nil {
 		return caller{}, errs.Wrap(errUnknownApp, "malformed app ID")
+	}
+	if err := CheckLookup(clients, clientIP(ctx, caller{})); err != nil {
+		return caller{}, err
 	}
 	found, err := a.apps.App(ctx, id)
 	if errors.Is(err, app.ErrNotFound) {
@@ -266,7 +282,7 @@ func clientIP(ctx context.Context, c caller) netip.Addr {
 		return singleIP(ctx, ClientIPHeader)
 	}
 	p, ok := peer.FromContext(ctx)
-	if !ok {
+	if !ok || p.Addr == nil {
 		return netip.Addr{}
 	}
 	addr, err := netip.ParseAddrPort(p.Addr.String())

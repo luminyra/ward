@@ -86,7 +86,7 @@ func (u *User) claim(c Claim) {
 	}
 	// A new slice, so that a copy taken before stays as it was.
 	claims := slices.DeleteFunc(slices.Clone(u.claims), func(held Claim) bool { return held.Kind() == c.Kind() })
-	claims = append(claims, c)
+	claims = append(claims, c.clone())
 	slices.SortFunc(claims, func(a, b Claim) int {
 		return cmp.Compare(slices.Index(Kinds, a.Kind()), slices.Index(Kinds, b.Kind()))
 	})
@@ -235,9 +235,22 @@ func (u *User) Disable() { u.status = Disabled }
 // Enable lets a disabled user sign in again.
 func (u *User) Enable() { u.status = Active }
 
-func (u *User) ID() uuid.UUID        { return u.id }
-func (u *User) PoolID() uuid.UUID    { return u.poolID }
-func (u *User) Claims() []Claim      { return slices.Clone(u.claims) }
+func (u *User) ID() uuid.UUID     { return u.id }
+func (u *User) PoolID() uuid.UUID { return u.poolID }
+func (c Claim) clone() Claim {
+	if c.VerifiedAt != nil {
+		c.VerifiedAt = new(*c.VerifiedAt)
+	}
+	return c
+}
+
+func (u *User) Claims() []Claim {
+	out := slices.Clone(u.claims)
+	for i, c := range out {
+		out[i] = c.clone()
+	}
+	return out
+}
 func (u *User) DisplayName() string  { return u.displayName }
 func (u *User) PasswordHash() string { return u.passwordHash }
 func (u *User) Status() Status       { return u.status }
@@ -246,7 +259,7 @@ func (u *User) CreatedAt() time.Time { return u.createdAt }
 // Claim returns what the user holds of the kind, if anything.
 func (u *User) Claim(kind Kind) (Claim, bool) {
 	c := u.claimOf(kind)
-	return c, !c.IsZero()
+	return c.clone(), !c.IsZero()
 }
 
 // Email is the user's address, zero for one who has none.
