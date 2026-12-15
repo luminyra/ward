@@ -118,6 +118,11 @@ func start(t *testing.T, settings ...string) *harness {
 // startAs runs ward as start does, known at issuerURL.
 func startAs(t *testing.T, issuerURL string, settings ...string) *harness {
 	t.Helper()
+	return startReplica(t, issuerURL, dbtest.URL(t), settings...)
+}
+
+func startReplica(t *testing.T, issuerURL, dsn string, settings ...string) *harness {
+	t.Helper()
 	h := &harness{mail: smtptest.Start(t), logs: &syncBuffer{}}
 	// The configuration file ward would read, with the defaults for
 	// everything else.
@@ -146,7 +151,7 @@ smtp:
   from: Shop <no-reply@example.test>
 log:
   level: debug
-`, issuerURL, testAdminToken, dbtest.URL(t), strings.ReplaceAll(strings.TrimSpace(signingKey(t)), "\n", "\n    "), h.mail.Addr)
+`, issuerURL, testAdminToken, dsn, strings.ReplaceAll(strings.TrimSpace(signingKey(t)), "\n", "\n    "), h.mail.Addr)
 	doc += strings.Join(settings, "")
 	if err := os.WriteFile(config, []byte(doc), 0o600); err != nil {
 		t.Fatal(err)

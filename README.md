@@ -839,7 +839,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `GET /v1/apps/{app_id}/mailTemplates` | Operator | List the app's emails as it sends them. |
 | `POST /v1/apps/{app_id}/mailTemplates/{name}:set`, `:reset` | Operator | Replace an email's wording, or return to ward's. |
 | `POST /v1/apps/{app_id}/secretKeys`, `GET` the same path | Operator | Issue and list secret keys. |
-| `POST /v1/apps/{app_id}/secretKeys/{key_id}:revoke` | Operator | Revoke a secret key: at once on the instance that serves the call, within `auth_cache.secret_key_ttl` on the others. |
+| `POST /v1/apps/{app_id}/secretKeys/{key_id}:revoke` | Operator | Revoke a secret key: locally and by invalidation broadcast to peers. |
 | `GET /.well-known/jwks.json` | Anyone | The public keys of access tokens. ID tokens have theirs at `/oauth2/jwks.json`. |
 | `GET /livez`, `GET /readyz` | Anyone | Liveness, and readiness including the database. |
 
@@ -941,7 +941,7 @@ The file may hold ward's secrets, as before, so make it readable by ward's user 
 | `sms.url` | Empty | Your endpoint that texts codes: https, or http on a private network. Empty sends no text. |
 | `sms.secret` | Empty | The `whsec_` secret that signs requests to `sms.url`, required with it. Secret. |
 | `rate_limits.max_keys` | `100000` | Client addresses each instance remembers. |
-| `auth_cache.ttl`, `secret_key_ttl`, `capacity` | `30s`, `5s`, `10000` | How long apps and origin checks, and secret keys, are reused to identify callers, and how many entries each cache holds, unknown ones included. Changes made through one instance apply there at once and on the others after the TTL: a revoked key keeps working elsewhere for up to `secret_key_ttl`. |
+| `auth_cache.ttl`, `secret_key_ttl`, `capacity` | `30s`, `5s`, `10000` | How long apps and origin checks, and secret keys, are reused to identify callers, and how many entries each cache holds, unknown ones included. Broadcasts invalidate peers after changes. A missed message can leave a revoked key usable for up to `secret_key_ttl`. |
 | `factors.encryption_keys` | Empty | Keys of 32 bytes in base64, separated by spaces, that encrypt authenticator secrets: the first encrypts, any decrypts. Empty lets no one turn one on; those who have one are still asked, and can give only a recovery code. Secret. |
 | `events.retention` | `2160h` | How long security events are kept. |
 | `passwords.breach_check_url` | Empty | A range API that new passwords are checked with, such as `https://api.pwnedpasswords.com/range`. Empty checks nothing. |
@@ -1033,3 +1033,9 @@ Each module is checked on its own with `GOWORK=off`, against the released versio
 ## License
 
 [MIT](LICENSE)
+
+## Authentication cache across replicas
+
+After app changes, origin changes and key revocation, ward invalidates local entries and publishes through Core NATS when `nats.url` is set, otherwise through Redis Pub/Sub when `redis.url` is set. Configure the same backend on every replica. Allow publish and subscribe on `memo.invalidate.ward.*` or `memo:invalidate:<redis.prefix>ward.*`. Keys are identified by digest. No secret or app data is shared. Rotate by issuing a replacement before revoking the old key.
+
+Delivery is asynchronous. Without either broker, or if delivery fails, local TTLs bound reuse. Reconnect clears local entries. App edits also clear secret-key snapshots, and preflight checks require a full origin reset. Rejected tokens stay local because clock skew can cause one instance to reject a newly valid token and propagating that decision would affect every replica.

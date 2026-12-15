@@ -26,6 +26,7 @@ import (
 )
 
 func registerAdapters(c *ioc.Container) {
+	registerAuthBus(c)
 	c.Provide(func(c *ioc.Container) (*telemetry.Instruments, error) {
 		cfg := c.Need[Config]()
 		// The internal listener serves /metrics, so the metrics are kept for it.

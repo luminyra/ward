@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-15
+
+- Invalidate app, secret-key and origin caches across replicas through NATS or Redis. Grant the cache subjects or channels publish and subscribe permissions. Local TTLs remain the fallback.
+
 ## [sdk 0.4.2] - 2026-12-15
 
 ### Added

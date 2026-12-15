@@ -158,9 +158,12 @@ func registerUseCases(c *ioc.Container) {
 		}, nil
 	})
 	c.Provide(func(c *ioc.Container) (*appcache.ReadModel, error) {
-		cfg := c.Need[Config]().AuthCache
+		cfg, err := authCaches(c)
+		if err != nil {
+			return nil, err
+		}
 		m, err := appcache.New(persistence.NewAppReadModel(c.Need[*cask.DB]()),
-			appcache.Config{TTL: cfg.TTL, SecretKeyTTL: cfg.SecretKeyTTL, Capacity: cfg.Capacity})
+			cfg)
 		if err != nil {
 			return nil, err
 		}

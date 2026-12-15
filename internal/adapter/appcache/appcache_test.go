@@ -9,6 +9,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/memo/memotest"
 	"github.com/luminyra/ward/internal/application/apps"
 	"github.com/luminyra/ward/internal/domain/app"
 )
@@ -176,5 +177,30 @@ func TestReadModelIsBounded(t *testing.T) {
 	}
 	if n := m.apps.Len(); n > 100 {
 		t.Fatalf("%d entries for a capacity of 100", n)
+	}
+}
+
+func TestAppChangeRefreshesBothLookups(t *testing.T) {
+	var ids, keys memotest.Bus
+	_, db := newCache(t)
+	replica := func() *ReadModel {
+		m, err := New(db, Config{Capacity: 8, TTL: time.Hour, SecretKeyTTL: time.Hour, Apps: ids.NewBroadcaster(), Keys: keys.NewBroadcaster()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { m.Close() })
+		return m
+	}
+	a, b := replica(), replica()
+	ctx := t.Context()
+	id := db.app.ID()
+	b.AppByID(ctx, id)
+	b.AppBySecretKey(ctx, db.digest)
+	db.app = app.Restore(id, "Changed", nil, app.EmailLinks{}, time.Now())
+	a.ForgetApp(id)
+	byID, _ := b.AppByID(ctx, id)
+	byKey, _ := b.AppBySecretKey(ctx, db.digest)
+	if byID != db.app || byKey != db.app {
+		t.Fatal("stale app")
 	}
 }

@@ -5,6 +5,7 @@ package appcache
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"time"
 	"uuid"
@@ -25,7 +26,9 @@ type Config struct {
 	SecretKeyTTL time.Duration
 	// Capacity bounds the entries of each cache, answers that nothing was
 	// found included, so that lookups of random IDs cannot fill memory.
-	Capacity int
+	Capacity            int
+	Apps, Keys, Origins memo.Broadcaster
+	OnError             func(string, []string, error)
 }
 
 // loadTimeout bounds each lookup, which runs detached from the request
@@ -50,17 +53,27 @@ type ReadModel struct {
 
 // New returns a ReadModel that caches next. Close it to stop its loads.
 func New(next apps.ReadModel, cfg Config) (*ReadModel, error) {
+	// A zero digest is reserved for changes affecting all app snapshots.
+	if cfg.Keys != nil {
+		cfg.Keys = purgeOn{cfg.Keys, hex.EncodeToString(make([]byte, len(app.Digest{})))}
+	}
+	if cfg.Origins != nil {
+		cfg.Origins = purgeOn{cfg.Origins, ""}
+	}
 	apps, appsErr := memo.New(memo.Config[uuid.UUID, *app.App]{
+		Broadcaster: cfg.Apps, OnRemoteError: cfg.OnError, Codec: memo.Codec[uuid.UUID, *app.App]{Key: func(k uuid.UUID) string { return k.String() }},
 		Capacity: cfg.Capacity, TTL: cfg.TTL, Jitter: 0.1, CacheMissing: true, LoadTimeout: loadTimeout,
 		Loader: one(func(ctx context.Context, id uuid.UUID) (*app.App, error) { return next.AppByID(ctx, id) }),
 	})
 	keys, keysErr := memo.New(memo.Config[app.Digest, *app.App]{
+		Broadcaster: cfg.Keys, OnRemoteError: cfg.OnError, Codec: memo.Codec[app.Digest, *app.App]{Key: func(k app.Digest) string { return hex.EncodeToString(k[:]) }},
 		Capacity: cfg.Capacity, TTL: cfg.SecretKeyTTL, Jitter: 0.1, CacheMissing: true, LoadTimeout: loadTimeout,
 		Loader: one(func(ctx context.Context, digest app.Digest) (*app.App, error) {
 			return next.AppBySecretKey(ctx, digest)
 		}),
 	})
 	origins, originsErr := memo.New(memo.Config[originKey, bool]{
+		Broadcaster: cfg.Origins, OnRemoteError: cfg.OnError, Codec: memo.Codec[originKey, bool]{Key: func(k originKey) string { return k.app.String() + "/" + string(k.origin) }},
 		Capacity: cfg.Capacity, TTL: cfg.TTL, Jitter: 0.1, LoadTimeout: loadTimeout,
 		Loader: func(ctx context.Context, keys []originKey) (map[originKey]bool, error) {
 			found := make(map[originKey]bool, len(keys))
@@ -75,6 +88,15 @@ func New(next apps.ReadModel, cfg Config) (*ReadModel, error) {
 		},
 	})
 	if err := errors.Join(appsErr, keysErr, originsErr); err != nil {
+		if apps != nil {
+			apps.Close()
+		}
+		if keys != nil {
+			keys.Close()
+		}
+		if origins != nil {
+			origins.Close()
+		}
 		return nil, err
 	}
 	return &ReadModel{ReadModel: next, apps: apps, keys: keys, origins: origins}, nil
@@ -123,14 +145,24 @@ func (m *ReadModel) OriginAllowed(ctx context.Context, id uuid.UUID, origin app.
 }
 
 // ForgetApp drops what is cached of the app, after a change to it.
-func (m *ReadModel) ForgetApp(id uuid.UUID) { m.apps.Delete(id) }
+func (m *ReadModel) ForgetApp(id uuid.UUID) {
+	_ = m.apps.Invalidate(context.Background(), id)
+	// Secret-key lookups cache whole app snapshots too.
+	m.keys.Purge()
+	_ = m.keys.Invalidate(context.Background(), app.Digest{})
+}
 
 // ForgetOrigins drops every cached origin answer, after a change to an
 // app's origins: a preflight's answer depends on every app's.
-func (m *ReadModel) ForgetOrigins() { m.origins.Purge() }
+func (m *ReadModel) ForgetOrigins() {
+	m.origins.Purge()
+	_ = m.origins.Invalidate(context.Background(), originKey{})
+}
 
 // ForgetSecretKey drops the cached app of the key, after its revocation.
-func (m *ReadModel) ForgetSecretKey(digest app.Digest) { m.keys.Delete(digest) }
+func (m *ReadModel) ForgetSecretKey(digest app.Digest) {
+	_ = m.keys.Invalidate(context.Background(), digest)
+}
 
 // Cache is what Caches reports of each cache, as a memo.Cache has it.
 type Cache interface {
@@ -149,4 +181,23 @@ func (m *ReadModel) Caches() (apps, keys, origins Cache) {
 // afterwards.
 func (m *ReadModel) Close() error {
 	return errors.Join(m.apps.Close(), m.keys.Close(), m.origins.Close())
+}
+
+// purgeOn maps cache-wide messages to memo's reset callback. All origin
+// answers must go together because preflight requests have no app ID.
+type purgeOn struct {
+	memo.Broadcaster
+	all string
+}
+
+func (b purgeOn) Subscribe(fn func([]string), reset func()) (func() error, error) {
+	return b.Broadcaster.Subscribe(func(keys []string) {
+		for _, k := range keys {
+			if b.all == "" || k == b.all {
+				reset()
+				return
+			}
+		}
+		fn(keys)
+	}, reset)
 }
