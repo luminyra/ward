@@ -6,6 +6,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [sdk 0.4.1] - 2026-12-15
+
+### Security
+
+- `sdk` requires golang.org/x/net v0.64.0, which fixes GO-2026-7051, excessive CPU in IDNA processing, which the verifier's key fetch can reach.
+
 ## [0.6.0] - 2026-12-15
 
 Released as `v0.6.0`, `event/v0.1.0`, `api/v0.3.0` and `sdk/v0.4.0`. Migration 0024 moves each app's webhook to the new table of webhooks: stop every 0.5 instance before the new one starts.

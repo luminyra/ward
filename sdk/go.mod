@@ -27,7 +27,7 @@ require (
 	github.com/luminyra/trans/rest v0.3.0 // indirect
 	github.com/luminyra/trans/rpc v0.5.0 // indirect
 	github.com/luminyra/veto v0.3.0 // indirect
-	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261208174415-ec42e8b014cb // indirect
