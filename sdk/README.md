@@ -40,7 +40,7 @@ func orders(w http.ResponseWriter, r *http.Request) {
 }
 ```
 
-Only access tokens pass: the verifier requires the `at+jwt` type and takes ward's keys from `<issuer>/.well-known/jwks.json`, which holds no ID-token key. `Verify(ctx, token)` returns the `Identity` of a token, `Authenticate(ctx, authorization)` fits `mw.Authenticate` of trans/rpc, and `AuthenticateRequest` makes the verifier a `seal.RequestAuthenticator`. `VerifierConfig` carries conf tags (`issuer`, `apps`, `jwks`, `leeway`, `gateway_secrets`).
+Only access tokens pass: the verifier requires the `at+jwt` type and takes ward's keys from `<issuer>/.well-known/jwks.json`, which holds no ID-token key. `JWKSURL` fetches them from another address instead, such as ward's inside the cluster (`http://ward.auth.svc:8080/.well-known/jwks.json`; a plain http URL other than loopback needs `JWKS.AllowHTTP`); the tokens' issuer must still be `Issuer`. `Verify(ctx, token)` returns the `Identity` of a token, `Authenticate(ctx, authorization)` fits `mw.Authenticate` of trans/rpc, and `AuthenticateRequest` makes the verifier a `seal.RequestAuthenticator`. `VerifierConfig` carries conf tags (`issuer`, `apps`, `jwks_url`, `jwks`, `leeway`, `gateway_secrets`).
 
 `Identity` is built one way everywhere, by `pass.FromClaims` of [seal/pass](https://github.com/luminyra/seal) plus the user's address, number and username: `AppID` is the audience, `SessionID` the `sid`, `DeviceID` the `device_id` or else the `sid`, `Roles` and `OrganizationRoles` an array or a space-separated string. A claim of the wrong JSON type makes the token invalid.
 
@@ -48,7 +48,7 @@ Only access tokens pass: the verifier requires the `at+jwt` type and takes ward'
 
 One verifier takes the tokens of every app it lists; `Identity.AppID` says whose a request is.
 
-**Behind a gateway.** A gateway that verified the token passes the identity on in `Identity-*` headers signed with an HMAC secret (`pass.Signer`; `Identity.Pass()` gives what to sign). Give the services the same secret, base64 of at least 32 bytes, and they take a signed request as the gateway says, without the token, and still accept bearer tokens:
+**Behind a gateway.** A gateway that verified the token passes the identity on in `Identity-*` headers signed with an HMAC secret (`pass.Signer`; `Identity.Pass()` gives what to sign). Give the services the same secret, base64 (standard or URL-safe, padded or not) of at least 32 bytes such as `openssl rand -base64 32` makes, and they take a signed request as the gateway says, without the token, and still accept bearer tokens. The decoded bytes are the HMAC key, so the string is the one that [quay](https://github.com/luminyra/quay)'s and [pier](https://github.com/luminyra/pier)'s `auth.identity.secret` take; a gateway of your own signs with `pass.NewSigner` and the decoded bytes:
 
 ```go
 verifier, err := ward.NewVerifier(ward.VerifierConfig{Issuer: issuer, Apps: apps, GatewaySecrets: []string{secret}})

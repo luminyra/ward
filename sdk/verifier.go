@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -24,13 +25,20 @@ type VerifierConfig struct {
 	// tokens carry as their audience. A service that serves several apps
 	// lists them all.
 	Apps []string `yaml:"apps" json:"apps" env:"APPS" required:"true" usage:"IDs of the apps whose access tokens are accepted"`
+	// JWKSURL is where ward's keys are fetched. Empty selects
+	// <Issuer>/.well-known/jwks.json; set it to reach ward at another
+	// address than its public one, such as inside the cluster. A plain http
+	// URL whose host is not a loopback address needs JWKS.AllowHTTP.
+	JWKSURL string `yaml:"jwks_url" json:"jwks_url" env:"JWKS_URL" usage:"where ward's keys are fetched; default <issuer>/.well-known/jwks.json"`
 	// JWKS tunes the cache of ward's keys.
 	JWKS seal.JWKSConfig `yaml:"jwks" json:"jwks" env:"JWKS"`
 	// Leeway allows clock skew. Zero selects 30 seconds.
 	Leeway time.Duration `yaml:"leeway" json:"leeway" env:"LEEWAY" default:"30s" usage:"allowed clock skew"`
-	// GatewaySecrets are the secrets of a gateway in front, each base64 of
-	// at least 32 bytes, with which it signs the Identity-* headers of
-	// github.com/luminyra/seal/pass. A request that carries them is then
+	// GatewaySecrets are the secrets of a gateway in front, each base64
+	// (standard or URL-safe, padded or not) of at least 32 bytes, with
+	// whose decoded bytes it signs the Identity-* headers of
+	// github.com/luminyra/seal/pass: the same string as quay's and pier's
+	// auth.identity.secret. A request that carries them is then
 	// taken as the gateway says. Several allow rotation. Empty accepts
 	// access tokens alone.
 	GatewaySecrets []string `yaml:"gateway_secrets" json:"gateway_secrets" env:"GATEWAY_SECRETS" secret:"true" usage:"base64 secrets of a gateway that signs Identity-* headers; empty accepts tokens alone"`
@@ -47,19 +55,25 @@ type Verifier struct {
 }
 
 // NewVerifier returns a verifier of what cfg names. Only access tokens pass,
-// by their typ at+jwt, signed with the keys at <issuer>/.well-known/jwks.json,
-// which hold no key of ID tokens. The keys are fetched when first needed,
-// cached, and fetched again as ward rotates them.
+// by their typ at+jwt, signed with the keys at <issuer>/.well-known/jwks.json
+// (or JWKSURL), which hold no key of ID tokens. The keys are fetched when
+// first needed, cached, and fetched again as ward rotates them.
 func NewVerifier(cfg VerifierConfig) (*Verifier, error) {
 	if len(cfg.Apps) == 0 {
 		return nil, errors.New("ward: Apps is required")
+	}
+	keysURL := cfg.JWKSURL
+	if keysURL == "" {
+		keysURL = strings.TrimSuffix(cfg.Issuer, "/") + "/.well-known/jwks.json"
+	} else if u, err := url.Parse(keysURL); err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
+		return nil, fmt.Errorf("ward: JWKSURL %q is not an http or https URL", keysURL)
 	}
 	tokens, err := seal.NewVerifier(seal.VerifierConfig{
 		Issuer:   cfg.Issuer,
 		Audience: slices.Clone(cfg.Apps),
 		Leeway:   cfg.Leeway,
 		Types:    []string{seal.AccessTokenType},
-		Keys:     seal.JWKS(strings.TrimSuffix(cfg.Issuer, "/")+"/.well-known/jwks.json", cfg.JWKS),
+		Keys:     seal.JWKS(keysURL, cfg.JWKS),
 	})
 	if err != nil {
 		return nil, err

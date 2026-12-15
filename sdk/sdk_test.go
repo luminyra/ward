@@ -151,6 +151,9 @@ func TestVerifierAndIdentity(t *testing.T) {
 
 	for name, cfg := range map[string]ward.VerifierConfig{
 		"no apps":        {Issuer: url},
+		"relative keys":  {Issuer: url, Apps: []string{"shop"}, JWKSURL: "/.well-known/jwks.json"},
+		"keys scheme":    {Issuer: url, Apps: []string{"shop"}, JWKSURL: "ftp://ward/keys"},
+		"keys url":       {Issuer: url, Apps: []string{"shop"}, JWKSURL: "http://[::1"},
 		"no issuer":      {Apps: []string{"shop"}},
 		"not base64":     {Issuer: url, Apps: []string{"shop"}, GatewaySecrets: []string{"!!"}},
 		"a short secret": {Issuer: url, Apps: []string{"shop"}, GatewaySecrets: []string{"c2hvcnQ"}},
@@ -160,6 +163,54 @@ func TestVerifierAndIdentity(t *testing.T) {
 		}
 	}
 }
+
+// TestJWKSURL fetches ward's keys at another address than its public URL,
+// as inside a cluster.
+func TestJWKSURL(t *testing.T) {
+	key, err := seal.GenerateKey("ES256")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ring, err := seal.NewKeyRing(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("GET /internal/keys", ring.Handler(time.Minute))
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	const public = "https://auth.example.invalid"
+	access, err := seal.NewSigner(seal.SignerConfig{Issuer: public, Keys: ring, Type: seal.AccessTokenType})
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := sign(t, access, "shop", nil)
+
+	verifier, err := ward.NewVerifier(ward.VerifierConfig{Issuer: public, Apps: []string{"shop"}, JWKSURL: server.URL + "/internal/keys"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id, err := verifier.Verify(t.Context(), token); err != nil || id.UserID != "user-1" || id.Issuer != public {
+		t.Errorf("Verify = %+v, %v", id, err)
+	}
+	// Without it, the keys are looked for under the issuer.
+	var asked []string
+	client := &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		asked = append(asked, r.URL.String())
+		return nil, errors.New("unreachable")
+	})}
+	verifier, err = ward.NewVerifier(ward.VerifierConfig{Issuer: public + "/", Apps: []string{"shop"}, JWKS: seal.JWKSConfig{Client: client}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := verifier.Verify(t.Context(), token); !errors.Is(err, seal.ErrKeysUnavailable) || len(asked) == 0 || asked[0] != public+"/.well-known/jwks.json" {
+		t.Errorf("default keys URL: %v, asked %v", err, asked)
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func equal(a, b ward.Identity) bool {
 	return a.AppID == b.AppID && a.Issuer == b.Issuer && a.UserID == b.UserID && a.SessionID == b.SessionID &&

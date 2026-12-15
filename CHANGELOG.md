@@ -6,6 +6,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [sdk 0.4.2] - 2026-12-15
+
+### Added
+
+- `sdk`: `VerifierConfig.JWKSURL` (`jwks_url`) fetches ward's keys from another address than `<issuer>/.well-known/jwks.json`, such as ward's inside the cluster, without rewriting requests in the key-set client. An invalid URL fails `NewVerifier`.
+
+### Documentation
+
+- `sdk`: `GatewaySecrets` are base64, standard or URL-safe, padded or not, of at least 32 bytes, and the decoded bytes are the HMAC key: the same string as quay's (v0.4.0) and pier's `auth.identity.secret`.
+
 ## [sdk 0.4.1] - 2026-12-15
 
 ### Security
