@@ -34,13 +34,13 @@ var ErrUnknownApp = errors.New("ward: no secret key for the app")
 // ClientConfig says how a backend reaches ward, for the apps it serves.
 type ClientConfig struct {
 	// Address is ward's gRPC address, host:port.
-	Address string `yaml:"address" json:"address" env:"ADDRESS" required:"true" usage:"ward's gRPC address, host:port"`
+	Address string `toml:"address" json:"address" env:"ADDRESS" required:"true" usage:"ward's gRPC address, host:port"`
 	// SecretKeys are the sk_ secret keys of the apps, by app ID. A backend
 	// of one app has one.
-	SecretKeys map[string]string `yaml:"secret_keys" json:"secret_keys" env:"SECRET_KEYS" secret:"true" required:"true" usage:"the apps' sk_ secret keys, by app ID"`
+	SecretKeys map[string]string `toml:"secret_keys" json:"secret_keys" env:"SECRET_KEYS" secret:"true" required:"true" usage:"the apps' sk_ secret keys, by app ID"`
 	// Insecure connects without TLS, inside a private network only: the
 	// secret keys are sent in the clear.
-	Insecure bool `yaml:"insecure" json:"insecure" env:"INSECURE" usage:"connect without TLS, inside a private network only"`
+	Insecure bool `toml:"insecure" json:"insecure" env:"INSECURE" usage:"connect without TLS, inside a private network only"`
 }
 
 // Client calls ward for the apps whose secret keys it has, over one

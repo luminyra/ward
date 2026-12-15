@@ -6,6 +6,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [sdk 0.6.0] - 2026-12-16
+
+Released as `sdk/v0.6.0`.
+
+- **Breaking:** `VerifierConfig` and `ClientConfig` carry `toml` tags instead of `yaml` tags, for configuration files in TOML; requires seal v0.7.0.
+
 ## [0.12.0] - 2026-12-15
 
 Released as `v0.12.0`.

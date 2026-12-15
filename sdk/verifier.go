@@ -16,24 +16,24 @@ import (
 )
 
 // VerifierConfig says whose requests a Verifier accepts. Its tags let
-// github.com/luminyra/conf and YAML decoders fill it; nest it under
+// github.com/luminyra/conf and TOML decoders fill it; nest it under
 // env:"WARD" to read WARD_ISSUER, WARD_APPS and so on.
 type VerifierConfig struct {
 	// Issuer is ward's public URL, as its issuer setting says.
-	Issuer string `yaml:"issuer" json:"issuer" env:"ISSUER" required:"true" usage:"ward's public URL, the iss of access tokens"`
+	Issuer string `toml:"issuer" json:"issuer" env:"ISSUER" required:"true" usage:"ward's public URL, the iss of access tokens"`
 	// Apps are the IDs of the apps whose tokens are accepted, which the
 	// tokens carry as their audience. A service that serves several apps
 	// lists them all.
-	Apps []string `yaml:"apps" json:"apps" env:"APPS" required:"true" usage:"IDs of the apps whose access tokens are accepted"`
+	Apps []string `toml:"apps" json:"apps" env:"APPS" required:"true" usage:"IDs of the apps whose access tokens are accepted"`
 	// JWKSURL is where ward's keys are fetched. Empty selects
 	// <Issuer>/.well-known/jwks.json; set it to reach ward at another
 	// address than its public one, such as inside the cluster. A plain http
 	// URL whose host is not a loopback address needs JWKS.AllowHTTP.
-	JWKSURL string `yaml:"jwks_url" json:"jwks_url" env:"JWKS_URL" usage:"where ward's keys are fetched; default <issuer>/.well-known/jwks.json"`
+	JWKSURL string `toml:"jwks_url" json:"jwks_url" env:"JWKS_URL" usage:"where ward's keys are fetched; default <issuer>/.well-known/jwks.json"`
 	// JWKS tunes the cache of ward's keys.
-	JWKS seal.JWKSConfig `yaml:"jwks" json:"jwks" env:"JWKS"`
+	JWKS seal.JWKSConfig `toml:"jwks" json:"jwks" env:"JWKS"`
 	// Leeway allows clock skew. Zero selects 30 seconds.
-	Leeway time.Duration `yaml:"leeway" json:"leeway" env:"LEEWAY" default:"30s" usage:"allowed clock skew"`
+	Leeway time.Duration `toml:"leeway" json:"leeway" env:"LEEWAY" default:"30s" usage:"allowed clock skew"`
 	// GatewaySecrets are the secrets of a gateway in front, each base64
 	// (standard or URL-safe, padded or not) of at least 32 bytes, with
 	// whose decoded bytes it signs the Identity-* headers of
@@ -41,7 +41,7 @@ type VerifierConfig struct {
 	// auth.identity.secret. A request that carries them is then
 	// taken as the gateway says. Several allow rotation. Empty accepts
 	// access tokens alone.
-	GatewaySecrets []string `yaml:"gateway_secrets" json:"gateway_secrets" env:"GATEWAY_SECRETS" secret:"true" usage:"base64 secrets of a gateway that signs Identity-* headers; empty accepts tokens alone"`
+	GatewaySecrets []string `toml:"gateway_secrets" json:"gateway_secrets" env:"GATEWAY_SECRETS" secret:"true" usage:"base64 secrets of a gateway that signs Identity-* headers; empty accepts tokens alone"`
 }
 
 // Verifier checks the requests of the users of one or more apps: their

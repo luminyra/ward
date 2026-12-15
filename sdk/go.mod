@@ -5,7 +5,7 @@ go 1.27
 require (
 	github.com/luminyra/dove v0.5.0
 	github.com/luminyra/hail v0.7.0
-	github.com/luminyra/seal v0.6.0
+	github.com/luminyra/seal v0.7.0
 	github.com/luminyra/ward/api v0.3.1
 	github.com/luminyra/ward/event v0.1.0
 	google.golang.org/grpc v1.86.0
