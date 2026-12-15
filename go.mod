@@ -4,22 +4,22 @@ go 1.27
 
 require (
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/luminyra/cask v0.4.0
+	github.com/luminyra/cask v0.4.1
 	github.com/luminyra/codec v0.4.0
 	github.com/luminyra/conc v0.4.0
 	github.com/luminyra/conf v0.4.0
 	github.com/luminyra/conf/consul v0.4.0
 	github.com/luminyra/dove v0.5.0
-	github.com/luminyra/dove/nats v0.5.0
+	github.com/luminyra/dove/nats v0.6.0
 	github.com/luminyra/dove/outbox v0.3.1
 	github.com/luminyra/dove/smtp v0.1.1
 	github.com/luminyra/errs v0.2.0
 	github.com/luminyra/glot v0.1.0
 	github.com/luminyra/hail v0.7.0
 	github.com/luminyra/ioc v0.2.0
-	github.com/luminyra/memo v0.6.0
-	github.com/luminyra/memo/nats v0.2.0
-	github.com/luminyra/memo/redis v0.2.0
+	github.com/luminyra/memo v0.7.0
+	github.com/luminyra/memo/nats v0.2.1
+	github.com/luminyra/memo/redis v0.2.1
 	github.com/luminyra/obs/otelcask v0.1.2
 	github.com/luminyra/obs/oteldove v0.2.1
 	github.com/luminyra/obs/otelmemo v0.4.0
@@ -28,17 +28,17 @@ require (
 	github.com/luminyra/obs/telemetry v0.6.1
 	github.com/luminyra/resil v0.6.1
 	github.com/luminyra/resil/redis v0.1.0
-	github.com/luminyra/seal v0.5.0
+	github.com/luminyra/seal v0.6.0
 	github.com/luminyra/sl v0.6.0
 	github.com/luminyra/srv v0.6.0
-	github.com/luminyra/tick v0.2.1
+	github.com/luminyra/tick v0.3.0
 	github.com/luminyra/trans v0.6.0
 	github.com/luminyra/trans/rest v0.4.0
 	github.com/luminyra/trans/rpc v0.5.1
 	github.com/luminyra/veto v0.3.1
-	github.com/luminyra/ward/api v0.3.0
+	github.com/luminyra/ward/api v0.3.1
 	github.com/luminyra/ward/event v0.1.0
-	github.com/luminyra/ward/sdk v0.4.2
+	github.com/luminyra/ward/sdk v0.5.0
 	github.com/nats-io/nats.go v1.56.0
 	github.com/redis/go-redis/v9 v9.24.1
 	go.opentelemetry.io/otel v1.48.0

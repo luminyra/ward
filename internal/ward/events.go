@@ -56,18 +56,7 @@ func registerEvents(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (natsLink, error) {
 		cfg := c.Need[Config]().NATS
 		logger := c.Need[*slog.Logger]()
-		opts := []natsgo.Option{natsgo.Name("ward"), natsgo.MaxReconnects(-1), natsgo.RetryOnFailedConnect(true),
-			natsgo.ErrorHandler(func(_ *natsgo.Conn, sub *natsgo.Subscription, err error) {
-				subject := ""
-				if sub != nil {
-					subject = sub.Subject
-				}
-				logger.Error("NATS asynchronous error", "subject", subject, "error", err)
-			})}
-		if cfg.CredsFile != "" {
-			opts = append(opts, natsgo.UserCredentials(cfg.CredsFile))
-		}
-		conn, err := natsgo.Connect(cfg.URL, opts...)
+		conn, err := nats.Connect(nats.Connection{URL: cfg.URL, CredsFile: cfg.CredsFile}, nats.ConnectOptions{Name: "ward", Logger: logger, Retry: true})
 		if err != nil {
 			return natsLink{}, err
 		}
