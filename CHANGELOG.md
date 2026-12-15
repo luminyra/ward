@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-15
+
+Released as `v0.10.0`.
+
 ### Changed
 
 - Requires hail v0.7.0. The `webhooks` and `text_messages` tables in `0001_init` create `dead_letter_pending` in `CREATE TABLE`, as hail's `Schema` now does; recreate the database.
