@@ -590,7 +590,7 @@ The URL is `https`, or `http` to a host that only a private network reaches: loo
 
 The operator may add webhooks of their own in the [configuration](#configuration), under `webhooks`, which take the events of the apps they name, or of every app, such as for an audit log. A reload applies them at once.
 
-Every webhook that takes an event gets a copy of it, with the same `Webhook-Id`, the event's ID. **Upgrading from 0.5**, each app's webhook becomes the first of its webhooks, with the same URL and secret and every type, and keeps what it had yet to be sent; `:setWebhook` and the app's `webhookUrl` are gone.
+Every webhook that takes an event gets a copy of it, with the same `Webhook-Id`, the event's ID.
 
 ```json
 {
