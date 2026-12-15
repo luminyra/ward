@@ -12,6 +12,7 @@ import (
 	"github.com/luminyra/ioc"
 	"github.com/luminyra/obs/otelcask"
 	"github.com/luminyra/obs/oteldove"
+	"github.com/luminyra/obs/otelhail"
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/resil"
 	"github.com/luminyra/resil/redis"
@@ -68,7 +69,7 @@ func registerAdapters(c *ioc.Container) {
 	})
 	// Text messages wait in a queue of their own for the SMS endpoint.
 	c.Provide(func(c *ioc.Container) (textQueue, error) {
-		q, err := sms.NewQueue(c.Need[*cask.DB]())
+		q, err := sms.NewQueue(c.Need[*cask.DB](), otelhail.Inject(c.Need[*telemetry.Instruments]()))
 		return textQueue{q}, err
 	})
 	// One-time codes go to addresses by mail and to numbers by text, both

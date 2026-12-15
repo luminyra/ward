@@ -86,10 +86,14 @@ github.com/luminyra/obs/otelcask v0.1.2 h1:bSFXqzKybV/6MM3kgWtbQNDE5kIKSGSQ9pj0F
 github.com/luminyra/obs/otelcask v0.1.2/go.mod h1:E1AD0qyFpuNT9qRMwiiYGn9IYObetFjbNdGRMwXxwCY=
 github.com/luminyra/obs/oteldove v0.2.1 h1:N9q5ltfJUu9dU060Rh9TRPSC9NT6gFGMoX2JxVPpY68=
 github.com/luminyra/obs/oteldove v0.2.1/go.mod h1:yYl46FiVWtggT5vTzk1gN2huEFQV28A8VMnO2fjI978=
+github.com/luminyra/obs/otelhail v0.1.0 h1:iF6LRL8PhkzKsfPgM5YJz6nbJAHOfKw7rAk8u/hFn9Y=
+github.com/luminyra/obs/otelhail v0.1.0/go.mod h1:2AQ3J2cM3UlSR4OV/W6sB8Dtv9qQEI3Hb4Kxt1HEd+M=
 github.com/luminyra/obs/otelmemo v0.4.0 h1:uvkDCLYowRsmp11PT5s2fxxOte572Lh1AOybXf+wjM8=
 github.com/luminyra/obs/otelmemo v0.4.0/go.mod h1:C+ETlJ2PNCTGatT9ot02nqbxId+I/m6vzKcSiq47D24=
 github.com/luminyra/obs/otelresil v0.2.0 h1:flr7MutojT9bMPIXhyA3ypn99/s4Bx2BjPmQo5DmEzg=
 github.com/luminyra/obs/otelresil v0.2.0/go.mod h1:uBPhaRwI/KG2wNN6D+BNGt0Qv1ZOKLDIG6xCW1E8ZX0=
+github.com/luminyra/obs/oteltick v0.1.0 h1:zhUdcJVrVhmHAoUVgYnuArgeGIBq+HMJhlQZDB/IU30=
+github.com/luminyra/obs/oteltick v0.1.0/go.mod h1:aS8of2M8WpY5QV+smS3yASH0oL2HDbs4HSn4QLX+h2A=
 github.com/luminyra/obs/oteltrans v0.1.2 h1:6mcD96/UulBAmqpglHu+7A7UKNkMI398MpZWn0W21Fs=
 github.com/luminyra/obs/oteltrans v0.1.2/go.mod h1:bop7ZnBqDZvqgv6NywpFPApANXeShSOzo03ly0S/xW8=
 github.com/luminyra/obs/telemetry v0.6.1 h1:MxBuC9oliP4ZDYhDMSxpftzA9WbhF7+0oz3AiT09sf8=

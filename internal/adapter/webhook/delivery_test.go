@@ -250,25 +250,6 @@ func TestDeliveredLogsWhatWasAccepted(t *testing.T) {
 	}
 }
 
-func TestTracedRunsTheDoveMiddleware(t *testing.T) {
-	var seen dove.Message
-	traced := webhook.Traced(func(next dove.Handler) dove.Handler {
-		return func(ctx context.Context, m dove.Message) error {
-			seen = m
-			return next(ctx, m)
-		}
-	})
-	called := false
-	h := traced(func(context.Context, hail.Delivery) error { called = true; return nil })
-	d := hail.Delivery{Event: hail.Event{ID: "msg_1", Key: "user-1", Headers: map[string]string{"traceparent": "00-trace"}, Payload: []byte(`{}`)}}
-	if err := h(context.Background(), d); err != nil || !called {
-		t.Fatalf("%v, called %t", err, called)
-	}
-	if seen.ID != "msg_1" || seen.Topic != webhook.Topic || seen.Key != "user-1" || seen.Headers["traceparent"] != "00-trace" {
-		t.Fatalf("saw %+v", seen)
-	}
-}
-
 // deletable is an app repository whose Delete fails as told.
 type deletable struct {
 	app.Repository

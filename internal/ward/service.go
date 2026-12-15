@@ -17,7 +17,9 @@ import (
 	"github.com/luminyra/hail"
 	"github.com/luminyra/ioc"
 	"github.com/luminyra/obs/oteldove"
+	"github.com/luminyra/obs/otelhail"
 	"github.com/luminyra/obs/otelmemo"
+	"github.com/luminyra/obs/oteltick"
 	"github.com/luminyra/obs/oteltrans"
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/seal"
@@ -314,7 +316,17 @@ func relayConfig(logger *slog.Logger) outbox.RelayConfig {
 // the trace of the request that caused it.
 func newWebhookDispatcher(c *ioc.Container) (*hail.Dispatcher, error) {
 	return webhook.NewDispatcher(c.Need[*hail.Queue](), c.Need[*webhook.Webhooks](), c.Need[*slog.Logger](),
-		hail.DispatcherConfig{Middleware: []hail.Middleware{webhook.Traced(oteldove.Middleware(c.Need[*telemetry.Instruments]()))}})
+		tracedDelivery(c.Need[*telemetry.Instruments]()))
+}
+
+// tracedDelivery traces each attempt in the trace that queued the message,
+// which the outbox or the queue stored with it, and measures the outcomes.
+func tracedDelivery(ins *telemetry.Instruments) hail.DispatcherConfig {
+	return hail.DispatcherConfig{
+		Extract:    otelhail.Extract(ins),
+		Middleware: []hail.Middleware{otelhail.Middleware(ins)},
+		OnOutcome:  otelhail.OnOutcome(ins, nil),
+	}
 }
 
 // newTextDispatcher hands committed text messages to the SMS endpoint. With
@@ -325,7 +337,7 @@ func newTextDispatcher(c *ioc.Container) (*hail.Dispatcher, error) {
 		return nil, err
 	}
 	return sms.NewDispatcher(c.Need[textQueue]().Queue, endpoint, c.Need[*slog.Logger](),
-		hail.DispatcherConfig{Middleware: []hail.Middleware{webhook.Traced(oteldove.Middleware(c.Need[*telemetry.Instruments]()))}})
+		tracedDelivery(c.Need[*telemetry.Instruments]()))
 }
 
 // expiredBatch is how many expired sessions housekeeping ends in one
@@ -346,8 +358,9 @@ func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.S
 	passkeys := c.Need[*persistence.PasskeyChallengeRepository]()
 	codes := c.Need[*persistence.CodeRepository]()
 	flows := c.Need[*persistence.FlowRepository]()
-	s := &tick.Scheduler{Logger: c.Need[*slog.Logger]()}
-	s.Add(tick.Job{
+	ins := c.Need[*telemetry.Instruments]()
+	s := &tick.Scheduler{Logger: c.Need[*slog.Logger](), Observe: oteltick.Observe(ins, nil)}
+	s.Add(oteltick.Job(ins, tick.Job{
 		Name: "delete-expired", Schedule: tick.Every(time.Hour), Timeout: time.Minute,
 		Run: func(ctx context.Context) error {
 			if err := endExpired(ctx, ending, clk.Now()); err != nil {
@@ -365,7 +378,7 @@ func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.S
 			return errors.Join(sessionErr, tokenErr, limitErr, eventErr, codeErr, pendingErr, passkeyErr, grantErr, flowErr,
 				webhooks.Sweep(ctx), texts.Sweep(ctx))
 		},
-	})
+	}))
 	return s
 }
 

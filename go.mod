@@ -22,8 +22,10 @@ require (
 	github.com/luminyra/memo/redis v0.2.1
 	github.com/luminyra/obs/otelcask v0.1.2
 	github.com/luminyra/obs/oteldove v0.2.1
+	github.com/luminyra/obs/otelhail v0.1.0
 	github.com/luminyra/obs/otelmemo v0.4.0
 	github.com/luminyra/obs/otelresil v0.2.0
+	github.com/luminyra/obs/oteltick v0.1.0
 	github.com/luminyra/obs/oteltrans v0.1.2
 	github.com/luminyra/obs/telemetry v0.6.1
 	github.com/luminyra/resil v0.6.1

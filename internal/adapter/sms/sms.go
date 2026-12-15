@@ -37,9 +37,11 @@ type Enqueuer interface {
 	Enqueue(ctx context.Context, tx *sql.Tx, events ...hail.Event) error
 }
 
-// NewQueue keeps text messages in db until the endpoint takes them.
-func NewQueue(db *cask.DB) (*hail.Queue, error) {
-	return hail.NewQueue(db.Pool(), hail.QueueConfig{Table: Table, TxOf: db.TxOf})
+// NewQueue keeps text messages in db until the endpoint takes them. inject,
+// when set, stores the trace context of each Enqueue with the message, such
+// as otelhail.Inject.
+func NewQueue(db *cask.DB, inject func(context.Context, map[string]string)) (*hail.Queue, error) {
+	return hail.NewQueue(db.Pool(), hail.QueueConfig{Table: Table, TxOf: db.TxOf, Inject: inject})
 }
 
 // Sender implements codes.Sender for phone numbers.

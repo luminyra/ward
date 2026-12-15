@@ -259,7 +259,7 @@ func NewDispatcher(queue *hail.Queue, webhooks *Webhooks, logger *slog.Logger, c
 // Delivered logs each webhook its backend accepted, at info, with its
 // webhook, as its tenant names it, and its ID but nothing of its content, which holds a user's address. It logs
 // in the context of the delivery, which carries the trace of the request
-// that caused the webhook when Traced runs before it.
+// that caused the webhook when the dispatcher's Extract restores it.
 func Delivered(logger *slog.Logger) hail.Middleware {
 	return func(next hail.Handler) hail.Handler {
 		return func(ctx context.Context, d hail.Delivery) error {
@@ -269,18 +269,6 @@ func Delivered(logger *slog.Logger) hail.Middleware {
 			logger.InfoContext(ctx, "webhook delivered", slog.String("webhook", d.Event.Tenant),
 				slog.String("message_id", d.Event.ID), slog.Int("attempt", d.Attempt))
 			return nil
-		}
-	}
-}
-
-// Traced runs each delivery through m, a dove middleware such as
-// oteldove.Middleware, which continues the trace kept in the event's
-// headers.
-func Traced(m dove.Middleware) hail.Middleware {
-	return func(next hail.Handler) hail.Handler {
-		return func(ctx context.Context, d hail.Delivery) error {
-			h := m(func(ctx context.Context, _ dove.Message) error { return next(ctx, d) })
-			return h(ctx, dove.Message{ID: d.Event.ID, Topic: Topic, Key: d.Event.Key, Headers: d.Event.Headers, Payload: d.Event.Payload})
 		}
 	}
 }
