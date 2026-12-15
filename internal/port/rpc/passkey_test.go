@@ -57,7 +57,7 @@ func (o ownAccount) DeletePasskey(_ context.Context, who session.Identity, passk
 }
 
 func (r appsSpy) SetPasskeys(_ context.Context, id uuid.UUID, rpID string, origins []string) (*app.App, error) {
-	a := app.Restore(shop.ID(), shop.Name(), nil, app.EmailLinks{}, app.Webhook{}, time.Now())
+	a := app.Restore(shop.ID(), shop.Name(), nil, app.EmailLinks{}, time.Now())
 	if err := a.SetPasskeys(rpID, origins); err != nil {
 		return nil, err
 	}
@@ -65,7 +65,7 @@ func (r appsSpy) SetPasskeys(_ context.Context, id uuid.UUID, rpID string, origi
 }
 
 func (r appsSpy) SetRedirects(_ context.Context, id uuid.UUID, redirects app.Redirects) (*app.App, error) {
-	a := app.Restore(shop.ID(), shop.Name(), nil, app.EmailLinks{}, app.Webhook{}, time.Now())
+	a := app.Restore(shop.ID(), shop.Name(), nil, app.EmailLinks{}, time.Now())
 	if err := a.SetRedirects(redirects); err != nil {
 		return nil, err
 	}

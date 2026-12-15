@@ -64,8 +64,8 @@ func newWorld(t *testing.T) *world {
 	a := app.Restore(uuid.NewV7(), "Shop", nil, app.EmailLinks{
 		VerifyEmail: "https://shop.example.com/verify", ResetPassword: "https://shop.example.com/reset?lang=en",
 		ChangeEmail: "https://shop.example.com/email",
-	}, app.Webhook{}, now)
-	other := app.Restore(uuid.NewV7(), "Blog", nil, app.EmailLinks{}, app.Webhook{}, now)
+	}, now)
+	other := app.Restore(uuid.NewV7(), "Blog", nil, app.EmailLinks{}, now)
 	return &world{t: t, app: a, other: other, users: map[uuid.UUID]*user.User{}, open: map[uuid.UUID]*session.Session{}, tokens: map[[sha256.Size]byte]*user.LinkToken{}, factors: factortest.New(), passkeys: passkeytest.NewMemory(), links: identitytest.NewMemory(), fail: map[string]error{}}
 }
 

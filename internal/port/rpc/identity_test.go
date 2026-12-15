@@ -13,7 +13,7 @@ import (
 )
 
 func (r appsSpy) SetSignUp(_ context.Context, id uuid.UUID, kinds []user.Kind) (*app.App, error) {
-	a := app.Restore(shop.ID(), shop.Name(), nil, app.EmailLinks{}, app.Webhook{}, shop.CreatedAt())
+	a := app.Restore(shop.ID(), shop.Name(), nil, app.EmailLinks{}, shop.CreatedAt())
 	if err := a.SetSignUp(kinds); err != nil {
 		return nil, err
 	}

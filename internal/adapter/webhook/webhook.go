@@ -1,8 +1,9 @@
 // Package webhook tells apps' backends of changes to their users, of ended
-// sessions and of changed push tokens. A change is staged in the transaction that makes it, in a
-// github.com/luminyra/hail queue whose tenants are apps and whose keys are
-// users, and hail's dispatcher posts it, signed as
-// https://www.standardwebhooks.com describes.
+// sessions and of changed push tokens. A change is staged in the transaction
+// that makes it, in a github.com/luminyra/hail queue whose tenants are
+// webhooks and whose keys are users, and hail's dispatcher posts it, signed
+// as https://www.standardwebhooks.com describes. With NATS, it is also staged
+// in a dove outbox, whose relay publishes it.
 package webhook
 
 import (
@@ -11,7 +12,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/dove"
-	"github.com/luminyra/ward/api/event"
+	"github.com/luminyra/ward/event"
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
@@ -44,7 +45,7 @@ type Pools interface {
 
 // Users is a user.Repository that stages a webhook for every change made
 // through it, to each app of the user's pool, in the transaction of the
-// change. An app with no webhook then is told nothing. The news of one user
+// change. An app with no webhook then is told nothing, but on NATS. The news of one user
 // arrives at an app in the order it happened. Users removed with their app
 // are not told of.
 type Users struct {

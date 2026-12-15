@@ -28,6 +28,8 @@ var (
 	errCredentials    = ErrorDomain.Error(trans.Unauthenticated, "INVALID_CREDENTIALS", "Invalid credentials.")
 	errAppNotFound    = ErrorDomain.Error(trans.NotFound, "APP_NOT_FOUND", "App not found.")
 	errSecretNotFound = ErrorDomain.Error(trans.NotFound, "SECRET_KEY_NOT_FOUND", "Secret key not found.")
+	errNoWebhook      = ErrorDomain.Error(trans.NotFound, "WEBHOOK_NOT_FOUND", "Webhook not found.")
+	errTooManyHooks   = ErrorDomain.Error(trans.FailedPrecondition, "WEBHOOK_LIMIT", "The app has as many webhooks as it may.")
 	errLogin          = ErrorDomain.Error(trans.Unauthenticated, "INVALID_LOGIN", "Wrong account or password.")
 	errClientRequired = ErrorDomain.Error(trans.Unauthenticated, "CLIENT_AUTHENTICATION_REQUIRED", "Refresh this session with the app's secret key.")
 	errRefreshToken   = ErrorDomain.Error(trans.Unauthenticated, "INVALID_REFRESH_TOKEN", "Invalid or expired refresh token.")
@@ -75,6 +77,10 @@ func toPublic(err error) error {
 		return errAppNotFound
 	case errors.Is(err, app.ErrSecretKeyNotFound):
 		return errSecretNotFound
+	case errors.Is(err, app.ErrWebhookNotFound):
+		return errNoWebhook
+	case errors.Is(err, app.ErrTooManyWebhooks):
+		return errTooManyHooks
 	case errors.Is(err, session.ErrInvalidCredentials):
 		return errLogin
 	case errors.Is(err, session.ErrSignInRejected):

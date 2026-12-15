@@ -6,6 +6,31 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-15
+
+Released as `v0.6.0`, `event/v0.1.0`, `api/v0.3.0` and `sdk/v0.4.0`. Migration 0024 moves each app's webhook to the new table of webhooks: stop every 0.5 instance before the new one starts.
+
+### Added
+
+- An app has several webhooks, up to 20, each with a URL, a description, the event types it takes (exact, or a prefix ending in `*`), and a switch to turn it off: `POST`, `GET`, `PATCH` and `DELETE /v1/apps/{app_id}/webhooks[/{webhook_id}]`, and `:rotateSecret`, after which the old secret signs too for 24 hours. Every copy of an event has the same `Webhook-Id`. Each webhook is delivered apart from the others.
+- The operator's webhooks in the configuration, under `webhooks`, for the events of the apps they name or of every app, each with several secrets.
+- With `nats.url`, every event is published to NATS JetStream too, through an outbox in the database, at least once: on `<nats.subject_prefix>.<type>` (`ward.events.session.ended`), with the webhook's body, the event's ID as the message ID, and `Ward-Event-Type` and `Ward-App-Id` headers. ward creates the stream, `WARD_EVENTS`, when it is missing.
+- The configuration is read from a Consul key (`WARD_CONSUL_KEY`, `WARD_CONSUL_ADDR`, `WARD_CONSUL_TOKEN`), the file that `-config` or `WARD_CONFIG` names, and `WARD_` variables, a secret also from a `_FILE`, and reloads on `SIGHUP` and when the Consul key changes: `admin_token` and `webhooks` take effect at once, other settings at the next restart.
+- `github.com/luminyra/ward/event` (`event/v0.1.0`), a module without dependencies, holds the event types, with `Type.Matches`, `Types`, `Subject` and the header names. `api/event` keeps its names as aliases.
+- `sdk` (`sdk/v0.4.0`) serves several apps: `ClientConfig.SecretKeys` by app ID and `Client.App`; `PushTargets` and `UnregisterPushToken`; `NewVerifier(VerifierConfig)` with several audiences, `at+jwt` required and the gateway's signed `Identity-*` headers; `IdentityOf`, `Identity.Pass` and `IdentityFromPass`, one mapping between claims and `seal/pass`; `Webhook` with `Secrets` and `AppSecrets`; `Events`, `NewConsumer` and `Subjects` for the events over NATS.
+
+### Changed
+
+- **Breaking:** `POST /v1/apps/{app_id}:setWebhook` and `App.webhook_url` are removed; the app's webhook becomes the first of its webhooks, with its URL, its secret and every type.
+- **Breaking:** a `${` in the configuration file is now replaced by a variable's value; write `$${` for a literal one.
+- Authenticator secrets are sealed with `seal/safe`, which reads what ward sealed before.
+- The request log masks `id_token_hint` and `login_hint` through its own configuration, leaving `sl.SecretKeys` as it is.
+- Compose runs PostgreSQL 18 and NATS 2.12. A PostgreSQL 16 volume must be upgraded before PostgreSQL 18 starts on it.
+
+### Dependencies
+
+- Requires seal v0.4.0, hail v0.5.0, dove v0.4.0, dove `outbox` v0.3.0 and `nats` v0.4.0, conf `consul` v0.3.0, obs `oteldove` v0.2.0, sl v0.5.0, and trans `rpc` v0.5.0 in `sdk`.
+
 ## [0.5.0] - 2026-12-15
 
 Released as `v0.5.0`, `api/v0.2.0` and `sdk/v0.3.0`. No migration.

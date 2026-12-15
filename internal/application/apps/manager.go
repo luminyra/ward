@@ -35,6 +35,9 @@ type Manager struct {
 	Clock     clock.Clock
 	Templates app.MailTemplateRepository
 	Layouts   Layouts
+	// Webhooks keeps the apps' webhooks, and drops what was queued for one
+	// it deletes.
+	Webhooks app.WebhookRepository
 }
 
 // NewApp is an app to add.
@@ -139,17 +142,6 @@ type EmailLinks struct {
 	VerifyEmail   string
 	ResetPassword string
 	ChangeEmail   string
-}
-
-// SetWebhook sets where the app's backend hears of changes to its users,
-// with a new signing secret. An empty url removes the webhook. It fails with
-// app.ErrNotFound for an unknown app, and reports an invalid URL as a
-// validation error.
-func (m *Manager) SetWebhook(ctx context.Context, id uuid.UUID, url string) (*app.App, error) {
-	return m.update(ctx, id, func(a *app.App) error {
-		_, err := a.SetWebhook(url)
-		return err
-	})
 }
 
 // SetLoginPolicy replaces what a sign-in does to the user's other open
@@ -284,4 +276,96 @@ func (m *Manager) RevokeSecretKey(ctx context.Context, appID, keyID uuid.UUID) (
 		return nil, err
 	}
 	return revoked, nil
+}
+
+// CreateWebhook subscribes an endpoint to the app's events. Its secret is
+// Secret of the webhook returned. It fails with app.ErrNotFound for an
+// unknown app and app.ErrTooManyWebhooks past app.MaxWebhooks, and reports
+// an invalid spec as a validation error.
+func (m *Manager) CreateWebhook(ctx context.Context, appID uuid.UUID, spec app.WebhookSpec) (*app.Webhook, error) {
+	w, err := app.NewWebhook(uuid.NewV7(), appID, spec, m.Clock.Now())
+	if err != nil {
+		return nil, err
+	}
+	if err := m.Webhooks.Add(ctx, w); err != nil {
+		return nil, err
+	}
+	return w, nil
+}
+
+// ListWebhooks lists the app's webhooks, oldest first. It fails with
+// app.ErrNotFound for an unknown app.
+func (m *Manager) ListWebhooks(ctx context.Context, appID uuid.UUID) ([]*app.Webhook, error) {
+	if _, err := m.Reads.AppByID(ctx, appID); err != nil {
+		return nil, err
+	}
+	return m.Webhooks.List(ctx, appID)
+}
+
+// GetWebhook returns one of the app's webhooks, or app.ErrWebhookNotFound.
+func (m *Manager) GetWebhook(ctx context.Context, appID, id uuid.UUID) (*app.Webhook, error) {
+	return m.Webhooks.Get(ctx, appID, id)
+}
+
+// WebhookChange is what UpdateWebhook changes: the fields that are not nil.
+type WebhookChange struct {
+	URL         *string
+	EventTypes  *[]string
+	Description *string
+	Disabled    *bool
+}
+
+// UpdateWebhook applies change to one of the app's webhooks. It fails with
+// app.ErrWebhookNotFound, and reports an invalid change as a validation
+// error.
+func (m *Manager) UpdateWebhook(ctx context.Context, appID, id uuid.UUID, change WebhookChange) (*app.Webhook, error) {
+	var updated *app.Webhook
+	err := m.Webhooks.Update(ctx, appID, id, func(w *app.Webhook) error {
+		now, spec := m.Clock.Now(), w.Spec()
+		if change.URL != nil {
+			spec.URL = *change.URL
+		}
+		if change.EventTypes != nil {
+			spec.EventTypes = *change.EventTypes
+		}
+		if change.Description != nil {
+			spec.Description = *change.Description
+		}
+		if change.URL != nil || change.EventTypes != nil || change.Description != nil {
+			if err := w.Update(spec, now); err != nil {
+				return err
+			}
+		}
+		if change.Disabled != nil {
+			w.SetDisabled(*change.Disabled, now)
+		}
+		updated = w
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
+}
+
+// RotateWebhookSecret gives one of the app's webhooks a new secret, which it
+// returns; the old one still signs for app.RotationOverlap. It fails with
+// app.ErrWebhookNotFound.
+func (m *Manager) RotateWebhookSecret(ctx context.Context, appID, id uuid.UUID) (*app.Webhook, string, error) {
+	var rotated *app.Webhook
+	var secret string
+	err := m.Webhooks.Update(ctx, appID, id, func(w *app.Webhook) error {
+		secret, rotated = w.RotateSecret(m.Clock.Now()), w
+		return nil
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	return rotated, secret, nil
+}
+
+// DeleteWebhook removes one of the app's webhooks. It fails with
+// app.ErrWebhookNotFound.
+func (m *Manager) DeleteWebhook(ctx context.Context, appID, id uuid.UUID) error {
+	return m.Webhooks.Delete(ctx, appID, id)
 }

@@ -1,47 +1,120 @@
 package app_test
 
 import (
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 	"uuid"
 
+	"github.com/luminyra/veto"
+	"github.com/luminyra/ward/event"
 	"github.com/luminyra/ward/internal/domain/app"
 )
 
-func TestSetWebhook(t *testing.T) {
-	a, err := app.New(uuid.NewV7(), "Shop", time.Now())
+func TestNewWebhook(t *testing.T) {
+	now := time.Date(2026, 12, 15, 8, 0, 0, 0, time.UTC)
+	appID := uuid.NewV7()
+	for _, url := range []string{
+		"https://shop.example.com/hooks", " http://shop-api/hooks ", "http://127.0.0.1:8080/hooks",
+		"http://10.1.2.3/hooks", "http://api.shop.svc/hooks", "http://shop.internal./hooks",
+	} {
+		w, err := app.NewWebhook(uuid.NewV7(), appID, app.WebhookSpec{URL: url}, now)
+		if err != nil || w.URL() != strings.TrimSpace(url) || !strings.HasPrefix(w.Secret(), "whsec_") || w.Disabled() {
+			t.Fatalf("%s: %v %+v", url, err, w)
+		}
+	}
+	w, err := app.NewWebhook(uuid.NewV7(), appID, app.WebhookSpec{
+		URL: "https://chat.example.com/hooks", EventTypes: []string{" session.* ", "user.deleted", "session.*", ""}, Description: " chat ",
+	}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	seen := map[string]bool{}
-	for _, url := range []string{
-		"https://api.example.com/hooks/ward", "http://127.0.0.1:8080/h", "http://10.0.0.8/h", "http://[::1]/h",
-		"http://shop-api/h", "http://shop-api.default.svc/h", "http://shop.default.svc.cluster.local/h", " https://x.internal/h ",
+	if !slices.Equal(w.EventTypes(), []string{"session.*", "user.deleted"}) || w.Description() != "chat" || w.AppID() != appID ||
+		!w.CreatedAt().Equal(now) || !w.UpdatedAt().Equal(now) {
+		t.Fatalf("spec: %+v", w.Spec())
+	}
+	for typ, want := range map[event.Type]bool{
+		event.SessionEnded: true, event.SessionPushTokensChanged: true, event.UserDeleted: true, event.UserCreated: false,
 	} {
-		hook, err := a.SetWebhook(url)
-		if err != nil || hook != a.Webhook() || hook.URL != strings.TrimSpace(url) {
-			t.Fatalf("%s: %+v, %v", url, hook, err)
+		if w.Takes(typ) != want {
+			t.Errorf("takes %s: %v", typ, !want)
 		}
-		key, err := hook.Key()
-		if err != nil || len(key) != 32 || !strings.HasPrefix(hook.Secret, "whsec_") || seen[hook.Secret] {
-			t.Fatalf("%s: secret %q, %v", url, hook.Secret, err)
-		}
-		seen[hook.Secret] = true
 	}
-	kept := a.Webhook()
-	for _, url := range []string{
-		"http://api.example.com/h", "http://93.184.216.34/h", "ftp://shop-api/h", "/hooks", "https://user:pass@x.example.com/h",
-		"https://x.example.com/h#part", "https://x.example.com/" + strings.Repeat("a", 2000), "http://evil.svc.example.com/h",
+	for name, spec := range map[string]app.WebhookSpec{
+		"no URL":         {},
+		"http in public": {URL: "http://shop.example.com/hooks"},
+		"credentials":    {URL: "https://user:pw@shop.example.com/hooks"},
+		"fragment":       {URL: "https://shop.example.com/hooks#x"},
+		"unknown type":   {URL: "https://shop.example.com/hooks", EventTypes: []string{"order.created"}},
+		"unknown prefix": {URL: "https://shop.example.com/hooks", EventTypes: []string{"order.*"}},
+		"long text":      {URL: "https://shop.example.com/hooks", Description: strings.Repeat("x", 201)},
+		"opaque":         {URL: "https:shop.example.com"},
+		"another scheme": {URL: "ftp://shop.internal/hooks"},
 	} {
-		if _, err := a.SetWebhook(url); err == nil {
-			t.Errorf("%s was accepted", url)
+		_, err := app.NewWebhook(uuid.NewV7(), appID, spec, now)
+		if _, ok := errors.AsType[*veto.Error](err); !ok {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if a.Webhook() != kept {
-		t.Fatal("a refused URL changed the webhook")
+	many := app.WebhookSpec{URL: "https://shop.example.com/hooks"}
+	for i := range 21 {
+		many.EventTypes = append(many.EventTypes, "user."+strings.Repeat("d", i)+"*")
 	}
-	if hook, err := a.SetWebhook(""); err != nil || hook != (app.Webhook{}) || a.Webhook() != (app.Webhook{}) {
-		t.Fatalf("removal: %+v, %v", hook, err)
+	if _, err := app.NewWebhook(uuid.NewV7(), appID, many, now); err == nil {
+		t.Error("21 event types were accepted")
+	}
+	if !app.ValidEventPattern("*") || app.ValidEventPattern("") {
+		t.Error("ValidEventPattern")
+	}
+}
+
+func TestWebhookChanges(t *testing.T) {
+	now := time.Date(2026, 12, 15, 8, 0, 0, 0, time.UTC)
+	w, err := app.NewWebhook(uuid.NewV7(), uuid.NewV7(), app.WebhookSpec{URL: "https://shop.example.com/hooks"}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := w.Secret()
+	if got := w.Secrets(now); !slices.Equal(got, []string{first}) {
+		t.Fatalf("secrets: %v", got)
+	}
+	later := now.Add(time.Hour)
+	second := w.RotateSecret(later)
+	if second == first || w.Secret() != second {
+		t.Fatal("no new secret")
+	}
+	if got := w.Secrets(later); !slices.Equal(got, []string{second, first}) {
+		t.Fatalf("while rotating: %v", got)
+	}
+	if prev, until := w.PreviousSecret(); prev != first || !until.Equal(later.Add(app.RotationOverlap)) {
+		t.Fatalf("previous: %s %v", prev, until)
+	}
+	if got := w.Secrets(later.Add(app.RotationOverlap)); !slices.Equal(got, []string{second}) {
+		t.Fatalf("after the overlap: %v", got)
+	}
+
+	w.SetDisabled(true, later)
+	if !w.Disabled() || w.Takes(event.UserCreated) {
+		t.Fatal("a disabled webhook takes events")
+	}
+	w.SetDisabled(true, later.Add(time.Hour))
+	if !w.UpdatedAt().Equal(later) {
+		t.Fatal("disabling twice changed the webhook")
+	}
+	w.SetDisabled(false, later)
+	if err := w.Update(app.WebhookSpec{URL: "http://chat/hooks", EventTypes: []string{"session.ended"}}, later); err != nil {
+		t.Fatal(err)
+	}
+	if w.URL() != "http://chat/hooks" || !w.Takes(event.SessionEnded) || w.Takes(event.UserCreated) {
+		t.Fatalf("updated: %+v", w.Spec())
+	}
+	if err := w.Update(app.WebhookSpec{URL: "nope"}, later); err == nil || w.URL() != "http://chat/hooks" {
+		t.Fatal("a refused update changed the webhook")
+	}
+	restored := app.RestoreWebhook(w.ID(), w.AppID(), w.Spec(), true, "whsec_a", "whsec_b", later, now, later)
+	if !restored.Disabled() || restored.Secret() != "whsec_a" || !slices.Equal(restored.Secrets(now), []string{"whsec_a", "whsec_b"}) {
+		t.Fatalf("restored: %+v", restored)
 	}
 }

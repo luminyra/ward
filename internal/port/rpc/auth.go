@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/netip"
 	"strings"
+	"sync/atomic"
 	"uuid"
 
 	"github.com/luminyra/errs"
@@ -115,15 +116,28 @@ type Authenticator interface {
 type Auth struct {
 	apps  Directory
 	users Authenticator
-	admin [sha256.Size]byte
-	// adminEnabled is false when no admin token is configured.
-	adminEnabled bool
+	admin atomic.Pointer[adminToken]
+}
+
+// adminToken is the hash of the operator's token; enabled is false when no
+// admin token is configured.
+type adminToken struct {
+	hash    [sha256.Size]byte
+	enabled bool
 }
 
 // NewAuth checks app credentials in apps and access tokens with users. An
 // empty adminToken disables the operator credential.
 func NewAuth(apps Directory, users Authenticator, adminToken string) *Auth {
-	return &Auth{apps: apps, users: users, admin: sha256.Sum256([]byte(adminToken)), adminEnabled: adminToken != ""}
+	a := &Auth{apps: apps, users: users}
+	a.SetAdminToken(adminToken)
+	return a
+}
+
+// SetAdminToken replaces the operator's token, for calls that start from
+// now on; empty disables the operator credential.
+func (a *Auth) SetAdminToken(token string) {
+	a.admin.Store(&adminToken{hash: sha256.Sum256([]byte(token)), enabled: token != ""})
 }
 
 // Middleware returns ward's RPC middleware in the order the server must
@@ -183,7 +197,7 @@ func (a *Auth) caller(ctx context.Context, authorization string) (caller, error)
 			return caller{kind: backend, AppID: found.ID()}, nil
 		}
 		given := sha256.Sum256([]byte(token))
-		if a.adminEnabled && subtle.ConstantTimeCompare(given[:], a.admin[:]) == 1 {
+		if admin := a.admin.Load(); admin.enabled && subtle.ConstantTimeCompare(given[:], admin.hash[:]) == 1 {
 			return caller{kind: operator}, nil
 		}
 		if !isJWT(token) {

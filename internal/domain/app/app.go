@@ -22,7 +22,6 @@ type App struct {
 	name           string
 	allowedOrigins []Origin
 	emailLinks     EmailLinks
-	webhook        Webhook
 	loginPolicy    session.LoginPolicy
 	passkeys       Passkeys
 	redirects      Redirects
@@ -63,10 +62,10 @@ func (a *App) Rename(name string) error {
 
 // Restore rebuilds a stored app without validating it. Only repositories
 // call it.
-func Restore(id uuid.UUID, name string, allowedOrigins []Origin, emailLinks EmailLinks, webhook Webhook, createdAt time.Time) *App {
+func Restore(id uuid.UUID, name string, allowedOrigins []Origin, emailLinks EmailLinks, createdAt time.Time) *App {
 	return &App{
 		id: id, poolID: id, signUp: []user.Kind{user.EmailKind}, signIn: []Method{Password}, name: name, allowedOrigins: allowedOrigins,
-		emailLinks: emailLinks, webhook: webhook, createdAt: createdAt,
+		emailLinks: emailLinks, createdAt: createdAt,
 	}
 }
 
@@ -196,7 +195,6 @@ func (a *App) SignUp() []user.Kind      { return slices.Clone(a.signUp) }
 func (a *App) Name() string             { return a.name }
 func (a *App) AllowedOrigins() []Origin { return slices.Clone(a.allowedOrigins) }
 func (a *App) EmailLinks() EmailLinks   { return a.emailLinks }
-func (a *App) Webhook() Webhook         { return a.webhook }
 func (a *App) LoginPolicy() session.LoginPolicy {
 	p := a.loginPolicy
 	p.Rules = slices.Clone(p.Rules)

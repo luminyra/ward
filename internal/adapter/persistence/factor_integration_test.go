@@ -4,8 +4,6 @@ package persistence_test
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"slices"
 	"sync"
@@ -14,9 +12,9 @@ import (
 	"uuid"
 
 	"github.com/luminyra/cask"
+	"github.com/luminyra/seal/safe"
 	"github.com/luminyra/ward/internal/adapter/persistence"
 	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
-	"github.com/luminyra/ward/internal/adapter/secretbox"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/factor"
 	"github.com/luminyra/ward/internal/domain/factor/factortest"
@@ -27,7 +25,7 @@ import (
 // enrollee is an app and a user of it to keep factors for.
 func enrollee(t *testing.T, db *cask.DB) (*app.App, *user.User) {
 	t.Helper()
-	a := app.Restore(uuid.NewV7(), "Shop", nil, app.EmailLinks{}, app.Webhook{}, time.Now())
+	a := app.Restore(uuid.NewV7(), "Shop", nil, app.EmailLinks{}, time.Now())
 	if err := persistence.NewAppRepository(db).Add(t.Context(), a); err != nil {
 		t.Fatal(err)
 	}
@@ -39,11 +37,9 @@ func enrollee(t *testing.T, db *cask.DB) (*app.App, *user.User) {
 	return a, u
 }
 
-func newBox(t *testing.T) *secretbox.Box {
+func newBox(t *testing.T) *safe.Keyring {
 	t.Helper()
-	key := make([]byte, 32)
-	_, _ = rand.Read(key)
-	box, err := secretbox.New(base64.StdEncoding.EncodeToString(key))
+	box, err := safe.ParseKeyring(safe.GenerateKey())
 	if err != nil {
 		t.Fatal(err)
 	}

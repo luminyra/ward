@@ -35,8 +35,8 @@ func appToProto(a *app.App) *appv1.App {
 	return &appv1.App{
 		AppId: a.ID().String(), PoolId: a.PoolID().String(), SignUp: signUp, SignIn: signIn, Name: a.Name(), AllowedOrigins: allowed, CreateTime: timestamppb.New(a.CreatedAt()),
 		VerifyEmailUrl: string(links.VerifyEmail), ResetPasswordUrl: string(links.ResetPassword),
-		ChangeEmailUrl: string(links.ChangeEmail), WebhookUrl: a.Webhook().URL,
-		PasskeyRpId: a.Passkeys().RPID, PasskeyOrigins: a.Passkeys().Origins,
+		ChangeEmailUrl: string(links.ChangeEmail),
+		PasskeyRpId:    a.Passkeys().RPID, PasskeyOrigins: a.Passkeys().Origins,
 		IdentityProviders: providersToProto(a.Providers()),
 		RedirectUris:      a.Redirects().URIs, PostLogoutRedirectUris: a.Redirects().PostLogoutURIs,
 		LoginPolicy: &appv1.LoginPolicy{PlatformRules: rules, MaxSessions: int32(policy.MaxSessions)}, //nolint:gosec // At most session.MaxSessionsLimit.
@@ -58,6 +58,17 @@ func passkeyToProto(p *passkey.Passkey) *accountv1.Passkey {
 		LastUsedTime: optionalTime(p.LastUsedAt()), RpId: p.RPID(),
 		CredentialId: base64.RawURLEncoding.EncodeToString(p.CredentialID()),
 	}
+}
+
+func webhookToProto(w *app.Webhook) *appv1.Webhook {
+	out := &appv1.Webhook{
+		WebhookId: w.ID().String(), AppId: w.AppID().String(), Url: w.URL(), EventTypes: w.EventTypes(), Description: w.Description(),
+		Disabled: w.Disabled(), CreateTime: timestamppb.New(w.CreatedAt()), UpdateTime: timestamppb.New(w.UpdatedAt()),
+	}
+	if previous, until := w.PreviousSecret(); previous != "" {
+		out.PreviousSecretExpireTime = timestamppb.New(until)
+	}
+	return out
 }
 
 func secretKeyToProto(k *app.SecretKey) *appv1.SecretKey {

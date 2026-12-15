@@ -24,7 +24,6 @@ func RegisterAppServiceTrans(gw *rest.Gateway, impl AppServiceServer) error {
 			rest.Unary("GET /v1/apps/{app_id}", client.GetApp),
 			rest.Unary("POST /v1/apps/{app_id}:setAllowedOrigins", client.SetAllowedOrigins, rest.Body("*")),
 			rest.Unary("POST /v1/apps/{app_id}:setEmailLinks", client.SetEmailLinks, rest.Body("*")),
-			rest.Unary("POST /v1/apps/{app_id}:setWebhook", client.SetWebhook, rest.Body("*")),
 			rest.Unary("POST /v1/apps/{app_id}:setLoginPolicy", client.SetLoginPolicy, rest.Body("*")),
 			rest.Unary("POST /v1/apps/{app_id}:setSignUp", client.SetSignUp, rest.Body("*")),
 			rest.Unary("POST /v1/apps/{app_id}:setPasskeys", client.SetPasskeys, rest.Body("*")),
@@ -40,6 +39,12 @@ func RegisterAppServiceTrans(gw *rest.Gateway, impl AppServiceServer) error {
 			rest.Unary("POST /v1/apps/{app_id}/secretKeys", client.CreateSecretKey, rest.Body("*")),
 			rest.Unary("GET /v1/apps/{app_id}/secretKeys", client.ListSecretKeys),
 			rest.Unary("POST /v1/apps/{app_id}/secretKeys/{key_id}:revoke", client.RevokeSecretKey, rest.Body("*")),
+			rest.Unary("POST /v1/apps/{app_id}/webhooks", client.CreateWebhook, rest.Body("*")),
+			rest.Unary("GET /v1/apps/{app_id}/webhooks", client.ListWebhooks),
+			rest.Unary("GET /v1/apps/{app_id}/webhooks/{webhook_id}", client.GetWebhook),
+			rest.Unary("PATCH /v1/apps/{app_id}/webhooks/{webhook_id}", client.UpdateWebhook, rest.Body("*")),
+			rest.Unary("POST /v1/apps/{app_id}/webhooks/{webhook_id}:rotateSecret", client.RotateWebhookSecret, rest.Body("*")),
+			rest.Unary("DELETE /v1/apps/{app_id}/webhooks/{webhook_id}", client.DeleteWebhook),
 		},
 	})
 }

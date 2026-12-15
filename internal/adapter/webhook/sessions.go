@@ -10,7 +10,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/dove"
-	"github.com/luminyra/ward/api/event"
+	"github.com/luminyra/ward/event"
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/pkg/clock"

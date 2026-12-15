@@ -2,6 +2,9 @@ package ward_test
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -14,16 +17,26 @@ import (
 	"testing"
 	"time"
 
+	"github.com/luminyra/dove"
 	"github.com/luminyra/hail"
 	"github.com/luminyra/seal"
-	"github.com/luminyra/ward/api/event"
+	"github.com/luminyra/seal/pass"
+	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
+	"github.com/luminyra/ward/event"
 	ward "github.com/luminyra/ward/sdk"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-func TestVerifierAndIdentity(t *testing.T) {
+// issuer serves a key set at /.well-known/jwks.json and returns ward's
+// issuer URL, written with a trailing slash, and signers of access tokens and
+// of tokens of another type.
+func issuer(t *testing.T) (string, *seal.Signer, *seal.Signer) {
+	t.Helper()
 	key, err := seal.GenerateKey("ES256")
 	if err != nil {
 		t.Fatal(err)
@@ -36,67 +49,245 @@ func TestVerifierAndIdentity(t *testing.T) {
 	mux.Handle("GET /.well-known/jwks.json", ring.Handler(time.Minute))
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
-	// An issuer may be written with a trailing slash.
-	issuer := server.URL + "/"
-	signer, err := seal.NewSigner(seal.SignerConfig{Issuer: issuer, Keys: ring, Type: "at+jwt"})
+	url := server.URL + "/"
+	access, err := seal.NewSigner(seal.SignerConfig{Issuer: url, Keys: ring, Type: seal.AccessTokenType})
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := signer.Sign(t.Context(), seal.Token{Subject: "user-1", Audience: []string{"shop"}, Extra: map[string]any{
+	other, err := seal.NewSigner(seal.SignerConfig{Issuer: url, Keys: ring, Type: "JWT"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return url, access, other
+}
+
+func sign(t *testing.T, s *seal.Signer, app string, extra map[string]any) string {
+	t.Helper()
+	token, err := s.Sign(t.Context(), seal.Token{Subject: "user-1", Audience: []string{app}, Scopes: []string{"orders.read"}, Extra: extra})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return token
+}
+
+func TestVerifierAndIdentity(t *testing.T) {
+	url, access, other := issuer(t)
+	verifier, err := ward.NewVerifier(ward.VerifierConfig{Issuer: url, Apps: []string{"shop", "blog"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := sign(t, access, "shop", map[string]any{
 		"sid": "session-1", "email": "ada@example.test", "email_verified": true, "preferred_username": "ada",
 		"phone_number": "+15550100", "phone_number_verified": true, "device_id": "phone-1", "platform": "ios",
-		"roles": []string{"admin"}, "org_id": "org-1", "org_roles": "not a list",
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	verifier, err := ward.NewVerifier(issuer, "shop")
-	if err != nil {
-		t.Fatal(err)
-	}
+		"roles": []string{"admin"}, "org_id": "org-1", "org_roles": "owner billing",
+	})
 	ctx, err := verifier.Authenticate(t.Context(), "Bearer "+token)
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, ok := ward.FromContext(ctx)
-	if !ok || got.UserID != "user-1" || got.SessionID != "session-1" || got.Email != "ada@example.test" || !got.EmailVerified ||
-		got.Username != "ada" || got.Phone != "+15550100" || !got.PhoneVerified || got.DeviceID != "phone-1" || got.Platform != "ios" ||
-		len(got.Roles) != 1 || got.Roles[0] != "admin" || got.OrganizationID != "org-1" || got.OrganizationRoles != nil {
-		t.Fatalf("identity: %v %+v", ok, got)
+	want := ward.Identity{
+		AppID: "shop", Issuer: url, UserID: "user-1", SessionID: "session-1",
+		Email: "ada@example.test", EmailVerified: true, Username: "ada", Phone: "+15550100", PhoneVerified: true,
+		DeviceID: "phone-1", Platform: "ios", Roles: []string{"admin"}, OrganizationID: "org-1",
+		OrganizationRoles: []string{"owner", "billing"}, Scopes: []string{"orders.read"}, AuthMethod: "jwt",
+	}
+	if !ok || !equal(got, want) {
+		t.Fatalf("identity: %v\n%+v\nwant\n%+v", ok, got, want)
+	}
+	// The other app of the verifier, and a session without a device, which
+	// is a device of its own.
+	id, err := verifier.Verify(t.Context(), sign(t, access, "blog", map[string]any{"sid": "s-2"}))
+	if err != nil || id.AppID != "blog" || id.DeviceID != "s-2" {
+		t.Errorf("blog: %+v %v", id, err)
+	}
+	for name, bad := range map[string]string{
+		"another app":      sign(t, access, "another", nil),
+		"an ID token":      sign(t, other, "shop", nil),
+		"a mistyped claim": sign(t, access, "shop", map[string]any{"email_verified": "yes"}),
+		"a mistyped sid":   sign(t, access, "shop", map[string]any{"sid": 7}),
+		"not a token":      "x",
+	} {
+		if _, err := verifier.Verify(t.Context(), bad); !errors.Is(err, seal.ErrUnauthenticated) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if _, err := verifier.Authenticate(t.Context(), "Bearer "+bad); err == nil {
+			t.Errorf("%s: authenticated", name)
+		}
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+		req.Header.Set("Authorization", "Bearer "+bad)
+		if _, err := verifier.AuthenticateRequest(req); err == nil {
+			t.Errorf("%s: request authenticated", name)
+		}
 	}
 	if _, ok := ward.FromContext(t.Context()); ok {
 		t.Error("an unverified request has an identity")
 	}
-	other, err := ward.NewVerifier(issuer, "another-app")
-	if err != nil {
-		t.Fatal(err)
+
+	// HTTP.
+	echo := verifier.HTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id, _ := ward.FromContext(r.Context())
+		_, _ = io.WriteString(w, id.AppID+" "+id.UserID+" "+id.Email)
+	}))
+	for header, want := range map[string]string{
+		"Bearer " + token: "200 shop user-1 ada@example.test",
+		"":                "401 ",
+		"Bearer " + sign(t, access, "shop", map[string]any{"roles": 7}): "401 ",
+	} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+		if header != "" {
+			req.Header.Set("Authorization", header)
+		}
+		echo.ServeHTTP(rec, req)
+		got := strconv.Itoa(rec.Code) + " "
+		if rec.Code == http.StatusOK {
+			got += rec.Body.String()
+		}
+		if got != want {
+			t.Errorf("HTTP %.20s: %q, want %q", header, got, want)
+		}
 	}
-	if _, err := other.Verify(t.Context(), token); err == nil {
-		t.Error("another app's token passed")
+
+	for name, cfg := range map[string]ward.VerifierConfig{
+		"no apps":        {Issuer: url},
+		"no issuer":      {Apps: []string{"shop"}},
+		"not base64":     {Issuer: url, Apps: []string{"shop"}, GatewaySecrets: []string{"!!"}},
+		"a short secret": {Issuer: url, Apps: []string{"shop"}, GatewaySecrets: []string{"c2hvcnQ"}},
+	} {
+		if _, err := ward.NewVerifier(cfg); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
 	}
 }
 
-// send posts body to h as ward would, signed with secret.
-func send(t *testing.T, h http.Handler, secret hail.Secret, body string) int {
+func equal(a, b ward.Identity) bool {
+	return a.AppID == b.AppID && a.Issuer == b.Issuer && a.UserID == b.UserID && a.SessionID == b.SessionID &&
+		a.Email == b.Email && a.EmailVerified == b.EmailVerified && a.Username == b.Username &&
+		a.Phone == b.Phone && a.PhoneVerified == b.PhoneVerified && a.DeviceID == b.DeviceID && a.Platform == b.Platform &&
+		slices.Equal(a.Roles, b.Roles) && a.OrganizationID == b.OrganizationID && slices.Equal(a.OrganizationRoles, b.OrganizationRoles) &&
+		slices.Equal(a.Scopes, b.Scopes) && a.AuthMethod == b.AuthMethod && a.ClientIP == b.ClientIP
+}
+
+func TestGateway(t *testing.T) {
+	url, access, _ := issuer(t)
+	secret := make([]byte, 32)
+	_, _ = rand.Read(secret)
+	encoded := base64.RawURLEncoding.EncodeToString(secret)
+	verifier, err := ward.NewVerifier(ward.VerifierConfig{Issuer: url, Apps: []string{"shop"}, GatewaySecrets: []string{encoded}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := pass.NewSigner(pass.SignerConfig{Secret: secret})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A gateway verifies the token and signs what it found.
+	id, err := verifier.Verify(t.Context(), sign(t, access, "shop", map[string]any{"sid": "s-1", "roles": []string{"editor"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id.ClientIP = "203.0.113.7"
+	id.AuthMethod = "jwt"
+	header := http.Header{}
+	if err := signer.Write(pass.HeaderCarrier(header), id.Pass()); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+	req.Header = header.Clone()
+	ctx, err := verifier.AuthenticateRequest(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := ward.FromContext(ctx)
+	if got.UserID != "user-1" || got.AppID != "shop" || got.DeviceID != "s-1" || got.ClientIP != "203.0.113.7" || !got.HasRole("editor") {
+		t.Errorf("gateway identity: %+v", got)
+	}
+	if err := ward.Authorize(ctx, "role:editor"); err != nil {
+		t.Errorf("authorize behind a gateway: %v", err)
+	}
+	// The same headers in a dove message.
+	headers := map[string]string{}
+	if err := signer.Write(pass.MapCarrier(headers), id.Pass()); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := verifier.ReadIdentity(pass.MapCarrier(headers)); err != nil || got.SessionID != "s-1" {
+		t.Errorf("ReadIdentity: %+v %v", got, err)
+	}
+	// A pass identity in a context of another middleware.
+	if got, ok := ward.FromContext(pass.WithIdentity(t.Context(), id.Pass())); !ok || got.UserID != "user-1" {
+		t.Errorf("pass context: %+v", got)
+	}
+
+	other := id
+	other.AppID = "another"
+	forged := map[string]string{}
+	_ = signer.Write(pass.MapCarrier(forged), other.Pass())
+	nobody := id
+	nobody.UserID = ""
+	anonymous := map[string]string{}
+	_ = signer.Write(pass.MapCarrier(anonymous), nobody.Pass())
+	for name, h := range map[string]map[string]string{
+		"another app": forged, "no subject": anonymous, "unsigned": {pass.HeaderSubject: "user-1"},
+	} {
+		if _, err := verifier.ReadIdentity(pass.MapCarrier(h)); !errors.Is(err, seal.ErrUnauthenticated) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	tokensOnly, err := ward.NewVerifier(ward.VerifierConfig{Issuer: url, Apps: []string{"shop"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tokensOnly.ReadIdentity(pass.MapCarrier(headers)); err == nil {
+		t.Error("a verifier without gateway secrets read headers")
+	}
+	// Without gateway secrets, the headers are no credentials.
+	req = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+	req.Header = header.Clone()
+	if _, err := tokensOnly.AuthenticateRequest(req); err == nil {
+		t.Error("headers passed a verifier of tokens")
+	}
+	req.Header.Set(pass.HeaderSignature, "t=1,v1=AA")
+	if _, err := verifier.AuthenticateRequest(req); err == nil {
+		t.Error("a bad signature passed")
+	}
+}
+
+func TestIdentityOf(t *testing.T) {
+	if _, err := ward.IdentityOf(nil); err == nil {
+		t.Error("no claims mapped")
+	}
+	claims := &seal.Claims{Subject: "u", Raw: map[string]json.RawMessage{"email": json.RawMessage(`null`)}}
+	if id, err := ward.IdentityOf(claims); err != nil || id.Email != "" {
+		t.Errorf("a null claim: %+v %v", id, err)
+	}
+	// Claims that do not map leave no identity.
+	bad := seal.WithClaims(t.Context(), &seal.Claims{Subject: "u", Raw: map[string]json.RawMessage{"roles": json.RawMessage(`7`)}})
+	if _, ok := ward.FromContext(bad); ok {
+		t.Error("bad claims made an identity")
+	}
+}
+
+// post sends body to h as ward would, signed with secrets.
+func post(t *testing.T, h http.Handler, body string, secrets ...hail.Secret) int {
 	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/hooks", strings.NewReader(body))
 	at := time.Now()
 	req.Header.Set("Webhook-Id", "msg_1")
 	req.Header.Set("Webhook-Timestamp", strconv.FormatInt(at.Unix(), 10))
-	req.Header.Set("Webhook-Signature", hail.Sign("msg_1", at, []byte(body), secret))
+	req.Header.Set("Webhook-Signature", hail.Sign("msg_1", at, []byte(body), secrets...))
 	answer := httptest.NewRecorder()
 	h.ServeHTTP(answer, req)
 	return answer.Code
 }
 
 func TestWebhook(t *testing.T) {
-	secret := hail.NewSecret()
+	shared, old, shop, blog := hail.NewSecret(), hail.NewSecret(), hail.NewSecret(), hail.NewSecret()
 	var got []string
 	fail := false
 	handler, err := ward.Webhook{
-		Secret: secret.Encode(),
 		User: func(_ context.Context, m event.Message[event.UserData]) error {
-			got = append(got, m.ID+" "+string(m.Type)+" "+m.Data.User.Email)
+			got = append(got, m.ID+" "+string(m.Type)+" "+m.Data.AppID+" "+m.Data.User.Email)
 			if fail {
 				return errors.New("the database is down")
 			}
@@ -106,64 +297,160 @@ func TestWebhook(t *testing.T) {
 			got = append(got, m.ID+" "+string(m.Type)+" "+m.Data.SessionID+" "+strings.Join(m.Data.Providers, ","))
 			return nil
 		},
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Secrets:    []string{shared.Encode(), old.Encode()},
+		AppSecrets: map[string][]string{"shop": {shop.Encode()}, "blog": {blog.Encode()}},
+		Logger:     slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}.Handler()
 	if err != nil {
 		t.Fatal(err)
 	}
-	created := `{"type":"user.created","data":{"user":{"email":"ada@example.test"}}}`
-	for body, want := range map[string]int{
-		created: http.StatusNoContent,
-		// No function takes it, and a type ward may add later.
-		`{"type":"session.ended","data":{}}`: http.StatusNoContent,
-		`{"type":"user.merged","data":7}`:    http.StatusNoContent,
-		`not json`:                           http.StatusInternalServerError,
-		`{"type":"user.updated","data":7}`:   http.StatusInternalServerError,
-		strings.Repeat("x", 2<<20):           http.StatusRequestEntityTooLarge,
+	created := `{"type":"user.created","data":{"appId":"shop","user":{"email":"ada@example.test"}}}`
+	for name, c := range map[string]struct {
+		body    string
+		secrets []hail.Secret
+		want    int
+	}{
+		"shared":                  {created, []hail.Secret{shared}, http.StatusNoContent},
+		"the old shared":          {created, []hail.Secret{old}, http.StatusNoContent},
+		"the app's":               {created, []hail.Secret{shop}, http.StatusNoContent},
+		"another app's":           {created, []hail.Secret{blog}, http.StatusUnauthorized},
+		"unknown":                 {created, []hail.Secret{hail.NewSecret()}, http.StatusUnauthorized},
+		"no function takes it":    {`{"type":"session.ended","data":{}}`, []hail.Secret{shared}, http.StatusNoContent},
+		"a type ward adds later":  {`{"type":"user.merged","data":7}`, []hail.Secret{shared}, http.StatusNoContent},
+		"not json":                {`not json`, []hail.Secret{shared}, http.StatusInternalServerError},
+		"data of the wrong shape": {`{"type":"user.updated","data":7}`, []hail.Secret{shared}, http.StatusInternalServerError},
+		"too large":               {strings.Repeat("x", 2<<20), []hail.Secret{shared}, http.StatusRequestEntityTooLarge},
 	} {
-		if status := send(t, handler, secret, body); status != want {
-			t.Errorf("%.40s: %d, want %d", body, status, want)
+		got = nil
+		if status := post(t, handler, c.body, c.secrets...); status != c.want {
+			t.Errorf("%s: %d, want %d", name, status, c.want)
 		}
 	}
-	pushed := `{"type":"session.push_tokens_changed","data":{"sessionId":"s-1","providers":["apns","apns_voip"]}}`
-	if status := send(t, handler, secret, pushed); status != http.StatusNoContent {
+	got = nil
+	pushed := `{"type":"session.push_tokens_changed","data":{"appId":"blog","sessionId":"s-1","providers":["apns","apns_voip"]}}`
+	if status := post(t, handler, pushed, blog); status != http.StatusNoContent {
 		t.Errorf("changed push tokens: %d", status)
 	}
-	want := []string{"msg_1 user.created ada@example.test", "msg_1 session.push_tokens_changed s-1 apns,apns_voip"}
+	if status := post(t, handler, created, shared); status != http.StatusNoContent {
+		t.Error(status)
+	}
+	want := []string{"msg_1 session.push_tokens_changed s-1 apns,apns_voip", "msg_1 user.created shop ada@example.test"}
 	if !slices.Equal(got, want) {
 		t.Errorf("delivered: %q", got)
 	}
 	fail = true
-	if status := send(t, handler, secret, created); status != http.StatusInternalServerError {
+	if status := post(t, handler, created, shared); status != http.StatusInternalServerError {
 		t.Errorf("a failing function: %d", status)
-	}
-	if status := send(t, handler, hail.NewSecret(), created); status != http.StatusUnauthorized {
-		t.Errorf("another secret: %d", status)
 	}
 	answer := httptest.NewRecorder()
 	handler.ServeHTTP(answer, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/hooks", nil))
 	if answer.Code != http.StatusMethodNotAllowed || answer.Header().Get("Allow") != http.MethodPost {
 		t.Errorf("GET: %d", answer.Code)
 	}
-	if _, err := (ward.Webhook{Secret: "short"}).Handler(); err == nil {
-		t.Error("a bad secret was accepted")
+
+	// Secrets of one app alone.
+	only, err := ward.Webhook{AppSecrets: map[string][]string{"shop": {shop.Encode()}}}.Handler()
+	if err != nil {
+		t.Fatal(err)
 	}
-	// The zero Logger logs to the default.
-	if _, err := (ward.Webhook{Secret: secret.Encode()}).Handler(); err != nil {
-		t.Error(err)
+	if status := post(t, only, created, shop); status != http.StatusNoContent {
+		t.Errorf("one app: %d", status)
+	}
+	if status := post(t, only, `{"type":"user.created","data":{"appId":"blog"}}`, shop); status != http.StatusUnauthorized {
+		t.Errorf("an app without secrets: %d", status)
+	}
+	for name, w := range map[string]ward.Webhook{
+		"no secret":         {},
+		"a bad secret":      {Secrets: []string{"short"}},
+		"a bad app secret":  {AppSecrets: map[string][]string{"shop": {"short"}}},
+		"apps with nothing": {AppSecrets: map[string][]string{"shop": nil}},
+	} {
+		if _, err := w.Handler(); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
 	}
 }
 
-// users records the metadata of the calls it answers.
+func TestDove(t *testing.T) {
+	broker := dove.NewMemory()
+	src, err := broker.Subscribe("ward.events.session.ended", "lark")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan event.Message[event.SessionData], 1)
+	consumer := ward.NewConsumer(src, ward.Events{
+		SessionEnded: func(_ context.Context, m event.Message[event.SessionData]) error {
+			ended <- m
+			return nil
+		},
+	}, dove.ConsumerConfig{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	if err := consumer.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = consumer.Close() })
+	body := `{"type":"session.ended","data":{"appId":"shop","userId":"u","sessionId":"s","reason":"logout"}}`
+	if err := broker.Publish(t.Context(), dove.Message{ID: "evt_1", Topic: event.Subject("", event.SessionEnded), Key: "u", Payload: []byte(body)}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case m := <-ended:
+		if m.ID != "evt_1" || m.Data.Reason != event.ReasonLogout || m.Data.AppID != "shop" {
+			t.Errorf("message: %+v", m)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no event")
+	}
+
+	h := ward.Events{}.Dove()
+	if err := h(t.Context(), dove.Message{Payload: []byte("nope")}); err == nil {
+		t.Error("a body that is not JSON was handled")
+	}
+	if err := h(t.Context(), dove.Message{Payload: []byte(`{"type":"user.created"}`)}); err != nil {
+		t.Errorf("an event without a function: %v", err)
+	}
+	if ward.Subjects("") != "ward.events.>" || ward.Subjects("acme.ward") != "acme.ward.>" {
+		t.Error("Subjects")
+	}
+}
+
+// users answers the calls of a user service and records their metadata.
 type users struct {
 	userv1.UnimplementedUserServiceServer
 	calls chan metadata.MD
 }
 
-func (u users) GetUser(ctx context.Context, r *userv1.GetUserRequest) (*userv1.User, error) {
+func (u users) record(ctx context.Context) {
 	md, _ := metadata.FromIncomingContext(ctx)
 	u.calls <- md
+}
+
+func (u users) GetUser(ctx context.Context, r *userv1.GetUserRequest) (*userv1.User, error) {
+	u.record(ctx)
 	return &userv1.User{UserId: r.GetUserId()}, nil
+}
+
+func (u users) ListPushTargets(ctx context.Context, r *userv1.ListPushTargetsRequest) (*userv1.ListPushTargetsResponse, error) {
+	u.record(ctx)
+	switch r.GetUserId() {
+	case "gone":
+		return nil, status.Error(codes.NotFound, "no such user")
+	case "broken":
+		return nil, status.Error(codes.Unavailable, "down")
+	}
+	return &userv1.ListPushTargetsResponse{PushTargets: []*userv1.PushTarget{
+		{SessionId: "s-1", Provider: "apns", Token: "t-1", Environment: "sandbox",
+			Device:     &sessionv1.Device{DeviceId: "d-1", Platform: "ios", Name: "phone", Model: "iPhone16,2", AppVersion: "1.0"},
+			UpdateTime: timestamppb.New(time.Unix(1700000000, 0))},
+		{SessionId: "s-2", Provider: "fcm", Token: "t-2"},
+	}}, nil
+}
+
+func (u users) UnregisterPushToken(ctx context.Context, r *userv1.UnregisterPushTokenRequest) (*userv1.UnregisterPushTokenResponse, error) {
+	u.record(ctx)
+	if r.GetToken() == "" {
+		return nil, status.Error(codes.InvalidArgument, "no token")
+	}
+	return &userv1.UnregisterPushTokenResponse{}, nil
 }
 
 func TestClient(t *testing.T) {
@@ -177,56 +464,107 @@ func TestClient(t *testing.T) {
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(server.Stop)
 
-	client, err := ward.Dial(ward.ClientConfig{Address: listener.Addr().String(), SecretKey: "sk_test", Insecure: true})
+	client, err := ward.Dial(ward.ClientConfig{
+		Address: listener.Addr().String(), Insecure: true,
+		SecretKeys: map[string]string{"shop": "sk_shop", "blog": "sk_blog"},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = client.Close() })
-	call := func(ctx context.Context) metadata.MD {
-		t.Helper()
-		if _, err := client.Users.GetUser(ctx, &userv1.GetUserRequest{UserId: "u"}); err != nil {
-			t.Fatal(err)
-		}
-		return <-calls
+	shop, err := client.App("shop")
+	if err != nil || shop.ID != "shop" {
+		t.Fatal(shop, err)
 	}
+	if _, err := client.App("other"); !errors.Is(err, ward.ErrUnknownApp) {
+		t.Errorf("an unknown app: %v", err)
+	}
+	first := func(md metadata.MD, key string) string { return strings.Join(md.Get(key), "|") }
 	for name, c := range map[string]struct {
+		app               string
 		ctx               context.Context
 		authorization, ip string
 		userAgent         string
 	}{
-		"the backend":   {t.Context(), "Bearer sk_test", "", ""},
-		"for a user":    {ward.ForEndUser(t.Context(), "203.0.113.7", "browser"), "Bearer sk_test", "203.0.113.7", "browser"},
-		"nothing known": {ward.ForEndUser(t.Context(), "", ""), "Bearer sk_test", "", ""},
-		"as a user":     {ward.AsUser(t.Context(), "token"), "Bearer token", "", ""},
+		"the backend":   {"shop", t.Context(), "Bearer sk_shop", "", ""},
+		"another app":   {"blog", t.Context(), "Bearer sk_blog", "", ""},
+		"for a user":    {"shop", ward.ForEndUser(t.Context(), "203.0.113.7", "browser"), "Bearer sk_shop", "203.0.113.7", "browser"},
+		"nothing known": {"shop", ward.ForEndUser(t.Context(), "", ""), "Bearer sk_shop", "", ""},
+		"as a user":     {"blog", ward.AsUser(t.Context(), "token"), "Bearer token", "", ""},
 	} {
-		md := call(c.ctx)
-		first := func(key string) string {
-			if v := md.Get(key); len(v) == 1 {
-				return v[0]
-			}
-			return strings.Join(md.Get(key), "|")
+		app, _ := client.App(c.app)
+		if _, err := app.Users.GetUser(c.ctx, &userv1.GetUserRequest{UserId: "u"}); err != nil {
+			t.Fatal(err)
 		}
-		if first("authorization") != c.authorization || first("x-ward-client-ip") != c.ip || first("x-ward-client-user-agent") != c.userAgent {
+		md := <-calls
+		if first(md, "authorization") != c.authorization || first(md, "x-ward-client-ip") != c.ip || first(md, "x-ward-client-user-agent") != c.userAgent {
 			t.Errorf("%s: %v", name, md)
 		}
 	}
 
+	targets, err := client.PushTargets(t.Context(), "blog", "u")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if md := <-calls; first(md, "authorization") != "Bearer sk_blog" {
+		t.Errorf("push targets as %v", md)
+	}
+	want := []ward.PushTarget{
+		{SessionID: "s-1", Provider: "apns", Token: "t-1", Environment: "sandbox",
+			Device:     event.Device{DeviceID: "d-1", Platform: "ios", Name: "phone", Model: "iPhone16,2", AppVersion: "1.0"},
+			UpdateTime: time.Unix(1700000000, 0).UTC()},
+		{SessionID: "s-2", Provider: "fcm", Token: "t-2"},
+	}
+	if !slices.EqualFunc(targets, want, func(a, b ward.PushTarget) bool {
+		return a.SessionID == b.SessionID && a.Provider == b.Provider && a.Token == b.Token && a.Environment == b.Environment &&
+			a.Device == b.Device && a.UpdateTime.Equal(b.UpdateTime)
+	}) {
+		t.Errorf("targets: %+v", targets)
+	}
+	if targets, err := client.PushTargets(t.Context(), "shop", "gone"); err != nil || targets != nil {
+		t.Errorf("a user gone: %v %v", targets, err)
+	}
+	<-calls
+	if _, err := client.PushTargets(t.Context(), "shop", "broken"); status.Code(err) != codes.Unavailable {
+		t.Errorf("ward down: %v", err)
+	}
+	<-calls
+	if _, err := client.PushTargets(t.Context(), "other", "u"); !errors.Is(err, ward.ErrUnknownApp) {
+		t.Errorf("an unknown app: %v", err)
+	}
+	if err := client.UnregisterPushToken(t.Context(), "shop", "fcm", "t-2"); err != nil {
+		t.Error(err)
+	}
+	if md := <-calls; first(md, "authorization") != "Bearer sk_shop" {
+		t.Errorf("unregister as %v", md)
+	}
+	if err := client.UnregisterPushToken(t.Context(), "shop", "fcm", ""); status.Code(err) != codes.InvalidArgument {
+		t.Errorf("no token: %v", err)
+	}
+	<-calls
+	if err := client.UnregisterPushToken(t.Context(), "other", "fcm", "t"); !errors.Is(err, ward.ErrUnknownApp) {
+		t.Errorf("an unknown app: %v", err)
+	}
+
 	for name, cfg := range map[string]ward.ClientConfig{
-		"no address":  {SecretKey: "sk_test"},
-		"not a key":   {Address: "ward:9090", SecretKey: "password"},
-		"bad address": {Address: "unknown-scheme:///\x7f", SecretKey: "sk_test"},
+		"no address":  {SecretKeys: map[string]string{"shop": "sk_test"}},
+		"no keys":     {Address: "ward:9090"},
+		"not a key":   {Address: "ward:9090", SecretKeys: map[string]string{"shop": "password"}},
+		"no app":      {Address: "ward:9090", SecretKeys: map[string]string{"": "sk_test"}},
+		"bad address": {Address: "unknown-scheme:///\x7f", SecretKeys: map[string]string{"shop": "sk_test"}},
 	} {
 		if _, err := ward.Dial(cfg); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
 	// Without Insecure the connection is TLS.
-	secure, err := ward.Dial(ward.ClientConfig{Address: listener.Addr().String(), SecretKey: "sk_test"})
+	secure, err := ward.Dial(ward.ClientConfig{Address: listener.Addr().String(), SecretKeys: map[string]string{"shop": "sk_test"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = secure.Close() })
-	if _, err := secure.Users.GetUser(t.Context(), &userv1.GetUserRequest{}); err == nil {
+	app, _ := secure.App("shop")
+	if _, err := app.Users.GetUser(t.Context(), &userv1.GetUserRequest{}); err == nil {
 		t.Error("TLS to a plaintext server succeeded")
 	}
 }

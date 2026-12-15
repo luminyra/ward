@@ -36,7 +36,7 @@ func TestDevicesPolicyPushAndSessionEnds(t *testing.T) {
 	c := h.c
 	appID, browser := shopWithAda(t, h)
 	url, got := receiver(t)
-	secret, _ := c.do("POST", "/v1/apps/"+appID+":setWebhook", admin(), `{"url":"`+url+`"}`).body["secret"].(string)
+	secret := createWebhook(t, c, appID, url, "")
 	key, _ := c.do("POST", "/v1/apps/"+appID+"/secretKeys", admin(), `{}`).body["secret"].(string)
 	backend := map[string]string{"Authorization": "Bearer " + key}
 

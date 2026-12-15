@@ -18,7 +18,6 @@ type Apps interface {
 	List(ctx context.Context) ([]*app.App, error)
 	SetAllowedOrigins(ctx context.Context, id uuid.UUID, origins []string) (*app.App, error)
 	SetEmailLinks(ctx context.Context, id uuid.UUID, links apps.EmailLinks) (*app.App, error)
-	SetWebhook(ctx context.Context, id uuid.UUID, url string) (*app.App, error)
 	SetLoginPolicy(ctx context.Context, id uuid.UUID, p session.LoginPolicy) (*app.App, error)
 	SetPasskeys(ctx context.Context, id uuid.UUID, rpID string, origins []string) (*app.App, error)
 	SetRedirects(ctx context.Context, id uuid.UUID, r app.Redirects) (*app.App, error)
@@ -34,6 +33,12 @@ type Apps interface {
 	CreateSecretKey(ctx context.Context, appID uuid.UUID) (apps.CreatedSecretKey, error)
 	ListSecretKeys(ctx context.Context, appID uuid.UUID) ([]*app.SecretKey, error)
 	RevokeSecretKey(ctx context.Context, appID, keyID uuid.UUID) (*app.SecretKey, error)
+	CreateWebhook(ctx context.Context, appID uuid.UUID, spec app.WebhookSpec) (*app.Webhook, error)
+	ListWebhooks(ctx context.Context, appID uuid.UUID) ([]*app.Webhook, error)
+	GetWebhook(ctx context.Context, appID, id uuid.UUID) (*app.Webhook, error)
+	UpdateWebhook(ctx context.Context, appID, id uuid.UUID, change apps.WebhookChange) (*app.Webhook, error)
+	RotateWebhookSecret(ctx context.Context, appID, id uuid.UUID) (*app.Webhook, string, error)
+	DeleteWebhook(ctx context.Context, appID, id uuid.UUID) error
 }
 
 // AppServer implements AppService, the operator's management API. Malformed
@@ -126,18 +131,6 @@ func (s *AppServer) SetSignIn(ctx context.Context, req *appv1.SetSignInRequest) 
 		return nil, err
 	}
 	return appToProto(a), nil
-}
-
-func (s *AppServer) SetWebhook(ctx context.Context, req *appv1.SetWebhookRequest) (*appv1.SetWebhookResponse, error) {
-	id, err := app.ParseID(req.GetAppId())
-	if err != nil {
-		return nil, err
-	}
-	a, err := s.apps.SetWebhook(ctx, id, req.GetUrl())
-	if err != nil {
-		return nil, err
-	}
-	return &appv1.SetWebhookResponse{App: appToProto(a), Secret: a.Webhook().Secret}, nil
 }
 
 func (s *AppServer) SetLoginPolicy(ctx context.Context, req *appv1.SetLoginPolicyRequest) (*appv1.App, error) {
@@ -331,4 +324,98 @@ func (s *AppServer) ResetMailTemplate(ctx context.Context, req *appv1.ResetMailT
 
 func mailTemplateToProto(t apps.MailTemplate) *appv1.MailTemplate {
 	return &appv1.MailTemplate{Name: t.Name, Subject: t.Subject, Text: t.Text, Custom: t.Custom}
+}
+
+// webhookIDs reads the IDs of a request about one of an app's webhooks. A
+// malformed webhook ID names no webhook.
+func webhookIDs(appID, webhookID string) (uuid.UUID, uuid.UUID, error) {
+	a, err := app.ParseID(appID)
+	if err != nil {
+		return uuid.UUID{}, uuid.UUID{}, err
+	}
+	w, err := uuid.Parse(webhookID)
+	if err != nil {
+		return uuid.UUID{}, uuid.UUID{}, app.ErrWebhookNotFound
+	}
+	return a, w, nil
+}
+
+func (s *AppServer) CreateWebhook(ctx context.Context, req *appv1.CreateWebhookRequest) (*appv1.CreateWebhookResponse, error) {
+	id, err := app.ParseID(req.GetAppId())
+	if err != nil {
+		return nil, err
+	}
+	w, err := s.apps.CreateWebhook(ctx, id, app.WebhookSpec{URL: req.GetUrl(), EventTypes: req.GetEventTypes(), Description: req.GetDescription()})
+	if err != nil {
+		return nil, err
+	}
+	return &appv1.CreateWebhookResponse{Webhook: webhookToProto(w), Secret: w.Secret()}, nil
+}
+
+func (s *AppServer) ListWebhooks(ctx context.Context, req *appv1.ListWebhooksRequest) (*appv1.ListWebhooksResponse, error) {
+	id, err := app.ParseID(req.GetAppId())
+	if err != nil {
+		return nil, err
+	}
+	all, err := s.apps.ListWebhooks(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	resp := &appv1.ListWebhooksResponse{Webhooks: make([]*appv1.Webhook, len(all))}
+	for i, w := range all {
+		resp.Webhooks[i] = webhookToProto(w)
+	}
+	return resp, nil
+}
+
+func (s *AppServer) GetWebhook(ctx context.Context, req *appv1.GetWebhookRequest) (*appv1.Webhook, error) {
+	appID, id, err := webhookIDs(req.GetAppId(), req.GetWebhookId())
+	if err != nil {
+		return nil, err
+	}
+	w, err := s.apps.GetWebhook(ctx, appID, id)
+	if err != nil {
+		return nil, err
+	}
+	return webhookToProto(w), nil
+}
+
+func (s *AppServer) UpdateWebhook(ctx context.Context, req *appv1.UpdateWebhookRequest) (*appv1.Webhook, error) {
+	appID, id, err := webhookIDs(req.GetAppId(), req.GetWebhookId())
+	if err != nil {
+		return nil, err
+	}
+	change := apps.WebhookChange{URL: req.Url, Description: req.Description, Disabled: req.Disabled}
+	if req.EventTypes != nil {
+		types := req.GetEventTypes().GetPatterns()
+		change.EventTypes = &types
+	}
+	w, err := s.apps.UpdateWebhook(ctx, appID, id, change)
+	if err != nil {
+		return nil, err
+	}
+	return webhookToProto(w), nil
+}
+
+func (s *AppServer) RotateWebhookSecret(ctx context.Context, req *appv1.RotateWebhookSecretRequest) (*appv1.CreateWebhookResponse, error) {
+	appID, id, err := webhookIDs(req.GetAppId(), req.GetWebhookId())
+	if err != nil {
+		return nil, err
+	}
+	w, secret, err := s.apps.RotateWebhookSecret(ctx, appID, id)
+	if err != nil {
+		return nil, err
+	}
+	return &appv1.CreateWebhookResponse{Webhook: webhookToProto(w), Secret: secret}, nil
+}
+
+func (s *AppServer) DeleteWebhook(ctx context.Context, req *appv1.DeleteWebhookRequest) (*appv1.DeleteWebhookResponse, error) {
+	appID, id, err := webhookIDs(req.GetAppId(), req.GetWebhookId())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.apps.DeleteWebhook(ctx, appID, id); err != nil {
+		return nil, err
+	}
+	return &appv1.DeleteWebhookResponse{}, nil
 }

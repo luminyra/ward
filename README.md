@@ -89,7 +89,7 @@ The **operator** holds the `admin_token` and manages apps and their users throug
 - how users [sign in](#signing-in-with-codes): with a password, a one-time code or either
 - the browser origins allowed to call ward for it
 - the pages that ward's emails link to: one to verify an address, one to reset a password and one to confirm a new address. for a page that is not set, an app that [signs its users in at ward](#signing-in-at-ward) gets ward's own, and any other sends no such link and, without the last one, cannot change addresses
-- optionally a webhook, where its backend hears of changes to its users, of ended sessions and of changed push tokens
+- optionally webhooks, where its backend and other services hear of changes to its users, of ended sessions and of changed push tokens
 - optionally redirect URIs, which let it sign users in at [ward's login page](#signing-in-at-ward), and the [providers](#google-apple-and-other-providers) offered there
 - a login policy, which says what a sign-in on another device does to the user's other sessions
 - any number of secret keys for its backend
@@ -125,7 +125,7 @@ Registering with a password gives an address or a username, not both; a phone nu
 curl -s "${admin[@]}" -d '{"name":"Blog","shareUsersWith":"'"$app"'"}' "$base/v1/apps"
 ```
 
-A user of either app signs in to both with one account. Each sign-in still starts a session of one app, with its own token audience, login policy, push tokens and emails. The account is shared as a whole: `/v1/me/sessions` lists the sessions of every app, changing or resetting the password ends them all, disabling or deleting the user takes effect everywhere, and each app's webhook hears of every change to the user. Deleting an app keeps the users while another app shares them. An app joins a pool when it is created and does not move later.
+A user of either app signs in to both with one account. Each sign-in still starts a session of one app, with its own token audience, login policy, push tokens and emails. The account is shared as a whole: `/v1/me/sessions` lists the sessions of every app, changing or resetting the password ends them all, disabling or deleting the user takes effect everywhere, and each app's webhooks hear of every change to the user. Deleting an app keeps the users while another app shares them. An app joins a pool when it is created and does not move later.
 
 The API shares accounts, not sessions: signing in to one app through it does not sign the user in to the next. [Signing in at ward](#signing-in-at-ward) does.
 
@@ -261,7 +261,7 @@ A backend in Go uses [`sdk`](https://pkg.go.dev/github.com/luminyra/ward/sdk), a
 go get github.com/luminyra/ward/sdk
 ```
 
-Its package is `ward`: `import ward "github.com/luminyra/ward/sdk"`. It verifies tokens (`ward.NewVerifier`), checks [roles](#organizations-and-roles), receives webhooks (`ward.Webhook`) and calls the API over gRPC (`ward.Dial`). Other languages generate their clients from [`api/proto`](api/proto).
+Its package is `ward`: `import ward "github.com/luminyra/ward/sdk"`. It verifies the tokens of one app or several (`ward.NewVerifier`) and the identity headers of a gateway, checks [roles](#organizations-and-roles), receives events by webhook (`ward.Webhook`) or from NATS (`ward.NewConsumer`), and calls the API over gRPC for each app it holds a key of (`ward.Dial`). The event types alone are in `github.com/luminyra/ward/event`, a module without dependencies. Other languages generate their clients from [`api/proto`](api/proto).
 
 ## Signing in at ward
 
@@ -365,23 +365,31 @@ curl -s -H "Authorization: Bearer $secret" -H "X-Ward-Client-IP: 203.0.113.7" -H
 
 Over gRPC, send the same values as `authorization` and `x-ward-client-ip` metadata. Backends get the refresh token in the response body and send it back in the `refreshToken` field of Refresh and Logout.
 
-In Go, `ward.Dial` returns a client that sends the secret key with every call. `ward` serves gRPC without TLS, so connect to the TLS of your reverse proxy, or set `Insecure` inside a private network:
+In Go, `ward.Dial` returns a client over one connection that holds the secret keys of one app or several, by app ID; `client.App(id)` returns the clients that send that app's key with every call. A service that serves many apps, such as a gateway, dials once. `ward` serves gRPC without TLS, so connect to the TLS of your reverse proxy, or set `Insecure` inside a private network:
 
 ```go
-client, err := ward.Dial(ward.ClientConfig{Address: "ward.internal:9090", SecretKey: secret, Insecure: true})
+client, err := ward.Dial(ward.ClientConfig{
+    Address:    "ward.internal:9090",
+    SecretKeys: map[string]string{shopID: shopKey, blogID: blogKey},
+    Insecure:   true,
+})
 if err != nil {
     return err
 }
 defer client.Close()
 
+shop, err := client.App(shopID) // ward.ErrUnknownApp without its key
 // The end user's address and User-Agent, from the request being served.
 ctx = ward.ForEndUser(ctx, ip, userAgent)
-tokens, err := client.Sessions.Login(ctx, &sessionv1.LoginRequest{Identifier: identifier, Password: password})
+tokens, err := shop.Sessions.Login(ctx, &sessionv1.LoginRequest{Identifier: identifier, Password: password})
 // What a user does with their own account takes their token.
-profile, err := client.Accounts.GetProfile(ward.AsUser(ctx, accessToken), &accountv1.GetProfileRequest{})
+profile, err := shop.Accounts.GetProfile(ward.AsUser(ctx, accessToken), &accountv1.GetProfileRequest{})
+// Where to push to a user, and dropping a token the provider refused.
+targets, err := client.PushTargets(ctx, shopID, userID)
+err = client.UnregisterPushToken(ctx, shopID, "apns", token)
 ```
 
-`Sessions`, `Users`, `Access` and `Accounts` are the generated clients of the services of those names, from `github.com/luminyra/ward/api`.
+`Sessions`, `Users`, `Access` and `Accounts` are the generated clients of the services of those names, from `github.com/luminyra/ward/api`. `PushTargets` returns the [push targets](#devices-and-push) of a user, none for an unknown one, each with its session, provider, token, environment and device.
 
 ## Devices and push
 
@@ -516,11 +524,16 @@ Where only the data tells which organization owns it, load it and then ask `who.
 Your app's API checks each request's access token with ward's public keys; it does not call ward per request. In Go, build one verifier at startup. It caches the keys and fetches them again when a token names a new one, so key rotation needs nothing from your app:
 
 ```go
-verifier, err := ward.NewVerifier("https://auth.example.com", appID) // tokens of your other apps are rejected
+verifier, err := ward.NewVerifier(ward.VerifierConfig{
+    Issuer: "https://auth.example.com",
+    Apps:   []string{shopID, blogID}, // the audiences accepted; tokens of other apps are rejected
+})
 if err != nil {
     return err
 }
 ```
+
+It fetches the keys from `<issuer>/.well-known/jwks.json`, requires `typ: at+jwt`, and maps the claims to a `ward.Identity` in one way for every service: `Identity.Pass()` gives the [seal/pass](https://github.com/luminyra/seal) identity that services pass on to each other, with the session ID as its device when the token names no device, and `ward.IdentityFromPass` reads one back. Behind a gateway that checks the token and sends `Identity-*` headers signed as `seal/pass` describes, give the verifier the gateway's `GatewaySecrets`: `AuthenticateRequest` and `HTTP` then take those headers, and the token when there are none.
 
 Then let its middleware check every request, and read the user from the context:
 
@@ -553,18 +566,31 @@ The verifier is one of [seal](https://github.com/luminyra/seal), and `mw` is [`t
 | `roles` | The user's [roles](#organizations-and-roles) in the app; absent without any |
 | `org_id`, `org_roles` | The organization the session speaks for and the user's roles in it; absent without one |
 
-The token header has `typ: at+jwt`. Verify with the keys of `/.well-known/jwks.json`, which are those of access tokens alone; a library that takes its keys from OpenID Connect discovery gets those of ID tokens too, and must then require that `typ`. ward lets users sign in before they verify their address; check `email_verified` where it matters. `sid` is the claim OpenID Connect registers for a session; `device_id` and `platform` are ward's own. A service that holds connections open, such as a gateway of long-lived connections, keys each connection by `sid` and closes it when a `session.ended` webhook names that session, rather than wait for the token to expire.
+The token header has `typ: at+jwt`. Verify with the keys of `/.well-known/jwks.json`, which are those of access tokens alone; a library that takes its keys from OpenID Connect discovery gets those of ID tokens too, and must then require that `typ`. ward lets users sign in before they verify their address; check `email_verified` where it matters. `sid` is the claim OpenID Connect registers for a session; `device_id` and `platform` are ward's own. A service that holds connections open, such as a gateway of long-lived connections, keys each connection by `sid` and closes it when a `session.ended` event names that session, rather than wait for the token to expire.
 
 ## Hearing of changes
 
-Give an app a webhook and ward posts to it whenever one of its users is created, changed or deleted, one of their sessions ends, or a session's push tokens change:
+ward tells of every change to an app's users, every session that ends and every change of a session's push tokens, by webhook, and over [NATS](#events-over-nats) when it is configured. Give an app as many webhooks as the services that need to hear, up to 20, each with the event types it takes:
 
 ```sh
-curl -s "${admin[@]}" -d '{"url":"https://api.example.com/hooks/ward"}' "$base/v1/apps/${app}:setWebhook"
-# {"app":{...},"secret":"whsec_..."}
+curl -s "${admin[@]}" -d '{"url":"https://api.example.com/hooks/ward"}' "$base/v1/apps/${app}/webhooks"
+# {"webhook":{"webhookId":"…","url":"…","eventTypes":[],…},"secret":"whsec_..."}
+curl -s "${admin[@]}" -d '{"url":"http://gateway.internal/hooks/ward","eventTypes":["session.*"],"description":"gateway"}' \
+  "$base/v1/apps/${app}/webhooks"
 ```
 
-The URL is `https`, or `http` to a host that only a private network reaches: loopback, a private address, a name without a dot, or one ending in `.internal`, `.local` or `.svc`. The secret is shown only there; setting the webhook again makes a new one. An empty `url` removes the webhook.
+The URL is `https`, or `http` to a host that only a private network reaches: loopback, a private address, a name without a dot, or one ending in `.internal`, `.local` or `.svc`. `eventTypes` lists the types the webhook takes, each exact, such as `session.ended`, or a prefix ending in `*`, such as `user.*`; none takes every type, those ward adds later included. The secret is shown only when the webhook is created and when it is rotated.
+
+| Call | What it does |
+|---|---|
+| `GET /v1/apps/{app}/webhooks`, `GET …/webhooks/{id}` | List the app's webhooks, or read one. Secrets are never shown. |
+| `PATCH …/webhooks/{id}` | Change any of `url`, `eventTypes` (as `{"patterns":[…]}`), `description` and `disabled`; a disabled webhook is sent nothing, and nothing is kept for it. |
+| `POST …/webhooks/{id}:rotateSecret` | Make a new secret, returned once. For 24 hours requests carry a signature of the old secret too, so the receiver can switch over. |
+| `DELETE …/webhooks/{id}` | Delete the webhook and what it has yet to be sent. |
+
+The operator may add webhooks of their own in the [configuration](#configuration), under `webhooks`, which take the events of the apps they name, or of every app, such as for an audit log. A reload applies them at once.
+
+Every webhook that takes an event gets a copy of it, with the same `Webhook-Id`, the event's ID. **Upgrading from 0.5**, each app's webhook becomes the first of its webhooks, with the same URL and secret and every type, and keeps what it had yet to be sent; `:setWebhook` and the app's `webhookUrl` are gone.
 
 ```json
 {
@@ -619,13 +645,12 @@ The URL is `https`, or `http` to a host that only a private network reaches: loo
 
 `providers` are those the session has a token of since, none when it has none left. The tokens themselves are not sent: read them from `pushTargets`. It follows a registration, a clear, a token moving to another session, which tells of both, and `:unregisterPushToken`; a client that registers the token it already has tells nothing. A session that ends takes its tokens with it, which `session.ended` alone tells.
 
-The other ends are told within a second or so of the change, with the retries below should the receiver fail. One webhook URL serves each app: a gateway that needs these events either takes the webhook itself and passes the rest on, or hears of them from the app's backend.
+The other ends are told within a second or so of the change, with the retries below should the receiver fail.
 
-Requests are signed as [Standard Webhooks](https://www.standardwebhooks.com) describes, so its libraries verify them. In Go, `ward.Webhook` verifies and decodes them, with the types of [`api/event`](https://pkg.go.dev/github.com/luminyra/ward/api/event):
+Requests are signed as [Standard Webhooks](https://www.standardwebhooks.com) describes, so its libraries verify them. In Go, `ward.Webhook` verifies and decodes them, with the types of [`github.com/luminyra/ward/event`](https://pkg.go.dev/github.com/luminyra/ward/event), a module without dependencies; `github.com/luminyra/ward/api/event` still names them, as aliases:
 
 ```go
-handler, err := ward.Webhook{
-    Secret: secret, // whsec_..., as setWebhook returned it
+events := ward.Events{
     User: func(ctx context.Context, m event.Message[event.UserData]) error {
         if m.Type == event.UserDeleted {
             return store.DeleteUser(ctx, m.Data.User.UserID)
@@ -638,6 +663,11 @@ handler, err := ward.Webhook{
     PushTokensChanged: func(ctx context.Context, m event.Message[event.PushTokensData]) error {
         return pushTargets.Forget(ctx, m.Data.UserID)
     },
+}
+handler, err := ward.Webhook{
+    Events: events,
+    // The secrets of the webhooks that post here, by app, as created or rotated.
+    AppSecrets: map[string][]string{shopID: {shopSecret}, blogID: {blogSecret}},
 }.Handler()
 if err != nil {
     return err
@@ -645,13 +675,38 @@ if err != nil {
 mux.Handle("/hooks/ward", handler)
 ```
 
-An error from either function makes ward send the message again.
+`Secrets` takes secrets that any app's events may be signed with, such as those of one webhook of the operator's. A request is accepted when a signature matches a secret of its app, or one of `Secrets`, so list the new secret beside the old while rotating. An error from a function makes ward send the event again; `m.ID` is the event's ID, the same in every copy and over NATS, to tell a repeat.
 
 Answer with any 2xx status within 10 seconds; redirects are not followed. Otherwise ward tries again after 5 seconds, then twice as long each time up to an hour, or after the wait a `Retry-After` header asks for if longer, and logs and drops a webhook that still fails when it is three days old. A backend that accepts none of a round of attempts is left alone for as long as a retry waits, longer after each such round in a row. A webhook is committed together with the change it tells of, so none is sent for a change that failed or forgotten when ward restarts. One may arrive twice, with the same `Webhook-Id`.
 
-Each app's webhooks are sent apart from the others', so a slow or failing backend delays no one else's. ward sends up to eight of an app's at a time: those of one user arrive in order, those of different users in any order. An undelivered one holds back that user's later ones, so after an outage some may take up to an hour to arrive. ward queues and sends them with [hail](https://github.com/luminyra/hail).
+Each webhook's events are sent apart from every other webhook's, so a slow or failing receiver delays no one else's. ward sends up to eight of a webhook's at a time: those of one user arrive in order, those of different users in any order. An undelivered one holds back that user's later ones, so after an outage some may take up to an hour to arrive. A webhook hears only of what happens after it is created or turned on. ward queues and sends them with [hail](https://github.com/luminyra/hail).
 
 ward posts to whatever address the URL leads to, private ones included, since only the operator sets webhooks: unlike hail's default, it does not refuse internal addresses.
+
+### Events over NATS
+
+With `nats.url` set, ward also publishes every event to NATS JetStream, whatever webhooks there are: the same JSON body, with the event's ID as the message ID. An event is staged in ward's database with the change it tells of, and a relay publishes it from there, so none is lost when NATS or ward is down, and each arrives at least once. JetStream drops a copy published again within two minutes, by its `Nats-Msg-Id`.
+
+| | |
+|---|---|
+| Subject | `<nats.subject_prefix>.<type>`, such as `ward.events.session.ended`; subscribe to `ward.events.>` for all, or `ward.events.user.*` |
+| Stream | `nats.stream`, `WARD_EVENTS`, which ward creates over `<prefix>.>` when it is missing, keeping events `nats.max_age`, 7 days; an existing stream is left as it is |
+| Headers | `Ward-Event-Type`, the type; `Ward-App-Id`, the app; `Dove-Id`, the event's ID; `Dove-Key`, the user ID, which orders a user's events |
+| Body | Exactly a webhook's body: `type`, `timestamp` and `data` |
+
+In Go, consume them with [dove](https://github.com/luminyra/dove) and the same `ward.Events`:
+
+```go
+src, err := nats.NewSubscription(nats.Config{JS: js, Stream: "WARD_EVENTS"},
+    nats.Subscription{Topic: ward.Subjects(""), Group: "gateway"}) // ward.events.>
+if err != nil {
+    return err
+}
+consumer := ward.NewConsumer(src, events, dove.ConsumerConfig{})
+// Start it, or run it with srv.
+```
+
+A function's error has dove deliver the event again; a body that is not an event is dropped as permanent. The subjects, headers and types are constants of `github.com/luminyra/ward/event`: `event.Subject`, `event.HeaderType`, `event.HeaderApp`.
 
 ## Managing users and apps
 
@@ -677,7 +732,7 @@ curl -s "${admin[@]}" "$base/v1/apps/${app}/users" \
 
 A user is created with any of `email`, `username` and `phone`, and at least one, though one with a `username` alone needs a `passwordHash`, having no other way to sign in; set `phoneVerified` only for numbers the old system confirmed.
 
-No mail is sent. An identifier that already has an account is refused with `EMAIL_TAKEN`, `USERNAME_TAKEN` or `PHONE_TAKEN` and left as it is, so a move that stopped half way can run again and skip those. A webhook set beforehand hears of every user created.
+No mail is sent. An identifier that already has an account is refused with `EMAIL_TAKEN`, `USERNAME_TAKEN` or `PHONE_TAKEN` and left as it is, so a move that stopped half way can run again and skip those. Webhooks created beforehand hear of every user created.
 
 A failed sign-in always takes at least 250 ms, so that its timing tells nothing. Checking a costly hash, such as bcrypt of cost 12 or more or Argon2id with many times ward's `m=19456,t=2`, can take longer, which could reveal that such an account exists until its owner has signed in once. Such checks also take up more of the room that all sign-ins share, since ward hashes only as many passwords at a time as it has CPUs.
 
@@ -775,7 +830,11 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/apps/{app_id}:setIdentityProvider`, `:removeIdentityProvider` | Operator | Offer a provider such as Google on the login page, or stop. |
 | `POST /v1/apps/{app_id}:setAllowedOrigins` | Operator | Set the browser origins of an app. |
 | `POST /v1/apps/{app_id}:setEmailLinks` | Operator | Set the pages that emails link to. |
-| `POST /v1/apps/{app_id}:setWebhook` | Operator | Set where changes to the app's users and ended sessions are posted. |
+| `POST /v1/apps/{app_id}/webhooks` | Operator | Create a webhook of the app's events; returns its secret, once. |
+| `GET /v1/apps/{app_id}/webhooks`, `GET /v1/apps/{app_id}/webhooks/{webhook_id}` | Operator | List the app's webhooks, or read one. |
+| `PATCH /v1/apps/{app_id}/webhooks/{webhook_id}` | Operator | Change a webhook's URL, event types, description, or turn it off or on. |
+| `POST /v1/apps/{app_id}/webhooks/{webhook_id}:rotateSecret` | Operator | Make a new secret; the old one signs too for 24 hours. |
+| `DELETE /v1/apps/{app_id}/webhooks/{webhook_id}` | Operator | Delete a webhook and what it has yet to be sent. |
 | `POST /v1/apps/{app_id}:setLoginPolicy` | Operator | Set what a sign-in on another device does to the user's other sessions. |
 | `GET /v1/apps/{app_id}/mailTemplates` | Operator | List the app's emails as it sends them. |
 | `POST /v1/apps/{app_id}/mailTemplates/{name}:set`, `:reset` | Operator | Replace an email's wording, or return to ward's. |
@@ -825,7 +884,9 @@ ward limits each client address to 60 requests a minute after a burst of 30, or 
 
 ## Configuration
 
-ward reads one YAML file, named by `-config`, and nothing else: no environment variable configures it. [`deploy/ward.yaml`](deploy/ward.yaml) lists every setting with its default and an explanation, and `ward -h` lists them too. An unknown key, such as a misspelling, stops ward at startup, as does an invalid value or a missing required setting; ward reports every problem at once, naming each by its key.
+ward reads its configuration from up to three sources, each overriding the one before: the Consul key that `WARD_CONSUL_KEY` names, at `WARD_CONSUL_ADDR` with `WARD_CONSUL_TOKEN`; the YAML file that `-config` or `WARD_CONFIG` names; and `WARD_` variables, named after the keys, such as `WARD_DATABASE_URL` for `database.url` or `WARD_NATS_URL`. A secret may come from the file its `_FILE` variable names, such as `WARD_ADMIN_TOKEN_FILE`, and `${NAME}` in the file or the Consul key is replaced by the variable's value; write `$${` for a literal `${`. `webhooks` comes from the file or Consul alone. [`deploy/ward.yaml`](deploy/ward.yaml) lists every setting with its default and an explanation, and `ward -h` lists them with their variables. An unknown key, such as a misspelling, stops ward at startup, as does an invalid value or a missing required setting; ward reports every problem at once, naming each by its key.
+
+ward reloads its configuration on `SIGHUP` and whenever the Consul key changes. `admin_token` and `webhooks` take effect at once, for the calls and events that follow; a change to any other setting is logged as waiting for a restart, and an invalid configuration is logged and leaves the current one in place.
 
 ```yaml
 issuer: https://auth.example.com
@@ -848,7 +909,7 @@ telemetry:
   otlp_endpoint: otel-collector:4317
 ```
 
-The file holds ward's secrets too, so make it readable by ward's user alone. ward never logs their values.
+The file may hold ward's secrets, as before, so make it readable by ward's user alone; or keep them in variables or `_FILE`s. ward never logs their values.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -892,16 +953,22 @@ The file holds ward's secrets too, so make it readable by ward's user alone. war
 | `telemetry.otlp_insecure` | `false` | Send to the collector without TLS. |
 | `telemetry.trace_sample_ratio`, `metric_interval` | `1`, `30s` | Share of new traces recorded, and how often metrics are exported. |
 | `telemetry.otlp_logs` | `false` | Also send log records to the collector, linked to their traces. Needs `otlp_endpoint`. |
+| `nats.url` | Empty | NATS server URL, such as `nats://nats:4222`, that [events](#events-over-nats) are published to. Empty publishes none. |
+| `nats.creds_file` | Empty | A NATS credentials file, for a server that asks for one. |
+| `nats.stream`, `subject_prefix`, `max_age` | `WARD_EVENTS`, `ward.events`, `168h` | The stream of the events, created when missing; the start of each subject; how long a stream ward creates keeps them. |
+| `webhooks` | None | The operator's webhooks, each with `name` (unique, of `a-z`, `0-9`, `_` and `-`), `url`, `secrets` (`whsec_` secrets, the first new; each signs), `apps` (app IDs; none for every app), `event_types` (as an app's webhook takes them) and `disabled`. Applied at once on reload. Secret: `secrets`. |
 
 ## Operating ward
 
-[`deploy/compose.yaml`](deploy/compose.yaml) runs ward, PostgreSQL and Redis, with ward configured by `deploy/ward.local.yaml` and PostgreSQL's password in `deploy/postgres-password`. For production, copy [`deploy/ward.yaml`](deploy/ward.yaml) to `ward.local.yaml` and fill it in: `issuer`, `admin_token`, `database.password`, `tokens.signing_keys`, `smtp` and, for two-factor authentication, `factors.encryption_keys`. Write the same database password to `postgres-password`, or point `database.url` at your own PostgreSQL. `redis.url` names the Redis that Compose runs, which has no password and no published port: point it at your own, or empty it to count rate limits in PostgreSQL. ward runs as user 65532, so make that user the owner of the configuration instead of widening its permissions:
+[`deploy/compose.yaml`](deploy/compose.yaml) runs ward, PostgreSQL 18, Redis and NATS, with ward configured by `deploy/ward.local.yaml` and PostgreSQL's password in `deploy/postgres-password`. For production, copy [`deploy/ward.yaml`](deploy/ward.yaml) to `ward.local.yaml` and fill it in: `issuer`, `admin_token`, `database.password`, `tokens.signing_keys`, `smtp` and, for two-factor authentication, `factors.encryption_keys`. Write the same database password to `postgres-password`, or point `database.url` at your own PostgreSQL. `redis.url` names the Redis that Compose runs, which has no password and no published port: point it at your own, or empty it to count rate limits in PostgreSQL. `nats.url` names its NATS likewise: point it at your own, or empty it to publish no event to NATS. ward runs as user 65532, so make that user the owner of the configuration instead of widening its permissions:
 
 ```sh
 sudo chown 65532 ward.local.yaml && chmod 400 ward.local.yaml
 ```
 
 Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' site, and list the proxy in `http.trusted_proxies`. ward applies its database migrations at startup, and every hour ends the sessions that expired, telling of each, and deletes expired sessions, link tokens, one-time and authorization codes, waiting sign-ins, rate limit counts and old security events. Every call gets a deadline of 10 seconds unless the caller asks for less.
+
+**Upgrading from 0.5.** Migration 0024 moves each app's webhook to the new table of webhooks, as the first of the app's, and adds the outbox of NATS events; stop every 0.5 instance first. `:setWebhook` is gone: create, change and delete webhooks with the calls of [Hearing of changes](#hearing-of-changes). The configuration file keeps working as it was, but a `${` in a value must now be written `$${`. Compose's PostgreSQL is now 18, whose data lives in a directory of its major version under the volume: a volume of PostgreSQL 16 must be upgraded with `pg_upgrade`, or dumped and restored, before it starts.
 
 **Upgrading from 0.3.** The migration to user pools moves each user's address to a new table and drops the old columns, which a running 0.3 instance cannot work with: stop every instance before starting the new version, and back up the database first. Accounts, sessions and emailed links carry over, and each app keeps its users in a pool of its own. Clients must send `identifier` instead of `email` to sign in, and the operator's user list takes `identifier` instead of `email`.
 
@@ -920,7 +987,7 @@ Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' sit
    WHERE substring(secret FROM 1 FOR 4) <> substring(sha256(decode('<new key>', 'base64')) FROM 1 FOR 4);
    ```
 
-**Logs, traces and metrics.** ward logs JSON to standard output: one record when it starts, with its configuration and the secrets masked; one per HTTP request, except health checks; one per webhook delivered, with its ID, and a warning per attempt refused; one per RPC call, named `rpc call`, with its method, status code and duration, logged at `debug` when it succeeds, `info` when the caller made a mistake, `warn` when it ran out of time and `error` for a fault in ward; and one per email delivered, with its outbox ID and subject but not its recipient. Every record logged during a request carries its `trace_id` and `span_id`, and the calling app's `app.id`, so one search finds everything a request did; an email's or webhook's record carries the trace of the request that caused it. A request's record logs the client's address as found through `http.trusted_proxies`, and durations are written as text, such as `1.5ms`. A 4xx response, such as a wrong password, logs at `info`, since it is the service working; only 5xx responses log at `error`. Values under keys such as `password`, `token` and `secret` are masked even if they reach a log call by mistake, as are `id_token_hint` and `login_hint` in a request's query. With `access_log: false`, the records of requests and calls are written only when they warn or fail. Set `telemetry.otlp_endpoint` to send traces and metrics to an OpenTelemetry collector, and `telemetry.otlp_logs` to send the log records too. A request's trace covers the HTTP request, the RPC it becomes, each SQL statement, and the email or webhook it causes, including its delivery after the request.
+**Logs, traces and metrics.** ward logs JSON to standard output: one record when it starts, with its configuration and the secrets masked; one per HTTP request, except health checks; one per webhook delivered, with its ID and the webhook it went to, and a warning per attempt refused; one per RPC call, named `rpc call`, with its method, status code and duration, logged at `debug` when it succeeds, `info` when the caller made a mistake, `warn` when it ran out of time and `error` for a fault in ward; and one per email delivered, with its outbox ID and subject but not its recipient. Every record logged during a request carries its `trace_id` and `span_id`, and the calling app's `app.id`, so one search finds everything a request did; an email's or webhook's record carries the trace of the request that caused it. A request's record logs the client's address as found through `http.trusted_proxies`, and durations are written as text, such as `1.5ms`. A 4xx response, such as a wrong password, logs at `info`, since it is the service working; only 5xx responses log at `error`. Values under keys such as `password`, `token` and `secret` are masked even if they reach a log call by mistake, as are `id_token_hint` and `login_hint` in a request's query. With `access_log: false`, the records of requests and calls are written only when they warn or fail. Set `telemetry.otlp_endpoint` to send traces and metrics to an OpenTelemetry collector, and `telemetry.otlp_logs` to send the log records too. A request's trace covers the HTTP request, the RPC it becomes, each SQL statement, and the email or webhook it causes, including its delivery after the request.
 
 **Rotating the signing key.** ward reads its keys at startup, and only the first key signs. To rotate without rejecting valid tokens:
 
@@ -933,10 +1000,10 @@ Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' sit
 ward needs Go 1.27 and builds against the other Luminyra modules through the workspace's `go.work`, which the Makefile finds by itself. A standalone checkout builds once the Luminyra module versions that ward requires are released.
 
 ```sh
-make dev          # Run ward, PostgreSQL, Redis and Mailpit with Compose
+make dev          # Run ward, PostgreSQL, Redis, NATS and Mailpit with Compose
 make run          # Run ward from source with deploy/ward.local.yaml, or CONFIG=<file>
 make check        # Formatting, vet, unit tests and coverage of the server and sdk, at least 90%
-make integration  # Integration and end-to-end tests against PostgreSQL and Redis in Docker
+make integration  # Integration and end-to-end tests against PostgreSQL, Redis and NATS in Docker
 make lint         # golangci-lint with .golangci.yml; needs golangci-lint v2, and is not part of check
 make generate     # Regenerate the Go code under api/gen from api/proto
 make image        # Build the ward:dev image
@@ -946,17 +1013,22 @@ make help         # Every target
 The code is organized by layer, with each layer split by what it serves: apps, end users' accounts and their sessions:
 
 ```text
-api                        the contract, a module of its own: gRPC services with their HTTP bindings and access rules, the generated Go, and webhook events
+api                        the contract, a module of its own: gRPC services with their HTTP bindings and access rules, and the generated Go
+event                      the events of webhooks and NATS, a module of its own without dependencies
 sdk                        what a Go backend uses ward with, a module of its own
 cmd/ward                   the program
 internal/domain            aggregates, value objects and repository interfaces
 internal/application       use cases in apps, accounts and sessions, declaring what they need from adapters
 internal/adapter           requests going out: PostgreSQL repositories and migrations, Argon2id, mail staged in an outbox, webhooks and texts staged in hail's queues, access tokens
 internal/port              requests coming in: gRPC servers, authentication, and the HTTP gateway's cross-origin policy and cookies
-internal/ward              configuration and wiring with ioc, and the logger
+internal/ward              configuration and its reloads, wiring with ioc, and the logger
 pkg/clock, pkg/page        the clock, and lists cut into pages
 test/e2e                   end-to-end tests over HTTP and gRPC
 ```
+
+ward is assembled as every Luminyra service is, which is the standard to follow: [ioc](https://github.com/luminyra/ioc) builds each part once from its providers in `internal/ward`, and closes them in reverse order; [srv](https://github.com/luminyra/srv) runs the lifecycle, with migrations as a hook, the relays, dispatchers, housekeeping and configuration reloads as workers or endpoints, and the servers last, and ties readiness to the database. [conf](https://github.com/luminyra/conf) reads and reloads the configuration. Add a part as a provider and, if it runs, as a component of `srv`, rather than start goroutines of its own.
+
+Each module is checked on its own with `GOWORK=off`, against the released versions of what it requires, as CI does: `GOWORK=off make check`.
 
 ## License
 

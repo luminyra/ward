@@ -8,32 +8,33 @@ require (
 	github.com/luminyra/codec v0.3.0
 	github.com/luminyra/conc v0.3.0
 	github.com/luminyra/conf v0.3.0
-	github.com/luminyra/dove v0.3.0
-	github.com/luminyra/dove/outbox v0.2.0
+	github.com/luminyra/dove v0.4.0
+	github.com/luminyra/dove/outbox v0.3.0
 	github.com/luminyra/dove/smtp v0.1.0
 	github.com/luminyra/errs v0.2.0
 	github.com/luminyra/glot v0.1.0
-	github.com/luminyra/hail v0.1.0
+	github.com/luminyra/hail v0.5.0
 	github.com/luminyra/ioc v0.2.0
 	github.com/luminyra/memo v0.4.0
 	github.com/luminyra/obs/otelcask v0.1.1
-	github.com/luminyra/obs/oteldove v0.1.1
+	github.com/luminyra/obs/oteldove v0.2.0
 	github.com/luminyra/obs/otelmemo v0.2.0
 	github.com/luminyra/obs/otelresil v0.2.0
 	github.com/luminyra/obs/oteltrans v0.1.1
 	github.com/luminyra/obs/telemetry v0.6.0
 	github.com/luminyra/resil v0.5.0
 	github.com/luminyra/resil/redis v0.1.0
-	github.com/luminyra/seal v0.3.0
-	github.com/luminyra/sl v0.4.0
+	github.com/luminyra/seal v0.4.0
+	github.com/luminyra/sl v0.5.0
 	github.com/luminyra/srv v0.5.0
 	github.com/luminyra/tick v0.2.0
 	github.com/luminyra/trans v0.5.0
 	github.com/luminyra/trans/rest v0.3.0
 	github.com/luminyra/trans/rpc v0.5.0
 	github.com/luminyra/veto v0.3.0
-	github.com/luminyra/ward/api v0.2.0
-	github.com/luminyra/ward/sdk v0.3.0
+	github.com/luminyra/ward/api v0.3.0
+	github.com/luminyra/ward/event v0.1.0
+	github.com/luminyra/ward/sdk v0.4.0
 	github.com/redis/go-redis/v9 v9.24.1
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/sdk/metric v1.48.0
@@ -54,13 +55,19 @@ require (
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.3 // indirect
+	github.com/klauspost/compress v1.20.0 // indirect
 	github.com/luminyra/cask/caskvet v0.2.0 // indirect
 	github.com/luminyra/coll v0.1.2 // indirect
+	github.com/luminyra/conf/consul v0.3.0 // indirect
 	github.com/luminyra/disc v0.3.0 // indirect
+	github.com/luminyra/dove/nats v0.4.0 // indirect
 	github.com/luminyra/fp v0.3.0 // indirect
 	github.com/luminyra/obs v0.1.2 // indirect
 	github.com/luminyra/rx v0.3.0 // indirect
 	github.com/luminyra/trans/proto v0.3.1 // indirect
+	github.com/nats-io/nats.go v1.56.0 // indirect
+	github.com/nats-io/nkeys v0.4.16 // indirect
+	github.com/nats-io/nuid v1.0.1 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
 	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.72.0 // indirect
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.72.0 // indirect
@@ -85,3 +92,9 @@ require (
 )
 
 tool github.com/luminyra/cask/caskvet/cmd/caskvet
+
+replace github.com/luminyra/ward/event => ./event
+
+replace github.com/luminyra/ward/api => ./api
+
+replace github.com/luminyra/ward/sdk => ./sdk

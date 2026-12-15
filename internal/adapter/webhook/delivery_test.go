@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -22,6 +23,7 @@ import (
 	"github.com/luminyra/hail"
 	"github.com/luminyra/ward/internal/adapter/webhook"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/pkg/clock"
 )
 
 // queue keeps what is enqueued.
@@ -44,55 +46,130 @@ func (q *queue) Purge(_ context.Context, tenant string) (int64, error) {
 	return 1, q.err
 }
 
-func TestPublisherStagesAnEventPerMessage(t *testing.T) {
-	q := &queue{}
-	appID := uuid.NewV7()
-	err := webhook.NewPublisher(q).Publish(context.Background(), dove.Message{
-		ID: "msg_1", Topic: webhook.Topic, Key: "user-1", Payload: []byte(`{}`),
-		Headers: map[string]string{"ward-app-id": appID.String(), "ward-event-type": "user.created", "traceparent": "00-trace"},
+// published keeps what is staged for NATS.
+type published struct {
+	msgs []dove.Message
+	err  error
+}
+
+func (p *published) Publish(_ context.Context, msgs ...dove.Message) error {
+	p.msgs = append(p.msgs, msgs...)
+	return p.err
+}
+
+func message(appID uuid.UUID, kind, key string) dove.Message {
+	return dove.Message{Topic: webhook.Topic, Key: key, Payload: []byte(`{"type":"` + kind + `"}`),
+		Headers: map[string]string{"ward-app-id": appID.String(), "ward-event-type": kind, "traceparent": "00-trace"}}
+}
+
+func TestPublisherStagesAnEventPerWebhook(t *testing.T) {
+	q, out := &queue{}, &published{}
+	shop, blog := uuid.NewV7(), uuid.NewV7()
+	all := newHook(t, shop, "https://shop.example.test/hooks")
+	sessions := newHook(t, shop, "http://chat/hooks", "session.*")
+	off := newHook(t, shop, "https://off.example.test/hooks")
+	off.SetDisabled(true, now)
+	webhooks := webhook.NewWebhooks(hooks{held: []*app.Webhook{all, sessions, off, newHook(t, blog, "https://blog.example.test/hooks")}}, clock.Fixed(now))
+	secret := hail.NewSecret()
+	webhooks.SetStatic([]webhook.Static{
+		{Name: "lark", URL: "http://lark/hooks", Secrets: []hail.Secret{secret}, EventTypes: []string{"session.ended"}},
+		{Name: "blog-only", URL: "http://x/hooks", Apps: []uuid.UUID{blog}},
+		{Name: "off", URL: "http://x/hooks", Disabled: true},
 	})
-	if err != nil {
+	publisher := webhook.NewPublisher(q, webhooks)
+	ctx := context.Background()
+
+	if err := publisher.Publish(ctx, message(shop, "session.ended", "user-1")); err != nil {
 		t.Fatal(err)
 	}
-	if len(q.events) != 1 {
+	if len(q.events) != 3 {
 		t.Fatalf("staged %+v", q.events)
 	}
-	e := q.events[0]
-	if e.ID != "msg_1" || e.Tenant != appID.String() || e.Key != "user-1" || e.Type != "user.created" ||
-		string(e.Payload) != `{}` || len(e.Headers) != 1 || e.Headers["traceparent"] != "00-trace" {
-		t.Fatalf("staged %+v", e)
+	id := q.events[0].ID
+	for i, tenant := range []string{all.ID().String(), sessions.ID().String(), "config:lark"} {
+		e := q.events[i]
+		if e.Tenant != tenant || e.ID != id || id == "" || e.Key != "user-1" || e.Type != "session.ended" ||
+			string(e.Payload) != `{"type":"session.ended"}` || len(e.Headers) != 1 || e.Headers["traceparent"] != "00-trace" {
+			t.Fatalf("event %d: %+v", i, e)
+		}
 	}
-	if err := webhook.NewPublisher(q).Publish(context.Background(), dove.Message{Key: "user-1"}); err == nil || len(q.events) != 1 {
-		t.Fatalf("a message with no app: %v, %d staged", err, len(q.events))
+	q.events = nil
+	m := message(shop, "user.created", "user-2")
+	m.ID = "evt_2"
+	if err := publisher.WithNATS(out, "acme.ward").Publish(ctx, m, message(blog, "user.deleted", "user-3")); err != nil {
+		t.Fatal(err)
+	}
+	if len(q.events) != 3 || q.events[0].Tenant != all.ID().String() || q.events[0].ID != "evt_2" || q.events[2].Tenant != "config:blog-only" {
+		t.Fatalf("staged %+v", q.events)
+	}
+	if len(out.msgs) != 2 {
+		t.Fatalf("published %+v", out.msgs)
+	}
+	n := out.msgs[0]
+	if n.ID != "evt_2" || n.Topic != "acme.ward.user.created" || n.Key != "user-2" || string(n.Payload) != `{"type":"user.created"}` ||
+		n.Headers["Ward-Event-Type"] != "user.created" || n.Headers["Ward-App-Id"] != shop.String() || n.Headers["traceparent"] != "00-trace" ||
+		n.Headers["ward-app-id"] != "" {
+		t.Fatalf("published %+v", n)
+	}
+	if out.msgs[1].ID == "" || out.msgs[1].ID != q.events[1].ID || out.msgs[1].Topic != "acme.ward.user.deleted" {
+		t.Fatalf("published %+v for %+v", out.msgs[1], q.events[1])
+	}
+
+	// An app without webhooks is still published on NATS.
+	q.events, out.msgs = nil, nil
+	lonely := uuid.NewV7()
+	bare := dove.Message{Key: "u", Payload: []byte(`{}`), Headers: map[string]string{"ward-app-id": lonely.String(), "ward-event-type": "user.updated"}}
+	if err := publisher.WithNATS(out, "").Publish(ctx, bare); err != nil || len(q.events) != 0 || len(out.msgs) != 1 ||
+		out.msgs[0].Topic != "ward.events.user.updated" || len(out.msgs[0].Headers) != 2 {
+		t.Fatalf("%v: staged %+v, published %+v", err, q.events, out.msgs)
+	}
+
+	if err := publisher.Publish(ctx, dove.Message{Key: "user-1"}); err == nil {
+		t.Fatal("a message with no app was staged")
+	}
+	boom := errors.New("boom")
+	if err := webhook.NewPublisher(q, webhook.NewWebhooks(hooks{err: boom}, clock.Fixed(now))).Publish(ctx, message(shop, "user.created", "u")); !errors.Is(err, boom) {
+		t.Fatalf("a failing store: %v", err)
+	}
+	q.err = boom
+	if err := publisher.Publish(ctx, message(shop, "user.created", "u")); !errors.Is(err, boom) {
+		t.Fatalf("a failing queue: %v", err)
+	}
+	q.err, out.err = nil, boom
+	if err := publisher.WithNATS(out, "").Publish(ctx, message(shop, "user.created", "u")); !errors.Is(err, boom) {
+		t.Fatalf("a failing outbox: %v", err)
 	}
 }
 
-func TestResolverFindsTheAppsWebhook(t *testing.T) {
-	a, hook := newApp(t, "https://api.example.test/hooks")
+func TestWebhooksResolveTheirEndpoints(t *testing.T) {
+	shop := uuid.NewV7()
+	hook := newHook(t, shop, "https://api.example.test/hooks", "user.*")
+	old := hook.Secret()
+	hook.RotateSecret(now)
+	off := newHook(t, shop, "https://off.example.test/hooks")
+	off.SetDisabled(true, now)
+	webhooks := webhook.NewWebhooks(hooks{held: []*app.Webhook{hook, off}}, clock.Fixed(now))
+	secret := hail.NewSecret()
+	webhooks.SetStatic([]webhook.Static{{Name: "lark", URL: "http://lark/hooks", Secrets: []hail.Secret{secret}, EventTypes: []string{"session.*"}}, {Name: "off", URL: "http://x", Disabled: true}})
 	ctx := context.Background()
-	endpoint, err := webhook.Resolver(apps{held: a}).Resolve(ctx, a.ID().String())
-	key, _ := hook.Key()
-	if err != nil || endpoint.URL != hook.URL || len(endpoint.Secrets) != 1 || !bytes.Equal(endpoint.Secrets[0], key) {
+
+	endpoint, err := webhooks.Resolve(ctx, hook.ID().String())
+	current, _ := hail.ParseSecret(hook.Secret())
+	previous, _ := hail.ParseSecret(old)
+	if err != nil || endpoint.URL != hook.URL() || len(endpoint.Secrets) != 2 || !bytes.Equal(endpoint.Secrets[0], current) ||
+		!bytes.Equal(endpoint.Secrets[1], previous) || len(endpoint.Types) != 1 || endpoint.Types[0] != "user.*" {
 		t.Fatalf("%+v, %v", endpoint, err)
 	}
-	none, _ := newApp(t, "")
-	for name, resolver := range map[string]hail.Resolver{
-		"unknown app": webhook.Resolver(apps{held: a}),
-		"no webhook":  webhook.Resolver(apps{held: none}),
-	} {
-		tenant := uuid.NewV7().String()
-		if name == "no webhook" {
-			tenant = none.ID().String()
-		}
-		if _, err := resolver.Resolve(ctx, tenant); !errors.Is(err, hail.ErrNoEndpoint) {
-			t.Errorf("%s: %v", name, err)
-		}
+	if endpoint, err := webhooks.Resolve(ctx, "config:lark"); err != nil || endpoint.URL != "http://lark/hooks" || len(endpoint.Secrets) != 1 || endpoint.Types[0] != "session.*" {
+		t.Fatalf("config: %+v, %v", endpoint, err)
 	}
-	if _, err := webhook.Resolver(apps{held: a}).Resolve(ctx, "not an app"); !errors.Is(err, hail.ErrNoEndpoint) {
-		t.Errorf("not an app: %v", err)
+	for _, tenant := range []string{uuid.NewV7().String(), off.ID().String(), "not a webhook", "config:off", "config:gone"} {
+		if _, err := webhooks.Resolve(ctx, tenant); !errors.Is(err, hail.ErrNoEndpoint) {
+			t.Errorf("%s: %v", tenant, err)
+		}
 	}
 	boom := errors.New("boom")
-	if _, err := webhook.Resolver(apps{held: a, err: boom}).Resolve(ctx, a.ID().String()); !errors.Is(err, boom) {
+	if _, err := webhook.NewWebhooks(hooks{err: boom}, clock.Fixed(now)).Resolve(ctx, hook.ID().String()); !errors.Is(err, boom) {
 		t.Errorf("failing lookup: %v", err)
 	}
 }
@@ -118,8 +195,8 @@ func TestSenderSignsAsStandardWebhooks(t *testing.T) {
 		w.WriteHeader(http.StatusAccepted)
 	}))
 	defer backend.Close()
-	a, hook := newApp(t, backend.URL+"/hooks?k=1")
-	endpoint, err := webhook.Resolver(apps{held: a}).Resolve(context.Background(), a.ID().String())
+	hook := newHook(t, uuid.NewV7(), backend.URL+"/hooks?k=1")
+	endpoint, err := webhook.NewWebhooks(hooks{held: []*app.Webhook{hook}}, clock.Fixed(now)).Resolve(context.Background(), hook.ID().String())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +207,7 @@ func TestSenderSignsAsStandardWebhooks(t *testing.T) {
 		t.Fatal(err)
 	}
 	at := strconv.FormatInt(now.Unix(), 10)
-	key, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(hook.Secret, "whsec_"))
+	key, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(hook.Secret(), "whsec_"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +244,7 @@ func TestDeliveredLogsWhatWasAccepted(t *testing.T) {
 	if err := h(context.Background(), d); err != nil {
 		t.Fatal(err)
 	}
-	if got := logs.String(); !strings.Contains(got, "level=INFO msg=\"webhook delivered\" app.id=app-1 message_id=msg_1 attempt=2") ||
+	if got := logs.String(); !strings.Contains(got, "level=INFO msg=\"webhook delivered\" webhook=app-1 message_id=msg_1 attempt=2") ||
 		strings.Contains(got, "ada@") {
 		t.Fatalf("logged %q", got)
 	}
@@ -203,16 +280,41 @@ func (d deletable) Delete(context.Context, uuid.UUID, func(*app.App) error) erro
 func TestAppsPurgeTheWebhooksOfADeletedApp(t *testing.T) {
 	q := &queue{}
 	id := uuid.NewV7()
+	held := hooks{held: []*app.Webhook{newHook(t, id, "https://a.example.test/hooks"), newHook(t, id, "https://b.example.test/hooks")}}
 	boom := errors.New("boom")
-	if err := webhook.NewApps(deletable{err: boom}, q).Delete(context.Background(), id, nil); !errors.Is(err, boom) || len(q.purged) != 0 {
+	if err := webhook.NewApps(deletable{err: boom}, held, q).Delete(context.Background(), id, nil); !errors.Is(err, boom) || len(q.purged) != 0 {
 		t.Fatalf("failed delete: %v, purged %v", err, q.purged)
 	}
-	if err := webhook.NewApps(deletable{}, q).Delete(context.Background(), id, nil); err != nil || len(q.purged) != 1 || q.purged[0] != id.String() {
+	if err := webhook.NewApps(deletable{}, hooks{err: boom}, q).Delete(context.Background(), id, nil); !errors.Is(err, boom) {
+		t.Fatalf("failed listing: %v", err)
+	}
+	if err := webhook.NewApps(deletable{}, held, q).Delete(context.Background(), id, nil); err != nil ||
+		!slices.Equal(q.purged, []string{held.held[0].ID().String(), held.held[1].ID().String()}) {
 		t.Fatalf("delete: %v, purged %v", err, q.purged)
 	}
-	// A failed purge leaves what its app's lack of a webhook drops later.
+	// A failed purge leaves what the webhook's absence drops later.
 	q.err = boom
-	if err := webhook.NewApps(deletable{}, q).Delete(context.Background(), id, nil); err != nil {
+	if err := webhook.NewApps(deletable{}, held, q).Delete(context.Background(), id, nil); err != nil {
 		t.Fatalf("delete with a failed purge: %v", err)
+	}
+}
+
+// webhookStore is an app.WebhookRepository whose Delete fails as told.
+type webhookStore struct {
+	app.WebhookRepository
+	err error
+}
+
+func (w webhookStore) Delete(context.Context, uuid.UUID, uuid.UUID) error { return w.err }
+
+func TestRepositoryPurgesADeletedWebhook(t *testing.T) {
+	q := &queue{}
+	id := uuid.NewV7()
+	boom := errors.New("boom")
+	if err := webhook.NewRepository(webhookStore{err: boom}, q).Delete(context.Background(), uuid.NewV7(), id); !errors.Is(err, boom) || len(q.purged) != 0 {
+		t.Fatalf("failed delete: %v, purged %v", err, q.purged)
+	}
+	if err := webhook.NewRepository(webhookStore{}, q).Delete(context.Background(), uuid.NewV7(), id); err != nil || !slices.Equal(q.purged, []string{id.String()}) {
+		t.Fatalf("delete: %v, purged %v", err, q.purged)
 	}
 }

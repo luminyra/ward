@@ -220,7 +220,7 @@ func TestChangeEmail(t *testing.T) {
 
 	w = newWorld(t)
 	_, who = w.signedIn()
-	w.app = app.Restore(w.app.ID(), "Shop", nil, app.EmailLinks{}, app.Webhook{}, now)
+	w.app = app.Restore(w.app.ID(), "Shop", nil, app.EmailLinks{}, now)
 	if err := w.service().ChangeEmail(t.Context(), who, change); !errors.Is(err, app.ErrNoEmailChange) {
 		t.Fatalf("got %v", err)
 	}

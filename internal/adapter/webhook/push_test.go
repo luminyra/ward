@@ -9,7 +9,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/luminyra/ward/api/event"
+	"github.com/luminyra/ward/event"
 	"github.com/luminyra/ward/internal/adapter/webhook"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/pkg/clock"

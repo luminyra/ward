@@ -76,6 +76,23 @@ func TestOutboxTablesMatchDove(t *testing.T) {
 	}
 }
 
+// The event outbox is dove's too, under a table of its own.
+func TestEventOutboxMatchesDove(t *testing.T) {
+	b, err := fs.ReadFile(migrations.FS, "0024_webhook_subscriptions.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	box, err := outbox.New(new(sql.DB), outbox.Config{Table: "event_outbox", Dialect: outbox.Postgres})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range box.Schema() {
+		if !strings.Contains(string(b), stmt+";") {
+			t.Errorf("missing %s", stmt)
+		}
+	}
+}
+
 // The webhook queue and the rate limit counters are hail's and resil's
 // tables, written out so that the migrations stay as they were applied. A
 // change to either library's schema needs a migration of its own.

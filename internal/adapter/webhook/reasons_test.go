@@ -3,7 +3,7 @@ package webhook_test
 import (
 	"testing"
 
-	"github.com/luminyra/ward/api/event"
+	"github.com/luminyra/ward/event"
 	"github.com/luminyra/ward/internal/domain/session"
 )
 

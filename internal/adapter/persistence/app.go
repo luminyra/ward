@@ -25,8 +25,6 @@ type appPO struct {
 	VerifyEmailURL   string `db:"verify_email_url"`
 	ResetPasswordURL string `db:"reset_password_url"`
 	ChangeEmailURL   string `db:"change_email_url"`
-	WebhookURL       string `db:"webhook_url"`
-	WebhookSecret    string `db:"webhook_secret"`
 	// PlatformRules is a JSON object of each platform's conflict rule.
 	PlatformRules string `db:"platform_rules"`
 	MaxSessions   int    `db:"max_sessions"`
@@ -74,7 +72,6 @@ func newAppPO(a *app.App) (appPO, error) {
 		Providers: string(stored),
 		ID:        a.ID(), PoolID: a.PoolID(), SignIn: join(a.SignIn()), SignUp: join(a.SignUp()), Name: a.Name(), VerifyEmailURL: string(links.VerifyEmail),
 		ResetPasswordURL: string(links.ResetPassword), ChangeEmailURL: string(links.ChangeEmail), CreatedAt: a.CreatedAt(),
-		WebhookURL: a.Webhook().URL, WebhookSecret: a.Webhook().Secret,
 		PlatformRules: string(encoded), MaxSessions: policy.MaxSessions,
 		PasskeyRPID: a.Passkeys().RPID, PasskeyOrigins: strings.Join(a.Passkeys().Origins, ","),
 		RedirectURIs: strings.Join(a.Redirects().URIs, " "), PostLogoutRedirectURIs: strings.Join(a.Redirects().PostLogoutURIs, " "),
@@ -122,7 +119,7 @@ func (po appPO) toDomain(origins []appOriginPO) (*app.App, error) {
 		VerifyEmail: app.Link(po.VerifyEmailURL), ResetPassword: app.Link(po.ResetPasswordURL),
 		ChangeEmail: app.Link(po.ChangeEmailURL),
 	}
-	a := app.Restore(po.ID, po.Name, allowed, links, app.Webhook{URL: po.WebhookURL, Secret: po.WebhookSecret}, po.CreatedAt)
+	a := app.Restore(po.ID, po.Name, allowed, links, po.CreatedAt)
 	a.JoinPool(po.PoolID)
 	// The methods first: what an app signs up needs one of them.
 	if err := a.SetSignIn(split[app.Method](po.SignIn)); err != nil {
@@ -247,7 +244,7 @@ func (r *AppRepository) Update(ctx context.Context, id uuid.UUID, fn func(*app.A
 			return err
 		}
 		if err := r.apps.Update(ctx, &po, &po.SignIn, &po.SignUp, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL, &po.ChangeEmailURL,
-			&po.WebhookURL, &po.WebhookSecret, &po.PlatformRules, &po.MaxSessions, &po.PasskeyRPID, &po.PasskeyOrigins, &po.RedirectURIs, &po.PostLogoutRedirectURIs,
+			&po.PlatformRules, &po.MaxSessions, &po.PasskeyRPID, &po.PasskeyOrigins, &po.RedirectURIs, &po.PostLogoutRedirectURIs,
 			&po.Providers); err != nil {
 			return err
 		}

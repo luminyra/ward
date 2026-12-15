@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -74,19 +75,26 @@ func nextOf(t *testing.T, got <-chan delivery, secret, prefix string) news {
 	}
 }
 
+// verify checks that d carries a signature made with secret, among those
+// of the webhook's other secrets.
+func verify(t *testing.T, d delivery, secret string) {
+	t.Helper()
+	key, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(secret, "whsec_"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte(d.id + "." + d.timestamp + "." + string(d.body)))
+	if want := "v1," + base64.StdEncoding.EncodeToString(mac.Sum(nil)); !slices.Contains(strings.Fields(d.signature), want) {
+		t.Fatalf("signature %q, want %q", d.signature, want)
+	}
+}
+
 func anyNext(t *testing.T, got <-chan delivery, secret string) news {
 	t.Helper()
 	select {
 	case d := <-got:
-		key, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(secret, "whsec_"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		mac := hmac.New(sha256.New, key)
-		mac.Write([]byte(d.id + "." + d.timestamp + "." + string(d.body)))
-		if want := "v1," + base64.StdEncoding.EncodeToString(mac.Sum(nil)); d.signature != want {
-			t.Fatalf("signature %q, want %q", d.signature, want)
-		}
+		verify(t, d, secret)
 		var n news
 		if err := json.Unmarshal(d.body, &n); err != nil {
 			t.Fatal(err)
@@ -98,6 +106,23 @@ func anyNext(t *testing.T, got <-chan delivery, secret string) news {
 	}
 }
 
+// createWebhook subscribes url to the events of app, of the types that
+// eventTypes lists in JSON, or every type when it is empty, and returns
+// the webhook's secret.
+func createWebhook(t *testing.T, c client, appID, url, eventTypes string) string {
+	t.Helper()
+	body := `{"url":"` + url + `"}`
+	if eventTypes != "" {
+		body = `{"url":"` + url + `","eventTypes":` + eventTypes + `}`
+	}
+	r := c.do("POST", "/v1/apps/"+appID+"/webhooks", admin(), body)
+	secret, _ := r.body["secret"].(string)
+	if r.status != http.StatusOK || !strings.HasPrefix(secret, "whsec_") {
+		t.Fatalf("create webhook: %d %v", r.status, r.body)
+	}
+	return secret
+}
+
 func TestImportedUsersAndWebhooks(t *testing.T) {
 	h := start(t)
 	c := h.c
@@ -105,14 +130,13 @@ func TestImportedUsersAndWebhooks(t *testing.T) {
 	c.do("POST", "/v1/apps/"+appID+":setAllowedOrigins", admin(), `{"allowedOrigins":["`+appOrigin+`"]}`)
 	c.do("POST", "/v1/apps/"+appID+":setEmailLinks", admin(), `{"resetPasswordUrl":"https://app.example.com/reset"}`)
 	url, got := receiver(t)
-	set := c.do("POST", "/v1/apps/"+appID+":setWebhook", admin(), `{"url":"`+url+`"}`)
-	secret, _ := set.body["secret"].(string)
-	if set.status != http.StatusOK || !strings.HasPrefix(secret, "whsec_") {
-		t.Fatalf("set webhook: %d %v", set.status, set.body)
+	secret := createWebhook(t, c, appID, url, "")
+	list := c.do("GET", "/v1/apps/"+appID+"/webhooks", admin(), "")
+	hooks, _ := list.body["webhooks"].([]any)
+	if len(hooks) != 1 || hooks[0].(map[string]any)["url"] != url || hooks[0].(map[string]any)["secret"] != nil {
+		t.Fatalf("list webhooks: %v", list.body)
 	}
-	if a := c.do("GET", "/v1/apps/"+appID, admin(), ""); a.body["webhookUrl"] != url || a.body["secret"] != nil {
-		t.Fatalf("get app: %v", a.body)
-	}
+	hookID, _ := hooks[0].(map[string]any)["webhookId"].(string)
 	browser := map[string]string{"Origin": appOrigin, "X-Ward-App": appID}
 
 	// A user moved with a bcrypt hash signs in with the password they had.
@@ -192,7 +216,7 @@ func TestImportedUsersAndWebhooks(t *testing.T) {
 	}
 
 	// Removed, the webhook hears no more, and nothing is left to send.
-	if r := c.do("POST", "/v1/apps/"+appID+":setWebhook", admin(), `{"url":""}`); r.status != http.StatusOK {
+	if r := c.do("DELETE", "/v1/apps/"+appID+"/webhooks/"+hookID, admin(), ""); r.status != http.StatusOK {
 		t.Fatalf("remove webhook: %d %v", r.status, r.body)
 	}
 	c.do("POST", users, admin(), `{"email":"cat@example.test"}`)
@@ -202,4 +226,139 @@ func TestImportedUsersAndWebhooks(t *testing.T) {
 	case <-time.After(3 * time.Second):
 	}
 	h.secretsStayOutOfLogs(t, secret, "short old one", string(hash))
+}
+
+// An app has several webhooks, each with the event types it takes, which
+// the operator lists, changes, rotates the secret of, turns off and
+// deletes; the operator's own webhook from the configuration takes the
+// events of every app. Every copy of an event has the same ID.
+func TestWebhookSubscriptions(t *testing.T) {
+	auditURL, audit := receiver(t)
+	const auditSecret = "whsec_YXVkaXRhdWRpdGF1ZGl0YXVkaXRhdWRpdGF1ZGl0"
+	h := start(t, `webhooks:
+  - name: audit
+    url: `+auditURL+`
+    secrets: [`+auditSecret+`]
+    event_types: [user.deleted]
+`)
+	c := h.c
+	appID, _ := c.do("POST", "/v1/apps", admin(), `{"name":"Shop"}`).body["appId"].(string)
+	users := "/v1/apps/" + appID + "/users"
+	hooks := "/v1/apps/" + appID + "/webhooks"
+
+	for _, bad := range []string{`{"url":"ftp://example.com/hooks"}`, `{"url":"https://example.com/hooks","eventTypes":["user.*.x"]}`} {
+		if r := c.do("POST", hooks, admin(), bad); r.status != http.StatusBadRequest {
+			t.Fatalf("%s: %d %v", bad, r.status, r.body)
+		}
+	}
+	allURL, all := receiver(t)
+	allSecret := createWebhook(t, c, appID, allURL, "")
+	deletedURL, deleted := receiver(t)
+	created := c.do("POST", hooks, admin(), `{"url":"`+deletedURL+`","eventTypes":["user.deleted"],"description":"deletions"}`)
+	deletedSecret, _ := created.body["secret"].(string)
+	webhook, _ := created.body["webhook"].(map[string]any)
+	deletedID, _ := webhook["webhookId"].(string)
+	if created.status != http.StatusOK || webhook["description"] != "deletions" || !slices.Equal(anyStrings(webhook["eventTypes"]), []string{"user.deleted"}) {
+		t.Fatalf("create: %d %v", created.status, created.body)
+	}
+	listed, _ := c.do("GET", hooks, admin(), "").body["webhooks"].([]any)
+	if len(listed) != 2 {
+		t.Fatalf("listed %v", listed)
+	}
+	allID, _ := listed[0].(map[string]any)["webhookId"].(string)
+	if allID == deletedID {
+		allID, _ = listed[1].(map[string]any)["webhookId"].(string)
+	}
+
+	// user.created goes to the webhook of every type alone.
+	ada, _ := c.do("POST", users, admin(), `{"email":"ada@example.test"}`).body["userId"].(string)
+	if n := next(t, all, allSecret); n.Type != "user.created" || n.Data.User.UserID != ada {
+		t.Fatalf("created: %+v", n)
+	}
+
+	// Widened to user.*, the second webhook hears the next change too,
+	// under the same ID.
+	updated := c.do("PATCH", hooks+"/"+deletedID, admin(), `{"eventTypes":{"patterns":["user.*"]}}`)
+	if updated.status != http.StatusOK || !slices.Equal(anyStrings(updated.body["eventTypes"]), []string{"user.*"}) || updated.body["description"] != "deletions" {
+		t.Fatalf("update: %d %v", updated.status, updated.body)
+	}
+	c.do("POST", users+"/"+ada+":disable", admin(), `{}`)
+	first, second := waitFor(t, all, "user.updated"), waitFor(t, deleted, "user.updated")
+	verify(t, first, allSecret)
+	verify(t, second, deletedSecret)
+	if first.id == "" || first.id != second.id {
+		t.Fatalf("webhook IDs %q and %q", first.id, second.id)
+	}
+
+	// A rotated secret signs next to the old one for a day.
+	rotated := c.do("POST", hooks+"/"+allID+":rotateSecret", admin(), `{}`)
+	newSecret, _ := rotated.body["secret"].(string)
+	if rotated.status != http.StatusOK || !strings.HasPrefix(newSecret, "whsec_") || newSecret == allSecret {
+		t.Fatalf("rotate: %d %v", rotated.status, rotated.body)
+	}
+	if got := c.do("GET", hooks+"/"+allID, admin(), ""); got.body["previousSecretExpireTime"] == nil || got.body["secret"] != nil {
+		t.Fatalf("get: %v", got.body)
+	}
+	c.do("POST", users+"/"+ada+":enable", admin(), `{}`)
+	d := waitFor(t, all, "user.updated")
+	verify(t, d, allSecret)
+	verify(t, d, newSecret)
+	waitFor(t, deleted, "user.updated")
+
+	// Turned off, a webhook hears nothing; the operator's hears deletions
+	// of every app.
+	if r := c.do("PATCH", hooks+"/"+allID, admin(), `{"disabled":true}`); r.status != http.StatusOK || r.body["disabled"] != true {
+		t.Fatalf("disable: %d %v", r.status, r.body)
+	}
+	c.do("POST", users+"/"+ada+":delete", admin(), `{}`)
+	if n := next(t, deleted, deletedSecret); n.Type != "user.deleted" || n.Data.User.UserID != ada {
+		t.Fatalf("deleted: %+v", n)
+	}
+	if n := next(t, audit, auditSecret); n.Type != "user.deleted" || n.Data.AppID != appID {
+		t.Fatalf("audit: %+v", n)
+	}
+	select {
+	case d := <-all:
+		t.Fatalf("a disabled webhook got %s", d.body)
+	case <-time.After(2 * time.Second):
+	}
+
+	if r := c.do("DELETE", hooks+"/"+deletedID, admin(), ""); r.status != http.StatusOK {
+		t.Fatalf("delete: %d %v", r.status, r.body)
+	}
+	if r := c.do("GET", hooks+"/"+deletedID, admin(), ""); r.status != http.StatusNotFound || reason(r) != "WEBHOOK_NOT_FOUND" {
+		t.Fatalf("get deleted: %d %v", r.status, r.body)
+	}
+	if r := c.do("GET", "/v1/apps/"+appID+"/webhooks/nope", admin(), ""); r.status != http.StatusNotFound {
+		t.Fatalf("get malformed: %d %v", r.status, r.body)
+	}
+	h.secretsStayOutOfLogs(t, allSecret, newSecret, deletedSecret, auditSecret)
+}
+
+// waitFor returns the next delivery of type kind from got, skipping others.
+func waitFor(t *testing.T, got <-chan delivery, kind string) delivery {
+	t.Helper()
+	for {
+		select {
+		case d := <-got:
+			var n news
+			if err := json.Unmarshal(d.body, &n); err != nil {
+				t.Fatal(err)
+			}
+			if n.Type == kind {
+				return d
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatalf("no %s arrived", kind)
+		}
+	}
+}
+
+// anyStrings returns the strings of a JSON array.
+func anyStrings(v any) []string {
+	var out []string
+	for _, s := range v.([]any) {
+		out = append(out, s.(string))
+	}
+	return out
 }

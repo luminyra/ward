@@ -40,7 +40,7 @@ func (o ownAccount) ConfirmPhoneChange(_ context.Context, who session.Identity, 
 }
 
 func (r appsSpy) SetSignIn(_ context.Context, id uuid.UUID, methods []app.Method) (*app.App, error) {
-	a := app.Restore(shop.ID(), shop.Name(), nil, app.EmailLinks{}, app.Webhook{}, shop.CreatedAt())
+	a := app.Restore(shop.ID(), shop.Name(), nil, app.EmailLinks{}, shop.CreatedAt())
 	if err := a.SetSignIn(methods); err != nil {
 		return nil, err
 	}

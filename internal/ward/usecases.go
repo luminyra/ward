@@ -142,16 +142,19 @@ func registerUseCases(c *ioc.Container) {
 		}, nil
 	})
 	c.Provide(func(c *ioc.Container) (*apps.Manager, error) {
-		db := c.Need[*cask.DB]()
+		db, queue := c.Need[*cask.DB](), c.Need[*hail.Queue]()
+		hooks := c.Need[*persistence.WebhookRepository]()
 		return &apps.Manager{
 			Templates: c.Need[*persistence.MailTemplateRepository](),
 			Layouts:   mail.Layouts{},
-			// An app deleted goes with the webhooks it has yet to be sent.
-			Apps:  webhook.NewApps(c.Need[*persistence.AppRepository](), c.Need[*hail.Queue]()),
-			Keys:  persistence.NewSecretKeyRepository(db),
-			Reads: persistence.NewAppReadModel(db),
-			Cache: c.Need[*appcache.ReadModel](),
-			Clock: c.Need[clock.Clock](),
+			// An app or a webhook deleted goes with the webhooks it has yet
+			// to be sent.
+			Apps:     webhook.NewApps(c.Need[*persistence.AppRepository](), hooks, queue),
+			Webhooks: webhook.NewRepository(hooks, queue),
+			Keys:     persistence.NewSecretKeyRepository(db),
+			Reads:    persistence.NewAppReadModel(db),
+			Cache:    c.Need[*appcache.ReadModel](),
+			Clock:    c.Need[clock.Clock](),
 		}, nil
 	})
 	c.Provide(func(c *ioc.Container) (*appcache.ReadModel, error) {

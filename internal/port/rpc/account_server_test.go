@@ -444,9 +444,35 @@ type appsSpy struct {
 	*spy
 }
 
-func (r appsSpy) SetWebhook(_ context.Context, id uuid.UUID, url string) (*app.App, error) {
-	a := app.Restore(shop.ID(), shop.Name(), nil, app.EmailLinks{}, app.Webhook{URL: url, Secret: "whsec_c2VjcmV0"}, time.Now())
-	return a, r.record("SetWebhook", id, url)
+// hook is the webhook appsSpy answers with, rotated once.
+var hook = func() *app.Webhook {
+	w, _ := app.NewWebhook(uuid.NewV7(), shop.ID(), app.WebhookSpec{URL: "https://shop.example.test/hooks", EventTypes: []string{"user.*"}}, time.Now())
+	w.RotateSecret(time.Now())
+	return w
+}()
+
+func (r appsSpy) CreateWebhook(_ context.Context, appID uuid.UUID, spec app.WebhookSpec) (*app.Webhook, error) {
+	return hook, r.record("CreateWebhook", appID, spec)
+}
+
+func (r appsSpy) ListWebhooks(_ context.Context, appID uuid.UUID) ([]*app.Webhook, error) {
+	return []*app.Webhook{hook}, r.record("ListWebhooks", appID)
+}
+
+func (r appsSpy) GetWebhook(_ context.Context, appID, id uuid.UUID) (*app.Webhook, error) {
+	return hook, r.record("GetWebhook", appID, id)
+}
+
+func (r appsSpy) UpdateWebhook(_ context.Context, appID, id uuid.UUID, change apps.WebhookChange) (*app.Webhook, error) {
+	return hook, r.record("UpdateWebhook", appID, id, change)
+}
+
+func (r appsSpy) RotateWebhookSecret(_ context.Context, appID, id uuid.UUID) (*app.Webhook, string, error) {
+	return hook, "whsec_new", r.record("RotateWebhookSecret", appID, id)
+}
+
+func (r appsSpy) DeleteWebhook(_ context.Context, appID, id uuid.UUID) error {
+	return r.record("DeleteWebhook", appID, id)
 }
 
 func (r appsSpy) Rename(_ context.Context, id uuid.UUID, name string) (*app.App, error) {
@@ -462,7 +488,7 @@ func (r appsSpy) SetEmailLinks(_ context.Context, id uuid.UUID, links apps.Email
 }
 
 func (r appsSpy) SetLoginPolicy(_ context.Context, id uuid.UUID, p session.LoginPolicy) (*app.App, error) {
-	a := app.Restore(shop.ID(), shop.Name(), nil, app.EmailLinks{}, app.Webhook{}, time.Now())
+	a := app.Restore(shop.ID(), shop.Name(), nil, app.EmailLinks{}, time.Now())
 	if err := a.SetLoginPolicy(p); err != nil {
 		return nil, err
 	}
@@ -492,21 +518,88 @@ func TestAppServerSetsLoginPolicy(t *testing.T) {
 	}
 }
 
-func TestAppServerSetsWebhook(t *testing.T) {
+func TestAppServerWebhooks(t *testing.T) {
 	used := &spy{}
 	s := NewAppServer(appsSpy{spy: used})
-	const url = "https://shop.example.test/hooks"
-	set, err := s.SetWebhook(t.Context(), &appv1.SetWebhookRequest{AppId: shop.ID().String(), Url: url})
-	expect(t, used, "SetWebhook", err)
-	if set.GetSecret() != "whsec_c2VjcmV0" || set.GetApp().GetWebhookUrl() != url || used.args[1] != url {
-		t.Fatalf("got %v from %v", set, used.args)
+	ctx, appID, hookID := t.Context(), shop.ID().String(), hook.ID().String()
+
+	created, err := s.CreateWebhook(ctx, &appv1.CreateWebhookRequest{AppId: appID, Url: "https://x.test/hooks", EventTypes: []string{"user.*"}, Description: "d"})
+	expect(t, used, "CreateWebhook", err)
+	spec := used.args[1].(app.WebhookSpec)
+	if created.GetSecret() != hook.Secret() || created.GetWebhook().GetWebhookId() != hookID || spec.URL != "https://x.test/hooks" ||
+		spec.Description != "d" || created.GetWebhook().GetPreviousSecretExpireTime() == nil || created.GetWebhook().GetEventTypes()[0] != "user.*" {
+		t.Fatalf("got %v from %v", created, used.args)
 	}
-	if _, err := s.SetWebhook(t.Context(), &appv1.SetWebhookRequest{AppId: "nope"}); !errors.Is(err, app.ErrNotFound) {
-		t.Fatalf("a malformed app: %v", err)
+	listed, err := s.ListWebhooks(ctx, &appv1.ListWebhooksRequest{AppId: appID})
+	expect(t, used, "ListWebhooks", err)
+	if len(listed.GetWebhooks()) != 1 || listed.GetWebhooks()[0].GetUrl() != hook.URL() {
+		t.Fatalf("listed %v", listed)
 	}
+	_, err = s.GetWebhook(ctx, &appv1.GetWebhookRequest{AppId: appID, WebhookId: hookID})
+	expect(t, used, "GetWebhook", err)
+
+	url, off := "http://chat/hooks", true
+	_, err = s.UpdateWebhook(ctx, &appv1.UpdateWebhookRequest{AppId: appID, WebhookId: hookID, Url: &url, Disabled: &off,
+		EventTypes: &appv1.EventTypes{}})
+	expect(t, used, "UpdateWebhook", err)
+	change := used.args[2].(apps.WebhookChange)
+	if *change.URL != url || !*change.Disabled || change.EventTypes == nil || len(*change.EventTypes) != 0 || change.Description != nil {
+		t.Fatalf("change: %+v", change)
+	}
+	_, err = s.UpdateWebhook(ctx, &appv1.UpdateWebhookRequest{AppId: appID, WebhookId: hookID})
+	expect(t, used, "UpdateWebhook", err)
+	if change := used.args[2].(apps.WebhookChange); change.EventTypes != nil || change.URL != nil {
+		t.Fatalf("an empty update changed %+v", change)
+	}
+	rotated, err := s.RotateWebhookSecret(ctx, &appv1.RotateWebhookSecretRequest{AppId: appID, WebhookId: hookID})
+	expect(t, used, "RotateWebhookSecret", err)
+	if rotated.GetSecret() != "whsec_new" {
+		t.Fatalf("rotated %v", rotated)
+	}
+	_, err = s.DeleteWebhook(ctx, &appv1.DeleteWebhookRequest{AppId: appID, WebhookId: hookID})
+	expect(t, used, "DeleteWebhook", err)
+
 	used.err = errors.New("database down")
-	if _, err := s.SetWebhook(t.Context(), &appv1.SetWebhookRequest{AppId: shop.ID().String()}); !errors.Is(err, used.err) {
-		t.Fatalf("got %v", err)
+	for name, call := range map[string]func(a, w string) error{
+		"Create": func(a, _ string) error {
+			_, err := s.CreateWebhook(ctx, &appv1.CreateWebhookRequest{AppId: a})
+			return err
+		},
+		"List": func(a, _ string) error {
+			_, err := s.ListWebhooks(ctx, &appv1.ListWebhooksRequest{AppId: a})
+			return err
+		},
+		"Get": func(a, w string) error {
+			_, err := s.GetWebhook(ctx, &appv1.GetWebhookRequest{AppId: a, WebhookId: w})
+			return err
+		},
+		"Update": func(a, w string) error {
+			_, err := s.UpdateWebhook(ctx, &appv1.UpdateWebhookRequest{AppId: a, WebhookId: w})
+			return err
+		},
+		"Rotate": func(a, w string) error {
+			_, err := s.RotateWebhookSecret(ctx, &appv1.RotateWebhookSecretRequest{AppId: a, WebhookId: w})
+			return err
+		},
+		"Delete": func(a, w string) error {
+			_, err := s.DeleteWebhook(ctx, &appv1.DeleteWebhookRequest{AppId: a, WebhookId: w})
+			return err
+		},
+	} {
+		if err := call(appID, hookID); !errors.Is(err, used.err) {
+			t.Errorf("%s: got %v", name, err)
+		}
+		if err := call("nope", hookID); !errors.Is(err, app.ErrNotFound) {
+			t.Errorf("%s of a malformed app: got %v", name, err)
+		}
+		if name != "Create" && name != "List" {
+			if err := call(appID, "nope"); !errors.Is(err, app.ErrWebhookNotFound) {
+				t.Errorf("%s of a malformed webhook: got %v", name, err)
+			}
+		}
+	}
+	if !errors.Is(toPublic(app.ErrWebhookNotFound), errNoWebhook) || !errors.Is(toPublic(app.ErrTooManyWebhooks), errTooManyHooks) {
+		t.Fatal("webhook errors are not translated")
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"flag"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"github.com/luminyra/cask"
+	"github.com/luminyra/conf"
 	"github.com/luminyra/resil"
 	"github.com/luminyra/sl"
 	"github.com/luminyra/veto"
@@ -74,7 +76,18 @@ func indent(pem string) string {
 // load loads the configuration file doc.
 func load(t *testing.T, doc string) (Config, error) {
 	t.Helper()
-	return LoadConfig([]string{"-config", writeFile(t, "ward.yaml", doc)})
+	return LoadConfig([]string{"-config", writeFile(t, "ward.yaml", doc)}, noEnv)
+}
+
+// noEnv is an empty environment.
+func noEnv(string) (string, bool) { return "", false }
+
+// env is an environment of vars.
+func env(vars map[string]string) func(string) (string, bool) {
+	return func(name string) (string, bool) {
+		v, ok := vars[name]
+		return v, ok
+	}
 }
 
 // testConfig returns the defaults with every required setting filled in.
@@ -147,32 +160,155 @@ access_log: false
 			t.Errorf("%s: the file was accepted", name)
 		}
 	}
-	if _, err := LoadConfig([]string{"-config", filepath.Join(t.TempDir(), "missing.yaml")}); err == nil {
+	if _, err := LoadConfig([]string{"-config", filepath.Join(t.TempDir(), "missing.yaml")}, noEnv); err == nil {
 		t.Error("a missing file was accepted")
 	}
-	if _, err := LoadConfig([]string{"-h"}); !errors.Is(err, flag.ErrHelp) {
+	if _, err := LoadConfig([]string{"-h"}, noEnv); !errors.Is(err, flag.ErrHelp) {
 		t.Errorf("-h: %v", err)
 	}
 }
 
-// The file is the only source, secrets included: the environment neither
-// names it, fills it in, nor overrides it.
-func TestLoadConfigIgnoresTheEnvironment(t *testing.T) {
+// WARD_ variables override the file, which WARD_CONFIG may name, a secret
+// may come from the file its _FILE variable names, and ${} references in the
+// file are filled in from the environment.
+func TestLoadConfigFromTheEnvironment(t *testing.T) {
 	doc := strings.Replace(testYAML(t), "  security: none", "  security: none\n  username: ${WARD_TEST_USER}", 1)
 	path := writeFile(t, "ward.yaml", strings.Replace(doc, "issuer: https://auth.example.test", "issuer: https://file.example.test", 1))
-	t.Setenv("WARD_TEST_USER", "ward")
-	t.Setenv("WARD_CONFIG", path)
-	t.Setenv("WARD_ISSUER", "https://env.example.test")
-	t.Setenv("WARD_HTTP_ADDR", ":1")
-	cfg, err := LoadConfig([]string{"-config", path})
+	token := writeFile(t, "admin-token", strings.Repeat("a", 40)+"\n")
+	cfg, err := LoadConfig(nil, env(map[string]string{
+		"WARD_TEST_USER":        "ward",
+		"WARD_CONFIG":           path,
+		"WARD_ISSUER":           "https://env.example.test",
+		"WARD_HTTP_ADDR":        ":1",
+		"WARD_ADMIN_TOKEN_FILE": token,
+		"WARD_NATS_URL":         "nats://nats:4222",
+		"WARD_REDIS_URL":        "redis://redis:6379/1",
+		"WARD_DATABASE_URL":     "postgres://env@db/ward",
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Issuer != "https://file.example.test" || cfg.HTTP.Addr != "127.0.0.1:0" || cfg.SMTP.Username != "${WARD_TEST_USER}" {
-		t.Fatalf("the environment reached the configuration: %+v", cfg)
+	if cfg.Issuer != "https://env.example.test" || cfg.HTTP.Addr != ":1" || cfg.SMTP.Username != "ward" ||
+		cfg.AdminToken != strings.Repeat("a", 40) || cfg.NATS.URL != "nats://nats:4222" || cfg.NATS.Stream != "WARD_EVENTS" ||
+		cfg.NATS.SubjectPrefix != "ward.events" || cfg.Redis.URL != "redis://redis:6379/1" || cfg.Database.URL != "postgres://env@db/ward" {
+		t.Fatalf("got %+v", cfg)
 	}
-	if _, err := LoadConfig(nil); err == nil || !strings.Contains(err.Error(), "issuer (required)") {
-		t.Fatalf("WARD_CONFIG named the file: %v", err)
+	if _, err := LoadConfig(nil, noEnv); err == nil || !strings.Contains(err.Error(), "issuer (required)") {
+		t.Fatalf("without a file: %v", err)
+	}
+}
+
+// With WARD_CONSUL_KEY, the Consul key is read before the file, and its
+// changes reload the configuration.
+func TestProgramReadsConsul(t *testing.T) {
+	p, triggers := Program(noEnv)
+	if len(p.Sources) != 0 || len(triggers) != 0 || !p.Env || p.Name != "ward" {
+		t.Fatalf("without Consul: %+v, %d triggers", p, len(triggers))
+	}
+	p, triggers = Program(env(map[string]string{"WARD_CONSUL_KEY": "ward/config", "WARD_CONSUL_ADDR": "http://consul:8500", "WARD_CONSUL_TOKEN": "t"}))
+	if len(p.Sources) != 1 || len(triggers) != 1 {
+		t.Fatalf("with Consul: %d sources, %d triggers", len(p.Sources), len(triggers))
+	}
+	if p, _ := Program(nil); p.Lookup == nil {
+		t.Fatal("no environment")
+	}
+}
+
+// WatchConfig reloads the file: a change of webhooks or admin_token is
+// taken, one of another section waits for a restart.
+func TestWatchConfigReloads(t *testing.T) {
+	path := writeFile(t, "ward.yaml", testYAML(t))
+	live, err := WatchConfig([]string{"-config", path}, noEnv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var changed *Config
+	var problems []error
+	live.OnChange(func(_, next *Config) { changed = next })
+	live.OnError(func(err error) { problems = append(problems, err) })
+	doc := strings.Replace(testYAML(t), "  addr: 127.0.0.1:0", "  addr: 127.0.0.1:1", 1) + `admin_token: ` + strings.Repeat("b", 40) + `
+webhooks:
+  - name: audit
+    url: https://audit.example.com/ward
+    secrets: [whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0]
+    event_types: ["user.*"]
+`
+	if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := live.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	if changed == nil || changed.AdminToken != strings.Repeat("b", 40) || len(changed.Webhooks) != 1 || changed.HTTP.Addr != "127.0.0.1:0" {
+		t.Fatalf("got %+v", changed)
+	}
+	if len(problems) == 0 || !errors.Is(errors.Join(problems...), conf.ErrRestart) {
+		t.Fatalf("the restart was not reported: %v", problems)
+	}
+}
+
+// The operator's webhooks are checked one by one, and their names must
+// differ.
+func TestConfigWebhooks(t *testing.T) {
+	cfg, err := load(t, testYAML(t)+`
+webhooks:
+  - name: audit
+    url: https://audit.example.com/ward
+    secrets: [whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0, whsec_b2xkb2xkb2xkb2xkb2xkb2xkb2xkb2xk]
+    apps: [0193c3b0-0000-7000-8000-000000000001]
+    event_types: ["user.*", session.ended]
+  - name: paused
+    url: http://hooks.internal/ward
+    secrets: [whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0]
+    disabled: true
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	static, err := cfg.staticWebhooks()
+	if err != nil || len(static) != 2 || static[0].Name != "audit" || len(static[0].Secrets) != 2 || len(static[0].Apps) != 1 ||
+		!slices.Equal(static[0].EventTypes, []string{"user.*", "session.ended"}) || !static[1].Disabled || len(static[1].Apps) != 0 {
+		t.Fatalf("got %+v, %v", static, err)
+	}
+	if v := cfg.LogValue().String(); strings.Contains(v, "whsec_") {
+		t.Fatalf("a webhook secret is logged: %s", v)
+	}
+	_, err = load(t, testYAML(t)+`
+webhooks:
+  - name: Bad Name
+    url: http://example.com/hook
+    secrets: [nope]
+    apps: [shop]
+    event_types: ["user.*.x"]
+  - name: twice
+    url: https://a.example.com
+  - name: twice
+    url: https://b.example.com
+    secrets: [whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0]
+nats:
+  stream: "bad stream"
+  subject_prefix: "ward.>"
+  max_age: 1s
+`)
+	if err == nil {
+		t.Fatal("bad webhooks loaded")
+	}
+	for _, want := range []string{
+		"webhooks[0].name", "webhooks[0].url", "webhooks[0].secrets", "webhooks[0].apps", "webhooks[0].event_types",
+		"webhooks[1].secrets", "names twice twice", "nats.stream", "nats.subject_prefix", "nats.max_age",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("no problem says %q:\n%v", want, err)
+		}
+	}
+	if _, err := (WebhookConfig{Secrets: []string{"nope"}}).static(); err == nil {
+		t.Error("a bad secret was taken")
+	}
+	if _, err := (WebhookConfig{Apps: []string{"shop"}}).static(); err == nil {
+		t.Error("a bad app was taken")
+	}
+	if _, err := (Config{Webhooks: []WebhookConfig{{Apps: []string{"shop"}}}}).staticWebhooks(); err == nil {
+		t.Error("a bad webhook was taken")
 	}
 }
 
@@ -294,5 +430,25 @@ func TestSMSEndpoint(t *testing.T) {
 	_, err = load(t, testYAML(t)+"sms:\n  url: https://api.example.com/sms\n  secret: nonsense!\n")
 	if err == nil || !strings.Contains(err.Error(), "conf: sms.secret (validate): must be whsec_") {
 		t.Fatalf("a bad secret: %v", err)
+	}
+}
+
+// Authenticator secrets sealed by the secretbox ward had before seal/safe
+// still open with the same key: safe reads the format secretbox wrote.
+func TestFactorKeysOpenSecretsSealedBefore(t *testing.T) {
+	keys, err := FactorConfig{EncryptionKeys: "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc="}.keyring()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := hex.DecodeString("4bb06f8ef8c216cba1c94a2b303493d598a3537907562737002ac266cab6f12f7e842df1feb14558f4d30af3ae36c80b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := keys.Open(sealed, []byte("0193c3b0-0000-7000-8000-000000000001"))
+	if err != nil || string(plain) != "JBSWY3DPEHPK3PXP" {
+		t.Fatalf("got %q, %v", plain, err)
+	}
+	if keys, err := (FactorConfig{EncryptionKeys: " "}).keyring(); keys != nil || err != nil {
+		t.Fatalf("without a key: %v, %v", keys, err)
 	}
 }

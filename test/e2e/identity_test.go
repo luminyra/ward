@@ -45,8 +45,7 @@ func TestAccountsByUsernameAndPhone(t *testing.T) {
 	}
 
 	url, got := receiver(t)
-	hook := c.do("POST", "/v1/apps/"+blog+":setWebhook", admin(), `{"url":"`+url+`"}`)
-	secret, _ := hook.body["secret"].(string)
+	secret := createWebhook(t, c, blog, url, "")
 
 	inShop, inBlog := map[string]string{rpc.AppHeader: shop}, map[string]string{rpc.AppHeader: blog}
 	signUp := `{"username":"countess","password":"` + password + `"}`

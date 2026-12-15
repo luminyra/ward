@@ -1,67 +1,93 @@
 package ward
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 
 	"github.com/luminyra/hail"
-	"github.com/luminyra/ward/api/event"
 )
 
-// Webhook receives what ward posts to an app's webhook URL.
+// Webhook receives what ward posts to the webhooks of one or more apps.
 //
-// A function that returns an error makes ward post the message again later,
-// and one user's messages wait behind it. The same message may arrive twice,
-// with the same ID. A nil function drops its events.
+// Each request is verified with Secrets, and with the AppSecrets of the app
+// that its body names, before anything of the body is believed: a secret of
+// one app does not pass a body that names another.
 type Webhook struct {
-	// Secret is the whsec_ secret ward showed when the webhook was set.
-	Secret string
-	// User is told of a user created, updated or deleted, as the message's
-	// Type says.
-	User func(ctx context.Context, m event.Message[event.UserData]) error
-	// SessionEnded is told of a session that can no longer be used: close
-	// its connections and stop pushing to its device.
-	SessionEnded func(ctx context.Context, m event.Message[event.SessionData]) error
-	// PushTokensChanged is told of an open session whose push tokens changed:
-	// drop what is cached of the user's.
-	PushTokensChanged func(ctx context.Context, m event.Message[event.PushTokensData]) error
+	// Events are told of the events.
+	Events
+	// Secrets are the whsec_ secrets that ward showed when the webhooks were
+	// created, good for any app: a webhook subscription that takes the
+	// events of several apps has one. List the old and the new one while
+	// a secret is rotated.
+	Secrets []string
+	// AppSecrets are the whsec_ secrets of each app's own webhooks, by app
+	// ID.
+	AppSecrets map[string][]string
 	// Logger records the messages that failed. Nil means slog.Default.
 	Logger *slog.Logger
 }
 
+// maxBody is the largest body accepted.
+const maxBody = 1 << 20
+
 // Handler returns the handler of the webhook URL. It answers 401 to a request
-// that ward did not sign, 500 when a function fails, and 204 otherwise,
-// types it does not know included.
+// that ward did not sign, 413 to one too large, 500 when a function fails,
+// and 204 otherwise, types it does not know included.
 func (w Webhook) Handler() (http.Handler, error) {
-	secret, err := hail.ParseSecret(w.Secret)
+	shared, err := parseSecrets(w.Secrets)
 	if err != nil {
-		return nil, fmt.Errorf("ward: webhook secret: %w", err)
+		return nil, err
 	}
-	if w.Logger == nil {
-		w.Logger = slog.Default()
+	perApp := make(map[string][]hail.Secret, len(w.AppSecrets))
+	count := len(shared)
+	for app, secrets := range w.AppSecrets {
+		if perApp[app], err = parseSecrets(secrets); err != nil {
+			return nil, fmt.Errorf("%w of app %q", err, app)
+		}
+		count += len(secrets)
 	}
-	verifier := hail.Verifier{Secrets: []hail.Secret{secret}}
+	if count == 0 {
+		return nil, errors.New("ward: a webhook needs a secret")
+	}
+	logger := w.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			rw.Header().Set("Allow", http.MethodPost)
 			http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		body, err := verifier.VerifyRequest(r)
-		if errors.Is(err, hail.ErrBodyTooLarge) {
-			http.Error(rw, "body too large", http.StatusRequestEntityTooLarge)
+		body, err := io.ReadAll(http.MaxBytesReader(rw, r.Body, maxBody))
+		if err != nil {
+			status := http.StatusBadRequest
+			if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+				status = http.StatusRequestEntityTooLarge
+			}
+			http.Error(rw, http.StatusText(status), status)
 			return
 		}
-		if err != nil {
+		// The app a body names picks the secrets that check it; it is
+		// believed only once one of them does.
+		var head struct {
+			Data struct {
+				AppID string `json:"appId"`
+			} `json:"data"`
+		}
+		_ = json.Unmarshal(body, &head)
+		secrets := append(append([]hail.Secret(nil), shared...), perApp[head.Data.AppID]...)
+		if len(secrets) == 0 || hail.Verify(r.Header, body, secrets...) != nil {
 			http.Error(rw, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		if err := w.receive(r.Context(), r.Header.Get("Webhook-Id"), body); err != nil {
-			w.Logger.ErrorContext(r.Context(), "ward webhook failed", slog.String("id", r.Header.Get("Webhook-Id")), slog.Any("error", err))
+		id := r.Header.Get(hail.HeaderID)
+		if err := w.Handle(r.Context(), id, body); err != nil {
+			logger.ErrorContext(r.Context(), "ward webhook failed", slog.String("id", id), slog.Any("error", err))
 			http.Error(rw, "failed", http.StatusInternalServerError)
 			return
 		}
@@ -69,33 +95,14 @@ func (w Webhook) Handler() (http.Handler, error) {
 	}), nil
 }
 
-// receive gives the message of a verified body to the function of its type.
-func (w Webhook) receive(ctx context.Context, id string, body []byte) error {
-	var head struct {
-		Type event.Type `json:"type"`
+func parseSecrets(secrets []string) ([]hail.Secret, error) {
+	out := make([]hail.Secret, len(secrets))
+	for i, s := range secrets {
+		secret, err := hail.ParseSecret(s)
+		if err != nil {
+			return nil, fmt.Errorf("ward: webhook secret %d: %w", i+1, err)
+		}
+		out[i] = secret
 	}
-	if err := json.Unmarshal(body, &head); err != nil {
-		return fmt.Errorf("ward: webhook body: %w", err)
-	}
-	switch head.Type {
-	case event.UserCreated, event.UserUpdated, event.UserDeleted:
-		return deliver(ctx, id, body, w.User)
-	case event.SessionEnded:
-		return deliver(ctx, id, body, w.SessionEnded)
-	case event.SessionPushTokensChanged:
-		return deliver(ctx, id, body, w.PushTokensChanged)
-	}
-	return nil
-}
-
-func deliver[D any](ctx context.Context, id string, body []byte, fn func(context.Context, event.Message[D]) error) error {
-	if fn == nil {
-		return nil
-	}
-	var m event.Message[D]
-	if err := json.Unmarshal(body, &m); err != nil {
-		return fmt.Errorf("ward: webhook body: %w", err)
-	}
-	m.ID = id
-	return fn(ctx, m)
+	return out, nil
 }

@@ -19,7 +19,6 @@ import (
 	"github.com/luminyra/ward/internal/adapter/mail"
 	"github.com/luminyra/ward/internal/adapter/password"
 	"github.com/luminyra/ward/internal/adapter/persistence"
-	"github.com/luminyra/ward/internal/adapter/secretbox"
 	"github.com/luminyra/ward/internal/adapter/sms"
 	"github.com/luminyra/ward/internal/adapter/webhook"
 	"github.com/luminyra/ward/internal/application/codes"
@@ -49,10 +48,16 @@ func registerAdapters(c *ioc.Container) {
 		return mail.NewOutbox(db, publisher, c.Need[*persistence.MailTemplateRepository]()), nil
 	})
 	// Webhooks are staged likewise, in a queue of their own, by the
-	// repository every change to a user goes through.
+	// repository every change to a user goes through: a copy for each
+	// webhook that takes the event, and with nats.url one in the event
+	// outbox for NATS, all with the same ID.
 	c.Provide(func(c *ioc.Container) (*hail.Queue, error) { return webhook.NewQueue(c.Need[*cask.DB]()) })
 	c.Provide(func(c *ioc.Container) (webhookPublisher, error) {
-		return oteldove.Publisher(c.Need[*telemetry.Instruments](), webhook.NewPublisher(c.Need[*hail.Queue]())), nil
+		pub := webhook.NewPublisher(c.Need[*hail.Queue](), c.Need[*webhook.Webhooks]())
+		if cfg := c.Need[Config]().NATS; cfg.URL != "" {
+			pub = pub.WithNATS(c.Need[eventOutbox]().TxPublisher(c.Need[*cask.DB]().TxOf), cfg.SubjectPrefix)
+		}
+		return oteldove.Publisher(c.Need[*telemetry.Instruments](), pub), nil
 	})
 	c.Provide(func(c *ioc.Container) (*webhook.Users, error) {
 		db := c.Need[*cask.DB]()
@@ -97,7 +102,7 @@ func registerAdapters(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (*redis.CounterStore, error) {
 		cfg := c.Need[Config]().Redis
 		cfg.Prefix = cmp.Or(cfg.Prefix, "ward:")
-		return redis.Open(cfg)
+		return redis.Open(redis.Config(cfg))
 	})
 	c.Provide(func(c *ioc.Container) (rateCounters, error) {
 		if c.Need[Config]().Redis.URL != "" {
@@ -113,7 +118,7 @@ func registerAdapters(c *ioc.Container) {
 	})
 	// The repositories that several use cases share.
 	c.Provide(func(c *ioc.Container) (*persistence.FactorRepository, error) {
-		box, err := secretbox.New(c.Need[Config]().Factors.EncryptionKeys)
+		box, err := c.Need[Config]().Factors.keyring()
 		if err != nil {
 			return nil, err
 		}

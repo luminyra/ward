@@ -6,10 +6,10 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"sync"
 	"time"
 
 	"github.com/luminyra/cask"
+	"github.com/luminyra/conf"
 	"github.com/luminyra/dove/outbox"
 	"github.com/luminyra/dove/smtp"
 	"github.com/luminyra/glot"
@@ -50,6 +50,43 @@ type Service struct {
 	lifecycle *srv.App
 	server    *rest.Server
 	internal  *srv.HTTPServer // nil when disabled
+	auth      *rpc.Auth
+	webhooks  *webhook.Webhooks
+	logger    *slog.Logger
+}
+
+// Watch reloads live while the service runs, and applies what a reload
+// changes of admin_token and webhooks. A change of any other setting is
+// logged as one that waits for a restart; an invalid configuration is
+// logged and not applied. Call Watch before Run.
+func (s *Service) Watch(live *conf.Live[Config]) {
+	live.OnChange(func(_, next *Config) {
+		if err := s.Apply(*next); err != nil {
+			s.logger.Error("configuration not applied", slog.Any("error", err))
+			return
+		}
+		s.logger.Info("configuration reloaded", slog.Int("webhooks", len(next.Webhooks)))
+	})
+	live.OnError(func(err error) {
+		if errors.Is(err, conf.ErrRestart) {
+			s.logger.Warn("configuration change takes effect after a restart", slog.Any("error", err))
+			return
+		}
+		s.logger.Error("configuration not reloaded; the previous one stays", slog.Any("error", err))
+	})
+	s.lifecycle.Add(srv.Worker("config", live.Run))
+}
+
+// Apply puts cfg's admin_token and webhooks into effect, for the calls and
+// events that come next.
+func (s *Service) Apply(cfg Config) error {
+	static, err := cfg.staticWebhooks()
+	if err != nil {
+		return err
+	}
+	s.webhooks.SetStatic(static)
+	s.auth.SetAdminToken(cfg.AdminToken)
+	return nil
 }
 
 // Run serves until ctx ends, then shuts down gracefully.
@@ -74,11 +111,15 @@ func registerService(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (*Service, error) {
 		logger, db := c.Need[*slog.Logger](), c.Need[*cask.DB]()
 		lifecycle := srv.New(srv.Config{Logger: logger})
-		server, err := newServer(c, lifecycle)
+		server, auth, err := newServer(c, lifecycle)
 		if err != nil {
 			return nil, err
 		}
 		relay, err := newRelay(c)
+		if err != nil {
+			return nil, err
+		}
+		events, err := newEventRelay(c)
 		if err != nil {
 			return nil, err
 		}
@@ -91,7 +132,7 @@ func registerService(c *ioc.Container) {
 			return nil, err
 		}
 		lifecycle.Check("postgres", db.Ping)
-		service := &Service{lifecycle: lifecycle, server: server}
+		service := &Service{lifecycle: lifecycle, server: server, auth: auth, webhooks: c.Need[*webhook.Webhooks](), logger: logger}
 		if cfg := c.Need[Config]().Internal; !cfg.Disabled {
 			// First, so that ward answers /livez while it migrates.
 			service.internal = lifecycle.InternalServer(cfg.Addr, map[string]http.Handler{
@@ -102,6 +143,11 @@ func registerService(c *ioc.Container) {
 		lifecycle.Add(
 			srv.Hook("migrations", func(ctx context.Context) error { return db.Migrate(ctx, migrations.FS) }, nil),
 			srv.Serve("mail-relay", relay),
+		)
+		if events != nil {
+			lifecycle.Add(srv.Serve("event-relay", events))
+		}
+		lifecycle.Add(
 			srv.Serve("webhooks", webhooks),
 			srv.Serve("text-messages", texts),
 			srv.Serve("housekeeping", newHousekeeping(c, webhooks, texts)),
@@ -117,33 +163,33 @@ func registerService(c *ioc.Container) {
 // Requests are logged at Info, and at Error only when ward fails: a 4xx is
 // ward refusing a bad request, not a warning. Without the access log, only
 // the requests that warn or fail are.
-func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
+func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, *rpc.Auth, error) {
 	cfg, logger := c.Need[Config](), c.Need[*slog.Logger]()
-	maskHints()
 	// The lookups that identify callers and check origins are cached.
 	directory := apps.Directory{Reads: c.Need[*appcache.ReadModel]()}
 	cors := gateway.CORS(directory, logger)
 	users, err := rpc.RememberRejections(c.Need[*sessions.Service](), cfg.AuthCache.Capacity)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if _, err := otelmemo.Observe(c.Need[*telemetry.Instruments](), "rejected_tokens", users); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	messages, err := rpc.Translations()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	handlers, err := newProvider(c, directory, messages)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// The keys of access tokens alone; see jwt.Keys.
 	handlers["GET /.well-known/jwks.json"] = c.Need[jwt.Keys]().Access.Handler(5 * time.Minute)
+	auth := rpc.NewAuth(directory, users, cfg.AdminToken)
 	server := rest.NewServer(rest.ServerOptions{
 		Translator: messages,
 		GRPCAddr:   cfg.GRPC.Addr, HTTPAddr: cfg.HTTP.Addr, Logger: logger,
-		Middleware: rpc.Middleware(rpc.NewAuth(directory, users, cfg.AdminToken), c.Need[limits]().client, logger, mw.LogConfig{Quiet: !cfg.AccessLog}, messages),
+		Middleware: rpc.Middleware(auth, c.Need[limits]().client, logger, mw.LogConfig{Quiet: !cfg.AccessLog}, messages),
 		// The cross-origin policy is the apps' own, enforced by cors.
 		Gateway: rest.Options{
 			ForwardHeaders:   []string{rpc.AppHeader, rpc.ClientIPHeader, rpc.ClientUserAgentHeader, rpc.UserAgentHeader},
@@ -152,12 +198,12 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 		WrapGateway:     func(h http.Handler) http.Handler { return cors(gateway.SessionCookies(gateway.UserAgent(h))) },
 		Handlers:        handlers,
 		Ready:           lifecycle.ReadyHandler(),
-		HTTPMiddleware:  []func(http.Handler) http.Handler{sl.HTTPMiddleware(logger, sl.HTTPConfig{Level: sl.ServerErrorLevel, Quiet: !cfg.AccessLog})},
+		HTTPMiddleware:  []func(http.Handler) http.Handler{sl.HTTPMiddleware(logger, requestLog(cfg))},
 		Instrumentation: oteltrans.Instrumentation(c.Need[*telemetry.Instruments]()),
 		TrustedProxies:  cfg.HTTP.TrustedProxies,
 	})
 	account, signIns, operator := c.Need[*accounts.Service](), c.Need[*sessions.Service](), c.Need[*accounts.Operator]()
-	return server, rpc.RegisterServices(server.Gateway(), rpc.Servers{
+	return server, auth, rpc.RegisterServices(server.Gateway(), rpc.Servers{
 		User:      rpc.NewUserServer(account, operator, signIns),
 		Account:   rpc.NewAccountServer(account, signIns),
 		Session:   rpc.NewSessionServer(signIns),
@@ -167,9 +213,16 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	})
 }
 
-// maskHints keeps the OpenID parameters that name a user out of the request
-// log, whose middleware reads sl.SecretKeys as it is made.
-var maskHints = sync.OnceFunc(func() { sl.SecretKeys = append(sl.SecretKeys, "id_token_hint", "login_hint") })
+// hintParameters are the OpenID parameters that name a user, which the
+// request log masks besides sl.SecretKeys.
+var hintParameters = []string{"id_token_hint", "login_hint"}
+
+// requestLog configures the request log: at Info, and at Error only when
+// ward fails, with the OpenID hints masked; without the access log, only
+// the requests that fail.
+func requestLog(cfg Config) sl.HTTPConfig {
+	return sl.HTTPConfig{Level: sl.ServerErrorLevel, Quiet: !cfg.AccessLog, SecretKeys: hintParameters}
+}
 
 // newProvider returns the routes that make ward an OpenID Provider: its
 // authorization endpoints and login page.
@@ -215,7 +268,7 @@ func relayConfig(logger *slog.Logger) outbox.RelayConfig {
 // newWebhookDispatcher posts committed webhooks to apps' backends, each in
 // the trace of the request that caused it.
 func newWebhookDispatcher(c *ioc.Container) (*hail.Dispatcher, error) {
-	return webhook.NewDispatcher(c.Need[*hail.Queue](), c.Need[*persistence.AppRepository](), c.Need[*slog.Logger](),
+	return webhook.NewDispatcher(c.Need[*hail.Queue](), c.Need[*webhook.Webhooks](), c.Need[*slog.Logger](),
 		hail.DispatcherConfig{Middleware: []hail.Middleware{webhook.Traced(oteldove.Middleware(c.Need[*telemetry.Instruments]()))}})
 }
 

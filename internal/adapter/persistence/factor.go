@@ -8,7 +8,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/cask"
-	"github.com/luminyra/ward/internal/adapter/secretbox"
+	"github.com/luminyra/seal/safe"
 	"github.com/luminyra/ward/internal/domain/factor"
 	"github.com/luminyra/ward/internal/domain/session"
 )
@@ -26,12 +26,13 @@ type totpPO struct {
 type FactorRepository struct {
 	db    *cask.DB
 	totps *cask.Table[totpPO]
-	box   *secretbox.Box
+	box   *safe.Keyring
 }
 
-// NewFactorRepository keeps factors in db. Without a box, authenticators can
-// be neither stored nor read, though they can be removed.
-func NewFactorRepository(db *cask.DB, box *secretbox.Box) *FactorRepository {
+// NewFactorRepository keeps factors in db, their secrets sealed with box,
+// bound to their user's ID. Without a box, authenticators can be neither
+// stored nor read, though they can be removed.
+func NewFactorRepository(db *cask.DB, box *safe.Keyring) *FactorRepository {
 	return &FactorRepository{db: db, totps: db.Table[totpPO]("totp_factors"), box: box}
 }
 

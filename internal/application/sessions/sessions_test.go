@@ -277,7 +277,7 @@ func (a apps) Get(_ context.Context, id uuid.UUID) (*app.App, error) {
 	if id != appID && id != sharedID && id != otherID {
 		return nil, app.ErrNotFound
 	}
-	found := app.Restore(id, "Shop", nil, app.EmailLinks{}, app.Webhook{}, now)
+	found := app.Restore(id, "Shop", nil, app.EmailLinks{}, now)
 	if id == sharedID {
 		found.JoinPool(appID)
 	}

@@ -1,11 +1,16 @@
-// Package ward is what an app's backend needs to use ward:
+// Package ward is what a Go backend needs to use ward, for one app or for
+// many, such as a gateway or a chat service that serves several:
 //
-//   - NewVerifier checks the access tokens of requests with ward's public
-//     keys, without calling ward, and FromContext says who is calling.
+//   - NewVerifier checks the access tokens of the users of the apps it
+//     names, with ward's public keys and without calling ward, or the
+//     Identity-* headers a gateway in front signed, after which FromContext
+//     says who is calling.
 //   - RequireRole and Authorize let through who has the roles.
-//   - Webhook receives what ward posts: changes to users, ends of sessions
-//     and changes of their push tokens.
-//   - Dial calls ward's API with the app's secret key.
+//   - Events receives what ward tells of users, ended sessions and changed
+//     push tokens: by webhook, through Webhook, or over NATS, through
+//     NewConsumer.
+//   - Dial calls ward's API with each app's secret key, push targets
+//     included.
 //
 // Signing users in needs none of it: ward is an OpenID Provider, which any
 // OpenID Connect library signs in with.

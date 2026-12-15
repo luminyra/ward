@@ -164,32 +164,40 @@ func TestUsersStagesNothingForAFailedChange(t *testing.T) {
 	}
 }
 
-// apps holds one app.
-type apps struct {
-	app.Repository
-	held *app.App
+// hooks is a Store of webhooks in memory.
+type hooks struct {
+	held []*app.Webhook
 	err  error
 }
 
-func (a apps) Get(_ context.Context, id uuid.UUID) (*app.App, error) {
-	if a.err != nil {
-		return nil, a.err
+func (h hooks) ByID(_ context.Context, id uuid.UUID) (*app.Webhook, error) {
+	if h.err != nil {
+		return nil, h.err
 	}
-	if id != a.held.ID() {
-		return nil, app.ErrNotFound
+	for _, w := range h.held {
+		if w.ID() == id {
+			return w, nil
+		}
 	}
-	return a.held, nil
+	return nil, app.ErrWebhookNotFound
 }
 
-func newApp(t *testing.T, url string) (*app.App, app.Webhook) {
+func (h hooks) List(_ context.Context, appID uuid.UUID) ([]*app.Webhook, error) {
+	var out []*app.Webhook
+	for _, w := range h.held {
+		if w.AppID() == appID {
+			out = append(out, w)
+		}
+	}
+	return out, h.err
+}
+
+// newHook returns a webhook of the app at url that takes types.
+func newHook(t *testing.T, appID uuid.UUID, url string, types ...string) *app.Webhook {
 	t.Helper()
-	a, err := app.New(uuid.NewV7(), "Shop", now)
+	w, err := app.NewWebhook(uuid.NewV7(), appID, app.WebhookSpec{URL: url, EventTypes: types}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	hook, err := a.SetWebhook(url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return a, hook
+	return w
 }

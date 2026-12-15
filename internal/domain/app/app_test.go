@@ -39,7 +39,7 @@ func TestNew(t *testing.T) {
 			t.Fatalf("New accepted name %q", bad)
 		}
 	}
-	restored := Restore(id, "Shop", []Origin{"https://a.example"}, EmailLinks{}, Webhook{}, now)
+	restored := Restore(id, "Shop", []Origin{"https://a.example"}, EmailLinks{}, now)
 	if restored.Name() != "Shop" || len(restored.AllowedOrigins()) != 1 {
 		t.Fatal("Restore did not keep its inputs")
 	}

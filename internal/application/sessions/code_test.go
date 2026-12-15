@@ -29,7 +29,7 @@ func (a signInApps) Get(_ context.Context, id uuid.UUID) (*app.App, error) {
 	if id != appID {
 		return nil, app.ErrNotFound
 	}
-	found := app.Restore(id, "Shop", nil, app.EmailLinks{}, app.Webhook{}, now)
+	found := app.Restore(id, "Shop", nil, app.EmailLinks{}, now)
 	if err := found.SetSignIn(a.methods); err != nil {
 		return nil, err
 	}

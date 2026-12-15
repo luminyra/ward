@@ -52,29 +52,6 @@ service AppService {
     option (trans.v1.access) = {scopes: ["ward.admin"]};
   }
 
-  // SetWebhook sets where ward posts changes to the app's users and ended
-  // sessions, as https://www.standardwebhooks.com describes, and returns a
-  // new secret that signs them. An empty URL removes the webhook.
-  //
-  // The body is JSON: type, one of user.created, user.updated,
-  // user.deleted and session.ended; timestamp; and data. For the user.
-  // types, data has appId and user, which holds userId, email,
-  // emailVerified, username, phone, phoneVerified, displayName and disabled
-  // as they are after the change. Every app of a user's pool is told.
-  // For session.ended, data has appId, userId, sessionId, reason, endTime
-  // and device, which holds deviceId, platform, name, model and appVersion.
-  // More types may be added; accept those you do not know. Any 2xx answer
-  // accepts it. Anything else is tried again with growing delays for about
-  // three days. A webhook may arrive more than once, with the same
-  // webhook-id.
-  rpc SetWebhook(SetWebhookRequest) returns (SetWebhookResponse) {
-    option (google.api.http) = {
-      post: "/v1/apps/{app_id}:setWebhook"
-      body: "*"
-    };
-    option (trans.v1.access) = {scopes: ["ward.admin"]};
-  }
-
   // SetLoginPolicy replaces what a sign-in does to the user's other open
   // sessions. Whatever the policy, a sign-in ends the open sessions of the
   // same device_id. Then the rule of the platform the client names applies
@@ -233,6 +210,71 @@ service AppService {
     };
     option (trans.v1.access) = {scopes: ["ward.admin"]};
   }
+
+  // CreateWebhook subscribes an endpoint to the app's events, as
+  // https://www.standardwebhooks.com describes, and returns the secret that
+  // signs them. An app may have up to 20 webhooks, each told of the events
+  // it takes apart from the others, so that a slow one delays no other.
+  //
+  // The body is JSON: type, timestamp and data, as the Go module
+  // github.com/luminyra/ward/event defines them. user.created, user.updated
+  // and user.deleted carry appId and user, which holds userId, email,
+  // emailVerified, username, phone, phoneVerified, displayName and disabled
+  // as they are after the change; every app of a user's pool is told.
+  // session.ended carries appId, userId, sessionId, reason, endTime and
+  // device, which holds deviceId, platform, name, model and appVersion.
+  // session.push_tokens_changed carries appId, userId, sessionId and
+  // providers. More types may be added; accept those you do not know. Any
+  // 2xx answer accepts an event. Anything else is tried again with growing
+  // delays for about three days. An event may arrive more than once, with
+  // the same webhook-id, which is also its ID on NATS.
+  rpc CreateWebhook(CreateWebhookRequest) returns (CreateWebhookResponse) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}/webhooks"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // ListWebhooks returns the app's webhooks, oldest first, without their
+  // secrets.
+  rpc ListWebhooks(ListWebhooksRequest) returns (ListWebhooksResponse) {
+    option (google.api.http) = {get: "/v1/apps/{app_id}/webhooks"};
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  rpc GetWebhook(GetWebhookRequest) returns (Webhook) {
+    option (google.api.http) = {get: "/v1/apps/{app_id}/webhooks/{webhook_id}"};
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // UpdateWebhook changes the fields the request sets and leaves the others.
+  // Disabling a webhook queues nothing more for it and drops what was
+  // queued, as its turn comes.
+  rpc UpdateWebhook(UpdateWebhookRequest) returns (Webhook) {
+    option (google.api.http) = {
+      patch: "/v1/apps/{app_id}/webhooks/{webhook_id}"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // RotateWebhookSecret makes a new secret and returns it. For a day, each
+  // webhook is signed with both, so that the receiver can take the new one
+  // without missing any.
+  rpc RotateWebhookSecret(RotateWebhookSecretRequest) returns (CreateWebhookResponse) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}/webhooks/{webhook_id}:rotateSecret"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // DeleteWebhook removes a webhook and drops what was queued for it.
+  rpc DeleteWebhook(DeleteWebhookRequest) returns (DeleteWebhookResponse) {
+    option (google.api.http) = {delete: "/v1/apps/{app_id}/webhooks/{webhook_id}"};
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
 }
 
 message App {
@@ -252,8 +294,10 @@ message App {
   // https://app.example.com/confirm-email. Empty when unset, which turns
   // changing addresses off.
   string change_email_url = 7;
-  // Where ward posts changes to the app's users. Empty when unset.
-  string webhook_url = 8;
+  // Field 8 was webhook_url: an app has webhooks of its own now; see
+  // ListWebhooks.
+  reserved 8;
+  reserved "webhook_url";
   LoginPolicy login_policy = 9;
   // The pool of users. Apps with the same pool_id share their accounts.
   string pool_id = 10;
@@ -383,20 +427,6 @@ message SetEmailLinksRequest {
   string change_email_url = 4;
 }
 
-message SetWebhookRequest {
-  string app_id = 1;
-  // An https URL, or an http one that only a private network can reach, such
-  // as http://shop-api.default.svc/hooks. Empty removes the webhook.
-  string url = 2;
-}
-
-message SetWebhookResponse {
-  App app = 1;
-  // The key that signs webhooks, such as whsec_.... It is shown only here;
-  // setting the webhook again replaces it.
-  string secret = 2;
-}
-
 message SetLoginPolicyRequest {
   string app_id = 1;
   // Replaces every rule: platforms left out allow.
@@ -494,3 +524,76 @@ message SetSignInRequest {
   // password, code or both.
   repeated string methods = 2;
 }
+
+// Webhook is where ward posts an app's events.
+message Webhook {
+  string webhook_id = 1;
+  string app_id = 2;
+  // An https URL, or an http one that only a private network can reach, such
+  // as http://shop-api.default.svc/hooks.
+  string url = 3;
+  // The types it takes, each a type, such as session.ended, or a prefix
+  // ending in *, such as session.*. Empty takes every type.
+  repeated string event_types = 4;
+  string description = 5;
+  bool disabled = 6;
+  google.protobuf.Timestamp create_time = 7;
+  google.protobuf.Timestamp update_time = 8;
+  // Until when the secret that the last rotation replaced still signs, unset
+  // when none does.
+  google.protobuf.Timestamp previous_secret_expire_time = 9;
+}
+
+message CreateWebhookRequest {
+  string app_id = 1;
+  string url = 2;
+  repeated string event_types = 3;
+  string description = 4;
+}
+
+message CreateWebhookResponse {
+  Webhook webhook = 1;
+  // The secret that signs the webhook, such as whsec_.... It is shown only
+  // here.
+  string secret = 2;
+}
+
+message ListWebhooksRequest {
+  string app_id = 1;
+}
+
+message ListWebhooksResponse {
+  repeated Webhook webhooks = 1;
+}
+
+message GetWebhookRequest {
+  string app_id = 1;
+  string webhook_id = 2;
+}
+
+message UpdateWebhookRequest {
+  string app_id = 1;
+  string webhook_id = 2;
+  optional string url = 3;
+  // Replaces the event types when set; an empty list takes every type.
+  optional EventTypes event_types = 4;
+  optional string description = 5;
+  optional bool disabled = 6;
+}
+
+// EventTypes is a list of event type patterns that may be set to none.
+message EventTypes {
+  repeated string patterns = 1;
+}
+
+message RotateWebhookSecretRequest {
+  string app_id = 1;
+  string webhook_id = 2;
+}
+
+message DeleteWebhookRequest {
+  string app_id = 1;
+  string webhook_id = 2;
+}
+
+message DeleteWebhookResponse {}

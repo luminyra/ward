@@ -40,6 +40,7 @@ func Register(c *ioc.Container, cfg Config, logger *slog.Logger) {
 	})
 	c.Supply[clock.Clock](clock.System{})
 	registerAdapters(c)
+	registerEvents(c)
 	registerUseCases(c)
 	registerService(c)
 }

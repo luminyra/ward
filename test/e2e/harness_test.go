@@ -151,7 +151,7 @@ log:
 	if err := os.WriteFile(config, []byte(doc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := ward.LoadConfig([]string{"-config", config})
+	cfg, err := ward.LoadConfig([]string{"-config", config}, func(string) (string, bool) { return "", false })
 	if err != nil {
 		t.Fatal(err)
 	}

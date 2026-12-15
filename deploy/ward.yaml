@@ -1,5 +1,15 @@
-# ward's configuration. ward reads this file, named by -config, and
-# nothing else: no environment variable configures it.
+# ward's configuration. ward reads it from the Consul key that
+# WARD_CONSUL_KEY names, at WARD_CONSUL_ADDR with WARD_CONSUL_TOKEN, when it
+# is set; then from this file, named by -config or WARD_CONFIG; then from
+# WARD_ variables, such as WARD_DATABASE_URL or WARD_NATS_URL, each source
+# overriding the one before. A secret may come from the file that its _FILE
+# variable names, such as WARD_ADMIN_TOKEN_FILE. A dollar sign followed by a
+# variable's name in braces is replaced by its value anywhere in this file,
+# comments included; write $$ before the brace for a literal one.
+#
+# ward reloads its configuration on SIGHUP and when the Consul key changes:
+# admin_token and webhooks take effect at once, every other setting at the
+# next restart, which the log says.
 #
 # This copy is a template, with its secrets left empty. deploy/dev.sh fills
 # them in for local development and writes the result to ward.local.yaml,
@@ -143,6 +153,31 @@ auth_cache:
   ttl: 30s            # at most 5m
   secret_key_ttl: 5s  # at most ttl
   capacity: 10000     # entries per cache, unknown apps and keys included
+
+# NATS JetStream, which ward publishes every event its webhooks carry to as
+# well, with the same body and ID, at least once each: an event is staged in
+# the database with the change it reports and relayed from there. An event of
+# type session.ended goes to <subject_prefix>.session.ended, in stream, which
+# ward creates over <subject_prefix>.> when it is missing. Empty url
+# publishes nothing to NATS. This is the NATS that Compose runs.
+nats:
+  url: nats://nats:4222
+  creds_file: ""          # a NATS credentials file, for a server that asks
+  stream: WARD_EVENTS
+  subject_prefix: ward.events
+  max_age: 168h           # how long a stream ward creates keeps an event
+
+# Webhooks of the operator's, on top of those the admin API gives each app:
+# each gets the events of the apps it names, or of every app, signed as
+# Standard Webhooks describes with each of its secrets. They are read from
+# this file or Consul alone, and a reload applies them at once.
+#   - name: audit                       # a-z, 0-9, _ and -; unique
+#     url: https://audit.example.com/ward
+#     secrets: [whsec_...]               # the first is new; each signs
+#     apps: []                           # app IDs; empty takes every app
+#     event_types: ["user.*"]            # exact or prefix*; empty takes all
+#     disabled: false
+webhooks: []
 
 log:
   level: info  # debug, info, warn or error

@@ -145,19 +145,6 @@ func TestManager(t *testing.T) {
 	}
 	c.forgot()
 
-	got, err = manager.SetWebhook(ctx, a.ID(), "https://shop.example.com/hooks")
-	if err != nil || got.Webhook().URL != "https://shop.example.com/hooks" || got.Webhook().Secret == "" {
-		t.Fatalf("set webhook: %v", err)
-	}
-	forgot("app " + a.ID().String())
-	if _, err := manager.SetWebhook(ctx, a.ID(), "http://shop.example.com/hooks"); err == nil {
-		t.Fatal("a webhook in the clear was accepted")
-	}
-	if _, err := manager.SetWebhook(ctx, unknown, ""); !errors.Is(err, app.ErrNotFound) {
-		t.Fatal("a webhook was set on an unknown app")
-	}
-	c.forgot()
-
 	policy := session.LoginPolicy{Rules: []session.PlatformRule{{Platform: session.IOS, Conflict: session.Replace}}, MaxSessions: 5}
 	got, err = manager.SetLoginPolicy(ctx, a.ID(), policy)
 	if err != nil || got.LoginPolicy().MaxSessions != 5 || len(got.LoginPolicy().Rules) != 1 {
@@ -276,5 +263,120 @@ func TestRenameAndDelete(t *testing.T) {
 	manager.Reads = reads{store: s, err: broken}
 	if err := manager.Delete(ctx, a.ID(), "Store"); !errors.Is(err, broken) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// hookStore keeps webhooks in memory.
+type hookStore struct {
+	hooks map[uuid.UUID]*app.Webhook
+	err   error
+}
+
+func (h *hookStore) Add(_ context.Context, w *app.Webhook) error {
+	if h.err != nil {
+		return h.err
+	}
+	h.hooks[w.ID()] = w
+	return nil
+}
+
+func (h *hookStore) Get(_ context.Context, appID, id uuid.UUID) (*app.Webhook, error) {
+	if w, ok := h.hooks[id]; ok && w.AppID() == appID {
+		return w, nil
+	}
+	return nil, app.ErrWebhookNotFound
+}
+
+func (h *hookStore) List(_ context.Context, appID uuid.UUID) ([]*app.Webhook, error) {
+	var out []*app.Webhook
+	for _, w := range h.hooks {
+		if w.AppID() == appID {
+			out = append(out, w)
+		}
+	}
+	return out, h.err
+}
+
+func (h *hookStore) Update(ctx context.Context, appID, id uuid.UUID, fn func(*app.Webhook) error) error {
+	w, err := h.Get(ctx, appID, id)
+	if err != nil {
+		return err
+	}
+	return fn(w)
+}
+
+func (h *hookStore) Delete(ctx context.Context, appID, id uuid.UUID) error {
+	if _, err := h.Get(ctx, appID, id); err != nil {
+		return err
+	}
+	delete(h.hooks, id)
+	return nil
+}
+
+type appReads struct {
+	apps.ReadModel
+	*store
+}
+
+func (r appReads) AppByID(ctx context.Context, id uuid.UUID) (*app.App, error) { return r.Get(ctx, id) }
+
+func TestManagerWebhooks(t *testing.T) {
+	s, hooks := newStore(), &hookStore{hooks: map[uuid.UUID]*app.Webhook{}}
+	ctx := t.Context()
+	manager := &apps.Manager{Apps: s, Reads: appReads{store: s}, Webhooks: hooks, Cache: &cache{}, Clock: clock.Fixed(now)}
+	a, _ := manager.Create(ctx, apps.NewApp{Name: "Shop"})
+	unknown := uuid.NewV7()
+
+	w, err := manager.CreateWebhook(ctx, a.ID(), app.WebhookSpec{URL: "https://shop.example.com/hooks", EventTypes: []string{"user.*"}})
+	if err != nil || w.AppID() != a.ID() || w.Secret() == "" || !w.CreatedAt().Equal(now) || hooks.hooks[w.ID()] != w {
+		t.Fatalf("create: %v", err)
+	}
+	if _, err := manager.CreateWebhook(ctx, a.ID(), app.WebhookSpec{URL: "http://shop.example.com/hooks"}); err == nil {
+		t.Fatal("a webhook in the clear was accepted")
+	}
+	if list, err := manager.ListWebhooks(ctx, a.ID()); err != nil || len(list) != 1 {
+		t.Fatalf("list: %v, %v", list, err)
+	}
+	if _, err := manager.ListWebhooks(ctx, unknown); !errors.Is(err, app.ErrNotFound) {
+		t.Fatalf("list of an unknown app: %v", err)
+	}
+	if got, err := manager.GetWebhook(ctx, a.ID(), w.ID()); err != nil || got != w {
+		t.Fatalf("get: %v", err)
+	}
+
+	url, types, off := "http://chat/hooks", []string{}, true
+	got, err := manager.UpdateWebhook(ctx, a.ID(), w.ID(), apps.WebhookChange{URL: &url, EventTypes: &types, Disabled: &off})
+	if err != nil || got.URL() != url || len(got.EventTypes()) != 0 || !got.Disabled() {
+		t.Fatalf("update: %v", err)
+	}
+	text := "the chat service"
+	if got, err := manager.UpdateWebhook(ctx, a.ID(), w.ID(), apps.WebhookChange{Description: &text}); err != nil || got.Description() != text || got.URL() != url {
+		t.Fatalf("update the description: %v", err)
+	}
+	bad := "ftp://x"
+	if _, err := manager.UpdateWebhook(ctx, a.ID(), w.ID(), apps.WebhookChange{URL: &bad}); err == nil {
+		t.Fatal("an invalid URL was accepted")
+	}
+	if _, err := manager.UpdateWebhook(ctx, unknown, w.ID(), apps.WebhookChange{}); !errors.Is(err, app.ErrWebhookNotFound) {
+		t.Fatalf("update of another app's: %v", err)
+	}
+
+	old := w.Secret()
+	rotated, secret, err := manager.RotateWebhookSecret(ctx, a.ID(), w.ID())
+	if err != nil || secret == old || rotated.Secret() != secret || !slices.Equal(rotated.Secrets(now), []string{secret, old}) {
+		t.Fatalf("rotate: %v", err)
+	}
+	if _, _, err := manager.RotateWebhookSecret(ctx, unknown, w.ID()); !errors.Is(err, app.ErrWebhookNotFound) {
+		t.Fatalf("rotate another app's: %v", err)
+	}
+	if err := manager.DeleteWebhook(ctx, a.ID(), w.ID()); err != nil || len(hooks.hooks) != 0 {
+		t.Fatalf("delete: %v", err)
+	}
+	if err := manager.DeleteWebhook(ctx, a.ID(), w.ID()); !errors.Is(err, app.ErrWebhookNotFound) {
+		t.Fatalf("delete twice: %v", err)
+	}
+	hooks.err = errors.New("database down")
+	if _, err := manager.CreateWebhook(ctx, a.ID(), app.WebhookSpec{URL: "https://shop.example.com/hooks"}); !errors.Is(err, hooks.err) {
+		t.Fatalf("a store failure: %v", err)
 	}
 }

@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -13,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/luminyra/ward/api/event"
 	accountv1 "github.com/luminyra/ward/api/gen/go/ward/account/v1"
 	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
+	"github.com/luminyra/ward/event"
 	ward "github.com/luminyra/ward/sdk"
 )
 
@@ -54,22 +55,24 @@ func TestBackendWithTheSDK(t *testing.T) {
 	var hooks atomic.Pointer[http.Handler]
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { (*hooks.Load()).ServeHTTP(w, r) }))
 	t.Cleanup(backend.Close)
-	secret, _ := h.c.do("POST", "/v1/apps/"+appID+":setWebhook", admin(), `{"url":"`+backend.URL+`"}`).body["secret"].(string)
+	secret := createWebhook(t, h.c, appID, backend.URL, "")
 	handler, err := ward.Webhook{
-		Secret:       secret,
-		User:         func(_ context.Context, m event.Message[event.UserData]) error { users <- m; return nil },
-		SessionEnded: func(_ context.Context, m event.Message[event.SessionData]) error { ended <- m; return nil },
-		PushTokensChanged: func(_ context.Context, m event.Message[event.PushTokensData]) error {
-			pushes <- m
-			return nil
+		Events: ward.Events{
+			User:         func(_ context.Context, m event.Message[event.UserData]) error { users <- m; return nil },
+			SessionEnded: func(_ context.Context, m event.Message[event.SessionData]) error { ended <- m; return nil },
+			PushTokensChanged: func(_ context.Context, m event.Message[event.PushTokensData]) error {
+				pushes <- m
+				return nil
+			},
 		},
+		AppSecrets: map[string][]string{appID: {secret}},
 	}.Handler()
 	if err != nil {
 		t.Fatal(err)
 	}
 	hooks.Store(&handler)
 
-	client, err := ward.Dial(ward.ClientConfig{Address: h.svc.GRPCAddr().String(), SecretKey: key, Insecure: true})
+	client, err := ward.Dial(ward.ClientConfig{Address: h.svc.GRPCAddr().String(), SecretKeys: map[string]string{appID: key}, Insecure: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,8 +81,15 @@ func TestBackendWithTheSDK(t *testing.T) {
 			t.Error(err)
 		}
 	})
+	if _, err := client.App("other"); !errors.Is(err, ward.ErrUnknownApp) {
+		t.Fatalf("an app without a key: %v", err)
+	}
+	shop, err := client.App(appID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx := ward.ForEndUser(t.Context(), "203.0.113.9", "shop browser")
-	if _, err := client.Users.Register(ctx, &userv1.RegisterRequest{Email: "ada@example.test", Password: password}); err != nil {
+	if _, err := shop.Users.Register(ctx, &userv1.RegisterRequest{Email: "ada@example.test", Password: password}); err != nil {
 		t.Fatal(err)
 	}
 	created := received(t, users)
@@ -87,11 +97,11 @@ func TestBackendWithTheSDK(t *testing.T) {
 		t.Fatalf("created: %+v", created)
 	}
 
-	tokens, err := client.Sessions.Login(ctx, &sessionv1.LoginRequest{Identifier: "ada@example.test", Password: password})
+	tokens, err := shop.Sessions.Login(ctx, &sessionv1.LoginRequest{Identifier: "ada@example.test", Password: password})
 	if err != nil {
 		t.Fatal(err)
 	}
-	verifier, err := ward.NewVerifier(public.URL, appID)
+	verifier, err := ward.NewVerifier(ward.VerifierConfig{Issuer: public.URL, Apps: []string{"0193c3b0-0000-7000-8000-000000000001", appID}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,29 +115,33 @@ func TestBackendWithTheSDK(t *testing.T) {
 		t.Fatalf("identified: %d %+v", answer.Code, who)
 	}
 
-	profile, err := client.Accounts.GetProfile(ward.AsUser(t.Context(), tokens.GetAccessToken()), &accountv1.GetProfileRequest{})
+	profile, err := shop.Accounts.GetProfile(ward.AsUser(t.Context(), tokens.GetAccessToken()), &accountv1.GetProfileRequest{})
 	if err != nil || profile.GetUserId() != who.UserID {
 		t.Fatalf("profile as the user: %v %v", profile, err)
 	}
-	if found, err := client.Users.GetUser(t.Context(), &userv1.GetUserRequest{UserId: who.UserID}); err != nil || found.GetUserId() != who.UserID {
+	if found, err := shop.Users.GetUser(t.Context(), &userv1.GetUserRequest{UserId: who.UserID}); err != nil || found.GetUserId() != who.UserID {
 		t.Fatalf("look the user up: %v %v", found, err)
 	}
 
 	asAda := ward.AsUser(t.Context(), tokens.GetAccessToken())
-	if _, err := client.Accounts.SetPushToken(asAda, &accountv1.SetPushTokenRequest{Provider: "fcm", Token: "f1"}); err != nil {
+	if _, err := shop.Accounts.SetPushToken(asAda, &accountv1.SetPushTokenRequest{Provider: "fcm", Token: "f1"}); err != nil {
 		t.Fatal(err)
 	}
 	if m := received(t, pushes); m.Data.UserID != who.UserID || m.Data.SessionID != who.SessionID || !slices.Equal(m.Data.Providers, []string{"fcm"}) {
 		t.Fatalf("registered: %+v", m)
 	}
-	if _, err := client.Users.UnregisterPushToken(t.Context(), &userv1.UnregisterPushTokenRequest{Provider: "fcm", Token: "f1"}); err != nil {
+	targets, err := client.PushTargets(t.Context(), appID, who.UserID)
+	if err != nil || len(targets) != 1 || targets[0].SessionID != who.SessionID || targets[0].Provider != "fcm" || targets[0].Token != "f1" {
+		t.Fatalf("push targets: %+v %v", targets, err)
+	}
+	if err := client.UnregisterPushToken(t.Context(), appID, "fcm", "f1"); err != nil {
 		t.Fatal(err)
 	}
 	if m := received(t, pushes); m.Data.SessionID != who.SessionID || len(m.Data.Providers) != 0 {
 		t.Fatalf("unregistered: %+v", m)
 	}
 
-	if _, err := client.Sessions.Logout(ctx, &sessionv1.LogoutRequest{RefreshToken: tokens.GetRefreshToken()}); err != nil {
+	if _, err := shop.Sessions.Logout(ctx, &sessionv1.LogoutRequest{RefreshToken: tokens.GetRefreshToken()}); err != nil {
 		t.Fatal(err)
 	}
 	over := received(t, ended)

@@ -28,8 +28,8 @@ const (
 )
 
 var (
-	shop       = app.Restore(uuid.NewV7(), "Shop", nil, app.EmailLinks{}, app.Webhook{}, time.Now())
-	backendApp = app.Restore(uuid.NewV7(), "Backend", nil, app.EmailLinks{}, app.Webhook{}, time.Now())
+	shop       = app.Restore(uuid.NewV7(), "Shop", nil, app.EmailLinks{}, time.Now())
+	backendApp = app.Restore(uuid.NewV7(), "Backend", nil, app.EmailLinks{}, time.Now())
 	brokenApp  = uuid.NewV7()
 	errBroken  = errors.New("database down")
 )

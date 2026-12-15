@@ -1,6 +1,6 @@
 # ward/sdk
 
-What an app's Go backend uses [ward](https://github.com/luminyra/ward) with, without ward's server.
+What a Go backend uses [ward](https://github.com/luminyra/ward) with, without ward's server: for one app, or for the many apps that a gateway such as pier or a service such as lark serves.
 
 ```sh
 go get github.com/luminyra/ward/sdk
@@ -14,9 +14,93 @@ import ward "github.com/luminyra/ward/sdk"
 
 | To | Use |
 |---|---|
-| Verify the access tokens of requests | `NewVerifier`, `FromContext`, `IdentityOf` |
+| Verify the access tokens of one or more apps' users | `NewVerifier(VerifierConfig)`, `Verifier.HTTP`, `Verifier.Authenticate` for trans/rpc, `FromContext` |
+| Trust the `Identity-*` headers a gateway signed | `VerifierConfig.GatewaySecrets`, `Verifier.AuthenticateRequest`, `Verifier.ReadIdentity` for dove headers |
+| Map claims to who is calling | `IdentityOf`, `IdentityFromPass`, `Identity.Pass` |
 | Let through who has a role | `RequireRole`, `RequireOrganizationRole`, `Authorize` for trans, `Identity.HasRole` |
-| Receive webhooks | `Webhook` |
-| Call ward with a secret key | `Dial`, `ForEndUser`, `AsUser` |
+| Receive events | `Events` with `Webhook` (HTTP) or `Events.Dove`, `NewConsumer`, `Subjects` (NATS) |
+| Call ward with the apps' secret keys | `Dial`, `Client.App`, `ForEndUser`, `AsUser` |
+| Send push notifications | `Client.PushTargets`, `Client.UnregisterPushToken`, or the same on `App` |
+
+The event types are in [`github.com/luminyra/ward/event`](../event), a module that needs nothing but the standard library.
 
 Signing users in needs none of it: ward is an OpenID Provider. See [using ward from an app](https://github.com/luminyra/ward#using-ward-from-an-app).
+
+## Verify requests
+
+```go
+verifier, err := ward.NewVerifier(ward.VerifierConfig{
+	Issuer: "https://auth.example.com",
+	Apps:   []string{shopID, blogID}, // the audiences accepted
+})
+http.Handle("GET /orders", verifier.HTTP(orders)) // 401 without a valid token, 503 without ward's keys
+
+func orders(w http.ResponseWriter, r *http.Request) {
+	who, _ := ward.FromContext(r.Context()) // who.AppID, who.UserID, who.SessionID, who.DeviceID...
+}
+```
+
+Only access tokens pass: the verifier requires the `at+jwt` type and takes ward's keys from `<issuer>/.well-known/jwks.json`, which holds no ID-token key. `Verify(ctx, token)` returns the `Identity` of a token, `Authenticate(ctx, authorization)` fits `mw.Authenticate` of trans/rpc, and `AuthenticateRequest` makes the verifier a `seal.RequestAuthenticator`. `VerifierConfig` carries conf tags (`issuer`, `apps`, `jwks`, `leeway`, `gateway_secrets`).
+
+`Identity` is built one way everywhere, by `pass.FromClaims` of [seal/pass](https://github.com/luminyra/seal) plus the user's address, number and username: `AppID` is the audience, `SessionID` the `sid`, `DeviceID` the `device_id` or else the `sid`, `Roles` and `OrganizationRoles` an array or a space-separated string. A claim of the wrong JSON type makes the token invalid.
+
+## Serving many apps
+
+One verifier takes the tokens of every app it lists; `Identity.AppID` says whose a request is.
+
+**Behind a gateway.** A gateway that verified the token passes the identity on in `Identity-*` headers signed with an HMAC secret (`pass.Signer`; `Identity.Pass()` gives what to sign). Give the services the same secret, base64 of at least 32 bytes, and they take a signed request as the gateway says, without the token, and still accept bearer tokens:
+
+```go
+verifier, err := ward.NewVerifier(ward.VerifierConfig{Issuer: issuer, Apps: apps, GatewaySecrets: []string{secret}})
+handler := verifier.HTTP(api)                                       // HTTP requests
+who, err := verifier.ReadIdentity(pass.MapCarrier(msg.Headers))      // a dove message from the gateway
+```
+
+The identity must name a user of one of `Apps`. List the old and the new secret while rotating.
+
+**Secret keys.** `Dial` takes each app's `sk_` key, and `Client.App(appID)` returns the gRPC clients of that app, which send its key unless the context carries a user's token from `AsUser`. An app without a key is an error matching `ErrUnknownApp`.
+
+```go
+client, err := ward.Dial(ward.ClientConfig{
+	Address:    "ward.internal:9090",
+	SecretKeys: map[string]string{shopID: shopKey, blogID: blogKey},
+})
+targets, err := client.PushTargets(ctx, appID, userID)              // nil for a user ward no longer has
+err = client.UnregisterPushToken(ctx, appID, "apns", token)          // the provider said the token is gone
+shop, _ := client.App(shopID)
+user, err := shop.Users.GetUser(ward.ForEndUser(ctx, ip, userAgent), &userv1.GetUserRequest{UserId: userID})
+```
+
+`PushTarget` holds the session, provider, token, APNs environment, the session's device and when the token was set.
+
+**Webhooks.** ward signs each webhook with the secrets of the subscription it belongs to. A subscription that takes the events of every app has one secret, which goes in `Secrets`; an app's own subscription has its own, which go in `AppSecrets` under the app's ID. A request is checked with `Secrets` and the secrets of the app its body names, so the secret of one app never passes an event of another.
+
+```go
+handler, err := ward.Webhook{
+	Events: ward.Events{
+		User:              usersChanged,
+		SessionEnded:      kickSession,
+		PushTokensChanged: dropCachedTargets,
+	},
+	Secrets:    []string{allAppsSecret},
+	AppSecrets: map[string][]string{shopID: {shopSecret, shopOldSecret}},
+}.Handler()
+http.Handle("POST /hooks/ward", handler)
+```
+
+It answers 204 to what it handled and to types it does not know, 401 to a request ward did not sign, 413 to a body over 1 MiB, 405 to anything but POST and 500 when a function fails, which ward retries.
+
+**NATS.** With `nats` configured, ward also publishes every event to JetStream, on the subject `<prefix>.<type>`, `ward.events.session.ended` by default, in the stream `WARD_EVENTS`. The payload is the webhook body, the dove message ID is the event's ID, the key is the user's ID, and the headers `Ward-Event-Type` and `Ward-App-Id` say the type and the app. Subscribe with dove/nats and give the deliveries to the same `Events`:
+
+```go
+src, err := nats.NewSubscription(nats.Config{JS: js, Stream: "WARD_EVENTS"},
+	nats.Subscription{Topic: ward.Subjects(""), Group: "lark"}) // ward.events.>
+consumer := ward.NewConsumer(src, events, dove.ConsumerConfig{})
+err = consumer.Start(ctx) // or run it with srv
+```
+
+`Events.Dove()` is the bare `dove.Handler`, for a consumer of your own. Subscribe to `event.Subject("", event.SessionEnded)`, or a pattern such as `ward.events.session.>`, for some types alone.
+
+## Events
+
+`Events` holds a function per kind: `User` for `user.created`, `user.updated` and `user.deleted`, `SessionEnded` and `PushTokensChanged`. A nil function drops its events, and so are types ward adds later. A function that returns an error has the event sent again. Delivery is at least once on both ways, and an event sent both ways has the same ID on each (`Message.ID`, the `Webhook-Id` or the dove message ID): drop one already handled.

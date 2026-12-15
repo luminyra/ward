@@ -28,7 +28,7 @@ func (o ownAccount) RemoveIdentity(_ context.Context, who session.Identity, iden
 }
 
 func (r appsSpy) SetIdentityProvider(_ context.Context, id uuid.UUID, p app.Provider) (*app.App, error) {
-	a := app.Restore(shop.ID(), shop.Name(), nil, app.EmailLinks{}, app.Webhook{}, time.Now())
+	a := app.Restore(shop.ID(), shop.Name(), nil, app.EmailLinks{}, time.Now())
 	if err := a.SetProvider(p); err != nil {
 		return nil, err
 	}
@@ -36,7 +36,7 @@ func (r appsSpy) SetIdentityProvider(_ context.Context, id uuid.UUID, p app.Prov
 }
 
 func (r appsSpy) RemoveIdentityProvider(_ context.Context, id uuid.UUID, providerID string) (*app.App, error) {
-	a := app.Restore(shop.ID(), shop.Name(), nil, app.EmailLinks{}, app.Webhook{}, time.Now())
+	a := app.Restore(shop.ID(), shop.Name(), nil, app.EmailLinks{}, time.Now())
 	return a, r.record("RemoveIdentityProvider", id, providerID)
 }
 

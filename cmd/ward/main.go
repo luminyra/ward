@@ -2,13 +2,16 @@
 //
 //	ward -config /etc/ward/ward.yaml
 //
-// The YAML file is ward's only configuration; the environment plays no
-// part. Run ward -h for every setting; deploy/ward.yaml documents them.
+// ward reads its configuration from a Consul key when WARD_CONSUL_KEY is
+// set, then the YAML file that -config or WARD_CONFIG names, then WARD_
+// variables. It reloads it on SIGHUP and when the Consul key changes. Run
+// ward -h for every setting; deploy/ward.yaml documents them.
 package main
 
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"os"
@@ -24,10 +27,14 @@ func main() { srv.Main(run) }
 // run serves until ctx ends. An invalid configuration is reported on
 // standard error, every problem on its own line and no secret's value.
 func run(ctx context.Context) (err error) {
-	cfg, err := ward.LoadConfig(os.Args[1:])
+	live, err := ward.WatchConfig(os.Args[1:], nil)
+	if errors.Is(err, flag.ErrHelp) {
+		return err
+	}
 	if err != nil {
 		return srv.UsageError(fmt.Errorf("invalid configuration:\n%w", err))
 	}
+	cfg := *live.Get()
 	logger := ward.NewLogger(cfg.Log, os.Stdout)
 	slog.SetDefault(logger)
 	logger.Info("ward starting", slog.Any("config", cfg))
@@ -43,5 +50,6 @@ func run(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
+	service.Watch(live)
 	return service.Run(ctx)
 }

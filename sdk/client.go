@@ -4,16 +4,21 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"strings"
+	"time"
 
 	accessv1 "github.com/luminyra/ward/api/gen/go/ward/access/v1"
 	accountv1 "github.com/luminyra/ward/api/gen/go/ward/account/v1"
 	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
+	"github.com/luminyra/ward/event"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 )
 
 // The metadata ward reads from a backend's calls.
@@ -23,19 +28,32 @@ const (
 	clientUserAgentKey = "x-ward-client-user-agent"
 )
 
-// ClientConfig says how an app's backend reaches ward.
+// ErrUnknownApp reports an app that the client has no secret key of.
+var ErrUnknownApp = errors.New("ward: no secret key for the app")
+
+// ClientConfig says how a backend reaches ward, for the apps it serves.
 type ClientConfig struct {
 	// Address is ward's gRPC address, host:port.
-	Address string `yaml:"address" json:"address" required:"true" usage:"ward's gRPC address, host:port"`
-	// SecretKey is the app's sk_ secret key.
-	SecretKey string `yaml:"secret_key" json:"secret_key" secret:"true" required:"true" usage:"the app's sk_ secret key"`
+	Address string `yaml:"address" json:"address" env:"ADDRESS" required:"true" usage:"ward's gRPC address, host:port"`
+	// SecretKeys are the sk_ secret keys of the apps, by app ID. A backend
+	// of one app has one.
+	SecretKeys map[string]string `yaml:"secret_keys" json:"secret_keys" env:"SECRET_KEYS" secret:"true" required:"true" usage:"the apps' sk_ secret keys, by app ID"`
 	// Insecure connects without TLS, inside a private network only: the
-	// secret key is sent in the clear.
-	Insecure bool `yaml:"insecure" json:"insecure" usage:"connect without TLS, inside a private network only"`
+	// secret keys are sent in the clear.
+	Insecure bool `yaml:"insecure" json:"insecure" env:"INSECURE" usage:"connect without TLS, inside a private network only"`
 }
 
-// Client calls ward as an app's backend.
+// Client calls ward for the apps whose secret keys it has, over one
+// connection. It is safe for concurrent use.
 type Client struct {
+	conn *grpc.ClientConn
+	apps map[string]*App
+}
+
+// App calls ward as the backend of one app, with its secret key.
+type App struct {
+	// ID is the app's ID.
+	ID string
 	// Sessions signs users in and refreshes and ends their sessions.
 	Sessions sessionv1.SessionServiceClient
 	// Users signs users up, resets passwords, and looks users and their
@@ -46,8 +64,6 @@ type Client struct {
 	// Accounts is what a signed-in user does with their own account: call it
 	// with a context from AsUser.
 	Accounts accountv1.AccountServiceClient
-
-	conn *grpc.ClientConn
 }
 
 // Dial returns a client of the ward that cfg names. It connects when first
@@ -56,42 +72,68 @@ func Dial(cfg ClientConfig, opts ...grpc.DialOption) (*Client, error) {
 	if cfg.Address == "" {
 		return nil, errors.New("ward: Address is required")
 	}
-	if !strings.HasPrefix(cfg.SecretKey, "sk_") {
-		return nil, errors.New("ward: SecretKey must be one that ward issued, starting with sk_")
+	if len(cfg.SecretKeys) == 0 {
+		return nil, errors.New("ward: SecretKeys is required")
+	}
+	for id, key := range cfg.SecretKeys {
+		if id == "" || !strings.HasPrefix(key, "sk_") {
+			return nil, fmt.Errorf("ward: the secret key of app %q must be one that ward issued, starting with sk_", id)
+		}
 	}
 	transport := credentials.NewTLS(&tls.Config{MinVersion: tls.VersionTLS12})
 	if cfg.Insecure {
 		transport = insecure.NewCredentials()
 	}
-	opts = append([]grpc.DialOption{
-		grpc.WithTransportCredentials(transport),
-		grpc.WithChainUnaryInterceptor(authorize(cfg.SecretKey)),
-	}, opts...)
-	conn, err := grpc.NewClient(cfg.Address, opts...)
+	conn, err := grpc.NewClient(cfg.Address, append([]grpc.DialOption{grpc.WithTransportCredentials(transport)}, opts...)...)
 	if err != nil {
 		return nil, err
 	}
-	return &Client{
-		Sessions: sessionv1.NewSessionServiceClient(conn),
-		Users:    userv1.NewUserServiceClient(conn),
-		Access:   accessv1.NewAccessServiceClient(conn),
-		Accounts: accountv1.NewAccountServiceClient(conn),
-		conn:     conn,
-	}, nil
+	c := &Client{conn: conn, apps: make(map[string]*App, len(cfg.SecretKeys))}
+	for id, key := range cfg.SecretKeys {
+		cc := keyed{conn, "Bearer " + key}
+		c.apps[id] = &App{
+			ID:       id,
+			Sessions: sessionv1.NewSessionServiceClient(cc),
+			Users:    userv1.NewUserServiceClient(cc),
+			Access:   accessv1.NewAccessServiceClient(cc),
+			Accounts: accountv1.NewAccountServiceClient(cc),
+		}
+	}
+	return c, nil
+}
+
+// App returns the client of the app appID, or an error matching
+// ErrUnknownApp without its secret key.
+func (c *Client) App(appID string) (*App, error) {
+	if a, ok := c.apps[appID]; ok {
+		return a, nil
+	}
+	return nil, fmt.Errorf("%w %q", ErrUnknownApp, appID)
 }
 
 // Close closes the connection.
 func (c *Client) Close() error { return c.conn.Close() }
 
-// authorize sends the secret key with every call that says of no one else who
-// makes it.
-func authorize(secretKey string) grpc.UnaryClientInterceptor {
-	return func(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption) error {
-		if md, _ := metadata.FromOutgoingContext(ctx); len(md.Get(authorizationKey)) == 0 {
-			ctx = metadata.AppendToOutgoingContext(ctx, authorizationKey, "Bearer "+secretKey)
-		}
-		return invoker(ctx, method, req, reply, cc, opts...)
+// keyed sends an app's secret key with every call that says of no one else
+// who makes it.
+type keyed struct {
+	cc            *grpc.ClientConn
+	authorization string
+}
+
+func (k keyed) authorize(ctx context.Context) context.Context {
+	if md, _ := metadata.FromOutgoingContext(ctx); len(md.Get(authorizationKey)) == 0 {
+		ctx = metadata.AppendToOutgoingContext(ctx, authorizationKey, k.authorization)
 	}
+	return ctx
+}
+
+func (k keyed) Invoke(ctx context.Context, method string, args, reply any, opts ...grpc.CallOption) error {
+	return k.cc.Invoke(k.authorize(ctx), method, args, reply, opts...)
+}
+
+func (k keyed) NewStream(ctx context.Context, desc *grpc.StreamDesc, method string, opts ...grpc.CallOption) (grpc.ClientStream, error) {
+	return k.cc.NewStream(k.authorize(ctx), desc, method, opts...)
 }
 
 // AsUser makes the calls of the context as the user of an access token, in
@@ -112,4 +154,73 @@ func ForEndUser(ctx context.Context, ip, userAgent string) context.Context {
 		ctx = metadata.AppendToOutgoingContext(ctx, clientUserAgentKey, userAgent)
 	}
 	return ctx
+}
+
+// PushTarget is where push notifications of one provider reach the device of
+// one of a user's open sessions.
+type PushTarget struct {
+	// SessionID names the session, as session.ended does.
+	SessionID string
+	// Provider is apns, apns_voip, fcm or wns.
+	Provider string
+	Token    string
+	// Environment is sandbox or production for the APNs providers, and empty
+	// for the others.
+	Environment string
+	// Device is the session's device.
+	Device event.Device
+	// UpdateTime is when the client set the token.
+	UpdateTime time.Time
+}
+
+// PushTargets returns the push tokens of the user's open sessions, oldest
+// session first, and none for a user ward does not have.
+func (a *App) PushTargets(ctx context.Context, userID string) ([]PushTarget, error) {
+	resp, err := a.Users.ListPushTargets(ctx, &userv1.ListPushTargetsRequest{UserId: userID})
+	if status.Code(err) == codes.NotFound {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	targets := make([]PushTarget, len(resp.GetPushTargets()))
+	for i, t := range resp.GetPushTargets() {
+		d := t.GetDevice()
+		targets[i] = PushTarget{
+			SessionID: t.GetSessionId(), Provider: t.GetProvider(), Token: t.GetToken(), Environment: t.GetEnvironment(),
+			Device: event.Device{
+				DeviceID: d.GetDeviceId(), Platform: d.GetPlatform(), Name: d.GetName(), Model: d.GetModel(), AppVersion: d.GetAppVersion(),
+			},
+		}
+		if t.GetUpdateTime() != nil {
+			targets[i].UpdateTime = t.GetUpdateTime().AsTime()
+		}
+	}
+	return targets, nil
+}
+
+// UnregisterPushToken tells ward that a provider no longer takes a token,
+// so that ward clears it from whichever of the app's sessions holds it. A
+// token that no session holds is no error.
+func (a *App) UnregisterPushToken(ctx context.Context, provider, token string) error {
+	_, err := a.Users.UnregisterPushToken(ctx, &userv1.UnregisterPushTokenRequest{Provider: provider, Token: token})
+	return err
+}
+
+// PushTargets is App.PushTargets of the app appID.
+func (c *Client) PushTargets(ctx context.Context, appID, userID string) ([]PushTarget, error) {
+	a, err := c.App(appID)
+	if err != nil {
+		return nil, err
+	}
+	return a.PushTargets(ctx, userID)
+}
+
+// UnregisterPushToken is App.UnregisterPushToken of the app appID.
+func (c *Client) UnregisterPushToken(ctx context.Context, appID, provider, token string) error {
+	a, err := c.App(appID)
+	if err != nil {
+		return err
+	}
+	return a.UnregisterPushToken(ctx, provider, token)
 }

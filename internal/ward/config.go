@@ -4,96 +4,239 @@ import (
 	"log/slog"
 	"net/netip"
 	"net/url"
+	"os"
+	"regexp"
 	"strings"
+	"syscall"
 	"time"
+
+	"uuid"
 
 	"github.com/luminyra/cask"
 	"github.com/luminyra/codec/yaml"
 	"github.com/luminyra/conf"
+	"github.com/luminyra/conf/consul"
 	"github.com/luminyra/dove/smtp"
 	"github.com/luminyra/hail"
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/resil"
 	"github.com/luminyra/resil/redis"
+	"github.com/luminyra/seal/safe"
 	"github.com/luminyra/sl"
 	"github.com/luminyra/veto"
-	"github.com/luminyra/ward/internal/adapter/secretbox"
+	"github.com/luminyra/ward/internal/adapter/webhook"
 	"github.com/luminyra/ward/internal/domain/app"
 )
 
-// Config is ward's configuration, secrets included, read from the YAML
-// file that -config names and nothing else: the environment plays no part.
-// deploy/ward.yaml documents every setting, and ward -h lists them.
+// Config is ward's configuration, secrets included. Program says where it
+// is read from: a Consul key, the YAML file that -config names and WARD_
+// variables, each overriding the one before. deploy/ward.yaml documents
+// every setting, and ward -h lists them.
+//
+// ward reloads it while it runs, on SIGHUP and when the Consul key changes.
+// admin_token and webhooks take effect at once; every other section is
+// tagged reload:"restart" and keeps its value until ward restarts, which the
+// log reports.
 type Config struct {
 	// Issuer is ward's public URL, such as https://auth.example.com: the
 	// iss of access tokens, whose keys are at <issuer>/.well-known/jwks.json.
-	Issuer string `yaml:"issuer" required:"true" usage:"ward's public URL, the iss of access tokens"`
+	Issuer string `yaml:"issuer" env:"ISSUER" required:"true" reload:"restart" usage:"ward's public URL, the iss of access tokens"`
 	// AdminToken is the operator's bearer token for the admin API. Empty
 	// turns the admin API off.
-	AdminToken string `yaml:"admin_token" secret:"true" usage:"operator bearer token; empty turns the admin API off"`
+	AdminToken string `yaml:"admin_token" env:"ADMIN_TOKEN" secret:"true" usage:"operator bearer token; empty turns the admin API off"`
 
-	Database   cask.PoolConfig  `yaml:"database"`
-	Redis      redis.Config     `yaml:"redis"`
-	HTTP       HTTPConfig       `yaml:"http"`
-	GRPC       GRPCConfig       `yaml:"grpc"`
-	Tokens     TokenConfig      `yaml:"tokens"`
-	SMTP       smtp.Config      `yaml:"smtp"`
-	SMS        SMSConfig        `yaml:"sms"`
-	RateLimits RateLimitConfig  `yaml:"rate_limits"`
-	AuthCache  AuthCacheConfig  `yaml:"auth_cache"`
-	Factors    FactorConfig     `yaml:"factors"`
-	Events     EventsConfig     `yaml:"events"`
-	Passwords  PasswordConfig   `yaml:"passwords"`
-	Log        sl.Config        `yaml:"log"`
-	Internal   InternalConfig   `yaml:"internal"`
-	Telemetry  telemetry.Config `yaml:"telemetry"`
+	Database   cask.PoolConfig  `yaml:"database" env:"DATABASE" reload:"restart"`
+	Redis      RedisConfig      `yaml:"redis" env:"REDIS" reload:"restart"`
+	HTTP       HTTPConfig       `yaml:"http" env:"HTTP" reload:"restart"`
+	GRPC       GRPCConfig       `yaml:"grpc" env:"GRPC" reload:"restart"`
+	Tokens     TokenConfig      `yaml:"tokens" env:"TOKENS" reload:"restart"`
+	SMTP       smtp.Config      `yaml:"smtp" env:"SMTP" reload:"restart"`
+	SMS        SMSConfig        `yaml:"sms" env:"SMS" reload:"restart"`
+	RateLimits RateLimitConfig  `yaml:"rate_limits" env:"RATE_LIMITS" reload:"restart"`
+	AuthCache  AuthCacheConfig  `yaml:"auth_cache" env:"AUTH_CACHE" reload:"restart"`
+	Factors    FactorConfig     `yaml:"factors" env:"FACTORS" reload:"restart"`
+	Events     EventsConfig     `yaml:"events" env:"EVENTS" reload:"restart"`
+	Passwords  PasswordConfig   `yaml:"passwords" env:"PASSWORDS" reload:"restart"`
+	NATS       NATSConfig       `yaml:"nats" env:"NATS" reload:"restart"`
+	Log        sl.Config        `yaml:"log" env:"LOG" reload:"restart"`
+	Internal   InternalConfig   `yaml:"internal" env:"INTERNAL" reload:"restart"`
+	Telemetry  telemetry.Config `yaml:"telemetry" env:"TELEMETRY" reload:"restart"`
+	// Webhooks are subscriptions of the operator's, on top of those the
+	// admin API gives each app. They are read only from the file or Consul,
+	// and take effect at once.
+	Webhooks []WebhookConfig `yaml:"webhooks" env:"-"`
 	// AccessLog logs every request. Without it, ward logs only the calls it
 	// fails to serve.
-	AccessLog bool `yaml:"access_log" default:"true" usage:"log every request; false logs only those ward fails to serve"`
+	AccessLog bool `yaml:"access_log" env:"ACCESS_LOG" default:"true" reload:"restart" usage:"log every request; false logs only those ward fails to serve"`
+}
+
+// RedisConfig is redis.Config, whose fields ward also reads from WARD_REDIS_
+// variables.
+type RedisConfig struct {
+	URL    string `yaml:"url" env:"URL" secret:"true" usage:"redis:// or rediss:// URL; empty uses no Redis"`
+	Prefix string `yaml:"prefix" env:"PREFIX" usage:"start of every key written to Redis; empty is ward:"`
+}
+
+// Validate reports a URL that go-redis cannot read.
+func (c RedisConfig) Validate() error { return redis.Config(c).Validate() }
+
+// NATSConfig publishes every event that webhooks carry to NATS JetStream
+// too, through an outbox in ward's database, at least once each. Without a
+// URL, ward publishes nothing to NATS.
+type NATSConfig struct {
+	URL string `yaml:"url" env:"URL" usage:"NATS server URL, such as nats://nats:4222; empty publishes no event to NATS"`
+	// CredsFile is a NATS credentials file, for a server that asks for one.
+	CredsFile string `yaml:"creds_file" env:"CREDS_FILE" usage:"NATS credentials file; empty connects without"`
+	// Stream is the JetStream stream that keeps the events. ward creates it
+	// when it is missing, over <subject_prefix>.>.
+	Stream string `yaml:"stream" env:"STREAM" default:"WARD_EVENTS" usage:"JetStream stream of the events, created when missing"`
+	// SubjectPrefix starts every subject: an event of type session.ended
+	// goes to <subject_prefix>.session.ended.
+	SubjectPrefix string `yaml:"subject_prefix" env:"SUBJECT_PREFIX" default:"ward.events" usage:"start of every event's subject"`
+	// MaxAge is how long a stream that ward creates keeps an event.
+	MaxAge time.Duration `yaml:"max_age" env:"MAX_AGE" default:"168h" usage:"how long a stream ward creates keeps events"`
+}
+
+// Validate checks the subject prefix and the stream's name.
+func (c NATSConfig) Validate() error {
+	return veto.All(
+		veto.Field("stream", c.Stream, veto.Required, veto.Match(streamName)),
+		veto.Field("subject_prefix", c.SubjectPrefix, veto.Required, veto.Match(subjectPrefix)),
+		veto.Field("max_age", c.MaxAge, veto.Min(time.Minute)),
+	)
+}
+
+var (
+	streamName    = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	subjectPrefix = regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$`)
+	webhookName   = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
+)
+
+// WebhookConfig is a webhook of the operator's: the events of the apps it
+// names, or of every app, posted to URL as an app's webhooks are.
+type WebhookConfig struct {
+	// Name tells the webhook apart in logs; each must be different.
+	Name string `yaml:"name" usage:"unique name of the webhook, of a-z, 0-9, _ and -"`
+	URL  string `yaml:"url" usage:"endpoint that events are posted to"`
+	// Secrets sign the requests; the first signs, and each is sent a
+	// signature, so that a receiver can move to a new one.
+	Secrets []string `yaml:"secrets" secret:"true" usage:"whsec_ secrets that sign the requests, the first of which is new"`
+	// Apps limits the webhook to the events of these apps; empty takes
+	// those of every app.
+	Apps []string `yaml:"apps" usage:"IDs of the apps whose events are posted; empty for all"`
+	// EventTypes limits it to these types, each exact or a prefix ending in
+	// *, such as user.*; empty takes every type.
+	EventTypes []string `yaml:"event_types" usage:"event types posted, such as user.* ; empty for all"`
+	Disabled   bool     `yaml:"disabled" usage:"post nothing to the webhook"`
+}
+
+// Validate checks one webhook. Fields are named by their place in it.
+func (c WebhookConfig) Validate() error {
+	return veto.All(
+		veto.Field("name", c.Name, veto.Required, veto.Match(webhookName)),
+		veto.Field("url", c.URL, veto.Required, func(s string) error {
+			if !app.IsEndpointURL(s) {
+				return veto.Fail("INVALID_URL", "must be an https URL, or an http one on a private network")
+			}
+			return nil
+		}),
+		veto.Field("secrets", c.Secrets, veto.NotEmpty, veto.Items(func(s string) error {
+			if _, err := hail.ParseSecret(s); err != nil {
+				return veto.Fail("INVALID_SECRET", "must be whsec_ followed by base64, as openssl rand -base64 32 makes")
+			}
+			return nil
+		})),
+		veto.Field("apps", c.Apps, veto.Items(func(s string) error {
+			if _, err := uuid.Parse(s); err != nil {
+				return veto.Fail("INVALID_ID", "must be an app ID")
+			}
+			return nil
+		})),
+		veto.Field("event_types", c.EventTypes, veto.Items(func(s string) error {
+			if !app.ValidEventPattern(s) {
+				return veto.Fail("INVALID_EVENT_TYPE", "must be an event type, or a prefix ending in *")
+			}
+			return nil
+		})),
+	)
+}
+
+// static returns the webhook as the delivery adapter takes it. It has been
+// validated.
+func (c WebhookConfig) static() (webhook.Static, error) {
+	s := webhook.Static{Name: c.Name, URL: c.URL, EventTypes: c.EventTypes, Disabled: c.Disabled}
+	for _, raw := range c.Secrets {
+		secret, err := hail.ParseSecret(raw)
+		if err != nil {
+			return webhook.Static{}, err
+		}
+		s.Secrets = append(s.Secrets, secret)
+	}
+	for _, raw := range c.Apps {
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			return webhook.Static{}, err
+		}
+		s.Apps = append(s.Apps, id)
+	}
+	return s, nil
+}
+
+// staticWebhooks returns the operator's webhooks.
+func (cfg Config) staticWebhooks() ([]webhook.Static, error) {
+	static := make([]webhook.Static, 0, len(cfg.Webhooks))
+	for _, c := range cfg.Webhooks {
+		s, err := c.static()
+		if err != nil {
+			return nil, err
+		}
+		static = append(static, s)
+	}
+	return static, nil
 }
 
 // InternalConfig sets up the listener of those who run ward, which serves
 // /metrics, /livez and /readyz without credentials: clients must not reach
 // it.
 type InternalConfig struct {
-	Addr     string `yaml:"addr" default:":9100" usage:"listen address of /metrics, /livez and /readyz; keep it private"`
-	Disabled bool   `yaml:"disabled" usage:"serve no internal listener"`
+	Addr     string `yaml:"addr" env:"ADDR" default:":9100" usage:"listen address of /metrics, /livez and /readyz; keep it private"`
+	Disabled bool   `yaml:"disabled" env:"DISABLED" usage:"serve no internal listener"`
 }
 
 // HTTPConfig sets up the HTTP/JSON listener.
 type HTTPConfig struct {
-	Addr string `yaml:"addr" default:":8080" usage:"HTTP listen address"`
+	Addr string `yaml:"addr" env:"ADDR" default:":8080" usage:"HTTP listen address"`
 	// TrustedProxies lists the networks of reverse proxies whose
 	// X-Forwarded-For ward believes.
-	TrustedProxies []netip.Prefix `yaml:"trusted_proxies" usage:"CIDRs of reverse proxies whose X-Forwarded-For is believed"`
+	TrustedProxies []netip.Prefix `yaml:"trusted_proxies" env:"TRUSTED_PROXIES" usage:"CIDRs of reverse proxies whose X-Forwarded-For is believed"`
 }
 
 // GRPCConfig sets up the gRPC listener.
 type GRPCConfig struct {
-	Addr string `yaml:"addr" default:":9090" usage:"gRPC listen address"`
+	Addr string `yaml:"addr" env:"ADDR" default:":9090" usage:"gRPC listen address"`
 }
 
 // TokenConfig sets up access tokens and sessions.
 type TokenConfig struct {
 	// SigningKeys holds PEM PKCS #8 private keys; the first signs.
-	SigningKeys string        `yaml:"signing_keys" required:"true" secret:"true" usage:"PEM PKCS #8 private keys; the first signs"`
-	AccessTTL   time.Duration `yaml:"access_ttl" default:"15m" usage:"access token lifetime"`
-	RefreshTTL  time.Duration `yaml:"refresh_ttl" default:"720h" usage:"how long an unused session stays signed in"`
-	SessionTTL  time.Duration `yaml:"session_ttl" default:"2160h" usage:"longest session lifetime"`
+	SigningKeys string        `yaml:"signing_keys" env:"SIGNING_KEYS" required:"true" secret:"true" usage:"PEM PKCS #8 private keys; the first signs"`
+	AccessTTL   time.Duration `yaml:"access_ttl" env:"ACCESS_TTL" default:"15m" usage:"access token lifetime"`
+	RefreshTTL  time.Duration `yaml:"refresh_ttl" env:"REFRESH_TTL" default:"720h" usage:"how long an unused session stays signed in"`
+	SessionTTL  time.Duration `yaml:"session_ttl" env:"SESSION_TTL" default:"2160h" usage:"longest session lifetime"`
 	// RefreshReuseGrace is how long a replaced refresh token may still be
 	// exchanged, so that a client whose response was lost, or browser tabs
 	// refreshing at once, keep the session. Zero ends the session on any
 	// reuse.
-	RefreshReuseGrace time.Duration `yaml:"refresh_reuse_grace" default:"10s" usage:"how long a replaced refresh token still works; 0 ends the session on reuse"`
+	RefreshReuseGrace time.Duration `yaml:"refresh_reuse_grace" env:"REFRESH_REUSE_GRACE" default:"10s" usage:"how long a replaced refresh token still works; 0 ends the session on reuse"`
 }
 
 // SMSConfig names the endpoint that texts one-time codes to phones, as
 // ward talks to no SMS provider itself. Without one, ward sends no code to a
 // phone number.
 type SMSConfig struct {
-	URL string `yaml:"url" usage:"endpoint that texts codes, posted a signed request; empty sends none"`
+	URL string `yaml:"url" env:"URL" usage:"endpoint that texts codes, posted a signed request; empty sends none"`
 	// Secret signs the requests, as Standard Webhooks describes.
-	Secret string `yaml:"secret" secret:"true" usage:"whsec_ secret that signs requests to sms.url"`
+	Secret string `yaml:"secret" env:"SECRET" secret:"true" usage:"whsec_ secret that signs requests to sms.url"`
 }
 
 // FactorConfig sets up second factors. Authenticator secrets, which ward must
@@ -101,13 +244,23 @@ type SMSConfig struct {
 // an authenticator on, and those who have one are still asked for it, and can
 // give only a recovery code.
 type FactorConfig struct {
-	EncryptionKeys string `yaml:"encryption_keys" secret:"true" usage:"base64 32-byte keys that encrypt authenticator secrets, the first of which encrypts; empty lets no one turn one on"`
+	EncryptionKeys string `yaml:"encryption_keys" env:"ENCRYPTION_KEYS" secret:"true" usage:"base64 32-byte keys that encrypt authenticator secrets, the first of which encrypts; empty lets no one turn one on"`
+}
+
+// keyring returns the keys that seal authenticator secrets, as
+// github.com/luminyra/seal/safe writes them, or nil without a key. The first
+// key seals; each may be named, as in "2:<key> 1:<key>".
+func (c FactorConfig) keyring() (*safe.Keyring, error) {
+	if strings.TrimSpace(c.EncryptionKeys) == "" {
+		return nil, nil
+	}
+	return safe.ParseKeyring(c.EncryptionKeys)
 }
 
 // EventsConfig sets how long the record of what happened to accounts is
 // kept.
 type EventsConfig struct {
-	Retention time.Duration `yaml:"retention" default:"2160h" usage:"how long security events are kept"`
+	Retention time.Duration `yaml:"retention" env:"RETENTION" default:"2160h" usage:"how long security events are kept"`
 }
 
 // PasswordConfig sets up what new passwords are checked against.
@@ -115,7 +268,7 @@ type PasswordConfig struct {
 	// BreachCheckURL is a range API such as Have I Been Pwned's, which is
 	// sent the first five characters of a new password's SHA-1 hash. Empty
 	// checks nothing.
-	BreachCheckURL string `yaml:"breach_check_url" usage:"range API that new passwords are checked with; empty checks nothing"`
+	BreachCheckURL string `yaml:"breach_check_url" env:"BREACH_CHECK_URL" usage:"range API that new passwords are checked with; empty checks nothing"`
 }
 
 // RateLimitConfig limits end users, each written "rate/period burst=n".
@@ -123,13 +276,13 @@ type PasswordConfig struct {
 // to MaxKeys addresses; the database, or Redis, counts those on an account
 // for all of them, as burst calls in the time the burst takes to come back.
 type RateLimitConfig struct {
-	ClientIP resil.LimiterConfig `yaml:"client_ip" default:"60/1m burst=30" usage:"calls per end-user address"`
-	Login    LoginLimitConfig    `yaml:"login"`
-	Mail     MailLimitConfig     `yaml:"mail"`
-	Codes    CodeLimitConfig     `yaml:"codes"`
-	Factors  FactorLimitConfig   `yaml:"factors"`
-	Texts    TextLimitConfig     `yaml:"texts"`
-	MaxKeys  int                 `yaml:"max_keys" default:"100000" usage:"client addresses remembered"`
+	ClientIP resil.LimiterConfig `yaml:"client_ip" env:"CLIENT_IP" default:"60/1m burst=30" usage:"calls per end-user address"`
+	Login    LoginLimitConfig    `yaml:"login" env:"LOGIN"`
+	Mail     MailLimitConfig     `yaml:"mail" env:"MAIL"`
+	Codes    CodeLimitConfig     `yaml:"codes" env:"CODES"`
+	Factors  FactorLimitConfig   `yaml:"factors" env:"FACTORS"`
+	Texts    TextLimitConfig     `yaml:"texts" env:"TEXTS"`
+	MaxKeys  int                 `yaml:"max_keys" env:"MAX_KEYS" default:"100000" usage:"client addresses remembered"`
 }
 
 // LoginLimitConfig limits sign-in attempts on an account. PerSource
@@ -141,15 +294,15 @@ type RateLimitConfig struct {
 // sources. Calls with no client address, from a backend that reports
 // none, count against PerAccount alone.
 type LoginLimitConfig struct {
-	PerSource  resil.LimiterConfig `yaml:"per_source" default:"10/1h burst=10" usage:"sign-in attempts per account from one client address"`
-	PerAccount resil.LimiterConfig `yaml:"per_account" default:"50/1h burst=50" usage:"sign-in attempts per account from all addresses"`
+	PerSource  resil.LimiterConfig `yaml:"per_source" env:"PER_SOURCE" default:"10/1h burst=10" usage:"sign-in attempts per account from one client address"`
+	PerAccount resil.LimiterConfig `yaml:"per_account" env:"PER_ACCOUNT" default:"50/1h burst=50" usage:"sign-in attempts per account from all addresses"`
 }
 
 // MailLimitConfig limits the mail sent to an address, as LoginLimitConfig
 // limits sign-in attempts.
 type MailLimitConfig struct {
-	PerSource  resil.LimiterConfig `yaml:"per_source" default:"5/1h burst=3" usage:"emails per address requested from one client address"`
-	PerAccount resil.LimiterConfig `yaml:"per_account" default:"10/1h burst=6" usage:"emails per address requested from all addresses"`
+	PerSource  resil.LimiterConfig `yaml:"per_source" env:"PER_SOURCE" default:"5/1h burst=3" usage:"emails per address requested from one client address"`
+	PerAccount resil.LimiterConfig `yaml:"per_account" env:"PER_ACCOUNT" default:"10/1h burst=6" usage:"emails per address requested from all addresses"`
 }
 
 // CodeLimitConfig limits the entries of one-time codes, right or wrong, which
@@ -157,17 +310,17 @@ type MailLimitConfig struct {
 // address or number a code was sent to, as LoginLimitConfig does per account;
 // PerAddress counts those of one client address whatever they were sent to.
 type CodeLimitConfig struct {
-	PerSource  resil.LimiterConfig `yaml:"per_source" default:"10/24h burst=10" usage:"codes entered per address or number from one client address"`
-	PerAccount resil.LimiterConfig `yaml:"per_account" default:"30/24h burst=30" usage:"codes entered per address or number from all addresses"`
-	PerAddress resil.LimiterConfig `yaml:"per_address" default:"300/24h burst=300" usage:"codes entered from one client address"`
+	PerSource  resil.LimiterConfig `yaml:"per_source" env:"PER_SOURCE" default:"10/24h burst=10" usage:"codes entered per address or number from one client address"`
+	PerAccount resil.LimiterConfig `yaml:"per_account" env:"PER_ACCOUNT" default:"30/24h burst=30" usage:"codes entered per address or number from all addresses"`
+	PerAddress resil.LimiterConfig `yaml:"per_address" env:"PER_ADDRESS" default:"300/24h burst=300" usage:"codes entered from one client address"`
 }
 
 // FactorLimitConfig limits the entries of second factors, right or wrong, per
 // account and password, as CodeLimitConfig limits one-time codes.
 type FactorLimitConfig struct {
-	PerSource  resil.LimiterConfig `yaml:"per_source" default:"20/24h burst=20" usage:"second factors entered for an account from one client address"`
-	PerAccount resil.LimiterConfig `yaml:"per_account" default:"30/24h burst=30" usage:"second factors entered for an account from all addresses"`
-	PerAddress resil.LimiterConfig `yaml:"per_address" default:"300/24h burst=300" usage:"second factors entered from one client address"`
+	PerSource  resil.LimiterConfig `yaml:"per_source" env:"PER_SOURCE" default:"20/24h burst=20" usage:"second factors entered for an account from one client address"`
+	PerAccount resil.LimiterConfig `yaml:"per_account" env:"PER_ACCOUNT" default:"30/24h burst=30" usage:"second factors entered for an account from all addresses"`
+	PerAddress resil.LimiterConfig `yaml:"per_address" env:"PER_ADDRESS" default:"300/24h burst=300" usage:"second factors entered from one client address"`
 }
 
 // TextLimitConfig limits the text messages, which cost money, on top of the
@@ -175,8 +328,8 @@ type FactorLimitConfig struct {
 // texts that one client address causes, and those that one signed-in user
 // does; PerApp all of an app's.
 type TextLimitConfig struct {
-	PerSource resil.LimiterConfig `yaml:"per_source" default:"10/1h burst=5" usage:"texts caused by one client address or signed-in user"`
-	PerApp    resil.LimiterConfig `yaml:"per_app" default:"600/1h burst=300" usage:"texts of one app"`
+	PerSource resil.LimiterConfig `yaml:"per_source" env:"PER_SOURCE" default:"10/1h burst=5" usage:"texts caused by one client address or signed-in user"`
+	PerApp    resil.LimiterConfig `yaml:"per_app" env:"PER_APP" default:"600/1h burst=300" usage:"texts of one app"`
 }
 
 // AuthCacheConfig sets up the cache of the lookups that identify callers
@@ -185,16 +338,47 @@ type TextLimitConfig struct {
 // revoked secret key stops working here after at most SecretKeyTTL.
 // Changes made through this instance show at once.
 type AuthCacheConfig struct {
-	TTL          time.Duration `yaml:"ttl" default:"30s" usage:"how long apps and origin checks are reused"`
-	SecretKeyTTL time.Duration `yaml:"secret_key_ttl" default:"5s" usage:"how long secret keys are reused; bounds how long another instance accepts a revoked key"`
-	Capacity     int           `yaml:"capacity" default:"10000" usage:"entries per cache, unknown apps and keys included"`
+	TTL          time.Duration `yaml:"ttl" env:"TTL" default:"30s" usage:"how long apps and origin checks are reused"`
+	SecretKeyTTL time.Duration `yaml:"secret_key_ttl" env:"SECRET_KEY_TTL" default:"5s" usage:"how long secret keys are reused; bounds how long another instance accepts a revoked key"`
+	Capacity     int           `yaml:"capacity" env:"CAPACITY" default:"10000" usage:"entries per cache, unknown apps and keys included"`
 }
 
-// LoadConfig reads the configuration of the ward command run with args.
-// It reports every problem at once, and returns an error wrapping
-// flag.ErrHelp after -h printed the help.
-func LoadConfig(args []string) (Config, error) {
-	return program.Load[Config](args)
+// Program returns how ward reads its configuration: from the Consul key
+// that WARD_CONSUL_KEY names, at WARD_CONSUL_ADDR with WARD_CONSUL_TOKEN,
+// when it is set, then the file that -config or WARD_CONFIG names, then
+// WARD_ variables, a secret's also from the file its _FILE variable names.
+// It returns the triggers that reload it besides SIGHUP: a change of the
+// Consul key. lookup reads the environment; nil reads the process's.
+func Program(lookup func(string) (string, bool)) (conf.Program, []conf.Trigger) {
+	if lookup == nil {
+		lookup = os.LookupEnv
+	}
+	p := program
+	p.Env, p.Lookup = true, lookup
+	key, ok := lookup("WARD_CONSUL_KEY")
+	if !ok || key == "" {
+		return p, nil
+	}
+	kv := consul.KVConfig{Key: key}
+	kv.Addr, _ = lookup("WARD_CONSUL_ADDR")
+	kv.Token, _ = lookup("WARD_CONSUL_TOKEN")
+	p.Sources = []conf.Source{consul.KV(kv, yaml.Unmarshal)}
+	return p, []conf.Trigger{consul.Changes(kv)}
+}
+
+// LoadConfig reads the configuration of the ward command run with args,
+// once, as Program says. It reports every problem at once, and returns an
+// error wrapping flag.ErrHelp after -h printed the help.
+func LoadConfig(args []string, lookup func(string) (string, bool)) (Config, error) {
+	p, _ := Program(lookup)
+	return p.Load[Config](args)
+}
+
+// WatchConfig reads the configuration as LoadConfig does, and reloads it
+// while Live.Run runs: on SIGHUP, and when the Consul key changes.
+func WatchConfig(args []string, lookup func(string) (string, bool)) (*conf.Live[Config], error) {
+	p, triggers := Program(lookup)
+	return p.Watch[Config](args, append(triggers, conf.Signal(syscall.SIGHUP))...)
 }
 
 var program = conf.Program{Name: "ward", Decode: yaml.Unmarshal, Keys: "yaml"}
@@ -224,6 +408,9 @@ func (cfg Config) Validate() error {
 		veto.Field("auth_cache.secret_key_ttl", cfg.AuthCache.SecretKeyTTL, positive, veto.Max(cfg.AuthCache.TTL)),
 		veto.Field("auth_cache.capacity", cfg.AuthCache.Capacity, veto.Min(1)),
 		cfg.checkPrometheus(),
+		// conf checks no struct in a slice: each webhook is checked here.
+		veto.Field("webhooks", cfg.Webhooks, veto.Items(WebhookConfig.Validate)),
+		veto.Field("webhooks", cfg.Webhooks, veto.MaxItems[WebhookConfig](app.MaxWebhooks), uniqueNames),
 	)
 }
 
@@ -236,6 +423,18 @@ func (cfg Config) checkPrometheus() error {
 	return veto.Field("telemetry.prometheus", true, func(bool) error {
 		return veto.Fail("NOT_SERVED", "needs the internal listener, which serves /metrics")
 	})
+}
+
+// uniqueNames requires a different name of each webhook.
+func uniqueNames(hooks []WebhookConfig) error {
+	seen := map[string]bool{}
+	for _, h := range hooks {
+		if seen[h.Name] {
+			return veto.Fail("DUPLICATE_NAME", "names "+h.Name+" twice")
+		}
+		seen[h.Name] = true
+	}
+	return nil
 }
 
 // adminToken accepts an empty token, which disables the admin API, or a
@@ -261,7 +460,7 @@ func rangeAPI(s string) error {
 
 // encryptionKeys accepts no key, or keys that can seal secrets.
 func encryptionKeys(s string) error {
-	if _, err := secretbox.New(s); err != nil {
+	if _, err := (FactorConfig{EncryptionKeys: s}).keyring(); err != nil {
 		return veto.Fail("INVALID_SECRET", "must be 32 bytes in base64 each, as openssl rand -base64 32 makes")
 	}
 	return nil

@@ -22,8 +22,8 @@ github.com/luminyra/trans/proto v0.3.1 h1:RkHoGaX6GJidIFUI4EFMHsotawMdofTBTY7POb
 github.com/luminyra/trans/proto v0.3.1/go.mod h1:JlhOIxCs7dnOYK0K7L4JvuQYybRH6zkmmoQ9hCTKO+8=
 github.com/luminyra/trans/rest v0.3.0 h1:hWdiJvGr63yA58KJYK03VckX4ydYJnwFIdII9fQQKw4=
 github.com/luminyra/trans/rest v0.3.0/go.mod h1:+fzwW7wm3mxRNdAh58eVsKzisK7D/SppcKpwggHbSpE=
-github.com/luminyra/trans/rpc v0.4.0 h1:KA4VsXmpcdgU2Hh039vHUsqSAiWlZuyYhe2pvyO/qJM=
-github.com/luminyra/trans/rpc v0.4.0/go.mod h1:kdLhIj5UfHBVc37z5agiYJ8luM0zW4J2CZq4j6LGPfQ=
+github.com/luminyra/trans/rpc v0.5.0 h1:ggtNrT7RYdQjakrXhhumDkMGe7fE6nWJhrksXGMZvE0=
+github.com/luminyra/trans/rpc v0.5.0/go.mod h1:kdLhIj5UfHBVc37z5agiYJ8luM0zW4J2CZq4j6LGPfQ=
 github.com/luminyra/trans/sse v0.2.0 h1:ccWGa8mOCm0xsWSOePLQqG18c95nMZtk4VHwXsUxILs=
 github.com/luminyra/trans/sse v0.2.0/go.mod h1:IQQBFwSmUteuf+BwFIvBDNqSixcO4XF8f+KOMKZs0kg=
 github.com/luminyra/veto v0.3.0 h1:7bwASwL/XySIfc1u7ZtPVyRr319G6Fs4RGBi/yC5B+o=

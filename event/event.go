@@ -1,0 +1,179 @@
+// Package event is what ward tells apps' backends: the body of the message
+// that ward posts to a webhook, and publishes to NATS, when one of an app's
+// users changes, a session ends or the push tokens of a session change.
+//
+// It imports nothing but the standard library, so that any service can
+// decode ward's events. The sdk module receives them.
+package event
+
+import (
+	"slices"
+	"strings"
+	"time"
+)
+
+// Type says what an event tells of. ward may add types, which a receiver
+// acknowledges and ignores.
+type Type string
+
+// Matches reports whether t is one that pattern names: the type itself, a
+// prefix ending in "*", such as "session.*", or "*" for every type. These
+// are the patterns of a webhook subscription's event types.
+func (t Type) Matches(pattern string) bool {
+	if prefix, ok := strings.CutSuffix(pattern, "*"); ok {
+		return strings.HasPrefix(string(t), prefix)
+	}
+	return string(t) == pattern
+}
+
+// MatchesAny reports whether t matches one of patterns, or patterns is
+// empty, which takes every type.
+func (t Type) MatchesAny(patterns []string) bool {
+	if len(patterns) == 0 {
+		return true
+	}
+	return slices.ContainsFunc(patterns, t.Matches)
+}
+
+// Types lists every type ward sends, in no particular order of importance.
+var Types = []Type{UserCreated, UserUpdated, UserDeleted, SessionEnded, SessionPushTokensChanged}
+
+// DefaultSubjectPrefix comes before the type in the NATS subject of an
+// event, when ward's nats.subject_prefix is not set.
+const DefaultSubjectPrefix = "ward.events"
+
+// Subject returns the NATS subject that ward publishes events of type t on:
+// prefix, a dot and the type, such as ward.events.session.ended. An empty
+// prefix means DefaultSubjectPrefix. Subscribe to prefix + ".>" for every
+// type, or to a pattern such as ward.events.session.> for some.
+func Subject(prefix string, t Type) string {
+	if prefix == "" {
+		prefix = DefaultSubjectPrefix
+	}
+	return prefix + "." + string(t)
+}
+
+// The headers of an event published to NATS, besides dove's envelope
+// (Dove-Id, the event's ID, and Dove-Key, the user's ID). Webhooks carry
+// neither: their body says the same.
+const (
+	// HeaderType holds the event's Type.
+	HeaderType = "Ward-Event-Type"
+	// HeaderApp holds the ID of the app whose user it is about.
+	HeaderApp = "Ward-App-Id"
+)
+
+// The types of event.
+const (
+	UserCreated  Type = "user.created"
+	UserUpdated  Type = "user.updated"
+	UserDeleted  Type = "user.deleted"
+	SessionEnded Type = "session.ended"
+	// SessionPushTokensChanged tells that an open session has other push
+	// tokens than before. The tokens a session takes with it when it ends are
+	// told of by SessionEnded alone.
+	SessionPushTokensChanged Type = "session.push_tokens_changed"
+)
+
+// Message is the body of an event, whose Data is that of its Type: UserData
+// of the user events, SessionData of session.ended and PushTokensData of
+// session.push_tokens_changed.
+type Message[D any] struct {
+	// ID identifies the event: the Webhook-Id header of a webhook, and the
+	// Dove-Id header of a NATS message. A retry repeats it, and an event
+	// sent both ways has the same ID on each, so use it to drop an event
+	// already handled. It is not part of the body.
+	ID        string    `json:"-"`
+	Type      Type      `json:"type"`
+	Timestamp time.Time `json:"timestamp"`
+	Data      D         `json:"data"`
+}
+
+// UserData is the data of the user events.
+type UserData struct {
+	AppID string `json:"appId"`
+	// User is the user as they are after the change, or were before being
+	// deleted, so a receiver need only store or drop it.
+	User User `json:"user"`
+}
+
+// User is what an app sees of a user.
+type User struct {
+	UserID        string `json:"userId"`
+	Email         string `json:"email"`
+	EmailVerified bool   `json:"emailVerified"`
+	Username      string `json:"username"`
+	Phone         string `json:"phone"`
+	PhoneVerified bool   `json:"phoneVerified"`
+	DisplayName   string `json:"displayName"`
+	Disabled      bool   `json:"disabled"`
+}
+
+// SessionData is the data of session.ended.
+type SessionData struct {
+	AppID  string `json:"appId"`
+	UserID string `json:"userId"`
+	// SessionID is the sid of the session's access tokens.
+	SessionID string    `json:"sessionId"`
+	Reason    Reason    `json:"reason"`
+	EndTime   time.Time `json:"endTime"`
+	Device    Device    `json:"device"`
+}
+
+// PushTokensData is the data of session.push_tokens_changed. It holds no
+// token: ask UserService.ListPushTargets for those.
+type PushTokensData struct {
+	AppID  string `json:"appId"`
+	UserID string `json:"userId"`
+	// SessionID is the sid of the session's access tokens.
+	SessionID string `json:"sessionId"`
+	// Providers are those the session has a token of since the change, such
+	// as apns and fcm, and none when it has no token left.
+	Providers []string `json:"providers"`
+}
+
+// Device is the device of a session, its fields empty where the client told
+// nothing.
+type Device struct {
+	DeviceID   string `json:"deviceId"`
+	Platform   string `json:"platform"`
+	Name       string `json:"name"`
+	Model      string `json:"model"`
+	AppVersion string `json:"appVersion"`
+}
+
+// Reason says why a session ended.
+type Reason string
+
+// The reasons a session ends.
+const (
+	// ReasonLogout is a sign-out with the session's refresh token.
+	ReasonLogout Reason = "logout"
+	// ReasonRevoked is the user ending it, or all their sessions, from a signed-in
+	// client.
+	ReasonRevoked Reason = "revoked"
+	// ReasonReplaced is the device signing in again, or another of its platform
+	// under a replace rule.
+	ReasonReplaced Reason = "replaced"
+	// ReasonSessionLimit is a newer sign-in taking the user over maxSessions.
+	ReasonSessionLimit Reason = "session_limit"
+	// ReasonPasswordChanged and ReasonPasswordReset are the user changing their password
+	// elsewhere, or resetting it.
+	ReasonPasswordChanged Reason = "password_changed"
+	ReasonPasswordReset   Reason = "password_reset"
+	// ReasonPasswordRemoved is a code proving the account's address or number for
+	// the first time, which removes a password someone else may have set.
+	ReasonPasswordRemoved Reason = "password_removed"
+	// ReasonTwoFactorEnabled is the user turning two-factor authentication on
+	// elsewhere.
+	ReasonTwoFactorEnabled Reason = "two_factor_enabled"
+	// ReasonUserDisabled and ReasonUserDeleted are the operator disabling the user, or
+	// the account being deleted.
+	ReasonUserDisabled Reason = "user_disabled"
+	ReasonUserDeleted  Reason = "user_deleted"
+	// ReasonTokenReused is a replaced refresh token coming back, so it leaked.
+	ReasonTokenReused Reason = "token_reused"
+	// ReasonExpired is a session not refreshed in time, or past
+	// tokens.session_ttl.
+	ReasonExpired Reason = "expired"
+)

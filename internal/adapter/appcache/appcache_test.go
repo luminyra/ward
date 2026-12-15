@@ -70,7 +70,7 @@ func (c *counting) OriginAllowed(_ context.Context, id uuid.UUID, origin app.Ori
 func newCache(t *testing.T) (*ReadModel, *counting) {
 	t.Helper()
 	next := &counting{
-		app:    app.Restore(uuid.NewV7(), "Shop", nil, app.EmailLinks{}, app.Webhook{}, time.Now()),
+		app:    app.Restore(uuid.NewV7(), "Shop", nil, app.EmailLinks{}, time.Now()),
 		digest: app.Digest{1}, origin: "https://shop.example.test", calls: map[string]int{},
 	}
 	m, err := New(next, Config{TTL: 30 * time.Second, SecretKeyTTL: 5 * time.Second, Capacity: 100})
