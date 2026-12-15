@@ -38,6 +38,9 @@ import (
 // tagged reload:"restart" and keeps its value until ward restarts, which the
 // log reports.
 type Config struct {
+	// Delegations are opt-in. Credential ownership is checked at this origin.
+	CofferOrigin string `yaml:"coffer_origin" env:"COFFER_ORIGIN" reload:"restart" usage:"trusted Coffer origin for delegated operations"`
+
 	// Issuer is ward's public URL, such as https://auth.example.com: the
 	// iss of access tokens, whose keys are at <issuer>/.well-known/jwks.json.
 	Issuer string `yaml:"issuer" env:"ISSUER" required:"true" reload:"restart" usage:"ward's public URL, the iss of access tokens"`

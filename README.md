@@ -1034,6 +1034,14 @@ After app changes, origin changes and key revocation, ward invalidates local ent
 
 Delivery is asynchronous. Without either broker, or if delivery fails, local TTLs bound reuse. Reconnect clears local entries. App edits also clear secret-key snapshots, and preflight checks require a full origin reset. Rejected tokens stay local because clock skew can cause one instance to reject a newly valid token and propagating that decision would affect every replica.
 
+## Delegated access to Coffer and Atoll
+
+Set `coffer_origin` to the trusted Coffer HTTPS origin (local tests may use loopback HTTP) to expose `/v1/authz/`. Ward forwards the caller's token to this origin only to verify credential ownership. Leave it empty to disable these routes. The `ward_delegations` table is part of `0001_init.sql`. To roll back, remove this setting and restart Ward, retaining the table and its revocations.
+
+Use a dedicated account with the application role `agent` for each pilot workload. Organization credential administrators need `credential_admin` in the current organization. A sandbox builder needs `sandbox_builder` in the application and, when acting for an organization, in that organization. The identity endpoint and decisions use current database roles and the signed-in session. Revoke outstanding grants before repurposing an account.
+
+The Go client in [authz](authz) uses the original Ward access token. GET /v1/authz/identity resolves the actor. POST /v1/authz/grants binds that actor's credential to a workload, a repository and an expiration. GET and DELETE /v1/authz/grants/{id} inspect and revoke it. POST /v1/authz/check returns allow, deny or needs_approval. Consumers must check the effect on every request and stop on transport errors. See the [integration example](authz/server_integration_test.go).
+
 ## License
 
 [MIT](LICENSE)

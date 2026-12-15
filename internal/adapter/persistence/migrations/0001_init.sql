@@ -442,3 +442,24 @@ CREATE TABLE IF NOT EXISTS rate_limits (
 	total BIGINT NOT NULL,
 	expires_ms BIGINT NOT NULL
 );
+
+-- Delegations to Coffer and Atoll. Grant scope is immutable: a new
+-- delegation always has a new ID.
+CREATE TABLE ward_delegations (
+    id uuid PRIMARY KEY,
+    app_id uuid NOT NULL REFERENCES apps(id) ON DELETE CASCADE,
+    organization_id uuid REFERENCES organizations(id) ON DELETE CASCADE,
+    grantor uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    subject uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    target text NOT NULL,
+    resource text NOT NULL,
+    action text NOT NULL,
+    repository_id text NOT NULL,
+    approval_required boolean NOT NULL,
+    expires_at timestamptz NOT NULL,
+    version bigint NOT NULL DEFAULT 1,
+    revoked_at timestamptz
+);
+CREATE INDEX ward_delegations_subject ON ward_delegations(app_id, subject);
+CREATE INDEX ward_delegations_org ON ward_delegations(organization_id);
+CREATE INDEX ward_delegations_grantor ON ward_delegations(grantor);

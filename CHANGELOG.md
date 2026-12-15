@@ -6,6 +6,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-15
+
+Released as `v0.11.0`.
+
+- Added opt-in online delegation decisions, live principal checks and revocable grants for Coffer. Set coffer_origin to enable /v1/authz/. `0001_init.sql` now creates ward_delegations.
+
 ## [0.10.0] - 2026-12-15
 
 Released as `v0.10.0`.

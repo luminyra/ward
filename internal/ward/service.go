@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/luminyra/cask"
@@ -19,11 +20,13 @@ import (
 	"github.com/luminyra/obs/otelmemo"
 	"github.com/luminyra/obs/oteltrans"
 	"github.com/luminyra/obs/telemetry"
+	"github.com/luminyra/seal"
 	"github.com/luminyra/sl"
 	"github.com/luminyra/srv"
 	"github.com/luminyra/tick"
 	"github.com/luminyra/trans/rest"
 	"github.com/luminyra/trans/rpc/mw"
+	"github.com/luminyra/ward/authz"
 	"github.com/luminyra/ward/internal/adapter/appcache"
 	"github.com/luminyra/ward/internal/adapter/jwt"
 	"github.com/luminyra/ward/internal/adapter/mail"
@@ -36,10 +39,12 @@ import (
 	"github.com/luminyra/ward/internal/application/apps"
 	"github.com/luminyra/ward/internal/application/federation"
 	"github.com/luminyra/ward/internal/application/sessions"
+	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/port/gateway"
 	"github.com/luminyra/ward/internal/port/oidc"
 	"github.com/luminyra/ward/internal/port/rpc"
 	"github.com/luminyra/ward/pkg/clock"
+	sdk "github.com/luminyra/ward/sdk"
 )
 
 // Service is the assembled ward process. srv runs it: migrations first,
@@ -185,6 +190,46 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, *rpc.Auth, e
 	}
 	// The keys of access tokens alone; see jwt.Keys.
 	handlers["GET /.well-known/jwks.json"] = c.Need[jwt.Keys]().Access.Handler(5 * time.Minute)
+	if cfg.CofferOrigin != "" {
+		keys := c.Need[jwt.Keys]().Access
+		db := c.Need[*cask.DB]().Pool()
+		limiter := c.Need[limits]().client
+		authenticate := func(ctx context.Context, token string) (authz.Actor, error) {
+			who, err := users.Authenticate(ctx, token, rpc.AccessCheck(limiter, netip.Addr{}))
+			if errors.Is(err, session.ErrInvalidAccessToken) {
+				return authz.Actor{}, authz.ErrDenied
+			}
+			if err != nil {
+				return authz.Actor{}, err
+			}
+			// Match the token's organization to the live session. A switch
+			// must not give a pre-switch token access to the new organization.
+			verifier, err := seal.NewVerifier(seal.VerifierConfig{Issuer: cfg.Issuer, Audience: []string{who.AppID.String()}, Types: []string{seal.AccessTokenType}, Keys: keys})
+			if err != nil {
+				return authz.Actor{}, err
+			}
+			claims, err := verifier.Verify(ctx, token)
+			if err != nil {
+				return authz.Actor{}, authz.ErrDenied
+			}
+			id, err := sdk.IdentityOf(claims)
+			if err != nil {
+				return authz.Actor{}, authz.ErrDenied
+			}
+			var org string
+			if err := db.QueryRowContext(ctx, "SELECT COALESCE(organization_id::text,'') FROM sessions WHERE id=$1 AND ended_at IS NULL", id.SessionID).Scan(&org); err != nil {
+				return authz.Actor{}, err
+			}
+			if id.OrganizationID != org {
+				return authz.Actor{}, authz.ErrDenied
+			}
+			return authz.Actor{App: id.AppID, User: id.UserID, Org: org, Session: id.SessionID}, nil
+		}
+		handlers[authz.Prefix], err = authz.Handler(db, authenticate, cfg.CofferOrigin)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
 	auth := rpc.NewAuth(directory, users, cfg.AdminToken)
 	server := rest.NewServer(rest.ServerOptions{
 		Translator: messages,
