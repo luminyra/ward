@@ -33,7 +33,3 @@ require (
 	google.golang.org/genproto/googleapis/api v0.0.0-20261208174415-ec42e8b014cb // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261202194610-22e8acf14972 // indirect
 )
-
-replace github.com/luminyra/ward/event => ../event
-
-replace github.com/luminyra/ward/api => ../api
