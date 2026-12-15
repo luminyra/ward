@@ -1,4 +1,4 @@
-<img align="right" src="https://images.luminyra.dev/luminyra/github/ward/logo-v4.webp" alt="A padlock." width="96" height="96">
+<img align="right" src="https://images.luminyra.dev/luminyra/github/ward/logo-v5.webp" alt="A golden key in front of two account cards." width="96" height="96">
 
 # ward
 
