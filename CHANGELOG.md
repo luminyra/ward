@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-16
+
+Released as `v0.14.0`.
+
+### Added
+
+- `[discovery]` registers ward's gRPC address in Consul while it is ready and withdraws it before draining, so that its callers reach it as `disc:///ward`; requires disc consul/v0.5.0.
+
 ## [sdk 0.7.0] - 2026-12-16
 
 Released as `sdk/v0.7.0`.

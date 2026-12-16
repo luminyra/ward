@@ -206,3 +206,14 @@ otlp_endpoint = ""  # an OTLP/gRPC collector, such as otel-collector:4317
 otlp_insecure = false  # true sends without TLS, inside a private network only
 trace_sample_ratio = 1
 metric_interval = "30s"
+
+# Service discovery. Enabled, ward registers address, its gRPC listener as
+# the services that call it reach it, in Consul while it is ready, and
+# withdraws it before draining; those services then dial disc:///ward.
+[discovery]
+enabled = false
+name = ""  # empty registers as ward
+address = ""  # such as ward:9090; empty registers nothing
+zone = ""
+consul = { addr = "http://127.0.0.1:8500", token = "", datacenter = "", ttl = "15s", deregister_after = "1m", wait_time = "0s", zone_meta = "zone" }
+announce = { timeout = "5s" }

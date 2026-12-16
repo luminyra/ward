@@ -1,8 +1,10 @@
 package ward
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/luminyra/cask"
 	"github.com/luminyra/conf"
+	discovery "github.com/luminyra/disc/consul"
 	"github.com/luminyra/dove/outbox"
 	"github.com/luminyra/dove/smtp"
 	"github.com/luminyra/glot"
@@ -116,8 +119,18 @@ func (s *Service) InternalAddr() net.Addr {
 
 func registerService(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (*Service, error) {
-		logger, db := c.Need[*slog.Logger](), c.Need[*cask.DB]()
-		lifecycle := srv.New(srv.Config{Logger: logger})
+		logger, db, cfg := c.Need[*slog.Logger](), c.Need[*cask.DB](), c.Need[Config]()
+		_, announcer, err := discovery.Join(cfg.Discovery, "ward", nil, logger)
+		if err != nil {
+			return nil, srv.UsageError(fmt.Errorf("discovery: %w", err))
+		}
+		life := srv.Config{Logger: logger}
+		if announcer != nil {
+			// The announcer withdraws the registration before ward drains,
+			// within its own timeout.
+			life.WithdrawTimeout = cmp.Or(cfg.Discovery.Announce.Timeout, 5*time.Second)
+		}
+		lifecycle := srv.New(life)
 		server, auth, err := newServer(c, lifecycle)
 		if err != nil {
 			return nil, err
@@ -160,6 +173,9 @@ func registerService(c *ioc.Container) {
 			srv.Serve("housekeeping", newHousekeeping(c, webhooks, texts)),
 			srv.Serve("server", server),
 		)
+		if announcer != nil {
+			lifecycle.Add(srv.Serve("announce", announcer))
+		}
 		return service, nil
 	})
 }

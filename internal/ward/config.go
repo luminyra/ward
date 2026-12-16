@@ -16,6 +16,7 @@ import (
 	"github.com/luminyra/codec/toml"
 	"github.com/luminyra/conf"
 	"github.com/luminyra/conf/consul"
+	discovery "github.com/luminyra/disc/consul"
 	"github.com/luminyra/dove/smtp"
 	"github.com/luminyra/hail"
 	"github.com/luminyra/obs/telemetry"
@@ -64,6 +65,9 @@ type Config struct {
 	Log        sl.Config        `toml:"log" env:"LOG" reload:"restart"`
 	Internal   InternalConfig   `toml:"internal" env:"INTERNAL" reload:"restart"`
 	Telemetry  telemetry.Config `toml:"telemetry" env:"TELEMETRY" reload:"restart"`
+	// Discovery registers ward's gRPC address in Consul while it is ready,
+	// so that the services that call ward reach it as disc:///ward.
+	Discovery discovery.ServiceConfig `toml:"discovery" env:"DISCOVERY" reload:"restart"`
 	// Webhooks are subscriptions of the operator's, on top of those the
 	// admin API gives each app. They are read only from the file or Consul,
 	// and take effect at once.
