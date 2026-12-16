@@ -127,8 +127,10 @@ type Config struct {
 	Messages *glot.Bundle
 	// Clients limits the requests of one address.
 	Clients rpc.Limiter
-	Clock   clock.Clock
-	Logger  *slog.Logger
+	// Services issues service tokens; nil issues none.
+	Services ServiceTokens
+	Clock    clock.Clock
+	Logger   *slog.Logger
 }
 
 // Provider serves the endpoints of an OpenID Provider.
@@ -248,7 +250,7 @@ func (p *Provider) discovery(w http.ResponseWriter, _ *http.Request) {
 		"jwks_uri":                                   p.issuer + jwksPath,
 		"response_types_supported":                   []string{"code"},
 		"response_modes_supported":                   []string{"query"},
-		"grant_types_supported":                      []string{"authorization_code", "refresh_token"},
+		"grant_types_supported":                      p.grantTypes(),
 		"subject_types_supported":                    []string{"public"},
 		"id_token_signing_alg_values_supported":      []string{"ES256"},
 		"scopes_supported":                           oauth.Scopes,
@@ -372,3 +374,13 @@ func single(values url.Values) bool {
 	}
 	return true
 }
+
+// grantTypes are the grants the token endpoint answers.
+func (p *Provider) grantTypes() []string {
+	if p.services() {
+		return []string{"authorization_code", "refresh_token", "client_credentials"}
+	}
+	return []string{"authorization_code", "refresh_token"}
+}
+
+func (p *Provider) services() bool { return p.Services != nil && p.Services.Supported() }

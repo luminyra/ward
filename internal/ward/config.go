@@ -16,6 +16,7 @@ import (
 	"github.com/luminyra/codec/toml"
 	"github.com/luminyra/conf"
 	"github.com/luminyra/conf/consul"
+	"github.com/luminyra/disc"
 	discovery "github.com/luminyra/disc/consul"
 	"github.com/luminyra/dove/smtp"
 	"github.com/luminyra/hail"
@@ -23,8 +24,10 @@ import (
 	"github.com/luminyra/resil"
 	"github.com/luminyra/resil/redis"
 	"github.com/luminyra/seal/safe"
+	"github.com/luminyra/seal/workload"
 	"github.com/luminyra/sl"
 	"github.com/luminyra/veto"
+	"github.com/luminyra/ward/authz"
 	"github.com/luminyra/ward/internal/adapter/webhook"
 	"github.com/luminyra/ward/internal/domain/app"
 )
@@ -39,8 +42,9 @@ import (
 // tagged reload:"restart" and keeps its value until ward restarts, which the
 // log reports.
 type Config struct {
-	// Delegations are opt-in. Credential ownership is checked at this origin.
-	CofferOrigin string `toml:"coffer_origin" env:"COFFER_ORIGIN" reload:"restart" usage:"trusted Coffer origin for delegated operations"`
+	// Delegations are opt-in. Credential ownership is checked at this
+	// origin, or at the instances of disc:///coffer that discovery reports.
+	CofferOrigin string `toml:"coffer_origin" env:"COFFER_ORIGIN" reload:"restart" usage:"trusted Coffer origin, or disc:///coffer, for delegated operations"`
 
 	// Issuer is ward's public URL, such as https://auth.example.com: the
 	// iss of access tokens, whose keys are at <issuer>/.well-known/jwks.json.
@@ -68,6 +72,13 @@ type Config struct {
 	// Discovery registers ward's gRPC address in Consul while it is ready,
 	// so that the services that call ward reach it as disc:///ward.
 	Discovery discovery.ServiceConfig `toml:"discovery" env:"DISCOVERY" reload:"restart"`
+	// Identity is ward's own identity among the platform's services: both
+	// listeners serve mutual TLS with it, and with identity.tokens ward
+	// learns from service tokens which service calls. With it, only coffer
+	// and atoll may call the delegation API.
+	Identity workload.Config `toml:"identity" env:"IDENTITY" reload:"restart"`
+	// Services are the platform's services that ward issues service tokens.
+	Services ServicesConfig `toml:"services" env:"-" reload:"restart"`
 	// Webhooks are subscriptions of the operator's, on top of those the
 	// admin API gives each app. They are read only from the file or Consul,
 	// and take effect at once.
@@ -213,9 +224,48 @@ type InternalConfig struct {
 // HTTPConfig sets up the HTTP/JSON listener.
 type HTTPConfig struct {
 	Addr string `toml:"addr" env:"ADDR" default:":8080" usage:"HTTP listen address"`
+	// Announce is the address of the HTTP listener that discovery registers
+	// as the service ward-http, such as ward:8080, beside the gRPC address
+	// it registers as ward. Empty registers no HTTP address.
+	Announce string `toml:"announce" env:"ANNOUNCE" usage:"HTTP address to register in Consul as ward-http; empty for none"`
 	// TrustedProxies lists the networks of reverse proxies whose
 	// X-Forwarded-For ward believes.
 	TrustedProxies []netip.Prefix `toml:"trusted_proxies" env:"TRUSTED_PROXIES" usage:"CIDRs of reverse proxies whose X-Forwarded-For is believed"`
+}
+
+// ServicesConfig lists the services that ward issues service tokens to, by
+// the client credentials grant of its token endpoint.
+type ServicesConfig struct {
+	// TokenTTL is how long a service token lasts.
+	TokenTTL time.Duration          `toml:"token_ttl" default:"5m" usage:"lifetime of service tokens"`
+	Accounts []ServiceAccountConfig `toml:"accounts"`
+}
+
+// ServiceAccountConfig is one service that may ask for tokens.
+type ServiceAccountConfig struct {
+	// Name is the service's name and client ID, such as coffer.
+	Name string `toml:"name" usage:"service name, the client ID"`
+	// SecretHash is the hex SHA-256 of the service's secret, which ward
+	// never stores.
+	SecretHash string `toml:"secret_hash" usage:"hex SHA-256 of the service's secret"`
+	// Audiences are the services it may call, the first by default.
+	Audiences []string `toml:"audiences" usage:"services it may get tokens for, the first by default"`
+	// Scopes are those it may ask for.
+	Scopes []string `toml:"scopes" usage:"scopes it may ask for"`
+}
+
+var (
+	serviceName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+	sha256Hex   = regexp.MustCompile(`^[0-9a-f]{64}$`)
+)
+
+// Validate checks one account.
+func (a ServiceAccountConfig) Validate() error {
+	return veto.All(
+		veto.Field("name", a.Name, veto.Required, veto.Match(serviceName)),
+		veto.Field("secret_hash", a.SecretHash, veto.Required, veto.Match(sha256Hex)),
+		veto.Field("audiences", a.Audiences, veto.MinItems[string](1), veto.Items(veto.Match(serviceName))),
+	)
 }
 
 // GRPCConfig sets up the gRPC listener.
@@ -415,6 +465,9 @@ func (cfg Config) Validate() error {
 		veto.Field("auth_cache.secret_key_ttl", cfg.AuthCache.SecretKeyTTL, positive, veto.Max(cfg.AuthCache.TTL)),
 		veto.Field("auth_cache.capacity", cfg.AuthCache.Capacity, veto.Min(1)),
 		cfg.checkPrometheus(),
+		veto.Field("coffer_origin", cfg.CofferOrigin, cofferOrigin),
+		veto.Field("services.token_ttl", cfg.Services.TokenTTL, positive, veto.Max(time.Hour)),
+		veto.Field("services.accounts", cfg.Services.Accounts, veto.Items(ServiceAccountConfig.Validate)),
 		// conf checks no struct in a slice: each webhook is checked here.
 		veto.Field("webhooks", cfg.Webhooks, veto.Items(WebhookConfig.Validate)),
 		veto.Field("webhooks", cfg.Webhooks, veto.MaxItems[WebhookConfig](app.MaxWebhooks), uniqueNames),
@@ -440,6 +493,18 @@ func uniqueNames(hooks []WebhookConfig) error {
 			return veto.Fail("DUPLICATE_NAME", "names "+h.Name+" twice")
 		}
 		seen[h.Name] = true
+	}
+	return nil
+}
+
+// cofferOrigin accepts disc:///<service>, or an origin that ward/authz
+// sends tokens to: HTTPS, or HTTP on loopback.
+func cofferOrigin(s string) error {
+	if _, ok := disc.Target(s); s == "" || ok {
+		return nil
+	}
+	if _, err := authz.NewClient(s); err != nil {
+		return veto.Fail("ORIGIN", "must be disc:///<service>, an HTTPS origin, or HTTP on loopback")
 	}
 	return nil
 }

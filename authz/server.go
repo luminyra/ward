@@ -10,6 +10,9 @@ import (
 	"strconv"
 	"strings"
 	"uuid"
+
+	"github.com/luminyra/seal"
+	"github.com/luminyra/seal/workload"
 )
 
 // Authenticate must check the signed token and the current Ward session.
@@ -20,6 +23,7 @@ type handler struct {
 	db           *sql.DB
 	authenticate Authenticate
 	coffer       *Client
+	callers      []string
 }
 
 // Handler enables the HTTP delegation API for one trusted Coffer origin.
@@ -28,14 +32,22 @@ func Handler(db *sql.DB, authenticate Authenticate, cofferOrigin string) (http.H
 	if err != nil {
 		return nil, err
 	}
-	h := handler{db, authenticate, coffer}
+	return NewHandler(db, authenticate, coffer), nil
+}
+
+// NewHandler enables the HTTP delegation API with coffer, the client of the
+// Coffer that owns the credentials. With callers, it serves only those
+// services, as the caller that github.com/luminyra/seal/workload found in
+// the request's context says: 401 without a caller, 403 for another one.
+func NewHandler(db *sql.DB, authenticate Authenticate, coffer *Client, callers ...string) http.Handler {
+	h := handler{db, authenticate, coffer, callers}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+Prefix+"identity", h.serve)
 	mux.HandleFunc("POST "+Prefix+"grants", h.serve)
 	mux.HandleFunc("GET "+Prefix+"grants/{id}", h.serve)
 	mux.HandleFunc("DELETE "+Prefix+"grants/{id}", h.serve)
 	mux.HandleFunc("POST "+Prefix+"check", h.serve)
-	return mux, nil
+	return mux
 }
 
 func decode(w http.ResponseWriter, r *http.Request, dst any) error {
@@ -49,6 +61,15 @@ func decode(w http.ResponseWriter, r *http.Request, dst any) error {
 
 func (h handler) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	if len(h.callers) > 0 {
+		if err := workload.Require(r.Context(), h.callers...); errors.Is(err, seal.ErrForbidden) {
+			w.WriteHeader(403)
+			return
+		} else if err != nil {
+			w.WriteHeader(401)
+			return
+		}
+	}
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || token == "" {
 		w.WriteHeader(401)

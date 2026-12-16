@@ -474,3 +474,33 @@ func TestFactorKeysOpenSecretsSealedBefore(t *testing.T) {
 		t.Fatalf("without a key: %v, %v", keys, err)
 	}
 }
+
+// Service accounts and the coffer origin are checked when loaded.
+func TestConfigServices(t *testing.T) {
+	good := strings.Repeat("ab", 32)
+	cfg, err := load(t, testTOML(t, `coffer_origin = "disc:///coffer"`+"\n", `
+[services]
+token_ttl = "10m"
+
+[[services.accounts]]
+name = "coffer"
+secret_hash = "`+good+`"
+audiences = ["ward"]
+`))
+	if err != nil || cfg.Services.TokenTTL != 10*time.Minute || len(cfg.Services.Accounts) != 1 || cfg.Services.Accounts[0].Audiences[0] != "ward" {
+		t.Fatal(cfg.Services, err)
+	}
+	_, err = load(t, testTOML(t, `coffer_origin = "http://coffer.example"`+"\n", `
+[[services.accounts]]
+name = "Coffer"
+secret_hash = "plain"
+`))
+	for _, want := range []string{"coffer_origin", "services.accounts[0].name", "services.accounts[0].secret_hash", "services.accounts[0].audiences"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("no problem with %s: %v", want, err)
+		}
+	}
+	if cofferOrigin("https://coffer.example") != nil || cofferOrigin("") != nil {
+		t.Fatal("a good origin was refused")
+	}
+}

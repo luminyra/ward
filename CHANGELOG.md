@@ -6,6 +6,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-16
+
+Released as `v0.15.0`.
+
+### Added
+
+- `[identity]`: ward's service identity from seal/workload. Both listeners serve mutual TLS with its certificate, and the calling service, from its certificate or a service token in `Service-Authorization`, is known to every call. With it, only coffer and atoll may call `/v1/authz/`.
+- Service tokens: `[services]` lists the platform's services, with the SHA-256 of their secrets, that the token endpoint issues short-lived tokens to by the client credentials grant, with the service called as audience and the service's SPIFFE ID as subject. Discovery advertises `client_credentials` when there are any.
+- `coffer_origin` accepts `disc:///coffer`, and ward calls Coffer with a span, retries, a breaker and, with `[identity]`, mutual TLS and its own service token.
+- `http.announce` registers the HTTP listener in Consul as `ward-http`.
+- authz: `NewClientWith` takes the HTTP client that secures the calls, and `NewHandler` admits only the named calling services.
+
 ## [0.14.0] - 2026-12-16
 
 Released as `v0.14.0`.

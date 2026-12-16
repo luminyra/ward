@@ -978,7 +978,16 @@ Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' sit
 
 **Redis.** ward needs none: PostgreSQL counts the rate limits that instances share. Every sign-in attempt, code and message then writes a row, so give ward a Redis through `redis.url` when that traffic weighs on the database. Only the counts move there, each expiring by itself; accounts and sessions stay in PostgreSQL. ward starts and stays ready without Redis: while it does not answer, each instance counts on its own, admitting up to the number of instances times each limit, and logs a warning.
 
-**Service discovery.** With `discovery.enabled` and `discovery.address`, such as `ward:9090`, ward registers its gRPC listener in Consul through [disc](https://github.com/luminyra/disc) while it is ready, renewing a TTL check, and withdraws it before it drains. bell, lark and weir then set `ward.address = "disc:///ward"` and balance their calls over the instances that pass their checks; quay finds ward the same way with `discovery = { discoverer = "consul", service = "ward" }`.
+**Service discovery.** With `discovery.enabled` and `discovery.address`, such as `ward:9090`, ward registers its gRPC listener in Consul through [disc](https://github.com/luminyra/disc) while it is ready, renewing a TTL check, and withdraws it before it drains. bell, lark and weir then set `ward.address = "disc:///ward"` and balance their calls over the instances that pass their checks; quay finds ward the same way with `discovery = { discoverer = "consul", service = "ward" }`. With `http.announce`, such as `ward:8080`, it also registers its HTTP listener as `ward-http`, which coffer, atoll and the gateway reach as `disc:///ward-http`.
+
+**Service identity.** With `[identity]`, ward is one of the platform's services in the sense of [seal/workload](https://github.com/luminyra/seal/tree/main/workload): both listeners serve mutual TLS with its certificate, `spiffe://<trust_domain>/ward`, and ask callers for theirs, and with `identity.tokens` it also learns the calling service from a service token in `Service-Authorization` (gRPC `service-authorization`), apart from the app or user in `Authorization`. ward also issues those tokens: each `[[services.accounts]]` entry lets a service trade its name and secret, of which ward keeps only the SHA-256, for a short-lived token by the client credentials grant of `/oauth2/token`, with `audience` set to the service it will call:
+
+```sh
+curl -u coffer:$SECRET https://ward:8080/oauth2/token \
+  -d grant_type=client_credentials -d audience=ward
+```
+
+The token is an RFC 9068 access token signed with ward's access token keys: its `sub` is the service's SPIFFE ID, its `aud` the service called and its `client_id` the service's name. Its audience is never an app's ID, so a service token never passes for a user's, nor a user's for a service's.
 
 **Metrics and probes.** The internal listener, `internal.addr`, serves Prometheus metrics at `/metrics`, among them the durations of HTTP requests, RPCs and SQL statements; the caches of apps, secret keys, origins and rejected tokens (`cache_requests_total` by `cache_name` and `cache_result`, with `cache_entries` and `cache_evictions_total`); each rate limit's decisions (`resil_calls_total` with `resil_policy` such as `login/source`, `resil_outcome` and `resil_reason`) and counter store failures (`resil_store_errors_total`); and the Go runtime (`go_*`); and the probes at `/livez` and `/readyz`, which answer while migrations run: live, and not yet ready. The public listener serves the probes too, once ward has started. Neither asks for credentials, so keep the internal port inside your network.
 
@@ -1044,7 +1053,7 @@ Delivery is asynchronous. Without either broker, or if delivery fails, local TTL
 
 ## Delegated access to Coffer and Atoll
 
-Set `coffer_origin` to the trusted Coffer HTTPS origin (local tests may use loopback HTTP) to expose `/v1/authz/`. Ward forwards the caller's token to this origin only to verify credential ownership. Leave it empty to disable these routes. The `ward_delegations` table is part of `0001_init.sql`. To roll back, remove this setting and restart Ward, retaining the table and its revocations.
+Set `coffer_origin` to the trusted Coffer HTTPS origin (local tests may use loopback HTTP), or to `disc:///coffer` to reach Coffer's instances through discovery, to expose `/v1/authz/`. With `[identity]`, ward calls Coffer with mutual TLS and a service token of its own, and only coffer and atoll, by their certificates or service tokens, may call `/v1/authz/`. Ward forwards the caller's token to this origin only to verify credential ownership. Leave it empty to disable these routes. The `ward_delegations` table is part of `0001_init.sql`. To roll back, remove this setting and restart Ward, retaining the table and its revocations.
 
 Use a dedicated account with the application role `agent` for each pilot workload. Organization credential administrators need `credential_admin` in the current organization. A sandbox builder needs `sandbox_builder` in the application and, when acting for an organization, in that organization. The identity endpoint and decisions use current database roles and the signed-in session. Revoke outstanding grants before repurposing an account.
 

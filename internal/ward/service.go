@@ -13,6 +13,7 @@ import (
 
 	"github.com/luminyra/cask"
 	"github.com/luminyra/conf"
+	"github.com/luminyra/disc"
 	discovery "github.com/luminyra/disc/consul"
 	"github.com/luminyra/dove/outbox"
 	"github.com/luminyra/dove/smtp"
@@ -22,10 +23,12 @@ import (
 	"github.com/luminyra/obs/oteldove"
 	"github.com/luminyra/obs/otelhail"
 	"github.com/luminyra/obs/otelmemo"
+	"github.com/luminyra/obs/otelresil"
 	"github.com/luminyra/obs/oteltick"
 	"github.com/luminyra/obs/oteltrans"
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/seal"
+	"github.com/luminyra/seal/workload"
 	"github.com/luminyra/sl"
 	"github.com/luminyra/srv"
 	"github.com/luminyra/tick"
@@ -120,9 +123,23 @@ func (s *Service) InternalAddr() net.Addr {
 func registerService(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (*Service, error) {
 		logger, db, cfg := c.Need[*slog.Logger](), c.Need[*cask.DB](), c.Need[Config]()
-		_, announcer, err := discovery.Join(cfg.Discovery, "ward", nil, logger)
+		discoverer, announcer, err := discovery.Join(cfg.Discovery, "ward", nil, logger)
 		if err != nil {
 			return nil, srv.UsageError(fmt.Errorf("discovery: %w", err))
+		}
+		// The HTTP listener is a service of its own, ward-http, for the
+		// callers of the delegation API and the gateway.
+		var httpAnnouncer *disc.Announcer
+		if cfg.Discovery.Enabled && cfg.HTTP.Announce != "" {
+			httpCfg := cfg.Discovery
+			httpCfg.Address = cfg.HTTP.Announce
+			if _, httpAnnouncer, err = discovery.Join(httpCfg, "ward-http", map[string]string{disc.MetaProtocol: "http"}, logger); err != nil {
+				return nil, srv.UsageError(fmt.Errorf("discovery: %w", err))
+			}
+		}
+		id, err := workload.New(cfg.Identity, "ward", logger)
+		if err != nil {
+			return nil, srv.UsageError(fmt.Errorf("identity: %w", err))
 		}
 		life := srv.Config{Logger: logger}
 		if announcer != nil {
@@ -131,7 +148,7 @@ func registerService(c *ioc.Container) {
 			life.WithdrawTimeout = cmp.Or(cfg.Discovery.Announce.Timeout, 5*time.Second)
 		}
 		lifecycle := srv.New(life)
-		server, auth, err := newServer(c, lifecycle)
+		server, auth, err := newServer(c, lifecycle, id, discoverer)
 		if err != nil {
 			return nil, err
 		}
@@ -176,6 +193,13 @@ func registerService(c *ioc.Container) {
 		if announcer != nil {
 			lifecycle.Add(srv.Serve("announce", announcer))
 		}
+		if httpAnnouncer != nil {
+			lifecycle.Add(srv.Serve("announce-http", httpAnnouncer))
+		}
+		if id != nil {
+			// Renewed certificates take effect without a restart.
+			lifecycle.Add(srv.Worker("identity", id.Run))
+		}
 		return service, nil
 	})
 }
@@ -186,7 +210,7 @@ func registerService(c *ioc.Container) {
 // Requests are logged at Info, and at Error only when ward fails: a 4xx is
 // ward refusing a bad request, not a warning. Without the access log, only
 // the requests that warn or fail are.
-func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, *rpc.Auth, error) {
+func newServer(c *ioc.Container, lifecycle *srv.App, id *workload.Identity, discoverer disc.Discoverer) (*rest.Server, *rpc.Auth, error) {
 	cfg, logger := c.Need[Config](), c.Need[*slog.Logger]()
 	// The lookups that identify callers and check origins are cached.
 	directory := apps.Directory{Reads: c.Need[*appcache.ReadModel]()}
@@ -202,7 +226,11 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, *rpc.Auth, e
 	if err != nil {
 		return nil, nil, err
 	}
-	handlers, err := newProvider(c, directory, messages)
+	services, err := newServices(c)
+	if err != nil {
+		return nil, nil, err
+	}
+	handlers, err := newProvider(c, directory, messages, services)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -243,16 +271,37 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, *rpc.Auth, e
 			}
 			return authz.Actor{App: id.AppID, User: id.UserID, Org: org, Session: id.SessionID}, nil
 		}
-		handlers[authz.Prefix], err = authz.Handler(db, authenticate, cfg.CofferOrigin)
+		coffer, err := cofferClient(c, cfg.CofferOrigin, id, discoverer, services)
 		if err != nil {
 			return nil, nil, err
 		}
+		lifecycle.Add(srv.Hook("coffer-client", nil, func(context.Context) error { coffer.Close(); return nil }))
+		client, err := authz.NewClientWith(coffer.Origin, coffer.Client)
+		if err != nil {
+			return nil, nil, srv.UsageError(fmt.Errorf("coffer_origin: %w", err))
+		}
+		// With an identity, only the services that own the resources ask.
+		var callers []string
+		if id != nil {
+			callers = []string{"coffer", "atoll"}
+		}
+		handlers[authz.Prefix] = authz.NewHandler(db, authenticate, client, callers...)
 	}
+
 	auth := rpc.NewAuth(directory, users, cfg.AdminToken)
+	middleware := rpc.Middleware(auth, c.Need[limits]().client, logger, mw.LogConfig{Quiet: !cfg.AccessLog}, messages)
+	httpMiddleware := []func(http.Handler) http.Handler{sl.HTTPMiddleware(logger, requestLog(cfg))}
+	if id != nil {
+		// The calling service, by its certificate or service token, apart
+		// from the app or user in authorization.
+		middleware = append([]mw.Server{mw.Workload(id.Authenticate)}, middleware...)
+		httpMiddleware = append(httpMiddleware, id.HTTP)
+	}
 	server := rest.NewServer(rest.ServerOptions{
 		Translator: messages,
 		GRPCAddr:   cfg.GRPC.Addr, HTTPAddr: cfg.HTTP.Addr, Logger: logger,
-		Middleware: rpc.Middleware(auth, c.Need[limits]().client, logger, mw.LogConfig{Quiet: !cfg.AccessLog}, messages),
+		Middleware: middleware,
+		GRPCTLS:    id.ServerTLS(), TLSConfig: id.ServerTLS(),
 		// The cross-origin policy is the apps' own, enforced by cors.
 		Gateway: rest.Options{
 			ForwardHeaders:   []string{rpc.AppHeader, rpc.ClientIPHeader, rpc.ClientUserAgentHeader, rpc.UserAgentHeader},
@@ -261,7 +310,7 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, *rpc.Auth, e
 		WrapGateway:     func(h http.Handler) http.Handler { return cors(gateway.SessionCookies(gateway.UserAgent(h))) },
 		Handlers:        handlers,
 		Ready:           lifecycle.ReadyHandler(),
-		HTTPMiddleware:  []func(http.Handler) http.Handler{sl.HTTPMiddleware(logger, requestLog(cfg))},
+		HTTPMiddleware:  httpMiddleware,
 		Instrumentation: oteltrans.Instrumentation(c.Need[*telemetry.Instruments]()),
 		TrustedProxies:  cfg.HTTP.TrustedProxies,
 	})
@@ -289,7 +338,7 @@ func requestLog(cfg Config) sl.HTTPConfig {
 
 // newProvider returns the routes that make ward an OpenID Provider: its
 // authorization endpoints and login page.
-func newProvider(c *ioc.Container, directory apps.Directory, messages *glot.Bundle) (map[string]http.Handler, error) {
+func newProvider(c *ioc.Container, directory apps.Directory, messages *glot.Bundle, services *jwt.Services) (map[string]http.Handler, error) {
 	cfg, keys, clk := c.Need[Config](), c.Need[jwt.Keys](), c.Need[clock.Clock]()
 	published, err := keys.PublicSet()
 	if err != nil {
@@ -301,11 +350,64 @@ func newProvider(c *ioc.Container, directory apps.Directory, messages *glot.Bund
 		Federation: c.Need[*federation.Service](),
 		Hints:      jwt.NewVerifier(cfg.Issuer, keys, clk), PublicKeys: published, Lifetime: cfg.Tokens.SessionTTL,
 		Messages: messages, Clients: c.Need[limits]().client, Clock: clk, Logger: c.Need[*slog.Logger](),
+		Services: services,
 	})
 	if err != nil {
 		return nil, err
 	}
 	return provider.Handlers(), nil
+}
+
+// newServices issues the service tokens of the configured accounts, and
+// ward's own.
+func newServices(c *ioc.Container) (*jwt.Services, error) {
+	cfg := c.Need[Config]()
+	accounts := make([]jwt.ServiceAccount, 0, len(cfg.Services.Accounts))
+	for _, a := range cfg.Services.Accounts {
+		accounts = append(accounts, jwt.ServiceAccount{Name: a.Name, SecretHash: a.SecretHash, Audiences: a.Audiences, Scopes: a.Scopes})
+	}
+	domain := cmp.Or(cfg.Identity.TrustDomain, workload.DefaultTrustDomain)
+	services, err := jwt.NewServices(cfg.Issuer, c.Need[jwt.Keys](), domain, cmp.Or(cfg.Services.TokenTTL, 5*time.Minute), accounts, c.Need[clock.Clock]())
+	if err != nil {
+		return nil, srv.UsageError(fmt.Errorf("services: %w", err))
+	}
+	return services, nil
+}
+
+// cofferClient calls Coffer at origin, or at the instances of disc:///coffer,
+// with ward's identity: mutual TLS and ward's own service tokens.
+func cofferClient(c *ioc.Container, origin string, id *workload.Identity, discoverer disc.Discoverer, services *jwt.Services) (*oteltrans.HTTPClient, error) {
+	ins := c.Need[*telemetry.Instruments]()
+	client, err := oteltrans.NewHTTPClient(ins, oteltrans.HTTPConfig{
+		Name: "coffer", Target: origin, Discoverer: discoverer, Identity: id,
+		Timeout: 5 * time.Second, Metrics: otelresil.New(ins),
+	})
+	if err != nil {
+		return nil, srv.UsageError(fmt.Errorf("coffer_origin: %w", err))
+	}
+	if id != nil {
+		client.Transport = serviceToken{next: client.Transport, source: services.Source("coffer")}
+	}
+	return client, nil
+}
+
+// serviceToken sends a service token of ward's in workload.Header.
+type serviceToken struct {
+	next   http.RoundTripper
+	source seal.TokenSource
+}
+
+func (t serviceToken) RoundTrip(r *http.Request) (*http.Response, error) {
+	token, err := t.source.Token(r.Context())
+	if err != nil {
+		if r.Body != nil {
+			_ = r.Body.Close()
+		}
+		return nil, err
+	}
+	r = r.Clone(r.Context())
+	r.Header.Set(workload.Header, "Bearer "+token)
+	return t.next.RoundTrip(r)
 }
 
 // newRelay sends committed mail.

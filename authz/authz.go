@@ -99,6 +99,19 @@ func NewClient(base string) (*Client, error) {
 	return &Client{strings.TrimSuffix(base, "/"), &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 
+// NewClientWith sends access tokens to origin with client, which secures
+// the calls, such as the client of github.com/luminyra/obs/oteltrans that
+// reaches a service by name with mutual TLS. The client must not follow
+// redirects. origin is an http or https origin.
+func NewClientWith(origin string, client *http.Client) (*Client, error) {
+	u, err := url.Parse(origin)
+	if err != nil || client == nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
+		u.Path != "" && u.Path != "/" || u.Scheme != "https" && u.Scheme != "http" {
+		return nil, fmt.Errorf("ward: expected an origin and a client")
+	}
+	return &Client{strings.TrimSuffix(origin, "/"), client}, nil
+}
+
 func (c *Client) send(ctx context.Context, token, method, path string, in, out any) error {
 	var body bytes.Buffer
 	if in != nil {

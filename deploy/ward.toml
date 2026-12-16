@@ -28,6 +28,11 @@ issuer = "http://localhost:8080"
 # such as the output of openssl rand -hex 32. Empty turns the admin API off.
 admin_token = ""
 
+# Coffer, which owns the credentials of delegations: its HTTPS origin, or
+# disc:///coffer to reach its instances through discovery. Empty turns the
+# delegation API, /v1/authz/, off.
+coffer_origin = ""
+
 # Webhooks of the operator's, on top of those the admin API gives each app:
 # each gets the events of the apps it names, or of every app, signed as
 # Standard Webhooks describes with each of its secrets. They are read from
@@ -65,6 +70,9 @@ addr = ":8080"
 # CIDRs of the reverse proxies whose X-Forwarded-For ward believes, such
 # as [10.0.0.0/8]. Without them, rate limits see the proxy's address.
 trusted_proxies = []
+# The HTTP address that discovery registers as the service ward-http, such
+# as ward:8080, for coffer, atoll and the gateway. Empty registers none.
+announce = ""
 
 [grpc]
 addr = ":9090"
@@ -217,3 +225,39 @@ address = ""  # such as ward:9090; empty registers nothing
 zone = ""
 consul = { addr = "http://127.0.0.1:8500", token = "", datacenter = "", ttl = "15s", deregister_after = "1m", wait_time = "0s", zone_meta = "zone" }
 announce = { timeout = "5s" }
+
+# ward's identity among the platform's services (see seal/workload). Both
+# listeners then serve mutual TLS with its certificate, whose URI is
+# spiffe://<trust_domain>/ward; callers present theirs. With
+# tokens.issuer, ward also reads service tokens from Service-Authorization.
+# With it, only coffer and atoll may call the delegation API.
+[identity]
+enabled = false
+trust_domain = "luminyra.internal"
+cert_file = ""
+key_file = ""
+ca_file = ""
+reload_interval = "10s"
+client_certs = "require"  # or "optional", to also serve clients without one
+callers = []  # services that may call ward; empty for all
+
+[identity.tokens]
+issuer = ""     # ward's own issuer, to accept service tokens
+token_url = ""
+jwks_url = ""   # such as https://127.0.0.1:8080/.well-known/jwks.json
+service = ""    # ward, to reach jwks_url with mutual TLS
+client_secret = ""
+allow_http = false
+
+# The services that ward issues service tokens to, by the client
+# credentials grant of /oauth2/token: client_id is the service's name, the
+# token's subject spiffe://<identity.trust_domain>/<name> and its audience
+# the service it calls. Store only the hash of each secret:
+#   printf %s "$secret" | sha256sum
+[services]
+token_ttl = "5m"
+# [[services.accounts]]
+# name = "coffer"
+# secret_hash = "<hex SHA-256 of the secret>"
+# audiences = ["ward"]
+# scopes = []
