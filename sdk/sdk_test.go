@@ -14,13 +14,16 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/luminyra/disc"
 	"github.com/luminyra/dove"
 	"github.com/luminyra/hail"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/seal/pass"
+	"github.com/luminyra/trans/rpc"
 	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
 	"github.com/luminyra/ward/event"
@@ -617,5 +620,42 @@ func TestClient(t *testing.T) {
 	app, _ := secure.App("shop")
 	if _, err := app.Users.GetUser(t.Context(), &userv1.GetUserRequest{}); err == nil {
 		t.Error("TLS to a plaintext server succeeded")
+	}
+}
+
+// Connect reaches ward through a disc:/// target and the interceptors of
+// its options.
+func TestConnect(t *testing.T) {
+	var lc net.ListenConfig
+	listener, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, calls := grpc.NewServer(), make(chan metadata.MD, 1)
+	userv1.RegisterUserServiceServer(server, users{calls: calls})
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(server.Stop)
+
+	var intercepted atomic.Int32
+	client, err := ward.Connect(ward.ClientConfig{Address: "disc:///ward", Insecure: true, SecretKeys: map[string]string{"shop": "sk_shop"}}, rpc.ClientOptions{
+		Discoverer: disc.NewStatic(disc.Instance{Service: "ward", Addr: listener.Addr().String()}),
+		UnaryInterceptors: []grpc.UnaryClientInterceptor{func(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoke grpc.UnaryInvoker, opts ...grpc.CallOption) error {
+			intercepted.Add(1)
+			return invoke(ctx, method, req, reply, cc, opts...)
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+	app, _ := client.App("shop")
+	if _, err := app.Users.GetUser(t.Context(), &userv1.GetUserRequest{UserId: "u"}); err != nil || intercepted.Load() != 1 {
+		t.Fatal(err, intercepted.Load())
+	}
+	if md := <-calls; strings.Join(md.Get("authorization"), "|") != "Bearer sk_shop" {
+		t.Errorf("as %v", md)
+	}
+	if _, err := ward.Connect(ward.ClientConfig{Address: "disc:///ward", SecretKeys: map[string]string{"shop": "sk_shop"}}, rpc.ClientOptions{}); err == nil {
+		t.Error("a disc:/// target without a discoverer")
 	}
 }

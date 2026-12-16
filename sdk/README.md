@@ -19,7 +19,7 @@ import ward "github.com/luminyra/ward/sdk"
 | Map claims to who is calling | `IdentityOf`, `IdentityFromPass`, `Identity.Pass` |
 | Let through who has a role | `RequireRole`, `RequireOrganizationRole`, `Authorize` for trans, `Identity.HasRole` |
 | Receive events | `Events` with `Webhook` (HTTP) or `Events.Dove`, `NewConsumer`, `Subjects` (NATS) |
-| Call ward with the apps' secret keys | `Dial`, `Client.App`, `ForEndUser`, `AsUser` |
+| Call ward with the apps' secret keys | `Dial`, `Connect`, `Client.App`, `ForEndUser`, `AsUser` |
 | Send push notifications | `Client.PushTargets`, `Client.UnregisterPushToken`, or the same on `App` |
 
 The event types are in [`github.com/luminyra/ward/event`](../event), a module that needs nothing but the standard library.
@@ -72,6 +72,13 @@ user, err := shop.Users.GetUser(ward.ForEndUser(ctx, ip, userAgent), &userv1.Get
 ```
 
 `PushTarget` holds the session, provider, token, APNs environment, the session's device and when the token was set.
+
+**Discovery, tracing and breakers.** `Connect` takes the options of [trans/rpc](https://github.com/luminyra/trans) instead of gRPC dial options. With a discoverer such as the one [disc/consul](https://github.com/luminyra/disc) `Join` returns, `Address` may be `disc:///ward`, balanced round robin over the instances that pass their checks. [obs/oteltrans](https://github.com/luminyra/obs) `Client` adds a client span that carries the trace to ward, a default deadline, retries of idempotent methods and a breaker:
+
+```go
+opts := oteltrans.Client(ins, oteltrans.ClientConfig{Name: "ward", Discoverer: discoverer, Metrics: otelresil.New(ins)})
+client, err := ward.Connect(ward.ClientConfig{Address: "disc:///ward", SecretKeys: keys}, opts)
+```
 
 **Webhooks.** ward signs each webhook with the secrets of the subscription it belongs to. A subscription that takes the events of every app has one secret, which goes in `Secrets`; an app's own subscription has its own, which go in `AppSecrets` under the app's ID. A request is checked with `Secrets` and the secrets of the app its body names, so the secret of one app never passes an event of another.
 

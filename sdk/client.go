@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/luminyra/trans/rpc"
 	accessv1 "github.com/luminyra/ward/api/gen/go/ward/access/v1"
 	accountv1 "github.com/luminyra/ward/api/gen/go/ward/account/v1"
 	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
@@ -15,8 +16,6 @@ import (
 	"github.com/luminyra/ward/event"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials"
-	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
@@ -33,8 +32,8 @@ var ErrUnknownApp = errors.New("ward: no secret key for the app")
 
 // ClientConfig says how a backend reaches ward, for the apps it serves.
 type ClientConfig struct {
-	// Address is ward's gRPC address, host:port.
-	Address string `toml:"address" json:"address" env:"ADDRESS" required:"true" usage:"ward's gRPC address, host:port"`
+	// Address is ward's gRPC address: host:port, or disc:///ward with a discoverer.
+	Address string `toml:"address" json:"address" env:"ADDRESS" required:"true" usage:"ward's gRPC address, host:port or disc:///ward"`
 	// SecretKeys are the sk_ secret keys of the apps, by app ID. A backend
 	// of one app has one.
 	SecretKeys map[string]string `toml:"secret_keys" json:"secret_keys" env:"SECRET_KEYS" secret:"true" required:"true" usage:"the apps' sk_ secret keys, by app ID"`
@@ -67,8 +66,19 @@ type App struct {
 }
 
 // Dial returns a client of the ward that cfg names. It connects when first
-// used. opts add to the connection, such as interceptors.
+// used. opts add to the connection, such as interceptors. Statuses come back
+// as ward returned them.
 func Dial(cfg ClientConfig, opts ...grpc.DialOption) (*Client, error) {
+	return Connect(cfg, rpc.ClientOptions{DialOptions: opts, TrustStatus: true})
+}
+
+// Connect returns a client of the ward that cfg names over a connection that
+// github.com/luminyra/trans/rpc dials with opts. It connects when first
+// used. cfg.Address may be disc:///ward when opts.Discoverer can resolve it,
+// and opts carry the interceptors and stats handlers of the calls, such as
+// those that github.com/luminyra/obs/oteltrans.Client returns. The calls
+// use TLS, from opts.TLS when it is set, unless cfg.Insecure.
+func Connect(cfg ClientConfig, opts rpc.ClientOptions) (*Client, error) {
 	if cfg.Address == "" {
 		return nil, errors.New("ward: Address is required")
 	}
@@ -80,11 +90,12 @@ func Dial(cfg ClientConfig, opts ...grpc.DialOption) (*Client, error) {
 			return nil, fmt.Errorf("ward: the secret key of app %q must be one that ward issued, starting with sk_", id)
 		}
 	}
-	transport := credentials.NewTLS(&tls.Config{MinVersion: tls.VersionTLS12})
 	if cfg.Insecure {
-		transport = insecure.NewCredentials()
+		opts.TLS = nil
+	} else if opts.TLS == nil {
+		opts.TLS = &tls.Config{MinVersion: tls.VersionTLS12}
 	}
-	conn, err := grpc.NewClient(cfg.Address, append([]grpc.DialOption{grpc.WithTransportCredentials(transport)}, opts...)...)
+	conn, err := rpc.Dial(cfg.Address, opts)
 	if err != nil {
 		return nil, err
 	}
