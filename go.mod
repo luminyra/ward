@@ -1,11 +1,11 @@
 module github.com/luminyra/ward
 
-go 1.27
+go 1.27.0
 
 require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/luminyra/cask v0.5.0
-	github.com/luminyra/codec v0.4.0
+	github.com/luminyra/codec v0.5.0
 	github.com/luminyra/conc v0.4.0
 	github.com/luminyra/conf v0.5.0
 	github.com/luminyra/conf/consul v0.5.0
@@ -42,13 +42,13 @@ require (
 	github.com/luminyra/veto v0.3.1
 	github.com/luminyra/ward/api v0.3.1
 	github.com/luminyra/ward/event v0.1.0
-	github.com/luminyra/ward/sdk v0.6.0
+	github.com/luminyra/ward/sdk v0.7.0
 	github.com/nats-io/nats.go v1.56.0
 	github.com/redis/go-redis/v9 v9.24.1
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/sdk/metric v1.48.0
 	golang.org/x/crypto v0.61.0
-	google.golang.org/genproto/googleapis/api v0.0.0-20261208174415-ec42e8b014cb
+	google.golang.org/genproto/googleapis/api v0.0.0-20261214173527-5f09e1c32006
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 )
@@ -64,15 +64,15 @@ require (
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.3 // indirect
-	github.com/klauspost/compress v1.20.0 // indirect
-	github.com/luminyra/cask/caskvet v0.2.0 // indirect
+	github.com/klauspost/compress v1.21.0 // indirect
+	github.com/luminyra/cask/caskvet v0.2.1 // indirect
 	github.com/luminyra/coll v0.1.2 // indirect
 	github.com/luminyra/fp v0.3.0 // indirect
 	github.com/luminyra/mint v0.2.0 // indirect
 	github.com/luminyra/obs v0.1.3 // indirect
 	github.com/luminyra/rx v0.3.0 // indirect
 	github.com/luminyra/trans/proto v0.3.3 // indirect
-	github.com/nats-io/nkeys v0.4.16 // indirect
+	github.com/nats-io/nkeys v0.5.1 // indirect
 	github.com/nats-io/nuid v1.0.1 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
 	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.72.0 // indirect
@@ -94,7 +94,7 @@ require (
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/tools v0.53.0 // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20261202194610-22e8acf14972 // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
 )
 
 tool github.com/luminyra/cask/caskvet/cmd/caskvet
