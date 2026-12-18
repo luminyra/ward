@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-18
+
+Released as `v0.16.0`.
+
 ### Added
 
 - Machines: principals of an app that are not people, such as AI agents, bots and executors. `ward.machine.v1.MachineService` lets the app's backend create, list, read, update, disable, enable and delete them, register and remove their public keys (P-256, Ed25519 or RSA, PEM or JWK, up to 10 each, with optional expiry, identified by their RFC 7638 thumbprint), make one-time enrollment codes and read their events; a signed-in user lists, disables and deletes the machines they own and removes their keys; `POST /v1/machines:enroll` registers a key with a code. Deleting a user deletes the machines they own.
@@ -19,6 +23,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Settings `wechat.open_url`, `wechat.api_url` (WeChat's own when empty) and `wechat.timeout` (`5s`).
 - `cmd/wechat-fake` and `internal/adapter/wechat/wechattest`: a fake of WeChat's sign-in for development and tests.
 - The table `identity_openids` and the column `identity_flows.variant`, in `0001_init`.
+
+### Changed
+
+- Requires api v0.4.0, event v0.2.0, sdk v0.8.0, srv v0.8.1, memo v0.9.1 (with memo nats/v0.3.0 and redis/v0.3.0), ioc v0.3.1, seal v0.9.0, hail v0.8.1, cask v0.6.0, trans v0.7.0, trans/rpc v0.7.0, trans/rest v0.6.0 and obs/telemetry v0.8.0.
 
 ## [sdk 0.8.0] - 2026-12-18
 
