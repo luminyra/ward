@@ -16,12 +16,14 @@ import (
 
 // limits are the rate limiters: of each client address, which each instance
 // counts on its own, and, counted in one store for all of them, of each
-// account for sign-in, mail, codes and second factors, and of text messages.
+// account for sign-in, mail, codes and second factors, of text messages, and
+// of each machine's token requests.
 type limits struct {
 	client             rpc.Limiter
 	login, mail, codes rpc.AccountLimit
 	factors            rpc.FactorLimit
 	texts              rpc.TextLimit
+	machines           rpc.MachineLimit
 }
 
 // newLimits builds the rate limiters the configuration describes, with the
@@ -59,6 +61,7 @@ func newLimits(cfg RateLimitConfig, store resil.CounterStore, logger *slog.Logge
 			PerSource: shared("texts/source", cfg.Texts.PerSource),
 			PerApp:    shared("texts/app", cfg.Texts.PerApp),
 		},
+		machines: rpc.MachineLimit{PerMachine: shared("machines/tokens", cfg.MachineTokens)},
 	}
 	if err := errors.Join(errs...); err != nil {
 		return limits{}, err

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"uuid"
 
 	"github.com/luminyra/ward/internal/application/accounts"
@@ -34,14 +35,23 @@ func mark(token string) string {
 
 func linkCookie(a *app.App) string { return "ward_link_" + a.PoolID().String() }
 
+// inWeChat reports a browser that is WeChat's own, where WeChat signs users
+// in with an Official Account rather than a QR code.
+func inWeChat(r *http.Request) bool { return strings.Contains(r.UserAgent(), "MicroMessenger") }
+
 // offer adds to the login page the providers of the app, but for the one whose
 // identity waits, and who that is. One being connected is offered too, to sign
-// in to an account that has it already.
+// in to an account that has it already. A WeChat provider is offered where
+// one of its WeChat apps works: its Official Account inside WeChat, its
+// website app elsewhere.
 func (p *Provider) offer(r *http.Request, req *request, v *view) {
-	v.Linking = p.waiting(r, req.app)
+	v.Linking = p.waiting(r, req)
 	// A request to connect one comes here for a sign-in first.
 	connecting := req.query.Get("link")
 	for _, provider := range req.app.Providers() {
+		if provider.IsWeChat() && provider.WeChatVariant(inWeChat(r)) == "" {
+			continue
+		}
 		offered := choice{ID: provider.ID, Name: provider.Name}
 		if provider.ID == connecting {
 			v.Provider = offered
@@ -76,14 +86,48 @@ func (p *Provider) held(r *http.Request, a *app.App) (*identity.Flow, string) {
 	return f, c.Value
 }
 
-// waiting is what a page says of the identity that waits, or nil.
-func (p *Provider) waiting(r *http.Request, a *app.App) *linking {
-	f, _ := p.held(r, a)
+// waiting is what a page says of the identity that waits, or nil. A WeChat
+// user may also have a new account made, but not by a request to connect
+// them to an account.
+func (p *Provider) waiting(r *http.Request, req *request) *linking {
+	f, _ := p.held(r, req.app)
 	if f == nil {
 		return nil
 	}
-	provider, _ := a.Provider(f.Provider)
-	return &linking{ID: provider.ID, Name: provider.Name, Email: f.External.Email}
+	provider, _ := req.app.Provider(f.Provider)
+	return &linking{
+		ID: provider.ID, Name: provider.Name, Email: f.External.Email,
+		SignUp: provider.SignsUpWithoutAddress() && !req.query.Has("link"),
+	}
+}
+
+// signUpHeld makes a new account for the WeChat user who waits, at their
+// asking, and signs it on.
+func (p *Provider) signUpHeld(w http.ResponseWriter, r *http.Request, req *request, v view) {
+	f, token := p.held(r, req.app)
+	if f == nil || v.Linking == nil || !v.Linking.SignUp {
+		p.errorPage(w, r, http.StatusBadRequest, "page/flow_expired")
+		return
+	}
+	http.SetCookie(w, p.named(linkCookie(req.app), "", -1))
+	switch _, err := p.Federation.Release(r.Context(), token); {
+	case errors.Is(err, identity.ErrNoFlow):
+		// Another tab answered.
+		p.errorPage(w, r, http.StatusBadRequest, "page/flow_expired")
+		return
+	case err != nil:
+		p.failPage(w, r, err)
+		return
+	}
+	v.Linking = nil
+	tokens, err := p.SignIns.SignUpWithIdentity(sessions.ForSignOn(r.Context()), sessions.IdentityCredentials{
+		AppID: req.app.ID(), Identity: *f.External,
+	})
+	if errors.Is(err, session.ErrInvalidCredentials) {
+		p.reject(w, r, v, "page/account_disabled")
+		return
+	}
+	p.finish(w, r, req, v, tokens, err)
 }
 
 // askToLink asks the user who just signed in whether the identity that waits
@@ -210,7 +254,7 @@ func (p *Provider) onward(req *request) string {
 // connect it to that user.
 func (p *Provider) leave(w http.ResponseWriter, r *http.Request, req *request, providerID string, linkTo uuid.UUID) {
 	location, token, err := p.Federation.Begin(r.Context(), federation.Start{
-		App: req.app, Provider: providerID, Query: req.query.Encode(), LinkTo: linkTo,
+		App: req.app, Provider: providerID, Query: req.query.Encode(), LinkTo: linkTo, InWeChat: inWeChat(r),
 		// A request that wants the user to sign in wants that of the provider,
 		// as does connecting an account of theirs there.
 		Fresh: linkTo != (uuid.UUID{}) || slices.Contains(req.prompt, "login") || req.maxAge >= 0 || req.query.Has("link"),

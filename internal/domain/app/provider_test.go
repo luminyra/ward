@@ -92,3 +92,74 @@ func TestProviders(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+func TestWeChatProviders(t *testing.T) {
+	a, err := app.New(uuid.NewV7(), "Shop", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := app.WeChatApp{AppID: "wx0123456789abcdef", Secret: "open-secret"}
+	mp := app.WeChatApp{AppID: "wxfedcba9876543210", Secret: "mp-secret"}
+	both := app.Provider{ID: "wechat", Name: "WeChat", Kind: app.WeChat, WeChat: app.WeChatApps{Open: open, MP: mp, SignUp: true}}
+	if err := a.SetProvider(both); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := a.Provider("wechat")
+	if got.Issuer != app.WeChatIssuer || got.WeChat.MPScope != app.SNSAPIUserInfo || !got.IsWeChat() || !got.SignsUpWithoutAddress() {
+		t.Fatalf("got %+v", got)
+	}
+	for inWeChat, want := range map[bool]string{true: app.WeChatMP, false: app.WeChatOpen} {
+		if v := got.WeChatVariant(inWeChat); v != want {
+			t.Errorf("in WeChat %v: %q", inWeChat, v)
+		}
+	}
+	if w, ok := got.WeChatApp(app.WeChatMP); !ok || w != mp {
+		t.Errorf("mp: %+v %v", w, ok)
+	}
+	if _, ok := got.WeChatApp("nope"); ok {
+		t.Error("an unknown variant")
+	}
+
+	onlyMP := both
+	onlyMP.WeChat.Open = app.WeChatApp{}
+	if v := onlyMP.WeChatVariant(false); v != "" {
+		t.Errorf("an Official Account outside WeChat: %q", v)
+	}
+	if _, ok := onlyMP.WeChatApp(app.WeChatOpen); ok {
+		t.Error("a website app that is not there")
+	}
+	onlyOpen := both
+	onlyOpen.WeChat.MP = app.WeChatApp{}
+	if v := onlyOpen.WeChatVariant(true); v != "" {
+		t.Errorf("a website app inside WeChat: %q", v)
+	}
+	google := app.Provider{ID: "google", Name: "Google", Issuer: "https://accounts.google.com", ClientID: "c", ClientSecret: "s"}
+	if google.WeChatVariant(true) != "" || google.SignsUpWithoutAddress() {
+		t.Error("an OpenID Provider as WeChat")
+	}
+
+	change := func(fn func(*app.Provider)) app.Provider {
+		p := both
+		fn(&p)
+		return p
+	}
+	for name, p := range map[string]app.Provider{
+		"an unknown kind":     change(func(p *app.Provider) { p.Kind = "saml" }),
+		"no app":              change(func(p *app.Provider) { p.WeChat.Open, p.WeChat.MP = app.WeChatApp{}, app.WeChatApp{} }),
+		"a secret alone":      change(func(p *app.Provider) { p.WeChat.Open = app.WeChatApp{Secret: "s"} }),
+		"no secret":           change(func(p *app.Provider) { p.WeChat.MP.Secret = "" }),
+		"a bad AppID":         change(func(p *app.Provider) { p.WeChat.Open.AppID = "wx 01" }),
+		"another issuer":      change(func(p *app.Provider) { p.Issuer = "https://example.test" }),
+		"a client ID":         change(func(p *app.Provider) { p.ClientID = "c" }),
+		"an unknown scope":    change(func(p *app.Provider) { p.WeChat.MPScope = "snsapi_login" }),
+		"no name":             change(func(p *app.Provider) { p.Name = "" }),
+		"an ID with capitals": change(func(p *app.Provider) { p.ID = "WeChat" }),
+	} {
+		if err := a.SetProvider(p); err == nil {
+			t.Errorf("%s was taken", name)
+		}
+	}
+	if err := a.SetProvider(change(func(p *app.Provider) { p.WeChat.MPScope = app.SNSAPIBase })); err != nil {
+		t.Fatal(err)
+	}
+}

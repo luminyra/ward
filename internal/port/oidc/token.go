@@ -98,12 +98,16 @@ func (p *Provider) caller(w http.ResponseWriter, r *http.Request) (*http.Request
 
 // token trades a code or a refresh token for tokens.
 func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
-	if p.services() {
+	if p.services() || p.Machines != nil {
 		if err := parseForm(w, r); err != nil {
 			writeOAuthError(w, http.StatusBadRequest, "invalid_request", "The body must be a form without repeated parameters.")
 			return
 		}
-		if r.PostForm.Get("grant_type") == "client_credentials" {
+		switch {
+		case p.Machines != nil && isMachineGrant(r):
+			p.machineToken(w, r)
+			return
+		case p.services() && r.PostForm.Get("grant_type") == "client_credentials":
 			p.serviceToken(w, r)
 			return
 		}

@@ -40,8 +40,49 @@ func (m *Memory) Add(_ context.Context, i *identity.Identity) error {
 		if have.PoolID == i.PoolID && have.Issuer == i.Issuer && have.Subject == i.Subject {
 			return identity.ErrTaken
 		}
+		for app, openID := range i.OpenIDs {
+			if have.PoolID == i.PoolID && have.OpenIDs[app] == openID {
+				return identity.ErrTaken
+			}
+		}
 	}
-	m.Identities[i.ID] = *i
+	kept := *i
+	kept.OpenIDs = maps.Clone(i.OpenIDs)
+	m.Identities[i.ID] = kept
+	return nil
+}
+
+func (m *Memory) FindByOpenID(_ context.Context, poolID uuid.UUID, appID, openID string) (*identity.Identity, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	for _, i := range m.Identities {
+		if i.PoolID == poolID && i.OpenIDs[appID] == openID {
+			return &i, nil
+		}
+	}
+	return nil, identity.ErrNotFound
+}
+
+func (m *Memory) SetOpenID(_ context.Context, i *identity.Identity, appID, openID string) error {
+	if m.Err != nil {
+		return m.Err
+	}
+	for id, have := range m.Identities {
+		if id != i.ID && have.PoolID == i.PoolID && have.OpenIDs[appID] == openID {
+			return identity.ErrTaken
+		}
+	}
+	held, ok := m.Identities[i.ID]
+	if !ok {
+		return identity.ErrNotFound
+	}
+	held.OpenIDs = maps.Clone(held.OpenIDs)
+	if held.OpenIDs == nil {
+		held.OpenIDs = map[string]string{}
+	}
+	held.OpenIDs[appID] = openID
+	m.Identities[i.ID] = held
 	return nil
 }
 
@@ -124,4 +165,22 @@ func (f Flows) Take(ctx context.Context, digest [sha256.Size]byte) (*identity.Fl
 		delete(f.m.flows, digest)
 	}
 	return flow, err
+}
+
+func (m *Memory) SetSubject(_ context.Context, i *identity.Identity, subject string) error {
+	if m.Err != nil {
+		return m.Err
+	}
+	for id, have := range m.Identities {
+		if id != i.ID && have.PoolID == i.PoolID && have.Issuer == i.Issuer && have.Subject == subject {
+			return identity.ErrTaken
+		}
+	}
+	held, ok := m.Identities[i.ID]
+	if !ok {
+		return identity.ErrNotFound
+	}
+	held.Subject = subject
+	m.Identities[i.ID] = held
+	return nil
 }

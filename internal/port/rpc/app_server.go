@@ -180,10 +180,16 @@ func (s *AppServer) SetIdentityProvider(ctx context.Context, req *appv1.SetIdent
 	if err != nil {
 		return nil, err
 	}
+	given, wechat := req.GetProvider(), req.GetProvider().GetWechat()
 	a, err := s.apps.SetIdentityProvider(ctx, id, app.Provider{
-		ID: req.GetProvider().GetId(), Name: req.GetProvider().GetName(), Issuer: req.GetProvider().GetIssuer(),
-		ClientID: req.GetProvider().GetClientId(), ClientSecret: req.GetClientSecret(),
+		ID: given.GetId(), Name: given.GetName(), Kind: given.GetKind(), Issuer: given.GetIssuer(),
+		ClientID: given.GetClientId(), ClientSecret: req.GetClientSecret(),
 		TeamID: req.GetTeamId(), KeyID: req.GetKeyId(), PrivateKey: req.GetPrivateKey(),
+		WeChat: app.WeChatApps{
+			Open:    app.WeChatApp{AppID: wechat.GetOpenAppId(), Secret: req.GetWechatOpenSecret()},
+			MP:      app.WeChatApp{AppID: wechat.GetMpAppId(), Secret: req.GetWechatMpSecret()},
+			MPScope: wechat.GetMpScope(), SignUp: wechat.GetSignUp(),
+		},
 	})
 	if err != nil {
 		return nil, err

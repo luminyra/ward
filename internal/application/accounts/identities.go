@@ -35,10 +35,10 @@ func (s *Service) LinkIdentity(ctx context.Context, appID, userID uuid.UUID, e i
 		if u.PoolID() != a.PoolID() || !u.CanSignIn() {
 			return user.ErrNotFound
 		}
-		held, err := s.Identities.Find(ctx, a.PoolID(), e.Issuer, e.Subject)
+		held, err := identity.Find(ctx, s.Identities, a.PoolID(), e)
 		switch {
 		case err == nil && held.UserID == userID:
-			return nil
+			return identity.Remember(ctx, s.Identities, held, e)
 		case err == nil:
 			return identity.ErrTaken
 		case !errors.Is(err, identity.ErrNotFound):

@@ -1,6 +1,7 @@
 package rpc
 
 import (
+	"cmp"
 	"encoding/base64"
 	"time"
 
@@ -47,7 +48,12 @@ func appToProto(a *app.App) *appv1.App {
 func providersToProto(all []app.Provider) []*appv1.IdentityProvider {
 	out := make([]*appv1.IdentityProvider, len(all))
 	for i, p := range all {
-		out[i] = &appv1.IdentityProvider{Id: p.ID, Name: p.Name, Issuer: p.Issuer, ClientId: p.ClientID}
+		out[i] = &appv1.IdentityProvider{Id: p.ID, Name: p.Name, Kind: cmp.Or(p.Kind, app.OpenIDConnect), Issuer: p.Issuer, ClientId: p.ClientID}
+		if p.IsWeChat() {
+			out[i].Wechat = &appv1.WeChatApps{
+				OpenAppId: p.WeChat.Open.AppID, MpAppId: p.WeChat.MP.AppID, MpScope: p.WeChat.MPScope, SignUp: p.WeChat.SignUp,
+			}
+		}
 	}
 	return out
 }

@@ -65,7 +65,12 @@ func registerAdapters(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (*webhook.Users, error) {
 		db := c.Need[*cask.DB]()
 		return webhook.NewUsers(persistence.NewUserRepository(db), c.Need[*persistence.AppRepository](), db,
-			c.Need[webhookPublisher](), c.Need[clock.Clock]()), nil
+			c.Need[webhookPublisher](), c.Need[clock.Clock]()).WithMachines(c.Need[*webhook.Machines]()), nil
+	})
+	// So are changes of machines, and a deleted user's machines go with them.
+	c.Provide(func(c *ioc.Container) (*webhook.Machines, error) {
+		db := c.Need[*cask.DB]()
+		return webhook.NewMachines(c.Need[*persistence.MachineRepository](), db, c.Need[webhookPublisher](), c.Need[clock.Clock]()), nil
 	})
 	// Text messages wait in a queue of their own for the SMS endpoint.
 	c.Provide(func(c *ioc.Container) (textQueue, error) {
@@ -141,6 +146,7 @@ func registerAdapters(c *ioc.Container) {
 	repository(c, persistence.NewLinkTokenRepository)
 	repository(c, persistence.NewEventRepository)
 	repository(c, persistence.NewMailTemplateRepository)
+	repository(c, persistence.NewMachineRepository)
 }
 
 // rateCounters is where the rate limits that instances share are counted,

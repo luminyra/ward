@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -398,7 +399,7 @@ func TestUserAdminServer(t *testing.T) {
 	})
 	expect(t, used, "CreateUser", err)
 	imported := accounts.NewUser{AppID: shop.ID(), Email: "ada@example.test", DisplayName: "Ada", EmailVerified: true, PasswordHash: "stored hash"}
-	if created.GetUserId() != ada.ID().String() || used.args[0] != imported {
+	if created.GetUserId() != ada.ID().String() || !reflect.DeepEqual(used.args[0], imported) {
 		t.Fatalf("got %v from %v", created, used.args)
 	}
 	_, err = s.GetAppUser(ctx, &userv1.GetAppUserRequest{AppId: appID, UserId: userID})

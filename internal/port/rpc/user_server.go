@@ -7,6 +7,7 @@ import (
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/application/sessions"
+	"github.com/luminyra/ward/internal/domain/identity"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -25,6 +26,7 @@ type Accounts interface {
 // UserReader reads an app's users; see accounts.Operator.
 type UserReader interface {
 	Get(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
+	ListIdentities(ctx context.Context, appID, userID uuid.UUID) ([]*identity.Identity, error)
 }
 
 // PushTargets are the use cases of the push tokens of an app's users; see
@@ -134,6 +136,22 @@ func (s *UserServer) GetUser(ctx context.Context, req *userv1.GetUserRequest) (*
 		return nil, err
 	}
 	return userToProto(u), nil
+}
+
+func (s *UserServer) ListUserIdentities(ctx context.Context, req *userv1.ListUserIdentitiesRequest) (*userv1.ListUserIdentitiesResponse, error) {
+	appID, err := CallerApp(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := user.ParseID(req.GetUserId())
+	if err != nil {
+		return nil, err
+	}
+	all, err := s.users.ListIdentities(ctx, appID, id)
+	if err != nil {
+		return nil, err
+	}
+	return userIdentitiesToProto(all), nil
 }
 
 func (s *UserServer) ListPushTargets(ctx context.Context, req *userv1.ListPushTargetsRequest) (*userv1.ListPushTargetsResponse, error) {

@@ -32,6 +32,9 @@ type Flow struct {
 	Query string
 	// Provider, Nonce and Verifier are those of the request to the provider.
 	Provider, Nonce, Verifier string
+	// Variant is the WeChat app that a WeChat provider's sign-in uses, and
+	// empty for others.
+	Variant string
 	// LinkTo, if set, is the signed-on user who asked to link the provider
 	// to their account.
 	LinkTo    uuid.UUID

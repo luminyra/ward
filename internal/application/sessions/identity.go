@@ -2,7 +2,9 @@ package sessions
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
+	"strings"
 	"uuid"
 
 	"github.com/luminyra/ward/internal/domain/activity"
@@ -40,7 +42,7 @@ func (s *Service) SignInWithIdentity(ctx context.Context, c IdentityCredentials)
 	if err != nil {
 		return Tokens{}, err
 	}
-	linked, err := s.Identities.Find(ctx, a.PoolID(), e.Issuer, e.Subject)
+	linked, err := identity.Find(ctx, s.Identities, a.PoolID(), e)
 	if errors.Is(err, identity.ErrNotFound) {
 		if c.ExistingOnly {
 			return Tokens{}, ErrNotLinked
@@ -50,14 +52,54 @@ func (s *Service) SignInWithIdentity(ctx context.Context, c IdentityCredentials)
 	if err != nil {
 		return Tokens{}, err
 	}
-	return s.open(ctx, a, uuid.NewV7(), linked.UserID, c.Device, firstFactor, func(ctx context.Context, current *user.User) (*user.User, error) {
+	return s.signInLinked(ctx, a, linked.UserID, e, c.Device)
+}
+
+// signInLinked opens a session of the user whom the identity is linked to.
+func (s *Service) signInLinked(ctx context.Context, a *app.App, userID uuid.UUID, e identity.External, device session.Device) (Tokens, error) {
+	return s.open(ctx, a, uuid.NewV7(), userID, device, firstFactor, func(ctx context.Context, current *user.User) (*user.User, error) {
 		// Again, under the user's lock: they may have unlinked it meanwhile.
-		held, err := s.Identities.Find(ctx, a.PoolID(), e.Issuer, e.Subject)
+		held, err := identity.Find(ctx, s.Identities, a.PoolID(), e)
 		if errors.Is(err, identity.ErrNotFound) || err == nil && held.UserID != current.ID() {
 			return nil, session.ErrInvalidCredentials
 		}
-		return current, err
+		if err != nil {
+			return nil, err
+		}
+		return current, identity.Remember(ctx, s.Identities, held, e)
 	})
+}
+
+// SignUpWithIdentity makes a new account for whom a provider that signs up
+// people without an address, WeChat, says signed in, at their asking, and
+// signs it in. The account's only identifier is a username that ward makes
+// up, which the user may change; it has no password. It fails with
+// ErrNotLinked if the provider makes no such accounts, and signs in the
+// account that has the identity if one does by now.
+func (s *Service) SignUpWithIdentity(ctx context.Context, c IdentityCredentials) (Tokens, error) {
+	e := c.Identity
+	a, err := s.Apps.Get(ctx, c.AppID)
+	if err != nil {
+		return Tokens{}, err
+	}
+	p, ok := a.Provider(e.Provider)
+	if !ok || !p.SignsUpWithoutAddress() || p.Issuer != e.Issuer {
+		return Tokens{}, ErrNotLinked
+	}
+	linked, err := identity.Find(ctx, s.Identities, a.PoolID(), e)
+	if errors.Is(err, identity.ErrNotFound) {
+		linked, err = s.addAccount(ctx, a, e, nil)
+	}
+	if err != nil {
+		return Tokens{}, err
+	}
+	return s.signInLinked(ctx, a, linked.UserID, e, c.Device)
+}
+
+// madeUpUsername is a username for an account that has no identifier of its
+// own: wx_ and twelve random letters and digits.
+func madeUpUsername() (user.Identifier, error) {
+	return user.ParseUsername("wx_" + strings.ToLower(rand.Text()[:12]))
 }
 
 // signUpWith makes an account for someone a provider knows and ward does not.
@@ -66,14 +108,44 @@ func (s *Service) signUpWith(ctx context.Context, a *app.App, e identity.Externa
 	if err != nil || !e.EmailVerified || !a.SignsUp(user.EmailKind) {
 		return nil, ErrNotLinked
 	}
+	return s.addAccount(ctx, a, e, &email)
+}
+
+// addAccount makes an account of the address, or of a made-up username
+// without one, linked to the identity. If the same person signed up a moment
+// ago, it returns their identity.
+func (s *Service) addAccount(ctx context.Context, a *app.App, e identity.External, email *user.Email) (*identity.Identity, error) {
 	now := s.Clock.Now()
-	u, err := user.Import(uuid.NewV7(), a.PoolID(), []user.Claim{{Identifier: email.Identifier(), VerifiedAt: &now}}, "", "", now)
-	if err != nil {
-		return nil, err
+	claim := user.Claim{}
+	if email != nil {
+		claim = user.Claim{Identifier: email.Identifier(), VerifiedAt: &now}
 	}
-	_ = u.Rename(e.Name) // one that ward cannot keep is left out
-	linked := identity.New(u.ID(), a.PoolID(), e, now)
-	err = s.Tx.Tx(ctx, func(ctx context.Context) error {
+	// A made-up username another account took is made up again.
+	for range 3 {
+		if email == nil {
+			name, err := madeUpUsername()
+			if err != nil {
+				return nil, err
+			}
+			claim = user.Claim{Identifier: name}
+		}
+		u, err := user.Import(uuid.NewV7(), a.PoolID(), []user.Claim{claim}, "", "", now)
+		if err != nil {
+			return nil, err
+		}
+		_ = u.Rename(e.Name) // one that ward cannot keep is left out
+		linked := identity.New(u.ID(), a.PoolID(), e, now)
+		err = s.addLinked(ctx, u, linked)
+		if email == nil && errors.Is(err, user.ErrUsernameTaken) {
+			continue
+		}
+		return s.added(ctx, a, e, linked, err)
+	}
+	return nil, user.ErrUsernameTaken
+}
+
+func (s *Service) addLinked(ctx context.Context, u *user.User, linked *identity.Identity) error {
+	return s.Tx.Tx(ctx, func(ctx context.Context) error {
 		if err := s.Users.Add(ctx, u); err != nil {
 			return err
 		}
@@ -82,11 +154,16 @@ func (s *Service) signUpWith(ctx context.Context, a *app.App, e identity.Externa
 		}
 		return s.record(ctx, u.ID(), activity.Registered)
 	})
+}
+
+// added is the identity of an account that addLinked made, or, if err says
+// that another has it, that one's.
+func (s *Service) added(ctx context.Context, a *app.App, e identity.External, linked *identity.Identity, err error) (*identity.Identity, error) {
 	switch {
 	case errors.Is(err, user.ErrEmailTaken) || errors.Is(err, identity.ErrTaken):
 		// An account has the address, or the same person signed up in another
 		// browser a moment ago.
-		found, err := s.Identities.Find(ctx, a.PoolID(), e.Issuer, e.Subject)
+		found, err := identity.Find(ctx, s.Identities, a.PoolID(), e)
 		if errors.Is(err, identity.ErrNotFound) {
 			return nil, ErrNotLinked
 		}

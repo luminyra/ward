@@ -1,6 +1,6 @@
 // Package federation holds the use cases of signing in with another OpenID
-// Provider: sending a browser there, and reading who came back. Which account
-// that is, sessions and accounts decide.
+// Provider, or with WeChat: sending a browser there, and reading who came
+// back. Which account that is, sessions and accounts decide.
 package federation
 
 import (
@@ -18,6 +18,9 @@ type Request struct {
 	// Fresh asks for the user to sign in again, not to go by a session of the
 	// provider's.
 	Fresh bool
+	// Variant is the WeChat app, app.WeChatOpen or app.WeChatMP, of a WeChat
+	// provider's sign-in.
+	Variant string
 }
 
 // Answer is what a provider sends the browser back with.
@@ -47,6 +50,8 @@ type Service struct {
 	Apps     Apps
 	Flows    identity.FlowRepository
 	Upstream Upstream
+	// WeChat speaks to WeChat, for the providers of that kind.
+	WeChat Upstream
 	// RedirectURI is where every provider sends browsers back.
 	RedirectURI string
 	Clock       clock.Clock
@@ -62,13 +67,21 @@ type Start struct {
 	LinkTo uuid.UUID
 	// Fresh is Request.Fresh.
 	Fresh bool
+	// InWeChat reports a browser that is WeChat's own, where a WeChat
+	// provider signs in with its Official Account.
+	InWeChat bool
 }
 
 // Begin returns where to send the browser, and the token that it must come
-// back with. It fails with app.ErrUnknownProvider, and as Upstream.URL does.
+// back with. It fails with app.ErrUnknownProvider, also for a WeChat provider
+// with no app that works in the browser, and as Upstream.URL does.
 func (s *Service) Begin(ctx context.Context, start Start) (location, token string, err error) {
 	p, ok := start.App.Provider(start.Provider)
 	if !ok {
+		return "", "", app.ErrUnknownProvider
+	}
+	variant := p.WeChatVariant(start.InWeChat)
+	if p.IsWeChat() && variant == "" {
 		return "", "", app.ErrUnknownProvider
 	}
 	token, digest := identity.NewToken()
@@ -78,11 +91,11 @@ func (s *Service) Begin(ctx context.Context, start Start) (location, token strin
 	more, _ := identity.NewToken()
 	f := &identity.Flow{
 		Digest: digest, AppID: start.App.ID(), Query: start.Query, Provider: p.ID, Nonce: nonce, Verifier: verifier + more,
-		LinkTo: start.LinkTo, ExpiresAt: s.Clock.Now().Add(identity.RedirectLifetime),
+		Variant: variant, LinkTo: start.LinkTo, ExpiresAt: s.Clock.Now().Add(identity.RedirectLifetime),
 	}
 	r := s.request(f, token)
 	r.Fresh = start.Fresh
-	location, err = s.Upstream.URL(ctx, p, r)
+	location, err = s.upstream(p).URL(ctx, p, r)
 	if err != nil {
 		return "", "", err
 	}
@@ -90,7 +103,15 @@ func (s *Service) Begin(ctx context.Context, start Start) (location, token strin
 }
 
 func (s *Service) request(f *identity.Flow, state string) Request {
-	return Request{RedirectURI: s.RedirectURI, State: state, Nonce: f.Nonce, Verifier: f.Verifier}
+	return Request{RedirectURI: s.RedirectURI, State: state, Nonce: f.Nonce, Verifier: f.Verifier, Variant: f.Variant}
+}
+
+// upstream is what speaks to the provider.
+func (s *Service) upstream(p app.Provider) Upstream {
+	if p.IsWeChat() {
+		return s.WeChat
+	}
+	return s.Upstream
 }
 
 // Return takes the flow that the provider sent the browser back from, once.
@@ -109,7 +130,7 @@ func (s *Service) Identify(ctx context.Context, f *identity.Flow, token string, 
 	if !ok {
 		return identity.External{}, app.ErrUnknownProvider
 	}
-	return s.Upstream.Exchange(ctx, p, s.request(f, token), a)
+	return s.upstream(p).Exchange(ctx, p, s.request(f, token), a)
 }
 
 // Hold keeps an identity of no account until its owner signs in to one, and

@@ -2,6 +2,7 @@ package rpc
 
 import (
 	"context"
+	"maps"
 	"uuid"
 
 	"github.com/luminyra/veto"
@@ -9,7 +10,9 @@ import (
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/identity"
 	"github.com/luminyra/ward/internal/domain/user"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // UserAdmin are the operator's use cases on users; see accounts.Operator.
@@ -22,6 +25,8 @@ type UserAdmin interface {
 	ResetFactors(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
 	Delete(ctx context.Context, appID, userID uuid.UUID) error
 	History(ctx context.Context, appID, userID, before uuid.UUID, size int) ([]*activity.Event, uuid.UUID, error)
+	ImportIdentity(ctx context.Context, appID, userID uuid.UUID, i accounts.ImportedIdentity) (*identity.Identity, error)
+	ListIdentities(ctx context.Context, appID, userID uuid.UUID) ([]*identity.Identity, error)
 }
 
 // UserAdminServer implements UserAdminService, the operator's management of
@@ -45,6 +50,7 @@ func (s *UserAdminServer) CreateUser(ctx context.Context, req *userv1.CreateUser
 		AppID: appID, Email: req.GetEmail(), DisplayName: req.GetDisplayName(),
 		EmailVerified: req.GetEmailVerified(), PasswordHash: req.GetPasswordHash(),
 		Username: req.GetUsername(), Phone: req.GetPhone(), PhoneVerified: req.GetPhoneVerified(),
+		Identities: importedIdentities(req.GetIdentities()),
 	})
 	if err != nil {
 		return nil, err
@@ -98,6 +104,62 @@ func (s *UserAdminServer) DeleteUser(ctx context.Context, req *userv1.DeleteUser
 		return nil, err
 	}
 	return &userv1.DeleteUserResponse{}, nil
+}
+
+func (s *UserAdminServer) ImportIdentity(ctx context.Context, req *userv1.ImportIdentityRequest) (*userv1.UserIdentity, error) {
+	appID, userID, err := userIDs(req.GetAppId(), req.GetUserId())
+	if err != nil {
+		return nil, err
+	}
+	linked, err := s.users.ImportIdentity(ctx, appID, userID, importedIdentity(req.GetIdentity()))
+	if err != nil {
+		return nil, err
+	}
+	return userIdentityToProto(linked), nil
+}
+
+func (s *UserAdminServer) ListAppUserIdentities(ctx context.Context, req *userv1.ListAppUserIdentitiesRequest) (*userv1.ListUserIdentitiesResponse, error) {
+	appID, userID, err := userIDs(req.GetAppId(), req.GetUserId())
+	if err != nil {
+		return nil, err
+	}
+	all, err := s.users.ListIdentities(ctx, appID, userID)
+	if err != nil {
+		return nil, err
+	}
+	return userIdentitiesToProto(all), nil
+}
+
+func importedIdentity(i *userv1.ImportedIdentity) accounts.ImportedIdentity {
+	return accounts.ImportedIdentity{
+		Provider: i.GetProvider(), Subject: i.GetSubject(), UnionID: i.GetUnionId(), OpenIDs: i.GetOpenIds(), Email: i.GetEmail(),
+	}
+}
+
+func importedIdentities(all []*userv1.ImportedIdentity) []accounts.ImportedIdentity {
+	if len(all) == 0 {
+		return nil
+	}
+	out := make([]accounts.ImportedIdentity, len(all))
+	for k, i := range all {
+		out[k] = importedIdentity(i)
+	}
+	return out
+}
+
+func userIdentityToProto(i *identity.Identity) *userv1.UserIdentity {
+	return &userv1.UserIdentity{
+		IdentityId: i.ID.String(), Provider: i.Provider, Issuer: i.Issuer, Subject: i.Subject, Email: i.Email,
+		UnionId: i.UnionID(), OpenIds: maps.Clone(i.OpenIDs), CreateTime: timestamppb.New(i.CreatedAt),
+	}
+}
+
+func userIdentitiesToProto(all []*identity.Identity) *userv1.ListUserIdentitiesResponse {
+	resp := &userv1.ListUserIdentitiesResponse{Identities: make([]*userv1.UserIdentity, len(all))}
+	for k, i := range all {
+		resp.Identities[k] = userIdentityToProto(i)
+	}
+	return resp
 }
 
 // oneUser answers a method that acts on one user with the user it returns.

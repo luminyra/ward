@@ -40,6 +40,9 @@ func (r users) Add(_ context.Context, u *user.User) error {
 		if have.PoolID() == u.PoolID() && !u.Email().IsZero() && have.Email() == u.Email() {
 			return user.ErrEmailTaken
 		}
+		if have.PoolID() == u.PoolID() && u.Username() != "" && have.Username() == u.Username() {
+			return user.ErrUsernameTaken
+		}
 	}
 	r[u.ID()] = u
 	return nil
@@ -271,7 +274,11 @@ func (r *repo) EndAllOfDeleted(ctx context.Context, userID uuid.UUID, now time.T
 }
 
 // apps knows the three apps, each with the login policy.
-type apps struct{ policy *session.LoginPolicy }
+type apps struct {
+	policy *session.LoginPolicy
+	// providers, if set, are those of every app.
+	providers *[]app.Provider
+}
 
 func (a apps) Get(_ context.Context, id uuid.UUID) (*app.App, error) {
 	if id != appID && id != sharedID && id != otherID {
@@ -284,6 +291,13 @@ func (a apps) Get(_ context.Context, id uuid.UUID) (*app.App, error) {
 	if a.policy != nil {
 		if err := found.SetLoginPolicy(*a.policy); err != nil {
 			return nil, err
+		}
+	}
+	if a.providers != nil {
+		for _, p := range *a.providers {
+			if err := found.SetProvider(p); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return found, nil
@@ -386,17 +400,18 @@ type presented struct {
 }
 
 type fixture struct {
-	policy   session.LoginPolicy
-	users    users
-	sessions *repo
-	hasher   *hasher
-	history  *history
-	factors  *factortest.Memory
-	passkeys *passkeytest.Memory
-	links    *identitytest.Memory
-	grants   *grants
-	issued   *sessions.AccessToken
-	service  *sessions.Service
+	policy    session.LoginPolicy
+	users     users
+	sessions  *repo
+	hasher    *hasher
+	history   *history
+	factors   *factortest.Memory
+	passkeys  *passkeytest.Memory
+	links     *identitytest.Memory
+	providers []app.Provider
+	grants    *grants
+	issued    *sessions.AccessToken
+	service   *sessions.Service
 }
 
 func setup(at time.Time) *fixture {
@@ -409,7 +424,7 @@ func setup(at time.Time) *fixture {
 // serviceWith returns a service over the fixture with the policy and clock.
 func (f *fixture) serviceWith(p session.Policy, c clock.Clock) *sessions.Service {
 	return &sessions.Service{
-		Users: f.users, Apps: apps{&f.policy}, Sessions: f.sessions, Pushes: &pushes{sessions: f.sessions}, Hasher: f.hasher, Issuer: issuer{last: f.issued}, Roles: f.grants,
+		Users: f.users, Apps: apps{policy: &f.policy, providers: &f.providers}, Sessions: f.sessions, Pushes: &pushes{sessions: f.sessions}, Hasher: f.hasher, Issuer: issuer{last: f.issued}, Roles: f.grants,
 		Events: f.history, Throttle: open{}, Factors: f.factors, Pending: f.factors.Pending(), Guesses: &budgets{}, Passkeys: f.passkeys, PasskeyChallenges: f.passkeys.Challenges(), Identities: f.links, Tx: f.users, Policy: p, Clock: c,
 	}
 }

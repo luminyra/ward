@@ -42,12 +42,42 @@ type appPO struct {
 type providerPO struct {
 	ID           string `json:"id"`
 	Name         string `json:"name"`
+	Kind         string `json:"kind,omitempty"`
 	Issuer       string `json:"issuer"`
 	ClientID     string `json:"client_id"`
 	ClientSecret string `json:"client_secret,omitempty"`
 	TeamID       string `json:"team_id,omitempty"`
 	KeyID        string `json:"key_id,omitempty"`
 	PrivateKey   string `json:"private_key,omitempty"`
+	// Those of a WeChat provider.
+	WeChatOpenAppID  string `json:"wechat_open_app_id,omitempty"`
+	WeChatOpenSecret string `json:"wechat_open_secret,omitempty"`
+	WeChatMPAppID    string `json:"wechat_mp_app_id,omitempty"`
+	WeChatMPSecret   string `json:"wechat_mp_secret,omitempty"`
+	WeChatMPScope    string `json:"wechat_mp_scope,omitempty"`
+	WeChatSignUp     bool   `json:"wechat_sign_up,omitempty"`
+}
+
+func newProviderPO(p app.Provider) providerPO {
+	return providerPO{
+		ID: p.ID, Name: p.Name, Kind: p.Kind, Issuer: p.Issuer, ClientID: p.ClientID, ClientSecret: p.ClientSecret,
+		TeamID: p.TeamID, KeyID: p.KeyID, PrivateKey: p.PrivateKey,
+		WeChatOpenAppID: p.WeChat.Open.AppID, WeChatOpenSecret: p.WeChat.Open.Secret,
+		WeChatMPAppID: p.WeChat.MP.AppID, WeChatMPSecret: p.WeChat.MP.Secret, WeChatMPScope: p.WeChat.MPScope,
+		WeChatSignUp: p.WeChat.SignUp,
+	}
+}
+
+func (po providerPO) toDomain() app.Provider {
+	return app.Provider{
+		ID: po.ID, Name: po.Name, Kind: po.Kind, Issuer: po.Issuer, ClientID: po.ClientID, ClientSecret: po.ClientSecret,
+		TeamID: po.TeamID, KeyID: po.KeyID, PrivateKey: po.PrivateKey,
+		WeChat: app.WeChatApps{
+			Open:    app.WeChatApp{AppID: po.WeChatOpenAppID, Secret: po.WeChatOpenSecret},
+			MP:      app.WeChatApp{AppID: po.WeChatMPAppID, Secret: po.WeChatMPSecret},
+			MPScope: po.WeChatMPScope, SignUp: po.WeChatSignUp,
+		},
+	}
 }
 
 func newAppPO(a *app.App) (appPO, error) {
@@ -62,7 +92,7 @@ func newAppPO(a *app.App) (appPO, error) {
 	}
 	providers := make([]providerPO, 0, len(a.Providers()))
 	for _, p := range a.Providers() {
-		providers = append(providers, providerPO(p))
+		providers = append(providers, newProviderPO(p))
 	}
 	stored, err := json.Marshal(providers) //nolint:gosec // ward signs users in with these secrets, so it keeps them.
 	if err != nil {
@@ -155,7 +185,7 @@ func (po appPO) toDomain(origins []appOriginPO) (*app.App, error) {
 		return nil, err
 	}
 	for _, p := range providers {
-		if err := a.SetProvider(app.Provider(p)); err != nil {
+		if err := a.SetProvider(p.toDomain()); err != nil {
 			return nil, err
 		}
 	}

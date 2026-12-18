@@ -3,10 +3,12 @@ package sessions_test
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/activity"
+	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/identity"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -57,5 +59,87 @@ func TestSignInWithIdentity(t *testing.T) {
 	f.links.Err = errors.New("database down")
 	if _, err := signIn(ada); !errors.Is(err, f.links.Err) {
 		t.Errorf("got %v", err)
+	}
+}
+
+func TestWeChatIdentities(t *testing.T) {
+	f := setup(now)
+	wechat := app.Provider{ID: "wechat", Name: "WeChat", Kind: app.WeChat, WeChat: app.WeChatApps{
+		Open: app.WeChatApp{AppID: "wxopen", Secret: "s"}, MP: app.WeChatApp{AppID: "wxmp", Secret: "m"},
+	}}
+	f.providers = []app.Provider{wechat}
+	byQR := identity.NewWeChat("wechat", app.WeChatIssuer, identity.WeChat{AppID: "wxopen", OpenID: "o-open", UnionID: "u-ada"}, "Ada")
+	signIn := func(e identity.External) (sessions.Tokens, error) {
+		return f.service.SignInWithIdentity(t.Context(), sessions.IdentityCredentials{AppID: appID, Identity: e})
+	}
+	signUp := func(e identity.External) (sessions.Tokens, error) {
+		return f.service.SignUpWithIdentity(t.Context(), sessions.IdentityCredentials{AppID: appID, Identity: e})
+	}
+
+	// WeChat gives no address, so no account is made unasked, and none is
+	// made asked while the provider makes none.
+	if _, err := signIn(byQR); !errors.Is(err, sessions.ErrNotLinked) {
+		t.Fatalf("made an account: %v", err)
+	}
+	if _, err := signUp(byQR); !errors.Is(err, sessions.ErrNotLinked) {
+		t.Fatalf("made an account without sign_up: %v", err)
+	}
+	f.providers[0].WeChat.SignUp = true
+	if _, err := signUp(identity.External{Provider: "google", Issuer: "https://accounts.google.com", Subject: "x"}); !errors.Is(err, sessions.ErrNotLinked) {
+		t.Fatalf("made an account of another provider: %v", err)
+	}
+	tokens, err := signUp(byQR)
+	if err != nil || tokens.AccessToken == "" || len(f.users) != 1 {
+		t.Fatalf("got %+v, %v", tokens, err)
+	}
+	var made *user.User
+	for _, u := range f.users {
+		made = u
+	}
+	if !strings.HasPrefix(made.Username(), "wx_") || made.HasPassword() || !made.Email().IsZero() || made.DisplayName() != "Ada" {
+		t.Fatalf("made %s %q", made.Username(), made.DisplayName())
+	}
+	// Asking again signs in the same account.
+	if _, err := signUp(byQR); err != nil || len(f.users) != 1 {
+		t.Fatalf("again: %v, %d users", err, len(f.users))
+	}
+
+	// The Official Account signs in to the same account by the unionid, and
+	// its openid is kept.
+	inWeChat := identity.NewWeChat("wechat", app.WeChatIssuer, identity.WeChat{AppID: "wxmp", OpenID: "o-mp", UnionID: "u-ada"}, "")
+	if _, err := signIn(inWeChat); err != nil {
+		t.Fatal(err)
+	}
+	var linked identity.Identity
+	for _, i := range f.links.Identities {
+		linked = i
+	}
+	if len(f.links.Identities) != 1 || linked.UserID != made.ID() || linked.OpenIDs["wxopen"] != "o-open" || linked.OpenIDs["wxmp"] != "o-mp" ||
+		linked.UnionID() != "u-ada" {
+		t.Fatalf("linked %+v", f.links.Identities)
+	}
+	// So is a sign-in without the unionid, by the openid it has.
+	noUnion := identity.NewWeChat("wechat", app.WeChatIssuer, identity.WeChat{AppID: "wxmp", OpenID: "o-mp"}, "")
+	if _, err := signIn(noUnion); err != nil || len(f.users) != 1 {
+		t.Fatalf("without a unionid: %v", err)
+	}
+
+	// One kept by an openid gains the unionid that WeChat gives later.
+	grace := identity.NewWeChat("wechat", app.WeChatIssuer, identity.WeChat{AppID: "wxmp", OpenID: "o-grace"}, "")
+	if _, err := signUp(grace); err != nil || len(f.users) != 2 {
+		t.Fatalf("grace: %v", err)
+	}
+	grace = identity.NewWeChat("wechat", app.WeChatIssuer, identity.WeChat{AppID: "wxmp", OpenID: "o-grace", UnionID: "u-grace"}, "")
+	if _, err := signIn(grace); err != nil {
+		t.Fatal(err)
+	}
+	found, err := identity.Find(t.Context(), f.links, made.PoolID(), grace)
+	if err != nil || found.Subject != "unionid:u-grace" {
+		t.Fatalf("got %+v, %v", found, err)
+	}
+	// An openid of someone kept by another unionid is not theirs.
+	impostor := identity.NewWeChat("wechat", app.WeChatIssuer, identity.WeChat{AppID: "wxmp", OpenID: "o-grace", UnionID: "u-mallory"}, "")
+	if _, err := signIn(impostor); !errors.Is(err, identity.ErrTaken) {
+		t.Fatalf("another unionid: %v", err)
 	}
 }

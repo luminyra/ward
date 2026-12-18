@@ -3,6 +3,7 @@ package accounts
 import (
 	"context"
 	"errors"
+	"strconv"
 	"time"
 	"uuid"
 
@@ -56,6 +57,9 @@ type NewUser struct {
 	// PasswordHash, unless empty, is a hash of the user's password that
 	// Hashes supports. A user without one sets a password by resetting it.
 	PasswordHash string
+	// Identities are providers' accounts the user signed in with, which
+	// sign in to the new account; see Operator.ImportIdentity.
+	Identities []ImportedIdentity
 }
 
 // claims reads the identifiers of n, verified at now where n says they are.
@@ -96,9 +100,9 @@ func (o *Operator) Create(ctx context.Context, n NewUser) (*user.User, error) {
 	claims, claimsErr := n.claims(now)
 	var hashErr error
 	switch {
-	case n.PasswordHash == "" && n.Email == "" && n.Phone == "" && n.Username != "":
-		// With nowhere to reset it by or to send a code to, such a user could
-		// never sign in.
+	case n.PasswordHash == "" && n.Email == "" && n.Phone == "" && n.Username != "" && len(n.Identities) == 0:
+		// With nowhere to reset it by or to send a code to, or a provider to
+		// sign in with, such a user could never sign in.
 		hashErr = veto.Field("password_hash", n.PasswordHash, veto.Required)
 	case n.PasswordHash != "":
 		hashErr = veto.Field("password_hash", n.PasswordHash, veto.NewRule("UNSUPPORTED_HASH",
@@ -115,16 +119,44 @@ func (o *Operator) Create(ctx context.Context, n NewUser) (*user.User, error) {
 	if err != nil {
 		return nil, err
 	}
+	linked, err := n.identities(a, u.ID())
+	if err != nil {
+		return nil, err
+	}
 	err = o.Tx.Tx(ctx, func(ctx context.Context) error {
 		if err := o.Users.Add(ctx, u); err != nil {
 			return err
 		}
-		return o.record(ctx, u.ID(), activity.Created)
+		if err := o.record(ctx, u.ID(), activity.Created); err != nil {
+			return err
+		}
+		for _, i := range linked {
+			if _, err := o.link(ctx, i); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	return u, nil
+}
+
+// identities are those of n for the user, checked against the app.
+func (n NewUser) identities(a *app.App, userID uuid.UUID) ([]*identity.Identity, error) {
+	if err := veto.Field("identities", n.Identities, veto.MaxItems[ImportedIdentity](identity.MaxPerUser)); err != nil {
+		return nil, err
+	}
+	var (
+		linked []*identity.Identity
+		errs   []error
+	)
+	for k, i := range n.Identities {
+		one, err := i.identity(a, userID, "identities["+strconv.Itoa(k)+"]")
+		linked, errs = append(linked, one), append(errs, err)
+	}
+	return linked, veto.All(errs...)
 }
 
 // UserQuery selects a page of an app's users.

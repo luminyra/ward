@@ -77,6 +77,7 @@ type SignIns interface {
 	Logout(ctx context.Context, appID uuid.UUID, refreshToken string) error
 	UserOf(ctx context.Context, accessToken string, check func(uuid.UUID) error) (*user.User, uuid.UUID, error)
 	SignInWithIdentity(ctx context.Context, c sessions.IdentityCredentials) (sessions.Tokens, error)
+	SignUpWithIdentity(ctx context.Context, c sessions.IdentityCredentials) (sessions.Tokens, error)
 }
 
 // Federation runs the sign-ins with other providers; see federation.Service.
@@ -129,6 +130,8 @@ type Config struct {
 	Clients rpc.Limiter
 	// Services issues service tokens; nil issues none.
 	Services ServiceTokens
+	// Machines issues machines' tokens; nil issues none.
+	Machines MachineTokens
 	Clock    clock.Clock
 	Logger   *slog.Logger
 }
@@ -148,6 +151,10 @@ func New(c Config) (*Provider, error) {
 	}
 	return &Provider{Config: c, issuer: strings.TrimSuffix(c.Issuer, "/"), origin: origin}, nil
 }
+
+// TokenURL is ward's token endpoint, which machines may name as the
+// audience of their assertions.
+func TokenURL(issuer string) string { return strings.TrimSuffix(issuer, "/") + tokenPath }
 
 // RedirectURI is where providers send browsers back to, which is what an
 // operator registers at each of them.
@@ -240,7 +247,7 @@ func tooMany(w http.ResponseWriter) {
 func (p *Provider) discovery(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Cache-Control", "public, max-age=300")
-	writeJSON(w, http.StatusOK, map[string]any{
+	doc := map[string]any{
 		"issuer":                                     p.Issuer,
 		"authorization_endpoint":                     p.issuer + authorizePath,
 		"token_endpoint":                             p.issuer + tokenPath,
@@ -254,7 +261,7 @@ func (p *Provider) discovery(w http.ResponseWriter, _ *http.Request) {
 		"subject_types_supported":                    []string{"public"},
 		"id_token_signing_alg_values_supported":      []string{"ES256"},
 		"scopes_supported":                           oauth.Scopes,
-		"token_endpoint_auth_methods_supported":      []string{"none", "client_secret_basic", "client_secret_post"},
+		"token_endpoint_auth_methods_supported":      p.tokenAuthMethods(),
 		"revocation_endpoint_auth_methods_supported": []string{"none", "client_secret_basic", "client_secret_post"},
 		"code_challenge_methods_supported":           []string{"S256"},
 		"claims_supported": []string{
@@ -264,7 +271,11 @@ func (p *Provider) discovery(w http.ResponseWriter, _ *http.Request) {
 		},
 		"authorization_response_iss_parameter_supported": true,
 		"request_uri_parameter_supported":                false,
-	})
+	}
+	if p.Machines != nil {
+		doc["token_endpoint_auth_signing_alg_values_supported"] = []string{"ES256", "EdDSA", "RS256"}
+	}
+	writeJSON(w, http.StatusOK, doc)
 }
 
 // jwks publishes the keys that an OpenID Connect client verifies with.
@@ -377,10 +388,20 @@ func single(values url.Values) bool {
 
 // grantTypes are the grants the token endpoint answers.
 func (p *Provider) grantTypes() []string {
-	if p.services() {
+	if p.services() || p.Machines != nil {
 		return []string{"authorization_code", "refresh_token", "client_credentials"}
 	}
 	return []string{"authorization_code", "refresh_token"}
+}
+
+// tokenAuthMethods are the ways a client authenticates at the token
+// endpoint: machines by private_key_jwt.
+func (p *Provider) tokenAuthMethods() []string {
+	methods := []string{"none", "client_secret_basic", "client_secret_post"}
+	if p.Machines != nil {
+		methods = append(methods, "private_key_jwt")
+	}
+	return methods
 }
 
 func (p *Provider) services() bool { return p.Services != nil && p.Services.Supported() }

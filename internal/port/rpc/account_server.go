@@ -2,6 +2,7 @@ package rpc
 
 import (
 	"context"
+	"maps"
 	"uuid"
 
 	accountv1 "github.com/luminyra/ward/api/gen/go/ward/account/v1"
@@ -291,7 +292,7 @@ func (s *AccountServer) ListIdentities(ctx context.Context, _ *accountv1.ListIde
 	for i, linked := range all {
 		resp.Identities[i] = &accountv1.Identity{
 			IdentityId: linked.ID.String(), Provider: linked.Provider, Issuer: linked.Issuer, Email: linked.Email,
-			CreateTime: timestamppb.New(linked.CreatedAt),
+			CreateTime: timestamppb.New(linked.CreatedAt), UnionId: linked.UnionID(), OpenIds: maps.Clone(linked.OpenIDs),
 		}
 	}
 	return resp, nil

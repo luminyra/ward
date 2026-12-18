@@ -11,6 +11,7 @@ import (
 	"github.com/luminyra/ward/internal/domain/challenge"
 	"github.com/luminyra/ward/internal/domain/factor"
 	"github.com/luminyra/ward/internal/domain/identity"
+	"github.com/luminyra/ward/internal/domain/machine"
 	"github.com/luminyra/ward/internal/domain/org"
 	"github.com/luminyra/ward/internal/domain/passkey"
 	"github.com/luminyra/ward/internal/domain/session"
@@ -67,6 +68,11 @@ var (
 	errNoProvider     = ErrorDomain.Error(trans.NotFound, "IDENTITY_PROVIDER_NOT_FOUND", "The app does not sign in with this provider.")
 	errProviderDown   = ErrorDomain.Error(trans.Unavailable, "IDENTITY_PROVIDER_UNAVAILABLE", "The other sign-in service cannot be reached. Try again later.")
 	errProviderRefuse = ErrorDomain.Error(trans.InvalidArgument, "IDENTITY_REFUSED", "The other sign-in service did not confirm who you are. Try again.")
+	errNoMachine      = ErrorDomain.Error(trans.NotFound, "MACHINE_NOT_FOUND", "Machine not found.")
+	errNoMachineKey   = ErrorDomain.Error(trans.NotFound, "MACHINE_KEY_NOT_FOUND", "Machine key not found.")
+	errMachineKeyDup  = ErrorDomain.Error(trans.AlreadyExists, "MACHINE_KEY_EXISTS", "The machine has this key already.")
+	errMachineKeys    = ErrorDomain.Error(trans.FailedPrecondition, "MACHINE_KEY_LIMIT", "The machine has as many keys as it may.")
+	errEnrollment     = ErrorDomain.Error(trans.InvalidArgument, "INVALID_ENROLLMENT_CODE", "Invalid or expired enrollment code.")
 )
 
 // toPublic translates domain errors for mw.MapErrors. Validation errors and unexpected
@@ -152,6 +158,16 @@ func toPublic(err error) error {
 		return errNoTexts
 	case errors.Is(err, session.ErrReauthenticate):
 		return errReauthenticate
+	case errors.Is(err, machine.ErrNotFound):
+		return errNoMachine
+	case errors.Is(err, machine.ErrKeyNotFound):
+		return errNoMachineKey
+	case errors.Is(err, machine.ErrKeyExists):
+		return errMachineKeyDup
+	case errors.Is(err, machine.ErrTooManyKeys):
+		return errMachineKeys
+	case errors.Is(err, machine.ErrInvalidEnrollment):
+		return errEnrollment
 	case errors.Is(err, user.ErrEmailUnverified):
 		return errUnverified
 	case errors.Is(err, user.ErrPhoneUnverified):

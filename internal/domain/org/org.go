@@ -84,12 +84,17 @@ type Membership struct {
 // lowercase word such as admin or billing:read. Its violations name the field
 // roles.
 func ParseRoles(roles []string) ([]string, error) {
+	return ParseRolesOf("roles", roles)
+}
+
+// ParseRolesOf is ParseRoles whose violations name field.
+func ParseRolesOf(field string, roles []string) ([]string, error) {
 	unique := slices.Compact(slices.Sorted(slices.Values(roles)))
 	rule := veto.NewRule("ROLE", "must be lowercase letters, digits and _.:- of at most 64 characters, such as admin",
 		rolePattern.MatchString)
-	violations := []error{veto.Field("roles", unique, veto.MaxItems[string](maxRoles))}
+	violations := []error{veto.Field(field, unique, veto.MaxItems[string](maxRoles))}
 	for _, role := range unique {
-		violations = append(violations, veto.Field("roles", role, rule))
+		violations = append(violations, veto.Field(field, role, rule))
 	}
 	if err := veto.All(violations...); err != nil {
 		return nil, err

@@ -6,6 +6,26 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Machines: principals of an app that are not people, such as AI agents, bots and executors. `ward.machine.v1.MachineService` lets the app's backend create, list, read, update, disable, enable and delete them, register and remove their public keys (P-256, Ed25519 or RSA, PEM or JWK, up to 10 each, with optional expiry, identified by their RFC 7638 thumbprint), make one-time enrollment codes and read their events; a signed-in user lists, disables and deletes the machines they own and removes their keys; `POST /v1/machines:enroll` registers a key with a code. Deleting a user deletes the machines they own.
+- A machine gets an access token of its app by the client credentials grant of `/oauth2/token` with `private_key_jwt` (RFC 7523): no secret is stored, each assertion is used once, and there are no refresh tokens. The token's `sub` is the machine's ID, `machine_` and a UUID, and it carries `principal_type: machine`, `client_id`, `machine_kind`, `device_id` (the key), `owner_id`, `roles`, `org_id`, `org_roles` and `scope`, without `sid`. ward's user API refuses it. Discovery lists `private_key_jwt` and its algorithms.
+- Events `machine.created`, `machine.updated` (including disabling and enabling) and `machine.deleted`, by webhook and over NATS, keyed by the machine's ID.
+- Settings `machines.token_ttl` (`15m`), `machines.enrollment_ttl` (`1h`) and `rate_limits.machine_tokens` (`120/1h burst=30`).
+- Errors `MACHINE_NOT_FOUND`, `MACHINE_KEY_NOT_FOUND`, `MACHINE_KEY_EXISTS`, `MACHINE_KEY_LIMIT` and `INVALID_ENROLLMENT_CODE`.
+- event: the machine types, `MachineData`, `Machine`, `MachinePrefix` and `IsMachine`.
+- sdk: `App.Machines`; `MachineTokens`, a token source of a machine that renews before expiry; `EnrollMachine`, `GenerateMachineKey`, `MarshalMachineKey`, `ParseMachineKey`, `PublicKeyPEM` and `MachineKeyID`; `Identity.IsMachine`, `IsMachineID`, `Identity.MachineKind` and `Identity.OwnerID`; `Events.Machine`.
+- WeChat login: an app's provider may be of `kind` `wechat`, with a website app of the WeChat Open Platform (`wechat.openAppId`, QR code by `snsapi_login`) and an Official Account (`wechat.mpAppId`, `snsapi_userinfo` or `snsapi_base` as `wechat.mpScope`) whose AppSecrets `:setIdentityProvider` takes as `wechatOpenSecret` and `wechatMpSecret`. The login page uses the Official Account inside WeChat's browser and the QR code elsewhere. ward keeps a WeChat user by their unionid, or their openid in the app without one, under the issuer `https://open.weixin.qq.com`, and records their openid in each WeChat app. With `wechat.signUp` the page offers a WeChat user whom no account knows a new account without an address, with a made-up `wx_` username. WeChat's `errcode` answers, its timeouts and a missing unionid of a provider with both apps are reported as `IDENTITY_PROVIDER_UNAVAILABLE` or `IDENTITY_REFUSED`.
+- `GET /v1/users/{user_id}/identities` (`UserService.ListUserIdentities`) lets an app's backend read the providers' accounts of a user, with a WeChat user's `unionId` and `openIds` by AppID, for WeChat Pay; `/v1/me/identities` gives them too.
+- `POST /v1/apps/{app_id}/users/{user_id}/identities` (`UserAdminService.ImportIdentity`) and `identities` of `CreateUser` connect a moved user to an OpenID Provider's `subject`, or to a WeChat `unionId` and `openIds`; `GET` the same path lists them.
+- Settings `wechat.open_url`, `wechat.api_url` (WeChat's own when empty) and `wechat.timeout` (`5s`).
+- `cmd/wechat-fake` and `internal/adapter/wechat/wechattest`: a fake of WeChat's sign-in for development and tests.
+- sdk: `App.WeChatOpenID`.
+- The table `identity_openids` and the column `identity_flows.variant`, in `0001_init`.
+- sdk: `Verifier.Authenticate` reads a gateway's signed `Identity-*` headers from a gRPC call's metadata, as `AuthenticateRequest` does from HTTP, so services behind quay or pier need no authenticator of their own; `MetadataCarrier` is a `pass.Carrier` over gRPC metadata, and `GatewayHeaders` lists the headers for an HTTP-to-gRPC gateway to forward.
+
+The sdk requires the api and event modules of this release.
+
 ## [0.15.0] - 2026-12-16
 
 Released as `v0.15.0`.

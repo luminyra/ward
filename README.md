@@ -12,7 +12,7 @@ An app builds its own screens and calls ward over gRPC or HTTP/JSON, from the br
 - **Two-factor authentication.** Users turn on an authenticator app, and sign-ins then ask for its code, or one of the recovery codes that stand in for it.
 - **Passkeys.** Users sign in with their device's fingerprint, face or PIN, with no password to type or to steal.
 - **Single sign-on.** ward is an OpenID Provider: apps send users to its login page with the authorization code flow and PKCE, and a user signed in once is signed in to every app of the pool.
-- **Google, Apple and others.** ward's login page also signs users in with any OpenID Provider an app names.
+- **Google, Apple, WeChat and others.** ward's login page also signs users in with any OpenID Provider an app names, and with WeChat: by QR code on a computer, and inside WeChat's own browser.
 - **Organizations and roles.** Your backend says which roles a user has in an app and in organizations such as your customers, and access tokens carry them. What a role allows stays your business.
 - **Browser or backend.** A browser names its app in a header and is held to the app's allowed origins. A backend authenticates with the app's secret key.
 - **Refresh tokens that rotate.** Each refresh issues a new token. Replaying a used one ends the session, unless it was replaced within the last `tokens.refresh_reuse_grace`, 10 seconds by default, as when a response was lost or two tabs refreshed at once. Browsers keep the token in an `HttpOnly` cookie that page scripts cannot read.
@@ -33,7 +33,7 @@ An app builds its own screens and calls ward over gRPC or HTTP/JSON, from the br
 ## Contents
 
 - [When to use it](#when-to-use-it) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Accounts](#accounts) · [Signing in with codes](#signing-in-with-codes) · [Two-factor authentication](#two-factor-authentication) · [Passkeys](#passkeys) · [Signing in at ward](#signing-in-at-ward)
-- [Organizations and roles](#organizations-and-roles) · [Calling ward from a browser](#calling-ward-from-a-browser) · [Calling ward from a backend](#calling-ward-from-a-backend) · [Devices and push](#devices-and-push) · [Signed-in users](#signed-in-users) · [Verifying access tokens](#verifying-access-tokens) · [Hearing of changes](#hearing-of-changes) · [Managing users and apps](#managing-users-and-apps) · [Wording the emails](#wording-the-emails) · [Languages](#languages)
+- [Organizations and roles](#organizations-and-roles) · [Calling ward from a browser](#calling-ward-from-a-browser) · [Calling ward from a backend](#calling-ward-from-a-backend) · [Devices and push](#devices-and-push) · [Signed-in users](#signed-in-users) · [Machines](#machines) · [Verifying access tokens](#verifying-access-tokens) · [Hearing of changes](#hearing-of-changes) · [Managing users and apps](#managing-users-and-apps) · [Wording the emails](#wording-the-emails) · [Languages](#languages)
 - [API](#api) · [Configuration](#configuration) · [Operating ward](#operating-ward) · [Development](#development)
 
 ## When to use it
@@ -90,7 +90,7 @@ The **operator** holds the `admin_token` and manages apps and their users throug
 - the browser origins allowed to call ward for it
 - the pages that ward's emails link to: one to verify an address, one to reset a password and one to confirm a new address. for a page that is not set, an app that [signs its users in at ward](#signing-in-at-ward) gets ward's own, and any other sends no such link and, without the last one, cannot change addresses
 - optionally webhooks, where its backend and other services hear of changes to its users, of ended sessions and of changed push tokens
-- optionally redirect URIs, which let it sign users in at [ward's login page](#signing-in-at-ward), and the [providers](#google-apple-and-other-providers) offered there
+- optionally redirect URIs, which let it sign users in at [ward's login page](#signing-in-at-ward), and the [providers](#google-apple-and-other-providers) offered there, [WeChat](#wechat) among them
 - a login policy, which says what a sign-in on another device does to the user's other sessions
 - any number of secret keys for its backend
 
@@ -107,7 +107,7 @@ An account is named by its **identifiers**, at most one of each kind. They are u
 | Kind | Form | How an account gets one |
 |---|---|---|
 | Email | Holds an `@` | Sign-up, change of email, or the operator |
-| Username | 3 to 32 letters, digits, `.`, `-` or `_`, starting with a letter | Sign-up, `POST /v1/me:setUsername`, or the operator |
+| Username | 3 to 32 letters, digits, `.`, `-` or `_`, starting with a letter | Sign-up, a new account made with [WeChat](#wechat), `POST /v1/me:setUsername`, or the operator |
 | Phone | E.164, with the country code: `+8613800138000` | [Signing in with a code](#signing-in-with-codes), `POST /v1/me:changePhone`, or the operator |
 
 **Sign-up.** An app signs new users up with an email address unless told otherwise:
@@ -311,7 +311,7 @@ curl -s "${admin[@]}" "$base/v1/apps/${app}:setIdentityProvider" -d '{
 }'
 ```
 
-Setting a provider again with the same `id` replaces it, and `:removeIdentityProvider` with a `providerId` takes it away, keeping what users connected for when it is set again. ward reaches each provider over HTTPS, finds its endpoints and keys through discovery, and keeps its secret or key as it is, since it must use it. Providers that speak no OpenID Connect, such as GitHub and WeChat, are not supported.
+Setting a provider again with the same `id` replaces it, and `:removeIdentityProvider` with a `providerId` takes it away, keeping what users connected for when it is set again. ward reaches each provider over HTTPS, finds its endpoints and keys through discovery, and keeps its secret or key as it is, since it must use it. Of the providers that speak no OpenID Connect, ward knows [WeChat](#wechat); others, such as GitHub, are not supported.
 
 - **Who signs in.** ward knows a person by the provider's issuer and subject, within a pool. It asks a user with [two-factor authentication](#two-factor-authentication) for the code, as after a password.
 - **New users** get an account with their verified email address and name, without a password, in an app that signs up email addresses. A provider whose ID tokens do not say `email_verified` makes none.
@@ -319,7 +319,39 @@ Setting a provider again with the same `id` replaces it, and `:removeIdentityPro
 - **Connecting from settings.** Send a signed-in user to the authorization endpoint with `link=google`, and ward asks whether to connect, then returns them to the app. It asks for a sign-in first if theirs is more than 10 minutes old, and makes no account on the way, by code or with a provider. Any of the app's ways to sign in serves, the one being connected included for those who have it already. With an `id_token_hint`, only the account it names is asked. The redirect back does not say what the user chose: list the account's connections to see.
 - **At the provider**, ward asks it to have the user pick an account (`prompt=select_account`), and when connecting to sign them in again (`prompt=login`) if its discovery document lists that. Most providers do not say, and may answer from the session their user has there, so the 10 minutes above are about ward's sign-in, not theirs.
 - **Accounts that may not be their maker's** connect nothing, as with [an authenticator](#two-factor-authentication): an unverified address must be verified first.
-- **Managing them.** `GET /v1/me/identities` lists what is connected, at most 10, and `POST /v1/me/identities/{identity_id}:delete` disconnects one. Both changes are mailed to the account's address, if it has one. Like passkeys, connections stay through a password change or reset. An account that another may have used is cleared of them by the operator's [`:resetFactors`](#two-factor-authentication).
+- **Managing them.** `GET /v1/me/identities` lists what is connected, at most 10, with a WeChat user's `unionId` and `openIds`, and `POST /v1/me/identities/{identity_id}:delete` disconnects one. The app's backend reads the same of any of its users at `GET /v1/users/{user_id}/identities`. Both changes are mailed to the account's address, if it has one. Like passkeys, connections stay through a password change or reset. An account that another may have used is cleared of them by the operator's [`:resetFactors`](#two-factor-authentication).
+
+### WeChat
+
+WeChat signs people in with OAuth 2.0 of its own, not OpenID Connect, so ward speaks it apart. A WeChat provider names up to two WeChat apps of yours:
+
+- a **website app** (网站应用) of the [WeChat Open Platform](https://open.weixin.qq.com), whose QR code the login page sends computers to (`snsapi_login`): the user scans it with WeChat on their phone;
+- an **Official Account** (公众号), whose web authorization signs in those who open the login page inside WeChat's own browser (`snsapi_userinfo`, or `snsapi_base`).
+
+Give either, or both, with the AppSecret of each. Register ward's host, as `issuer` names it, as the website app's authorization callback domain and as the Official Account's web authorization domain:
+
+```sh
+curl -s "${admin[@]}" "$base/v1/apps/${app}:setIdentityProvider" -d '{
+  "provider": {"id": "wechat", "name": "微信", "kind": "wechat",
+    "wechat": {"openAppId": "wx0123456789abcdef", "mpAppId": "wxfedcba9876543210", "mpScope": "snsapi_userinfo", "signUp": true}},
+  "wechatOpenSecret": "…", "wechatMpSecret": "…"
+}'
+```
+
+- **Which app.** The login page tells WeChat's browser by the `MicroMessenger` in its User-Agent: there it uses the Official Account, elsewhere the website app's QR code. A provider offers itself only where one of its apps works, so one with an Official Account alone shows inside WeChat only.
+- **Who signs in.** WeChat names a person by an openid of each app, and, for the apps of one Open Platform account, by one unionid. ward keeps a WeChat user by their unionid, so that the QR code and WeChat's browser sign in to the same account, or by their openid in the app where WeChat gives none. Bind both apps to one Open Platform account: a provider with both apps refuses a sign-in that comes without a unionid, with `IDENTITY_REFUSED`, rather than make two accounts of one person. One kept by an openid takes its unionid when WeChat first gives it. The issuer of every WeChat identity is `https://open.weixin.qq.com`.
+- **`mpScope`.** `snsapi_userinfo`, the default, shows WeChat's consent page and gives the nickname and unionid; `snsapi_base` asks nothing, and gives the unionid only of a user who authorized the account before or follows it, so use it with an Official Account alone.
+- **New users.** WeChat vouches for no address, so ward makes no account unasked. The page says that the WeChat account is not connected yet and asks the user to sign in to theirs once to connect it, as for any provider. With `signUp`, it also offers **Create a new account with WeChat**, which makes an account without an address or password, with a made-up username (`wx_` and twelve letters and digits) and the WeChat nickname as its name; the user may add an address or a password later. A request that connects a provider never offers it.
+- **Connecting.** A signed-in user connects WeChat from the app's settings with `link=wechat`, as any provider. A WeChat already connected to another account answers `IDENTITY_TAKEN`.
+- **The openid, for WeChat Pay.** JSAPI payments need the payer's openid in the WeChat app that pays. ward keeps a WeChat user's openid of each app they signed in with, or that the operator [imported](#moving-users-in), and the app's backend reads them with its secret key: `GET /v1/users/{user_id}/identities` answers `{"identities": [{"provider": "wechat", "unionId": "…", "openIds": {"wxfedcba9876543210": "o…"}, …}]}`. In Go, `App.WeChatOpenID(ctx, userID, appID)`. The tokens carry none of it: an openid is for the backend that charges, not for every API the token reaches.
+- **Failures.** WeChat's `errcode` answers are logged with the code. One that WeChat is busy with (`-1`, or over its limits) shows as `IDENTITY_PROVIDER_UNAVAILABLE`, as does WeChat not answering within `wechat.timeout`; any other, such as a code used twice or a wrong AppSecret, as `IDENTITY_REFUSED`. The AppSecrets are never logged.
+- **Testing.** `cmd/wechat-fake` is a fake of WeChat's sign-in for development and tests, which asks for a user name in place of a scan and derives each user's openids and unionid from it. Point `wechat.open_url` and `wechat.api_url` at it, never in production:
+
+  ```sh
+  go run ./cmd/wechat-fake -addr :12113 -app wx0123456789abcdef:open-secret:acme -app wxfedcba9876543210:mp-secret:acme
+  ```
+
+  Go tests use the same fake in process, from `internal/adapter/wechat/wechattest`.
 
 ## Calling ward from a browser
 
@@ -519,6 +551,42 @@ rpc DeleteArticle(DeleteArticleRequest) returns (DeleteArticleResponse) {
 
 Where only the data tells which organization owns it, load it and then ask `who.HasOrganizationRole(order.OrgID, "owner")`, which is false for a session that speaks for another organization.
 
+## Machines
+
+A machine is a principal of an app that is not a person: an AI agent, a bot, a job executor, a connector installed on someone's laptop. It calls the app's services as itself, with access tokens of its own, and no one signs in for it. It belongs to one app, may act in one organization, and is owned by one of the app's users or, when no owner is named, by the app's backend. The backend gives it a display name, a `kind` of the app's choosing (`agent`, `bot`, `executor`…), roles in the app and in its organization, and the OAuth scopes it may ask for.
+
+**IDs.** A machine's ID is `machine_` and a UUIDv7, such as `machine_0193a4c2-7d1e-7c3a-9b1f-2a3b4c5d6e7f`, where a user's is a bare UUID. It is the `sub` of the machine's tokens, so a service tells a machine from a user by the subject alone, also behind a gateway whose `Identity-*` headers carry nothing else: `ward.IsMachineID(sub)`, `Identity.IsMachine()` or `event.IsMachine(id)`.
+
+**Keys.** A machine signs in with a private key that never leaves it; ward keeps the public half, as a PEM `PUBLIC KEY` or a JWK, of a P-256, Ed25519 or RSA (2048 to 4096 bits) key. It may have up to 10, each with an optional expiry, so a key is rotated by adding the new one and deleting the old. A key's ID is its [RFC 7638](https://www.rfc-editor.org/rfc/rfc7638) JWK thumbprint, which the machine works out by itself. The backend registers a key the machine made, or gives the machine a one-time **enrollment code** (`enroll_…`, lasting `machines.enrollment_ttl`, kept as a SHA-256) with which the machine registers its own key, so no secret crosses between them:
+
+```sh
+# The backend makes the machine, and a code for it.
+curl -X POST https://auth.example.com/v1/machines -H "Authorization: Bearer sk_..." \
+  -d '{"kind":"agent","displayName":"Ada's assistant","ownerUserId":"…","scopes":["chat.write"]}'
+# {"machineId":"machine_0193…","kind":"agent",…}
+curl -X POST https://auth.example.com/v1/machines/machine_0193…:createEnrollmentCode -H "Authorization: Bearer sk_..." -d '{}'
+# {"code":"enroll_…","expireTime":"…"}
+```
+
+```go
+// On the machine, once: make a key, register it with the code, keep both.
+key, _, err := ward.GenerateMachineKey()
+enrolled, err := ward.EnrollMachine(ctx, nil, "https://auth.example.com", code, key, hostname)
+pemKey, err := ward.MarshalMachineKey(key) // store it where only the machine reads it
+
+// Then, at every start: a token source that renews before expiry.
+tokens, err := ward.NewMachineTokens(ward.MachineConfig{
+    Issuer: "https://auth.example.com", MachineID: enrolled.MachineID, Key: key,
+})
+token, err := tokens.Token(ctx) // an access token of the app; send it as Bearer
+```
+
+**Tokens.** A machine gets a token by the client credentials grant of `/oauth2/token`, authenticated by `private_key_jwt` ([RFC 7523](https://www.rfc-editor.org/rfc/rfc7523)): `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer` and a `client_assertion` JWT that the machine signs with `kid` its key ID, `iss` and `sub` its ID, `aud` ward's issuer or token endpoint, a `jti` used once, and an `exp` at most 5 minutes ahead. `scope` narrows the scopes, and `audience`, if given, must be the machine's app. The answer is an access token of the app, `typ: at+jwt`, signed with ward's usual keys and lasting `machines.token_ttl`, with no refresh token and no ID token: the machine signs a new assertion when it needs another. Errors are OAuth's: `invalid_client` (401) for an assertion that is not good, a replayed one, an unknown or expired key, a disabled machine or an owner who may no longer sign in; `invalid_scope` and `invalid_target` (400); 429 past `rate_limits.machine_tokens`. A request with an `Origin` header, Basic authentication or a `client_secret` is refused, and so is a repeated parameter.
+
+A machine's token carries `sub` its ID, `aud` its app, `client_id` its ID, `principal_type: machine`, `machine_kind`, `device_id` the key it signed with, `owner_id` when a user owns it, `roles`, `org_id` and `org_roles`, and `scope`. It has no `sid`, no address and no username. ward's own user API, `/v1/me…` and userinfo refuse it, and it cannot sign in, refresh, or use passkeys, codes or providers: those are for people.
+
+**Managing them.** The backend creates, lists, reads, updates, disables, enables and deletes machines, adds and deletes keys, makes enrollment codes and reads each machine's events (`created`, `updated`, `enrolled`, `key_added`, `key_removed`, `disabled`, `enabled`, `token_rejected`, with the address and user agent, kept `events.retention`). A signed-in user lists the machines they own and may disable or delete them, or delete a key; only the backend enables one again. Deleting a user deletes the machines they own. Every create, change (including disabling and enabling) and delete is told as `machine.created`, `machine.updated` and `machine.deleted`, by webhook and over NATS, as the user events are. In Go, `App.Machines` of the [SDK client](#calling-ward-from-a-backend) is the gRPC `MachineService`.
+
 ## Verifying access tokens
 
 Your app's API checks each request's access token with ward's public keys; it does not call ward per request. In Go, build one verifier at startup. It caches the keys and fetches them again when a token names a new one, so key rotation needs nothing from your app:
@@ -533,7 +601,7 @@ if err != nil {
 }
 ```
 
-It fetches the keys from `<issuer>/.well-known/jwks.json`, requires `typ: at+jwt`, and maps the claims to a `ward.Identity` in one way for every service: `Identity.Pass()` gives the [seal/pass](https://github.com/luminyra/seal) identity that services pass on to each other, with the session ID as its device when the token names no device, and `ward.IdentityFromPass` reads one back. Behind a gateway that checks the token and sends `Identity-*` headers signed as `seal/pass` describes, give the verifier the gateway's `GatewaySecrets`: `AuthenticateRequest` and `HTTP` then take those headers, and the token when there are none.
+It fetches the keys from `<issuer>/.well-known/jwks.json`, requires `typ: at+jwt`, and maps the claims to a `ward.Identity` in one way for every service: `Identity.Pass()` gives the [seal/pass](https://github.com/luminyra/seal) identity that services pass on to each other, with the session ID as its device when the token names no device, and `ward.IdentityFromPass` reads one back. Behind a gateway that checks the token and sends `Identity-*` headers signed as `seal/pass` describes, give the verifier the gateway's `GatewaySecrets`: `AuthenticateRequest`, `HTTP` and the gRPC `Authenticate` then take those headers (from the call's metadata, for gRPC), and the token when there are none. `ward.MetadataCarrier` reads and writes them in gRPC metadata as a `pass.Carrier`, and `ward.GatewayHeaders` lists them for an HTTP-to-gRPC gateway to forward.
 
 Then let its middleware check every request, and read the user from the context:
 
@@ -565,6 +633,7 @@ The verifier is one of [seal](https://github.com/luminyra/seal), and `mw` is [`t
 | `device_id`, `platform` | The session's device, as its client told at sign-in; absent when it told nothing |
 | `roles` | The user's [roles](#organizations-and-roles) in the app; absent without any |
 | `org_id`, `org_roles` | The organization the session speaks for and the user's roles in it; absent without one |
+| `principal_type`, `machine_kind`, `owner_id`, `client_id` | Only in a [machine's](#machines) token: `machine`, its kind, the user who owns it if any, and its ID |
 
 The token header has `typ: at+jwt`. Verify with the keys of `/.well-known/jwks.json`, which are those of access tokens alone; a library that takes its keys from OpenID Connect discovery gets those of ID tokens too, and must then require that `typ`. ward lets users sign in before they verify their address; check `email_verified` where it matters. `sid` is the claim OpenID Connect registers for a session; `device_id` and `platform` are ward's own. A service that holds connections open, such as a gateway of long-lived connections, keys each connection by `sid` and closes it when a `session.ended` event names that session, rather than wait for the token to expire.
 
@@ -734,6 +803,17 @@ A user is created with any of `email`, `username` and `phone`, and at least one,
 
 No mail is sent. An identifier that already has an account is refused with `EMAIL_TAKEN`, `USERNAME_TAKEN` or `PHONE_TAKEN` and left as it is, so a move that stopped half way can run again and skip those. Webhooks created beforehand hear of every user created.
 
+**Providers they signed in with.** A user moved in keeps the [providers](#google-apple-and-other-providers) they signed in with there, [WeChat](#wechat) included, given in `identities` when creating them, or afterwards one at a time:
+
+```sh
+curl -s "${admin[@]}" "$base/v1/apps/${app}/users" -d '{"username":"wx_ada","displayName":"Ada",
+  "identities":[{"provider":"wechat","unionId":"oUnion…","openIds":{"wxfedcba9876543210":"oMp…"}}]}'
+curl -s "${admin[@]}" "$base/v1/apps/${app}/users/${user_id}/identities" \
+  -d '{"provider":"google","subject":"1234567890","email":"ada@example.com"}'
+```
+
+`provider` is the ID of one of the app's providers, which must be set first. An OpenID Provider's identity takes its `subject`, the `sub` it gave. A WeChat identity takes the person's `unionId`, their `openIds` by the AppID of each WeChat app, at most 20, or both: openids of apps the provider does not sign in with, such as a Mini Program's, are kept too, for payments. Give the unionid wherever the old system had it, since an openid alone signs in only through its own app, until WeChat tells the unionid. `email` is optional, to tell the identity apart. A user with an identity needs no `passwordHash` with a username alone. An identity that another account has, by its subject, unionid or an openid, is refused with `IDENTITY_TAKEN`, and creating a user with one creates nothing; importing one the user has already is no error and adds the openids it did not have. `GET /v1/apps/{app_id}/users/{user_id}/identities` lists what a user has.
+
 A failed sign-in always takes at least 250 ms, so that its timing tells nothing. Checking a costly hash, such as bcrypt of cost 12 or more or Argon2id with many times ward's `m=19456,t=2`, can take longer, which could reveal that such an account exists until its owner has signed in once. Such checks also take up more of the room that all sign-ins share, since ward hashes only as many passwords at a time as it has CPUs.
 
 `POST /v1/apps/{app_id}:delete` removes an app with every session and key it has, and with its users unless another app shares them. It cannot be undone, so the request repeats the app's name as `confirmName`.
@@ -772,7 +852,7 @@ A backend that calls ward for a user should pass on the user's `Accept-Language`
 
 ## API
 
-The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/proto): `ward.user.v1.UserService` (`/v1/users…`) and `UserAdminService` (`/v1/apps/{app_id}/users…`), `ward.account.v1.AccountService` (`/v1/me…`), `ward.session.v1.SessionService` (`/v1/sessions:*`), `ward.access.v1.AccessService` (`/v1/organizations…` and roles) and `ward.app.v1.AppService` (the rest of `/v1/apps…`). Requests and responses are JSON with camelCase field names.
+The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/proto): `ward.user.v1.UserService` (`/v1/users…`) and `UserAdminService` (`/v1/apps/{app_id}/users…`), `ward.account.v1.AccountService` (`/v1/me…`), `ward.session.v1.SessionService` (`/v1/sessions:*`), `ward.access.v1.AccessService` (`/v1/organizations…` and roles), `ward.machine.v1.MachineService` (`/v1/machines…` and `/v1/me/machines…`) and `ward.app.v1.AppService` (the rest of `/v1/apps…`). Requests and responses are JSON with camelCase field names.
 
 | Method and path | Who may call | Purpose |
 |---|---|---|
@@ -783,6 +863,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/users:resetPassword` | Browser, backend | Set a new password with the token from the link, ending every session. |
 | `POST /v1/users:confirmEmailChange` | Browser, backend | Move an account to its new address with the token from the link. |
 | `GET /v1/users/{user_id}` | Backend | Read one of the app's users. |
+| `GET /v1/users/{user_id}/identities` | Backend | List the providers' accounts that sign in to a user, with a WeChat user's unionid and openids. |
 | `GET /v1/users/{user_id}/pushTargets` | Backend | List the push tokens of a user's open sessions. |
 | `POST /v1/users:unregisterPushToken` | Backend | Clear a token its provider no longer accepts. |
 | `POST /v1/users/{user_id}:setRoles`, `GET /v1/users/{user_id}/access` | Backend | Set a user's roles in the app, and read them with the user's organizations. |
@@ -812,6 +893,13 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `GET /v1/me/identities`, `POST /v1/me/identities/{identity_id}:delete` | Signed-in user | List and disconnect [providers](#google-apple-and-other-providers). |
 | `POST /v1/me:delete` | Signed-in user | Delete their account. |
 | `GET /v1/me/organizations` | Signed-in user | List the organizations they belong to. |
+| `POST /v1/machines`, `GET /v1/machines`, `GET /v1/machines/{machine_id}` | Backend | Create, list (optionally by `ownerUserId`) and read [machines](#machines). |
+| `POST /v1/machines/{machine_id}:update`, `:disable`, `:enable`, `:delete` | Backend | Change a machine's name and grants, stop and restart its tokens, delete it. |
+| `POST /v1/machines/{machine_id}/keys`, `POST /v1/machines/{machine_id}/keys/{key_id}:delete` | Backend | Register a public key of a machine, and remove one. |
+| `POST /v1/machines/{machine_id}:createEnrollmentCode` | Backend | Make a one-time code with which the machine registers its own key. |
+| `GET /v1/machines/{machine_id}/events` | Backend | List what happened to a machine, newest first. |
+| `POST /v1/machines:enroll` | Anyone with a code | Register a machine's public key with an enrollment code. |
+| `GET /v1/me/machines`, `POST /v1/me/machines/{machine_id}:disable`, `:delete`, `POST /v1/me/machines/{machine_id}/keys/{key_id}:delete` | Signed-in user | List the machines they own, stop or delete one, or remove a key. |
 | `GET /v1/me/sessions` | Signed-in user | List their open sessions. |
 | `POST /v1/me/sessions/{session_id}:revoke`, `POST /v1/me/sessions:revokeAll` | Signed-in user | End one session, or all of them. |
 | `POST /v1/me:setPushToken` | Signed-in user | Set or clear the push token of the calling session. |
@@ -822,12 +910,13 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `GET /v1/apps/{app_id}/users`, `GET /v1/apps/{app_id}/users/{user_id}` | Operator | List and read an app's users. |
 | `POST /v1/apps/{app_id}/users/{user_id}:disable`, `:enable`, `:delete` | Operator | Disable, enable or delete a user. |
 | `POST /v1/apps/{app_id}/users/{user_id}:resetFactors` | Operator | Turn off a user's two-factor authentication, remove their passkeys and disconnect their providers. |
+| `POST /v1/apps/{app_id}/users/{user_id}/identities`, `GET` the same path | Operator | Connect a moved user to a provider's account, such as their WeChat, and list what a user has. |
 | `GET /v1/apps/{app_id}/users/{user_id}/events` | Operator | List a user's security events. |
 | `POST /v1/apps/{app_id}:setSignUp` | Operator | Set which identifiers new users sign up with. |
 | `POST /v1/apps/{app_id}:setSignIn` | Operator | Set whether users sign in by password, code or either. |
 | `POST /v1/apps/{app_id}:setPasskeys` | Operator | Set the domain of an app's passkeys, or turn them off. |
 | `POST /v1/apps/{app_id}:setRedirectURIs` | Operator | Set where ward's login page may send the app's users back. |
-| `POST /v1/apps/{app_id}:setIdentityProvider`, `:removeIdentityProvider` | Operator | Offer a provider such as Google on the login page, or stop. |
+| `POST /v1/apps/{app_id}:setIdentityProvider`, `:removeIdentityProvider` | Operator | Offer a provider such as Google or WeChat on the login page, or stop. |
 | `POST /v1/apps/{app_id}:setAllowedOrigins` | Operator | Set the browser origins of an app. |
 | `POST /v1/apps/{app_id}:setEmailLinks` | Operator | Set the pages that emails link to. |
 | `POST /v1/apps/{app_id}/webhooks` | Operator | Create a webhook of the app's events; returns its secret, once. |
@@ -858,6 +947,8 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 400 | `TWO_FACTOR_UNAVAILABLE`, `TWO_FACTOR_ALREADY_ON`, `TWO_FACTOR_OFF` | ward has no key to keep authenticator secrets with, the account has one already, or it has none. |
 | 400 | `SIGN_IN_METHOD_OFF` | The app does not sign in that way. |
 | 400 | `NOT_A_MEMBER` | The user is not in the organization. |
+| 400 | `INVALID_ENROLLMENT_CODE` | A machine's enrollment code is unknown, used or expired, or its machine is disabled. |
+| 400 | `MACHINE_KEY_LIMIT` | The machine has as many keys as it may, 10. |
 | 400 | `INVALID_PASSKEY` | The device's answer came too late or twice, does not fit what was asked, names a passkey that ward does not know, or the account may not be used. |
 | 400 | `PASSKEY_LIMIT` | The account has as many passkeys as it may. |
 | 400 | `IDENTITY_LIMIT` | The account has as many connected providers as it may. |
@@ -871,11 +962,12 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 401 | `INVALID_ACCESS_TOKEN` | The access token is not ward's or has expired, its session ended, or the account may not be used. |
 | 401 | `INVALID_CREDENTIALS` | A method needs a credential that is missing, or the bearer token is not a valid secret key or admin token. |
 | 403 | `ORIGIN_NOT_ALLOWED`, `CREDENTIAL_NOT_ALLOWED`, or none | A browser's origin is not one of the app's, it sent a credential that is not a user's access token, or the caller may not use the method. |
-| 404 | `APP_NOT_FOUND`, `SECRET_KEY_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND`, `PASSKEY_NOT_FOUND`, `MAIL_TEMPLATE_NOT_FOUND`, `ORGANIZATION_NOT_FOUND`, `IDENTITY_NOT_FOUND`, `IDENTITY_PROVIDER_NOT_FOUND` | The request names something that does not exist, or is not the caller's. |
+| 404 | `APP_NOT_FOUND`, `SECRET_KEY_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND`, `PASSKEY_NOT_FOUND`, `MAIL_TEMPLATE_NOT_FOUND`, `ORGANIZATION_NOT_FOUND`, `IDENTITY_NOT_FOUND`, `IDENTITY_PROVIDER_NOT_FOUND`, `MACHINE_NOT_FOUND`, `MACHINE_KEY_NOT_FOUND` | The request names something that does not exist, or is not the caller's. |
 | 409 | `USERNAME_TAKEN` | The username of a sign-up, a new name or a created user has an account. |
 | 409 | `EMAIL_TAKEN`, `PHONE_TAKEN` | The operator created a user whose address or number has an account. |
 | 409 | `PASSKEY_EXISTS` | The device's passkey is registered already. |
 | 409 | `IDENTITY_TAKEN` | The provider's account is connected to another user. |
+| 409 | `MACHINE_KEY_EXISTS` | The machine has this key already. |
 | 409 | `ALREADY_SIGNED_IN` | The app's login policy refuses a second device of the platform. |
 | 429 | `RATE_LIMITED` | Too many requests. Try again later. |
 | 503 | `IDENTITY_PROVIDER_UNAVAILABLE` | A provider cannot be reached, or its discovery document cannot be used. |
@@ -947,9 +1039,14 @@ The file may hold ward's secrets, as before, so make it readable by ward's user 
 | `sms.url` | Empty | Your endpoint that texts codes: https, or http on a private network. Empty sends no text. |
 | `sms.secret` | Empty | The `whsec_` secret that signs requests to `sms.url`, required with it. Secret. |
 | `rate_limits.max_keys` | `100000` | Client addresses each instance remembers. |
+| `rate_limits.machine_tokens` | `120/1h burst=30` | Token requests of one [machine](#machines), whatever key it signs with, counted once its assertion is verified; before that they count against `client_ip`. |
+| `machines.token_ttl` | `15m` | Lifetime of a machine's access token, `1m` to `24h`. Machines get no refresh token. |
+| `machines.enrollment_ttl` | `1h` | How long a machine's enrollment code works, `1m` to `168h`. |
 | `auth_cache.ttl`, `secret_key_ttl`, `capacity` | `30s`, `5s`, `10000` | How long apps and origin checks, and secret keys, are reused to identify callers, and how many entries each cache holds, unknown ones included. Broadcasts invalidate peers after changes. A missed message can leave a revoked key usable for up to `secret_key_ttl`. |
 | `factors.encryption_keys` | Empty | Keys of 32 bytes in base64, separated by spaces, that encrypt authenticator secrets: the first encrypts, any decrypts. Empty lets no one turn one on; those who have one are still asked, and can give only a recovery code. Secret. |
 | `events.retention` | `2160h` | How long security events are kept. |
+| `wechat.open_url`, `wechat.api_url` | Empty | Where browsers sign in with [WeChat](#wechat), and the API ward trades their codes at; empty are WeChat's own, `https://open.weixin.qq.com` and `https://api.weixin.qq.com`. Set them only to a fake of WeChat. |
+| `wechat.timeout` | `5s` | Time allowed for each call to WeChat's API. |
 | `passwords.breach_check_url` | Empty | A range API that new passwords are checked with, such as `https://api.pwnedpasswords.com/range`. Empty checks nothing. |
 | `log.level`, `log.format` | `info`, `json` | `debug`, `info`, `warn` or `error`; `json` or `text`. |
 | `access_log` | `true` | Log every request. `false` logs only those ward fails to serve. |
@@ -1032,9 +1129,10 @@ api                        the contract, a module of its own: gRPC services with
 event                      the events of webhooks and NATS, a module of its own without dependencies
 sdk                        what a Go backend uses ward with, a module of its own
 cmd/ward                   the program
+cmd/wechat-fake            a fake of WeChat's sign-in, for development and tests
 internal/domain            aggregates, value objects and repository interfaces
 internal/application       use cases in apps, accounts and sessions, declaring what they need from adapters
-internal/adapter           requests going out: PostgreSQL repositories and migrations, Argon2id, mail staged in an outbox, webhooks and texts staged in hail's queues, access tokens
+internal/adapter           requests going out: PostgreSQL repositories and migrations, Argon2id, mail staged in an outbox, webhooks and texts staged in hail's queues, access tokens, OpenID Providers and WeChat
 internal/port              requests coming in: gRPC servers, authentication, and the HTTP gateway's cross-origin policy and cookies
 internal/ward              configuration and its reloads, wiring with ioc, and the logger
 pkg/clock, pkg/page        the clock, and lists cut into pages

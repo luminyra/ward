@@ -63,6 +63,7 @@
 {{end}}
 {{if .Linking}}
 <form method="post" action="{{.Action}}">
+  {{if .Linking.SignUp}}<button name="action" value="sign_up_held">{{.L.T "page/sign_up_with" "name" .Linking.Name}}</button>{{end}}
   <button class="quiet" name="action" value="not_now">{{.L.T "page/not_now"}}</button>
 </form>
 {{end}}
@@ -76,7 +77,7 @@
 
 {{define "linking"}}
 {{- with .Linking}}
-<p>{{if .Email}}{{$.L.T "page/link_email" "name" .Name "email" .Email}}{{else}}{{$.L.T "page/link" "name" .Name}}{{end}}</p>
+<p>{{if .Email}}{{$.L.T "page/link_email" "name" .Name "email" .Email}}{{else if .SignUp}}{{$.L.T "page/link_or_sign_up" "name" .Name}}{{else}}{{$.L.T "page/link" "name" .Name}}{{end}}</p>
 {{- end}}
 {{- end}}
 

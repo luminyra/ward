@@ -163,6 +163,17 @@ func (t TextLimit) Allow(ctx context.Context, appID, userID uuid.UUID) error {
 	return take(ctx, t.PerApp, appID.String())
 }
 
+// MachineLimit limits the token requests of one machine, from wherever it
+// asks, once its assertion is verified.
+type MachineLimit struct {
+	PerMachine Counter
+}
+
+// AllowMachine counts a token request of the machine.
+func (m MachineLimit) AllowMachine(ctx context.Context, machineID uuid.UUID) error {
+	return take(ctx, m.PerMachine, "machine/"+machineID.String())
+}
+
 // take counts a call against the key, failing with errRateLimited when the
 // key has no more.
 func take(ctx context.Context, c Counter, key string) error {

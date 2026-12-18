@@ -129,6 +129,9 @@ func (p *Provider) login(w http.ResponseWriter, r *http.Request) {
 	case "not_now":
 		p.decline(w, r, req)
 		return
+	case "sign_up_held":
+		p.signUpHeld(w, r, req, v)
+		return
 	default:
 		p.errorPage(w, r, http.StatusBadRequest, "page/invalid_request")
 		return

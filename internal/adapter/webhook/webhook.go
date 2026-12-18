@@ -54,6 +54,20 @@ type Users struct {
 	tx        accounts.Transactor
 	publisher dove.Publisher
 	clock     clock.Clock
+	machines  OwnedMachines
+}
+
+// OwnedMachines deletes the machines a user owns, telling of each, as
+// *Machines does.
+type OwnedMachines interface {
+	DeleteOwnedBy(ctx context.Context, userID uuid.UUID) error
+}
+
+// WithMachines returns r deleting, with each user, the machines they own
+// through m, so that their apps hear of each.
+func (r *Users) WithMachines(m OwnedMachines) *Users {
+	r.machines = m
+	return r
 }
 
 // NewUsers watches repo. tx runs the transactions repo joins, and publisher
@@ -95,6 +109,11 @@ func (r *Users) Delete(ctx context.Context, id uuid.UUID) error {
 		u, err := r.Lock(ctx, id)
 		if err != nil {
 			return err
+		}
+		if r.machines != nil {
+			if err := r.machines.DeleteOwnedBy(ctx, id); err != nil {
+				return err
+			}
 		}
 		if err := r.Repository.Delete(ctx, id); err != nil {
 			return err

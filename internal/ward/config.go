@@ -65,6 +65,7 @@ type Config struct {
 	Factors    FactorConfig     `toml:"factors" env:"FACTORS" reload:"restart"`
 	Events     EventsConfig     `toml:"events" env:"EVENTS" reload:"restart"`
 	Passwords  PasswordConfig   `toml:"passwords" env:"PASSWORDS" reload:"restart"`
+	WeChat     WeChatConfig     `toml:"wechat" env:"WECHAT" reload:"restart"`
 	NATS       NATSConfig       `toml:"nats" env:"NATS" reload:"restart"`
 	Log        sl.Config        `toml:"log" env:"LOG" reload:"restart"`
 	Internal   InternalConfig   `toml:"internal" env:"INTERNAL" reload:"restart"`
@@ -79,6 +80,8 @@ type Config struct {
 	Identity workload.Config `toml:"identity" env:"IDENTITY" reload:"restart"`
 	// Services are the platform's services that ward issues service tokens.
 	Services ServicesConfig `toml:"services" env:"-" reload:"restart"`
+	// Machines sets up the tokens of apps' machines, such as AI agents.
+	Machines MachinesConfig `toml:"machines" env:"MACHINES" reload:"restart"`
 	// Webhooks are subscriptions of the operator's, on top of those the
 	// admin API gives each app. They are read only from the file or Consul,
 	// and take effect at once.
@@ -268,6 +271,17 @@ func (a ServiceAccountConfig) Validate() error {
 	)
 }
 
+// MachinesConfig sets up the machines of apps: principals that are not
+// people, which trade an assertion signed with a key of theirs for an
+// access token.
+type MachinesConfig struct {
+	// TokenTTL is how long a machine's access token lasts. A machine signs
+	// a new assertion for the next, so there is no refresh token.
+	TokenTTL time.Duration `toml:"token_ttl" env:"TOKEN_TTL" default:"15m" usage:"lifetime of machines' access tokens"`
+	// EnrollmentTTL is how long an enrollment code works.
+	EnrollmentTTL time.Duration `toml:"enrollment_ttl" env:"ENROLLMENT_TTL" default:"1h" usage:"how long a machine's enrollment code works"`
+}
+
 // GRPCConfig sets up the gRPC listener.
 type GRPCConfig struct {
 	Addr string `toml:"addr" env:"ADDR" default:":9090" usage:"gRPC listen address"`
@@ -328,6 +342,17 @@ type PasswordConfig struct {
 	BreachCheckURL string `toml:"breach_check_url" env:"BREACH_CHECK_URL" usage:"range API that new passwords are checked with; empty checks nothing"`
 }
 
+// WeChatConfig says where WeChat is, for the apps' WeChat providers. Only a
+// fake of WeChat, for development and tests, needs other URLs than WeChat's.
+type WeChatConfig struct {
+	// OpenURL is where browsers sign in, https://open.weixin.qq.com.
+	OpenURL string `toml:"open_url" env:"OPEN_URL" usage:"where browsers sign in with WeChat; empty is https://open.weixin.qq.com"`
+	// APIURL is where ward trades codes, https://api.weixin.qq.com.
+	APIURL string `toml:"api_url" env:"API_URL" usage:"WeChat's API that ward trades codes at; empty is https://api.weixin.qq.com"`
+	// Timeout bounds each call to WeChat's API.
+	Timeout time.Duration `toml:"timeout" env:"TIMEOUT" default:"5s" usage:"time allowed for each call to WeChat's API"`
+}
+
 // RateLimitConfig limits end users, each written "rate/period burst=n".
 // Each ward instance counts the calls of a client address on its own, for up
 // to MaxKeys addresses; the database, or Redis, counts those on an account
@@ -339,7 +364,10 @@ type RateLimitConfig struct {
 	Codes    CodeLimitConfig     `toml:"codes" env:"CODES"`
 	Factors  FactorLimitConfig   `toml:"factors" env:"FACTORS"`
 	Texts    TextLimitConfig     `toml:"texts" env:"TEXTS"`
-	MaxKeys  int                 `toml:"max_keys" env:"MAX_KEYS" default:"100000" usage:"client addresses remembered"`
+	// MachineTokens counts the token requests of one machine, whatever key
+	// or address it asks from, once its assertion is verified.
+	MachineTokens resil.LimiterConfig `toml:"machine_tokens" env:"MACHINE_TOKENS" default:"120/1h burst=30" usage:"token requests of one machine"`
+	MaxKeys       int                 `toml:"max_keys" env:"MAX_KEYS" default:"100000" usage:"client addresses remembered"`
 }
 
 // LoginLimitConfig limits sign-in attempts on an account. PerSource
@@ -461,12 +489,17 @@ func (cfg Config) Validate() error {
 		cfg.SMS.checkSecret(),
 		veto.Field("factors.encryption_keys", cfg.Factors.EncryptionKeys, encryptionKeys),
 		veto.Field("passwords.breach_check_url", cfg.Passwords.BreachCheckURL, rangeAPI),
+		veto.Field("wechat.open_url", cfg.WeChat.OpenURL, weChatURL),
+		veto.Field("wechat.api_url", cfg.WeChat.APIURL, weChatURL),
+		veto.Field("wechat.timeout", cfg.WeChat.Timeout, positive, veto.Max(time.Minute)),
 		veto.Field("auth_cache.ttl", cfg.AuthCache.TTL, positive, veto.Max(5*time.Minute)),
 		veto.Field("auth_cache.secret_key_ttl", cfg.AuthCache.SecretKeyTTL, positive, veto.Max(cfg.AuthCache.TTL)),
 		veto.Field("auth_cache.capacity", cfg.AuthCache.Capacity, veto.Min(1)),
 		cfg.checkPrometheus(),
 		veto.Field("coffer_origin", cfg.CofferOrigin, cofferOrigin),
 		veto.Field("services.token_ttl", cfg.Services.TokenTTL, positive, veto.Max(time.Hour)),
+		veto.Field("machines.token_ttl", cfg.Machines.TokenTTL, veto.Min(time.Minute), veto.Max(24*time.Hour)),
+		veto.Field("machines.enrollment_ttl", cfg.Machines.EnrollmentTTL, veto.Min(time.Minute), veto.Max(7*24*time.Hour)),
 		veto.Field("services.accounts", cfg.Services.Accounts, veto.Items(ServiceAccountConfig.Validate)),
 		// conf checks no struct in a slice: each webhook is checked here.
 		veto.Field("webhooks", cfg.Webhooks, veto.Items(WebhookConfig.Validate)),
@@ -526,6 +559,15 @@ func adminToken(token string) error {
 func rangeAPI(s string) error {
 	if s != "" && !isBaseURL(s) {
 		return veto.Fail("INVALID_URL", "must be a URL such as https://api.pwnedpasswords.com/range")
+	}
+	return nil
+}
+
+// weChatURL accepts WeChat's own, as empty, or another, as of a fake: https,
+// or http on a private network.
+func weChatURL(s string) error {
+	if s != "" && (!app.IsEndpointURL(s) || strings.ContainsAny(s, "?#")) {
+		return veto.Fail("INVALID_URL", "must be an https URL, or an http one on a private network")
 	}
 	return nil
 }

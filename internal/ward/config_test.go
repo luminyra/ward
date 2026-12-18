@@ -357,6 +357,7 @@ func TestConfigReportsEveryProblem(t *testing.T) {
 		Tokens:    TokenConfig{AccessTTL: 48 * time.Hour, RefreshTTL: time.Hour, SessionTTL: time.Minute, RefreshReuseGrace: 2 * time.Minute},
 		AuthCache: AuthCacheConfig{TTL: 10 * time.Minute, SecretKeyTTL: 11 * time.Minute},
 		Passwords: PasswordConfig{BreachCheckURL: "api.pwnedpasswords.com/range"},
+		WeChat:    WeChatConfig{OpenURL: "http://open.weixin.qq.com", APIURL: "https://api.example.test/?x=1"},
 	}
 	var ve *veto.Error
 	if !errors.As(cfg.Validate(), &ve) {
@@ -367,7 +368,8 @@ func TestConfigReportsEveryProblem(t *testing.T) {
 		fields = append(fields, v.Field)
 	}
 	for _, want := range []string{"issuer", "admin_token", "tokens.access_ttl", "tokens.session_ttl", "tokens.refresh_reuse_grace", "rate_limits.max_keys",
-		"auth_cache.ttl", "auth_cache.secret_key_ttl", "auth_cache.capacity", "passwords.breach_check_url"} {
+		"auth_cache.ttl", "auth_cache.secret_key_ttl", "auth_cache.capacity", "passwords.breach_check_url",
+		"wechat.open_url", "wechat.api_url", "wechat.timeout"} {
 		if !slices.Contains(fields, want) {
 			t.Errorf("no violation for %s in %v", want, fields)
 		}

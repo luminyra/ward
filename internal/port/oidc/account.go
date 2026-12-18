@@ -77,7 +77,7 @@ func (p *Provider) signUpView(w http.ResponseWriter, r *http.Request) (*request,
 		Action: p.issuer + signUpPath + query, BackURL: p.issuer + loginPath + query,
 	}
 	// Signing up signs on as signing in does, which links who waits.
-	v.Linking = p.waiting(r, req.app)
+	v.Linking = p.waiting(r, req)
 	return req, v
 }
 

@@ -123,6 +123,14 @@ encryption_keys = ""
 # hash, and accepts the password if it does not answer. Empty checks nothing.
 breach_check_url = ""
 
+# WeChat, for the apps' WeChat providers. Leave the URLs empty for WeChat's
+# own; point them at a fake of WeChat, such as cmd/wechat-fake, for
+# development and tests only.
+[wechat]
+open_url = ""  # where browsers sign in, https://open.weixin.qq.com
+api_url = ""  # where ward trades codes, https://api.weixin.qq.com
+timeout = "5s"  # time allowed for each call to WeChat's API
+
 # What happened to accounts, such as sign-ins and password changes, for users
 # and the operator to look back on.
 [events]
@@ -148,6 +156,7 @@ retention = "2160h"  # 90 days
 # later rather than one call at a time.
 [rate_limits]
 client_ip = "60/1m burst=30"  # calls per end-user address
+machine_tokens = "120/1h burst=30"  # token requests of one machine, whatever key it signs with
 max_keys = 100000
 
 [rate_limits.login]
@@ -248,6 +257,13 @@ jwks_url = ""   # such as https://127.0.0.1:8080/.well-known/jwks.json
 service = ""    # ward, to reach jwks_url with mutual TLS
 client_secret = ""
 allow_http = false
+
+# Apps' machines: principals that are not people, such as AI agents, bots
+# and executors, which sign an assertion with a key of their own for an
+# access token of their app (see Machines in the README). No refresh tokens.
+[machines]
+token_ttl = "15m"  # lifetime of a machine's access token, 1m to 24h
+enrollment_ttl = "1h"  # how long an enrollment code works, 1m to 168h
 
 # The services that ward issues service tokens to, by the client
 # credentials grant of /oauth2/token: client_id is the service's name, the

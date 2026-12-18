@@ -40,7 +40,7 @@ type passkeyed struct {
 func setupPasskey(t *testing.T) *passkeyed {
 	t.Helper()
 	f := &passkeyed{enrolled: setupFactor(), device: passkeytest.New("https://example.com")}
-	f.service.Apps = passkeyApps{apps{&f.policy}}
+	f.service.Apps = passkeyApps{apps{policy: &f.policy}}
 	f.passkey = f.register(t, f.ada.ID(), f.device)
 	return f
 }

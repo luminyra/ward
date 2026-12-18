@@ -18,11 +18,13 @@ import (
 	"github.com/luminyra/ward/internal/adapter/password"
 	"github.com/luminyra/ward/internal/adapter/persistence"
 	"github.com/luminyra/ward/internal/adapter/webhook"
+	"github.com/luminyra/ward/internal/adapter/wechat"
 	"github.com/luminyra/ward/internal/application/access"
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/application/apps"
 	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/application/federation"
+	"github.com/luminyra/ward/internal/application/machines"
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/port/oidc"
@@ -125,10 +127,12 @@ func registerUseCases(c *ioc.Container) {
 	})
 	c.Provide(func(c *ioc.Container) (*federation.Service, error) {
 		clk := c.Need[clock.Clock]()
+		wc := c.Need[Config]().WeChat
 		return &federation.Service{
 			Apps:        c.Need[*persistence.AppRepository](),
 			Flows:       c.Need[*persistence.FlowRepository](),
 			Upstream:    openid.New(clk),
+			WeChat:      wechat.New(wechat.Config{OpenURL: wc.OpenURL, APIURL: wc.APIURL, Timeout: wc.Timeout}),
 			RedirectURI: oidc.RedirectURI(c.Need[Config]().Issuer),
 			Clock:       clk,
 		}, nil
@@ -139,6 +143,25 @@ func registerUseCases(c *ioc.Container) {
 			Users: c.Need[*webhook.Users](),
 			Orgs:  c.Need[*persistence.OrgRepository](),
 			Clock: c.Need[clock.Clock](),
+		}, nil
+	})
+	c.Provide(func(c *ioc.Container) (*jwt.Machines, error) {
+		cfg := c.Need[Config]()
+		return jwt.NewMachines(cfg.Issuer, oidc.TokenURL(cfg.Issuer), c.Need[jwt.Keys](), cfg.Machines.TokenTTL, c.Need[clock.Clock]())
+	})
+	c.Provide(func(c *ioc.Container) (*machines.Service, error) {
+		signer := c.Need[*jwt.Machines]()
+		return &machines.Service{
+			Apps:          c.Need[*persistence.AppRepository](),
+			Users:         c.Need[*webhook.Users](),
+			Orgs:          c.Need[*persistence.OrgRepository](),
+			Machines:      c.Need[*webhook.Machines](),
+			Tokens:        signer,
+			Assertions:    signer,
+			Throttle:      c.Need[limits]().machines,
+			EnrollmentTTL: c.Need[Config]().Machines.EnrollmentTTL,
+			Tx:            c.Need[*cask.DB](),
+			Clock:         c.Need[clock.Clock](),
 		}, nil
 	})
 	c.Provide(func(c *ioc.Container) (*apps.Manager, error) {

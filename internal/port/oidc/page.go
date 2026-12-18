@@ -62,8 +62,11 @@ type view struct {
 type choice struct{ ID, Name string }
 
 // linking is an identity that waits for its account: whose, and the address
-// its provider gave.
-type linking struct{ ID, Name, Email string }
+// its provider gave. SignUp offers a new account of it, as for WeChat.
+type linking struct {
+	ID, Name, Email string
+	SignUp          bool
+}
 
 // heldIdentity is what a question says of the identity that waits, and the
 // mark its answer comes back with.

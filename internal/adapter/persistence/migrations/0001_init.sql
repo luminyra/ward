@@ -128,6 +128,18 @@ CREATE TABLE identities (
 );
 CREATE INDEX identities_user ON identities (user_id);
 
+-- The openid of a WeChat user in each WeChat app they signed in with, which
+-- WeChat Pay asks for. An openid is one person's in its app, so no two
+-- identities of a pool share one.
+CREATE TABLE identity_openids (
+    identity_id uuid NOT NULL REFERENCES identities (id) ON DELETE CASCADE,
+    pool_id     uuid NOT NULL,
+    app_id      text NOT NULL,
+    openid      text NOT NULL,
+    PRIMARY KEY (identity_id, app_id),
+    CONSTRAINT identity_openids_unique UNIQUE (pool_id, app_id, openid)
+);
+
 -- Sign-ins with a provider under way, kept by the digest of the token that
 -- the browser holds: first for the provider's answer, then, if it names no
 -- account, for the one it is to be linked to.
@@ -138,6 +150,9 @@ CREATE TABLE identity_flows (
     query      text        NOT NULL,
     nonce      text        NOT NULL,
     verifier   text        NOT NULL,
+    -- The WeChat app of a WeChat provider's sign-in, open or mp; empty for
+    -- others.
+    variant    text        NOT NULL DEFAULT '',
     link_to    uuid        REFERENCES users (id) ON DELETE CASCADE,
     -- The identity that waits, as JSON, or null while ward waits for one.
     external   text,
@@ -171,6 +186,71 @@ CREATE TABLE app_roles (
     PRIMARY KEY (app_id, user_id)
 );
 CREATE INDEX app_roles_user ON app_roles (user_id);
+
+-- Machines: principals of an app that are not people, such as AI agents,
+-- bots and executors. Their roles and scopes are space-separated.
+CREATE TABLE machines (
+    id                 uuid        PRIMARY KEY,
+    app_id             uuid        NOT NULL REFERENCES apps (id) ON DELETE CASCADE,
+    pool_id            uuid        NOT NULL REFERENCES pools (id) ON DELETE CASCADE,
+    kind               text        NOT NULL,
+    display_name       text        NOT NULL,
+    -- The user who owns it, or null when the app's backend does.
+    owner_id           uuid        REFERENCES users (id) ON DELETE CASCADE,
+    organization_id    uuid        REFERENCES organizations (id) ON DELETE SET NULL,
+    roles              text        NOT NULL DEFAULT '',
+    organization_roles text        NOT NULL DEFAULT '',
+    scopes             text        NOT NULL DEFAULT '',
+    disabled           boolean     NOT NULL DEFAULT false,
+    created_at         timestamptz NOT NULL,
+    updated_at         timestamptz NOT NULL
+);
+CREATE INDEX machines_app ON machines (app_id, id);
+CREATE INDEX machines_owner ON machines (owner_id) WHERE owner_id IS NOT NULL;
+CREATE INDEX machines_organization ON machines (organization_id) WHERE organization_id IS NOT NULL;
+
+-- The public keys machines sign their assertions with, by RFC 7638
+-- thumbprint, as PKIX DER.
+CREATE TABLE machine_keys (
+    machine_id   uuid        NOT NULL REFERENCES machines (id) ON DELETE CASCADE,
+    id           text        NOT NULL,
+    public_key   bytea       NOT NULL,
+    name         text        NOT NULL,
+    created_at   timestamptz NOT NULL,
+    expires_at   timestamptz,
+    last_used_at timestamptz,
+    PRIMARY KEY (machine_id, id)
+);
+
+-- A machine's one-time enrollment code, kept by its SHA-256 digest.
+CREATE TABLE machine_enrollments (
+    machine_id uuid        PRIMARY KEY REFERENCES machines (id) ON DELETE CASCADE,
+    digest     bytea       NOT NULL UNIQUE CHECK (octet_length(digest) = 32),
+    expires_at timestamptz NOT NULL
+);
+CREATE INDEX machine_enrollments_expiry ON machine_enrollments (expires_at);
+
+-- The IDs of the assertions machines traded for tokens, until they expire,
+-- so that none is traded twice.
+CREATE TABLE machine_assertions (
+    machine_id uuid        NOT NULL REFERENCES machines (id) ON DELETE CASCADE,
+    jti        text        NOT NULL,
+    expires_at timestamptz NOT NULL,
+    PRIMARY KEY (machine_id, jti)
+);
+CREATE INDEX machine_assertions_expiry ON machine_assertions (expires_at);
+
+-- What happened to machines, for the app's backend to read.
+CREATE TABLE machine_events (
+    id         uuid        PRIMARY KEY,
+    machine_id uuid        NOT NULL REFERENCES machines (id) ON DELETE CASCADE,
+    kind       text        NOT NULL,
+    at         timestamptz NOT NULL,
+    ip         text        NOT NULL,
+    user_agent text        NOT NULL
+);
+CREATE INDEX machine_events_machine ON machine_events (machine_id, id);
+CREATE INDEX machine_events_age ON machine_events (at);
 
 -- One-time tokens mailed to users. Only the SHA-256 digest is stored, and
 -- a token is deleted when used. A change_email token carries the address it

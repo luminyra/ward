@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"cmp"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base32"
@@ -29,6 +30,8 @@ import (
 type browser struct {
 	h       *harness
 	cookies map[string]string
+	// agent, if set, is the browser's User-Agent.
+	agent string
 }
 
 func newBrowser(h *harness) *browser { return &browser{h: h, cookies: map[string]string{}} }
@@ -72,7 +75,7 @@ func (b *browser) send(target string, form url.Values, header ...string) pageRes
 			req.Header.Set("Origin", issuer)
 		}
 	}
-	req.Header.Set("User-Agent", "e2e browser")
+	req.Header.Set("User-Agent", cmp.Or(b.agent, "e2e browser"))
 	n := b.h.c.next.Add(1)
 	req.Header.Set("X-Forwarded-For", fmt.Sprintf("198.19.%d.%d", n/250, n%250+1))
 	for name, value := range b.cookies {
