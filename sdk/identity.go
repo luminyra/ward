@@ -8,6 +8,7 @@ import (
 
 	"github.com/luminyra/seal"
 	"github.com/luminyra/seal/pass"
+	"github.com/luminyra/ward/event"
 )
 
 // Identity is who a request is of: the user of a verified access token, or
@@ -51,7 +52,28 @@ type Identity struct {
 	// ClientIP is the end user's address, as a gateway reported it, and
 	// empty otherwise.
 	ClientIP string
+
+	// MachineKind is the kind of a machine, such as agent, and OwnerID the
+	// user who owns it, empty when its app does. Both are empty for a user,
+	// and behind a gateway, whose headers carry neither: IsMachine tells a
+	// machine by its ID alone.
+	MachineKind string
+	OwnerID     string
 }
+
+// MachinePrefix starts the ID of every machine: a principal that is not a
+// person, such as an AI agent, a bot or an executor. A user's ID is a bare
+// UUID.
+const MachinePrefix = event.MachinePrefix
+
+// IsMachine reports whether the caller is one of the app's machines rather
+// than a person, by its ID, which works behind a gateway too. A machine has
+// no session, and its DeviceID is the ID of the key it signed in with.
+func (id Identity) IsMachine() bool { return IsMachineID(id.UserID) }
+
+// IsMachineID reports whether a subject, a member of a conversation or any
+// other ID that ward gave names a machine.
+func IsMachineID(id string) bool { return event.IsMachine(id) }
 
 // The claims of a ward access token that IdentityOf reads besides those of
 // pass.FromClaims.
@@ -61,6 +83,8 @@ const (
 	claimUsername      = "preferred_username"
 	claimPhone         = "phone_number"
 	claimPhoneVerified = "phone_number_verified"
+	claimMachineKind   = "machine_kind"
+	claimOwner         = "owner_id"
 )
 
 // IdentityOf returns who verified claims are of. It reads the claims as
@@ -77,6 +101,7 @@ func IdentityOf(c *seal.Claims) (Identity, error) {
 	for name, field := range map[string]any{
 		claimEmail: &id.Email, claimEmailVerified: &id.EmailVerified, claimUsername: &id.Username,
 		claimPhone: &id.Phone, claimPhoneVerified: &id.PhoneVerified,
+		claimMachineKind: &id.MachineKind, claimOwner: &id.OwnerID,
 	} {
 		raw, ok := c.Raw[name]
 		if !ok || string(raw) == "null" {

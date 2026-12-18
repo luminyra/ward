@@ -499,6 +499,20 @@ func (u users) ListPushTargets(ctx context.Context, r *userv1.ListPushTargetsReq
 	}}, nil
 }
 
+func (u users) ListUserIdentities(ctx context.Context, r *userv1.ListUserIdentitiesRequest) (*userv1.ListUserIdentitiesResponse, error) {
+	u.record(ctx)
+	switch r.GetUserId() {
+	case "gone":
+		return nil, status.Error(codes.NotFound, "no such user")
+	case "broken":
+		return nil, status.Error(codes.Unavailable, "down")
+	}
+	return &userv1.ListUserIdentitiesResponse{Identities: []*userv1.UserIdentity{
+		{Provider: "google", Subject: "g"},
+		{Provider: "wechat", UnionId: "u", OpenIds: map[string]string{"wxmp": "o-mp"}},
+	}}, nil
+}
+
 func (u users) UnregisterPushToken(ctx context.Context, r *userv1.UnregisterPushTokenRequest) (*userv1.UnregisterPushTokenResponse, error) {
 	u.record(ctx)
 	if r.GetToken() == "" {
@@ -586,6 +600,24 @@ func TestClient(t *testing.T) {
 	if _, err := client.PushTargets(t.Context(), "other", "u"); !errors.Is(err, ward.ErrUnknownApp) {
 		t.Errorf("an unknown app: %v", err)
 	}
+	shopApp, _ := client.App("shop")
+	for user, want := range map[string]string{"u": "o-mp", "gone": ""} {
+		openID, ok, err := shopApp.WeChatOpenID(t.Context(), user, "wxmp")
+		if err != nil || openID != want || ok != (want != "") {
+			t.Errorf("%s: %q %v %v", user, openID, ok, err)
+		}
+		if md := <-calls; first(md, "authorization") != "Bearer sk_shop" {
+			t.Errorf("openid as %v", md)
+		}
+	}
+	if _, ok, err := shopApp.WeChatOpenID(t.Context(), "u", "wxother"); ok || err != nil {
+		t.Errorf("another app's: %v %v", ok, err)
+	}
+	<-calls
+	if _, _, err := shopApp.WeChatOpenID(t.Context(), "broken", "wxmp"); status.Code(err) != codes.Unavailable {
+		t.Errorf("ward down: %v", err)
+	}
+	<-calls
 	if err := client.UnregisterPushToken(t.Context(), "shop", "fcm", "t-2"); err != nil {
 		t.Error(err)
 	}

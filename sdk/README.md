@@ -15,12 +15,16 @@ import ward "github.com/luminyra/ward/sdk"
 | To | Use |
 |---|---|
 | Verify the access tokens of one or more apps' users | `NewVerifier(VerifierConfig)`, `Verifier.HTTP`, `Verifier.Authenticate` for trans/rpc, `FromContext` |
-| Trust the `Identity-*` headers a gateway signed | `VerifierConfig.GatewaySecrets`, `Verifier.AuthenticateRequest`, `Verifier.ReadIdentity` for dove headers |
+| Trust the `Identity-*` headers a gateway signed | `VerifierConfig.GatewaySecrets`, `Verifier.AuthenticateRequest` (HTTP), `Verifier.Authenticate` (gRPC metadata), `Verifier.ReadIdentity` for dove headers, `MetadataCarrier`, `GatewayHeaders` |
 | Map claims to who is calling | `IdentityOf`, `IdentityFromPass`, `Identity.Pass` |
 | Let through who has a role | `RequireRole`, `RequireOrganizationRole`, `Authorize` for trans, `Identity.HasRole` |
+| Tell machines from users | `Identity.IsMachine`, `IsMachineID`, `Identity.MachineKind`, `Identity.OwnerID` |
+| Run as a machine, such as an AI agent | `GenerateMachineKey`, `EnrollMachine`, `NewMachineTokens(MachineConfig)`, `MarshalMachineKey`, `ParseMachineKey`, `MachineKeyID` |
+| Manage machines from the backend | `App.Machines` (`ward.machine.v1.MachineService`) |
 | Receive events | `Events` with `Webhook` (HTTP) or `Events.Dove`, `NewConsumer`, `Subjects` (NATS) |
 | Call ward with the apps' secret keys | `Dial`, `Connect`, `Client.App`, `ForEndUser`, `AsUser` |
 | Send push notifications | `Client.PushTargets`, `Client.UnregisterPushToken`, or the same on `App` |
+| Charge a WeChat user with WeChat Pay | `App.WeChatOpenID`, their openid in a WeChat app, from the WeChat identities ward keeps |
 
 The event types are in [`github.com/luminyra/ward/event`](../event), a module that needs nothing but the standard library.
 
@@ -44,6 +48,19 @@ Only access tokens pass: the verifier requires the `at+jwt` type and takes ward'
 
 `Identity` is built one way everywhere, by `pass.FromClaims` of [seal/pass](https://github.com/luminyra/seal) plus the user's address, number and username: `AppID` is the audience, `SessionID` the `sid`, `DeviceID` the `device_id` or else the `sid`, `Roles` and `OrganizationRoles` an array or a space-separated string. A claim of the wrong JSON type makes the token invalid.
 
+## Machines
+
+A [machine](https://github.com/luminyra/ward#machines) is a principal that is not a person, such as an AI agent. Its ID, the `sub` of its tokens, is `machine_` and a UUID, so `Identity.IsMachine()` tells it from a user even behind a gateway, whose headers carry nothing else; with a token, `MachineKind` and `OwnerID` say more. It has no `SessionID`, and its `DeviceID` is the key it signed in with. On the machine:
+
+```go
+key, _, err := ward.GenerateMachineKey()                           // once
+enrolled, err := ward.EnrollMachine(ctx, nil, issuer, code, key, host) // once, with the backend's code
+tokens, err := ward.NewMachineTokens(ward.MachineConfig{Issuer: issuer, MachineID: enrolled.MachineID, Key: key})
+token, err := tokens.Token(ctx) // renewed at four fifths of its lifetime; a seal.TokenSource
+```
+
+`*TokenError` carries the token endpoint's OAuth error, such as `invalid_client` for a disabled machine or a removed key.
+
 ## Serving many apps
 
 One verifier takes the tokens of every app it lists; `Identity.AppID` says whose a request is.
@@ -54,7 +71,10 @@ One verifier takes the tokens of every app it lists; `Identity.AppID` says whose
 verifier, err := ward.NewVerifier(ward.VerifierConfig{Issuer: issuer, Apps: apps, GatewaySecrets: []string{secret}})
 handler := verifier.HTTP(api)                                       // HTTP requests
 who, err := verifier.ReadIdentity(pass.MapCarrier(msg.Headers))      // a dove message from the gateway
+mw.Authenticate(verifier.Authenticate)                              // gRPC: the headers in the call's metadata, else the Bearer token
 ```
+
+An HTTP-to-gRPC gateway in front of a gRPC service forwards `ward.GatewayHeaders` into the call's metadata; `ward.MetadataCarrier(md)` reads or writes them there as a `pass.Carrier`. A repeated header fails.
 
 The identity must name a user of one of `Apps`. List the old and the new secret while rotating.
 

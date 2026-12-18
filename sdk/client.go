@@ -11,6 +11,7 @@ import (
 	"github.com/luminyra/trans/rpc"
 	accessv1 "github.com/luminyra/ward/api/gen/go/ward/access/v1"
 	accountv1 "github.com/luminyra/ward/api/gen/go/ward/account/v1"
+	machinev1 "github.com/luminyra/ward/api/gen/go/ward/machine/v1"
 	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
 	"github.com/luminyra/ward/event"
@@ -63,6 +64,9 @@ type App struct {
 	// Accounts is what a signed-in user does with their own account: call it
 	// with a context from AsUser.
 	Accounts accountv1.AccountServiceClient
+	// Machines makes and manages the app's machines, such as AI agents, and
+	// their keys and enrollment codes.
+	Machines machinev1.MachineServiceClient
 }
 
 // Dial returns a client of the ward that cfg names. It connects when first
@@ -108,6 +112,7 @@ func Connect(cfg ClientConfig, opts rpc.ClientOptions) (*Client, error) {
 			Users:    userv1.NewUserServiceClient(cc),
 			Access:   accessv1.NewAccessServiceClient(cc),
 			Accounts: accountv1.NewAccountServiceClient(cc),
+			Machines: machinev1.NewMachineServiceClient(cc),
 		}
 	}
 	return c, nil
@@ -208,6 +213,27 @@ func (a *App) PushTargets(ctx context.Context, userID string) ([]PushTarget, err
 		}
 	}
 	return targets, nil
+}
+
+// WeChatOpenID returns the openid of the user in the WeChat app wechatAppID,
+// as WeChat Pay's JSAPI and Mini Program payments ask for, from the WeChat
+// identities ward keeps of them: those they signed in with, and those the
+// operator imported. ok is false when ward knows none, as for a user who
+// never signed in with that WeChat app.
+func (a *App) WeChatOpenID(ctx context.Context, userID, wechatAppID string) (openID string, ok bool, err error) {
+	resp, err := a.Users.ListUserIdentities(ctx, &userv1.ListUserIdentitiesRequest{UserId: userID})
+	if status.Code(err) == codes.NotFound {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	for _, i := range resp.GetIdentities() {
+		if openID := i.GetOpenIds()[wechatAppID]; openID != "" {
+			return openID, true, nil
+		}
+	}
+	return "", false, nil
 }
 
 // UnregisterPushToken tells ward that a provider no longer takes a token,

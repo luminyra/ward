@@ -26,6 +26,10 @@ type Events struct {
 	// PushTokensChanged is told of an open session whose push tokens changed:
 	// drop what is cached of the user's.
 	PushTokensChanged func(ctx context.Context, m event.Message[event.PushTokensData]) error
+	// Machine is told of a machine created, updated, disabled or enabled, or
+	// deleted, as the event's Type says: drop what is cached of a disabled
+	// or deleted one, such as its membership of a conversation.
+	Machine func(ctx context.Context, m event.Message[event.MachineData]) error
 }
 
 // Handle gives the event of body, whose ID is id, to the function of its
@@ -44,6 +48,8 @@ func (e Events) Handle(ctx context.Context, id string, body []byte) error {
 		return deliver(ctx, id, body, e.SessionEnded)
 	case event.SessionPushTokensChanged:
 		return deliver(ctx, id, body, e.PushTokensChanged)
+	case event.MachineCreated, event.MachineUpdated, event.MachineDeleted:
+		return deliver(ctx, id, body, e.Machine)
 	}
 	return nil
 }

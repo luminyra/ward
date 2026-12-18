@@ -13,6 +13,7 @@ import (
 
 	"github.com/luminyra/seal"
 	"github.com/luminyra/seal/pass"
+	"google.golang.org/grpc/metadata"
 )
 
 // VerifierConfig says whose requests a Verifier accepts. Its tags let
@@ -123,9 +124,21 @@ func mapped(claims *seal.Claims) (Identity, error) {
 	return id, nil
 }
 
-// Authenticate verifies a Bearer authorization field and returns a context
-// carrying who it is of. It fits mw.Authenticate of trans/rpc.
+// Authenticate authenticates a gRPC call and returns a context carrying who
+// it is of: by the identity a gateway signed in the call's incoming
+// metadata, when the metadata carries a pass.HeaderSignature and the
+// verifier has gateway secrets, and else by the Bearer authorization field.
+// It fits mw.Authenticate of trans/rpc, so a service behind quay or pier
+// needs no authenticator of its own. Users and machines pass alike;
+// Identity.IsMachine tells them apart.
 func (v *Verifier) Authenticate(ctx context.Context, authorization string) (context.Context, error) {
+	if md, _ := metadata.FromIncomingContext(ctx); v.gateway != nil && len(md.Get(pass.HeaderSignature)) > 0 {
+		id, err := v.ReadIdentity(MetadataCarrier(md))
+		if err != nil {
+			return ctx, err
+		}
+		return withGateway(ctx, id), nil
+	}
 	verified, err := v.tokens.Authenticate(ctx, authorization)
 	if err != nil {
 		return ctx, err
@@ -159,9 +172,14 @@ func (v *Verifier) AuthenticateRequest(r *http.Request) (context.Context, error)
 	if err != nil {
 		return r.Context(), err
 	}
+	return withGateway(r.Context(), id), nil
+}
+
+// withGateway returns ctx carrying an identity that a gateway signed, for
+// FromContext, pass.FromContext and seal.FromContext.
+func withGateway(ctx context.Context, id Identity) context.Context {
 	p := id.Pass()
-	ctx := pass.WithIdentity(seal.WithClaims(r.Context(), p.Claims()), p)
-	return withIdentity(ctx, id), nil
+	return withIdentity(pass.WithIdentity(seal.WithClaims(ctx, p.Claims()), p), id)
 }
 
 // HTTP passes the requests that AuthenticateRequest accepts to next. It
