@@ -25,6 +25,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 The sdk requires the api and event modules of this release.
 
+## [api 0.4.0] - 2026-12-18
+
+Released as `api/v0.4.0`.
+
+### Added
+
+- api: `ward.machine.v1.MachineService` for an app's machines and their keys, enrollment codes and events; `UserService.ListUserIdentities`, `UserAdminService.ImportIdentity` and `ListAppUserIdentities`, and `identities` of `CreateUser`; the `wechat` kind of an identity provider with its `WeChatApps` and AppSecrets; a WeChat user's `union_id` and `open_ids` among a user's identities; the machine events in `api/event`.
+- api requires event v0.2.0, trans/rest v0.6.0 and trans/proto v0.3.4.
+
 ## [event 0.2.0] - 2026-12-18
 
 Released as `event/v0.2.0`.
