@@ -18,6 +18,9 @@ const (
 	UserDeleted              = event.UserDeleted
 	SessionEnded             = event.SessionEnded
 	SessionPushTokensChanged = event.SessionPushTokensChanged
+	MachineCreated           = event.MachineCreated
+	MachineUpdated           = event.MachineUpdated
+	MachineDeleted           = event.MachineDeleted
 )
 
 // Message is event.Message.
@@ -30,6 +33,8 @@ type (
 	SessionData    = event.SessionData
 	PushTokensData = event.PushTokensData
 	Device         = event.Device
+	MachineData    = event.MachineData
+	Machine        = event.Machine
 	Reason         = event.Reason
 )
 

@@ -407,6 +407,10 @@ message Identity {
   // The address the provider gave then, to tell it apart. It may be empty.
   string email = 4;
   google.protobuf.Timestamp create_time = 5;
+  // A WeChat user's unionid, if WeChat gave it, and their openid in each
+  // WeChat app they signed in with, by AppID.
+  string union_id = 6;
+  map<string, string> open_ids = 7;
 }
 
 message DeleteIdentityRequest {

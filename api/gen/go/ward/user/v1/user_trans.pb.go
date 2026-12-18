@@ -26,6 +26,7 @@ func RegisterUserServiceTrans(gw *rest.Gateway, impl UserServiceServer) error {
 			rest.Unary("POST /v1/users:resetPassword", client.ResetPassword, rest.Body("*")),
 			rest.Unary("POST /v1/users:confirmEmailChange", client.ConfirmEmailChange, rest.Body("*")),
 			rest.Unary("GET /v1/users/{user_id}", client.GetUser),
+			rest.Unary("GET /v1/users/{user_id}/identities", client.ListUserIdentities),
 			rest.Unary("GET /v1/users/{user_id}/pushTargets", client.ListPushTargets),
 			rest.Unary("POST /v1/users:unregisterPushToken", client.UnregisterPushToken, rest.Body("*")),
 		},
@@ -49,6 +50,8 @@ func RegisterUserAdminServiceTrans(gw *rest.Gateway, impl UserAdminServiceServer
 			rest.Unary("POST /v1/apps/{app_id}/users/{user_id}:enable", client.EnableUser, rest.Body("*")),
 			rest.Unary("POST /v1/apps/{app_id}/users/{user_id}:delete", client.DeleteUser, rest.Body("*")),
 			rest.Unary("POST /v1/apps/{app_id}/users/{user_id}:resetFactors", client.ResetFactors, rest.Body("*")),
+			rest.Unary("POST /v1/apps/{app_id}/users/{user_id}/identities", client.ImportIdentity, rest.Body("identity")),
+			rest.Unary("GET /v1/apps/{app_id}/users/{user_id}/identities", client.ListAppUserIdentities),
 			rest.Unary("GET /v1/apps/{app_id}/users/{user_id}/events", client.ListUserEvents),
 		},
 	})

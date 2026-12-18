@@ -1,0 +1,346 @@
+syntax = "proto3";
+
+package ward.machine.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+import "trans/v1/access.proto";
+
+option go_package = "github.com/luminyra/ward/api/gen/go/ward/machine/v1;machinev1";
+
+// MachineService keeps an app's machines: principals that are not people,
+// such as AI agents, bots and job executors, that call the app's services as
+// themselves. A machine belongs to one app, and optionally to an
+// organization of its pool; it is owned by a user of the pool or by the
+// app's backend; and it signs in with no person present, by signing an
+// assertion with a key it holds, which ward's token endpoint trades for a
+// short-lived access token. See the README's section on machines.
+//
+// A machine's ID is machine_ followed by a UUID, so that a token's subject
+// tells a machine from a user, whose ID is a bare UUID, without a lookup.
+//
+// The app's backend calls it with Authorization: Bearer <secret key>. A
+// signed-in user lists the machines they own and may disable or delete
+// them, or remove their keys. EnrollMachine is for a freshly installed
+// machine, which holds nothing but an enrollment code.
+service MachineService {
+  // CreateMachine makes a machine of the app. It has no key yet: give it one
+  // with AddMachineKey, or create an enrollment code for it to register its
+  // own.
+  rpc CreateMachine(CreateMachineRequest) returns (Machine) {
+    option (google.api.http) = {
+      post: "/v1/machines"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  // ListMachines returns the app's machines, oldest first.
+  rpc ListMachines(ListMachinesRequest) returns (ListMachinesResponse) {
+    option (google.api.http) = {get: "/v1/machines"};
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  rpc GetMachine(GetMachineRequest) returns (Machine) {
+    option (google.api.http) = {get: "/v1/machines/{machine_id}"};
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  // UpdateMachine gives a machine this name, these roles and these scopes,
+  // in place of its own. Its kind, owner and organization stay.
+  rpc UpdateMachine(UpdateMachineRequest) returns (Machine) {
+    option (google.api.http) = {
+      post: "/v1/machines/{machine_id}:update"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  // DisableMachine stops a machine getting tokens, until EnableMachine.
+  // Tokens it has keep working until they expire.
+  rpc DisableMachine(DisableMachineRequest) returns (Machine) {
+    option (google.api.http) = {
+      post: "/v1/machines/{machine_id}:disable"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  rpc EnableMachine(EnableMachineRequest) returns (Machine) {
+    option (google.api.http) = {
+      post: "/v1/machines/{machine_id}:enable"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  // DeleteMachine removes a machine with its keys and record, for good.
+  rpc DeleteMachine(DeleteMachineRequest) returns (DeleteMachineResponse) {
+    option (google.api.http) = {
+      post: "/v1/machines/{machine_id}:delete"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  // AddMachineKey registers a public key the machine signs its assertions
+  // with. A machine has at most 10.
+  rpc AddMachineKey(AddMachineKeyRequest) returns (MachineKey) {
+    option (google.api.http) = {
+      post: "/v1/machines/{machine_id}/keys"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  // DeleteMachineKey removes a key, which signs nothing more.
+  rpc DeleteMachineKey(DeleteMachineKeyRequest) returns (DeleteMachineKeyResponse) {
+    option (google.api.http) = {
+      post: "/v1/machines/{machine_id}/keys/{key_id}:delete"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  // CreateEnrollmentCode returns a one-time code with which the machine
+  // registers a key of its own through EnrollMachine, such as a connector
+  // installed on a laptop or started in a sandbox. A new code voids the
+  // machine's earlier one. The code is shown once.
+  rpc CreateEnrollmentCode(CreateEnrollmentCodeRequest) returns (EnrollmentCode) {
+    option (google.api.http) = {
+      post: "/v1/machines/{machine_id}:createEnrollmentCode"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  // ListMachineEvents returns what happened to a machine, newest first.
+  rpc ListMachineEvents(ListMachineEventsRequest) returns (ListMachineEventsResponse) {
+    option (google.api.http) = {get: "/v1/machines/{machine_id}/events"};
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  // EnrollMachine trades an enrollment code, once and before it expires, for
+  // the registration of the public key that comes with it. An unknown, used
+  // or expired code fails with INVALID_ENROLLMENT_CODE.
+  rpc EnrollMachine(EnrollMachineRequest) returns (EnrollMachineResponse) {
+    option (google.api.http) = {
+      post: "/v1/machines:enroll"
+      body: "*"
+    };
+    option (trans.v1.access) = {public: true};
+  }
+
+  // ListMyMachines returns the machines the signed-in user owns in the app,
+  // oldest first.
+  rpc ListMyMachines(ListMyMachinesRequest) returns (ListMachinesResponse) {
+    option (google.api.http) = {get: "/v1/me/machines"};
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
+  // DisableMyMachine stops a machine of the user's getting tokens. Only the
+  // app's backend enables it again.
+  rpc DisableMyMachine(DisableMyMachineRequest) returns (Machine) {
+    option (google.api.http) = {
+      post: "/v1/me/machines/{machine_id}:disable"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
+  rpc DeleteMyMachine(DeleteMyMachineRequest) returns (DeleteMachineResponse) {
+    option (google.api.http) = {
+      post: "/v1/me/machines/{machine_id}:delete"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
+  rpc DeleteMyMachineKey(DeleteMyMachineKeyRequest) returns (DeleteMachineKeyResponse) {
+    option (google.api.http) = {
+      post: "/v1/me/machines/{machine_id}/keys/{key_id}:delete"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+}
+
+message Machine {
+  // machine_ and a UUID, the sub of its access tokens.
+  string machine_id = 1;
+  // What sort of machine it is, in the app's words, such as agent, bot or
+  // executor: 1 to 32 lowercase letters, digits, _ or -, starting with a
+  // letter. Access tokens carry it as machine_kind.
+  string kind = 2;
+  // 1 to 100 printable characters.
+  string display_name = 3;
+  // The user who owns it, or empty when the app's backend does.
+  string owner_user_id = 4;
+  // The organization it acts in, or empty for none.
+  string organization_id = 5;
+  // Its roles in the app, and in its organization, as a user's are.
+  repeated string roles = 6;
+  repeated string organization_roles = 7;
+  // The scopes its tokens may carry, at most 20 OAuth scope tokens. A token
+  // request without scope gets all of them.
+  repeated string scopes = 8;
+  bool disabled = 9;
+  repeated MachineKey keys = 10;
+  google.protobuf.Timestamp create_time = 11;
+  google.protobuf.Timestamp update_time = 12;
+}
+
+message MachineKey {
+  // The RFC 7638 JWK thumbprint of the public key, which assertions name as
+  // their kid.
+  string key_id = 1;
+  // ES256, EdDSA or RS256.
+  string algorithm = 2;
+  // At most 100 printable characters, such as the host it runs on.
+  string name = 3;
+  google.protobuf.Timestamp create_time = 4;
+  // Unset for a key that does not expire.
+  google.protobuf.Timestamp expire_time = 5;
+  // When it last got a token; unset before the first.
+  google.protobuf.Timestamp last_use_time = 6;
+}
+
+message CreateMachineRequest {
+  string kind = 1;
+  string display_name = 2;
+  // A user of the app's pool who owns the machine, or empty for the app's
+  // backend. Deleting the user deletes the machine.
+  string owner_user_id = 3;
+  // An organization of the app's pool, or empty.
+  string organization_id = 4;
+  repeated string roles = 5;
+  // Only with organization_id.
+  repeated string organization_roles = 6;
+  repeated string scopes = 7;
+}
+
+message ListMachinesRequest {
+  // Only the machines this user owns, or all when empty.
+  string owner_user_id = 1;
+  // At most this many; 50 when zero, and never more than 200.
+  int32 page_size = 2;
+  // The next_page_token of the previous page.
+  string page_token = 3;
+}
+
+message ListMachinesResponse {
+  repeated Machine machines = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+message GetMachineRequest {
+  string machine_id = 1;
+}
+
+message UpdateMachineRequest {
+  string machine_id = 1;
+  string display_name = 2;
+  repeated string roles = 3;
+  repeated string organization_roles = 4;
+  repeated string scopes = 5;
+}
+
+message DisableMachineRequest {
+  string machine_id = 1;
+}
+
+message EnableMachineRequest {
+  string machine_id = 1;
+}
+
+message DeleteMachineRequest {
+  string machine_id = 1;
+}
+
+message DeleteMachineResponse {}
+
+message AddMachineKeyRequest {
+  string machine_id = 1;
+  // The public key: a PEM PUBLIC KEY block, or a JWK as JSON. P-256, Ed25519,
+  // or RSA of 2048 to 4096 bits.
+  string public_key = 2;
+  string name = 3;
+  // Unset for a key that does not expire.
+  google.protobuf.Timestamp expire_time = 4;
+}
+
+message DeleteMachineKeyRequest {
+  string machine_id = 1;
+  string key_id = 2;
+}
+
+message DeleteMachineKeyResponse {}
+
+message CreateEnrollmentCodeRequest {
+  string machine_id = 1;
+}
+
+message EnrollmentCode {
+  // enroll_ and 43 characters, shown only here.
+  string code = 1;
+  google.protobuf.Timestamp expire_time = 2;
+}
+
+message EnrollMachineRequest {
+  string code = 1;
+  // As AddMachineKeyRequest.public_key takes it.
+  string public_key = 2;
+  string name = 3;
+}
+
+message EnrollMachineResponse {
+  Machine machine = 1;
+  // The ID of the key registered, the kid of its assertions.
+  string key_id = 2;
+}
+
+message MachineEvent {
+  // created, updated, enrolled, key_added, key_removed, disabled, enabled
+  // or token_rejected. More may be added.
+  string type = 1;
+  google.protobuf.Timestamp time = 2;
+  // As reported by the machine or the app's backend; either may be empty.
+  string ip_address = 3;
+  string user_agent = 4;
+}
+
+message ListMachineEventsRequest {
+  string machine_id = 1;
+  // At most how many events, 50 when zero and never more than 200.
+  int32 page_size = 2;
+  // The next_page_token of the previous page, or empty.
+  string page_token = 3;
+}
+
+message ListMachineEventsResponse {
+  // Newest first.
+  repeated MachineEvent events = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+message DisableMyMachineRequest {
+  string machine_id = 1;
+}
+
+message DeleteMyMachineRequest {
+  string machine_id = 1;
+}
+
+message DeleteMyMachineKeyRequest {
+  string machine_id = 1;
+  string key_id = 2;
+}
+
+message ListMyMachinesRequest {
+  // At most this many; 50 when zero, and never more than 200.
+  int32 page_size = 1;
+  // The next_page_token of the previous page.
+  string page_token = 2;
+}

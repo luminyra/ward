@@ -1380,8 +1380,12 @@ type Identity struct {
 	Provider string `protobuf:"bytes,2,opt,name=provider,proto3" json:"provider,omitempty"`
 	Issuer   string `protobuf:"bytes,3,opt,name=issuer,proto3" json:"issuer,omitempty"`
 	// The address the provider gave then, to tell it apart. It may be empty.
-	Email         string                 `protobuf:"bytes,4,opt,name=email,proto3" json:"email,omitempty"`
-	CreateTime    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	Email      string                 `protobuf:"bytes,4,opt,name=email,proto3" json:"email,omitempty"`
+	CreateTime *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	// A WeChat user's unionid, if WeChat gave it, and their openid in each
+	// WeChat app they signed in with, by AppID.
+	UnionId       string            `protobuf:"bytes,6,opt,name=union_id,json=unionId,proto3" json:"union_id,omitempty"`
+	OpenIds       map[string]string `protobuf:"bytes,7,rep,name=open_ids,json=openIds,proto3" json:"open_ids,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1447,6 +1451,20 @@ func (x *Identity) GetEmail() string {
 func (x *Identity) GetCreateTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.CreateTime
+	}
+	return nil
+}
+
+func (x *Identity) GetUnionId() string {
+	if x != nil {
+		return x.UnionId
+	}
+	return ""
+}
+
+func (x *Identity) GetOpenIds() map[string]string {
+	if x != nil {
+		return x.OpenIds
 	}
 	return nil
 }
@@ -2189,7 +2207,7 @@ const file_ward_account_v1_account_proto_rawDesc = "" +
 	"\x16ListIdentitiesResponse\x129\n" +
 	"\n" +
 	"identities\x18\x01 \x03(\v2\x19.ward.account.v1.IdentityR\n" +
-	"identities\"\xb2\x01\n" +
+	"identities\"\xcc\x02\n" +
 	"\bIdentity\x12\x1f\n" +
 	"\videntity_id\x18\x01 \x01(\tR\n" +
 	"identityId\x12\x1a\n" +
@@ -2197,7 +2215,12 @@ const file_ward_account_v1_account_proto_rawDesc = "" +
 	"\x06issuer\x18\x03 \x01(\tR\x06issuer\x12\x14\n" +
 	"\x05email\x18\x04 \x01(\tR\x05email\x12;\n" +
 	"\vcreate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"createTime\"T\n" +
+	"createTime\x12\x19\n" +
+	"\bunion_id\x18\x06 \x01(\tR\aunionId\x12A\n" +
+	"\bopen_ids\x18\a \x03(\v2&.ward.account.v1.Identity.OpenIdsEntryR\aopenIds\x1a:\n" +
+	"\fOpenIdsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"T\n" +
 	"\x15DeleteIdentityRequest\x12\x1f\n" +
 	"\videntity_id\x18\x01 \x01(\tR\n" +
 	"identityId\x12\x1a\n" +
@@ -2284,7 +2307,7 @@ func file_ward_account_v1_account_proto_rawDescGZIP() []byte {
 	return file_ward_account_v1_account_proto_rawDescData
 }
 
-var file_ward_account_v1_account_proto_msgTypes = make([]protoimpl.MessageInfo, 43)
+var file_ward_account_v1_account_proto_msgTypes = make([]protoimpl.MessageInfo, 44)
 var file_ward_account_v1_account_proto_goTypes = []any{
 	(*GetProfileRequest)(nil),               // 0: ward.account.v1.GetProfileRequest
 	(*UpdateProfileRequest)(nil),            // 1: ward.account.v1.UpdateProfileRequest
@@ -2329,80 +2352,82 @@ var file_ward_account_v1_account_proto_goTypes = []any{
 	(*SetPushTokenResponse)(nil),            // 40: ward.account.v1.SetPushTokenResponse
 	(*RevokeAllSessionsRequest)(nil),        // 41: ward.account.v1.RevokeAllSessionsRequest
 	(*RevokeAllSessionsResponse)(nil),       // 42: ward.account.v1.RevokeAllSessionsResponse
-	(*timestamppb.Timestamp)(nil),           // 43: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),                 // 44: google.protobuf.Struct
-	(*v1.Device)(nil),                       // 45: ward.session.v1.Device
-	(*v11.SecurityEvent)(nil),               // 46: ward.user.v1.SecurityEvent
-	(*v11.User)(nil),                        // 47: ward.user.v1.User
-	(*v1.SentCode)(nil),                     // 48: ward.session.v1.SentCode
-	(*v1.PasskeyRequest)(nil),               // 49: ward.session.v1.PasskeyRequest
+	nil,                                     // 43: ward.account.v1.Identity.OpenIdsEntry
+	(*timestamppb.Timestamp)(nil),           // 44: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),                 // 45: google.protobuf.Struct
+	(*v1.Device)(nil),                       // 46: ward.session.v1.Device
+	(*v11.SecurityEvent)(nil),               // 47: ward.user.v1.SecurityEvent
+	(*v11.User)(nil),                        // 48: ward.user.v1.User
+	(*v1.SentCode)(nil),                     // 49: ward.session.v1.SentCode
+	(*v1.PasskeyRequest)(nil),               // 50: ward.session.v1.PasskeyRequest
 }
 var file_ward_account_v1_account_proto_depIdxs = []int32{
 	22, // 0: ward.account.v1.ListPasskeysResponse.passkeys:type_name -> ward.account.v1.Passkey
-	43, // 1: ward.account.v1.Passkey.create_time:type_name -> google.protobuf.Timestamp
-	43, // 2: ward.account.v1.Passkey.last_used_time:type_name -> google.protobuf.Timestamp
-	44, // 3: ward.account.v1.CreatePasskeyRequest.credential:type_name -> google.protobuf.Struct
+	44, // 1: ward.account.v1.Passkey.create_time:type_name -> google.protobuf.Timestamp
+	44, // 2: ward.account.v1.Passkey.last_used_time:type_name -> google.protobuf.Timestamp
+	45, // 3: ward.account.v1.CreatePasskeyRequest.credential:type_name -> google.protobuf.Struct
 	29, // 4: ward.account.v1.ListIdentitiesResponse.identities:type_name -> ward.account.v1.Identity
-	43, // 5: ward.account.v1.Identity.create_time:type_name -> google.protobuf.Timestamp
-	43, // 6: ward.account.v1.Session.create_time:type_name -> google.protobuf.Timestamp
-	43, // 7: ward.account.v1.Session.expire_time:type_name -> google.protobuf.Timestamp
-	43, // 8: ward.account.v1.Session.last_used_time:type_name -> google.protobuf.Timestamp
-	45, // 9: ward.account.v1.Session.device:type_name -> ward.session.v1.Device
-	46, // 10: ward.account.v1.ListEventsResponse.events:type_name -> ward.user.v1.SecurityEvent
-	32, // 11: ward.account.v1.ListSessionsResponse.sessions:type_name -> ward.account.v1.Session
-	0,  // 12: ward.account.v1.AccountService.GetProfile:input_type -> ward.account.v1.GetProfileRequest
-	1,  // 13: ward.account.v1.AccountService.UpdateProfile:input_type -> ward.account.v1.UpdateProfileRequest
-	2,  // 14: ward.account.v1.AccountService.SetUsername:input_type -> ward.account.v1.SetUsernameRequest
-	3,  // 15: ward.account.v1.AccountService.ChangePhone:input_type -> ward.account.v1.ChangePhoneRequest
-	4,  // 16: ward.account.v1.AccountService.ConfirmPhoneChange:input_type -> ward.account.v1.ConfirmPhoneChangeRequest
-	5,  // 17: ward.account.v1.AccountService.ChangePassword:input_type -> ward.account.v1.ChangePasswordRequest
-	7,  // 18: ward.account.v1.AccountService.ChangeEmail:input_type -> ward.account.v1.ChangeEmailRequest
-	9,  // 19: ward.account.v1.AccountService.DeleteAccount:input_type -> ward.account.v1.DeleteAccountRequest
-	11, // 20: ward.account.v1.AccountService.GetFactors:input_type -> ward.account.v1.GetFactorsRequest
-	13, // 21: ward.account.v1.AccountService.EnrollTotp:input_type -> ward.account.v1.EnrollTotpRequest
-	15, // 22: ward.account.v1.AccountService.ConfirmTotp:input_type -> ward.account.v1.ConfirmTotpRequest
-	17, // 23: ward.account.v1.AccountService.DisableTotp:input_type -> ward.account.v1.DisableTotpRequest
-	19, // 24: ward.account.v1.AccountService.RegenerateRecoveryCodes:input_type -> ward.account.v1.RegenerateRecoveryCodesRequest
-	20, // 25: ward.account.v1.AccountService.ListPasskeys:input_type -> ward.account.v1.ListPasskeysRequest
-	23, // 26: ward.account.v1.AccountService.BeginPasskeyRegistration:input_type -> ward.account.v1.BeginPasskeyRegistrationRequest
-	24, // 27: ward.account.v1.AccountService.CreatePasskey:input_type -> ward.account.v1.CreatePasskeyRequest
-	25, // 28: ward.account.v1.AccountService.DeletePasskey:input_type -> ward.account.v1.DeletePasskeyRequest
-	27, // 29: ward.account.v1.AccountService.ListIdentities:input_type -> ward.account.v1.ListIdentitiesRequest
-	30, // 30: ward.account.v1.AccountService.DeleteIdentity:input_type -> ward.account.v1.DeleteIdentityRequest
-	35, // 31: ward.account.v1.AccountService.ListSessions:input_type -> ward.account.v1.ListSessionsRequest
-	37, // 32: ward.account.v1.AccountService.RevokeSession:input_type -> ward.account.v1.RevokeSessionRequest
-	33, // 33: ward.account.v1.AccountService.ListEvents:input_type -> ward.account.v1.ListEventsRequest
-	39, // 34: ward.account.v1.AccountService.SetPushToken:input_type -> ward.account.v1.SetPushTokenRequest
-	41, // 35: ward.account.v1.AccountService.RevokeAllSessions:input_type -> ward.account.v1.RevokeAllSessionsRequest
-	47, // 36: ward.account.v1.AccountService.GetProfile:output_type -> ward.user.v1.User
-	47, // 37: ward.account.v1.AccountService.UpdateProfile:output_type -> ward.user.v1.User
-	47, // 38: ward.account.v1.AccountService.SetUsername:output_type -> ward.user.v1.User
-	48, // 39: ward.account.v1.AccountService.ChangePhone:output_type -> ward.session.v1.SentCode
-	47, // 40: ward.account.v1.AccountService.ConfirmPhoneChange:output_type -> ward.user.v1.User
-	6,  // 41: ward.account.v1.AccountService.ChangePassword:output_type -> ward.account.v1.ChangePasswordResponse
-	8,  // 42: ward.account.v1.AccountService.ChangeEmail:output_type -> ward.account.v1.ChangeEmailResponse
-	10, // 43: ward.account.v1.AccountService.DeleteAccount:output_type -> ward.account.v1.DeleteAccountResponse
-	12, // 44: ward.account.v1.AccountService.GetFactors:output_type -> ward.account.v1.Factors
-	14, // 45: ward.account.v1.AccountService.EnrollTotp:output_type -> ward.account.v1.TotpEnrollment
-	16, // 46: ward.account.v1.AccountService.ConfirmTotp:output_type -> ward.account.v1.RecoveryCodes
-	18, // 47: ward.account.v1.AccountService.DisableTotp:output_type -> ward.account.v1.DisableTotpResponse
-	16, // 48: ward.account.v1.AccountService.RegenerateRecoveryCodes:output_type -> ward.account.v1.RecoveryCodes
-	21, // 49: ward.account.v1.AccountService.ListPasskeys:output_type -> ward.account.v1.ListPasskeysResponse
-	49, // 50: ward.account.v1.AccountService.BeginPasskeyRegistration:output_type -> ward.session.v1.PasskeyRequest
-	22, // 51: ward.account.v1.AccountService.CreatePasskey:output_type -> ward.account.v1.Passkey
-	26, // 52: ward.account.v1.AccountService.DeletePasskey:output_type -> ward.account.v1.DeletePasskeyResponse
-	28, // 53: ward.account.v1.AccountService.ListIdentities:output_type -> ward.account.v1.ListIdentitiesResponse
-	31, // 54: ward.account.v1.AccountService.DeleteIdentity:output_type -> ward.account.v1.DeleteIdentityResponse
-	36, // 55: ward.account.v1.AccountService.ListSessions:output_type -> ward.account.v1.ListSessionsResponse
-	38, // 56: ward.account.v1.AccountService.RevokeSession:output_type -> ward.account.v1.RevokeSessionResponse
-	34, // 57: ward.account.v1.AccountService.ListEvents:output_type -> ward.account.v1.ListEventsResponse
-	40, // 58: ward.account.v1.AccountService.SetPushToken:output_type -> ward.account.v1.SetPushTokenResponse
-	42, // 59: ward.account.v1.AccountService.RevokeAllSessions:output_type -> ward.account.v1.RevokeAllSessionsResponse
-	36, // [36:60] is the sub-list for method output_type
-	12, // [12:36] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	44, // 5: ward.account.v1.Identity.create_time:type_name -> google.protobuf.Timestamp
+	43, // 6: ward.account.v1.Identity.open_ids:type_name -> ward.account.v1.Identity.OpenIdsEntry
+	44, // 7: ward.account.v1.Session.create_time:type_name -> google.protobuf.Timestamp
+	44, // 8: ward.account.v1.Session.expire_time:type_name -> google.protobuf.Timestamp
+	44, // 9: ward.account.v1.Session.last_used_time:type_name -> google.protobuf.Timestamp
+	46, // 10: ward.account.v1.Session.device:type_name -> ward.session.v1.Device
+	47, // 11: ward.account.v1.ListEventsResponse.events:type_name -> ward.user.v1.SecurityEvent
+	32, // 12: ward.account.v1.ListSessionsResponse.sessions:type_name -> ward.account.v1.Session
+	0,  // 13: ward.account.v1.AccountService.GetProfile:input_type -> ward.account.v1.GetProfileRequest
+	1,  // 14: ward.account.v1.AccountService.UpdateProfile:input_type -> ward.account.v1.UpdateProfileRequest
+	2,  // 15: ward.account.v1.AccountService.SetUsername:input_type -> ward.account.v1.SetUsernameRequest
+	3,  // 16: ward.account.v1.AccountService.ChangePhone:input_type -> ward.account.v1.ChangePhoneRequest
+	4,  // 17: ward.account.v1.AccountService.ConfirmPhoneChange:input_type -> ward.account.v1.ConfirmPhoneChangeRequest
+	5,  // 18: ward.account.v1.AccountService.ChangePassword:input_type -> ward.account.v1.ChangePasswordRequest
+	7,  // 19: ward.account.v1.AccountService.ChangeEmail:input_type -> ward.account.v1.ChangeEmailRequest
+	9,  // 20: ward.account.v1.AccountService.DeleteAccount:input_type -> ward.account.v1.DeleteAccountRequest
+	11, // 21: ward.account.v1.AccountService.GetFactors:input_type -> ward.account.v1.GetFactorsRequest
+	13, // 22: ward.account.v1.AccountService.EnrollTotp:input_type -> ward.account.v1.EnrollTotpRequest
+	15, // 23: ward.account.v1.AccountService.ConfirmTotp:input_type -> ward.account.v1.ConfirmTotpRequest
+	17, // 24: ward.account.v1.AccountService.DisableTotp:input_type -> ward.account.v1.DisableTotpRequest
+	19, // 25: ward.account.v1.AccountService.RegenerateRecoveryCodes:input_type -> ward.account.v1.RegenerateRecoveryCodesRequest
+	20, // 26: ward.account.v1.AccountService.ListPasskeys:input_type -> ward.account.v1.ListPasskeysRequest
+	23, // 27: ward.account.v1.AccountService.BeginPasskeyRegistration:input_type -> ward.account.v1.BeginPasskeyRegistrationRequest
+	24, // 28: ward.account.v1.AccountService.CreatePasskey:input_type -> ward.account.v1.CreatePasskeyRequest
+	25, // 29: ward.account.v1.AccountService.DeletePasskey:input_type -> ward.account.v1.DeletePasskeyRequest
+	27, // 30: ward.account.v1.AccountService.ListIdentities:input_type -> ward.account.v1.ListIdentitiesRequest
+	30, // 31: ward.account.v1.AccountService.DeleteIdentity:input_type -> ward.account.v1.DeleteIdentityRequest
+	35, // 32: ward.account.v1.AccountService.ListSessions:input_type -> ward.account.v1.ListSessionsRequest
+	37, // 33: ward.account.v1.AccountService.RevokeSession:input_type -> ward.account.v1.RevokeSessionRequest
+	33, // 34: ward.account.v1.AccountService.ListEvents:input_type -> ward.account.v1.ListEventsRequest
+	39, // 35: ward.account.v1.AccountService.SetPushToken:input_type -> ward.account.v1.SetPushTokenRequest
+	41, // 36: ward.account.v1.AccountService.RevokeAllSessions:input_type -> ward.account.v1.RevokeAllSessionsRequest
+	48, // 37: ward.account.v1.AccountService.GetProfile:output_type -> ward.user.v1.User
+	48, // 38: ward.account.v1.AccountService.UpdateProfile:output_type -> ward.user.v1.User
+	48, // 39: ward.account.v1.AccountService.SetUsername:output_type -> ward.user.v1.User
+	49, // 40: ward.account.v1.AccountService.ChangePhone:output_type -> ward.session.v1.SentCode
+	48, // 41: ward.account.v1.AccountService.ConfirmPhoneChange:output_type -> ward.user.v1.User
+	6,  // 42: ward.account.v1.AccountService.ChangePassword:output_type -> ward.account.v1.ChangePasswordResponse
+	8,  // 43: ward.account.v1.AccountService.ChangeEmail:output_type -> ward.account.v1.ChangeEmailResponse
+	10, // 44: ward.account.v1.AccountService.DeleteAccount:output_type -> ward.account.v1.DeleteAccountResponse
+	12, // 45: ward.account.v1.AccountService.GetFactors:output_type -> ward.account.v1.Factors
+	14, // 46: ward.account.v1.AccountService.EnrollTotp:output_type -> ward.account.v1.TotpEnrollment
+	16, // 47: ward.account.v1.AccountService.ConfirmTotp:output_type -> ward.account.v1.RecoveryCodes
+	18, // 48: ward.account.v1.AccountService.DisableTotp:output_type -> ward.account.v1.DisableTotpResponse
+	16, // 49: ward.account.v1.AccountService.RegenerateRecoveryCodes:output_type -> ward.account.v1.RecoveryCodes
+	21, // 50: ward.account.v1.AccountService.ListPasskeys:output_type -> ward.account.v1.ListPasskeysResponse
+	50, // 51: ward.account.v1.AccountService.BeginPasskeyRegistration:output_type -> ward.session.v1.PasskeyRequest
+	22, // 52: ward.account.v1.AccountService.CreatePasskey:output_type -> ward.account.v1.Passkey
+	26, // 53: ward.account.v1.AccountService.DeletePasskey:output_type -> ward.account.v1.DeletePasskeyResponse
+	28, // 54: ward.account.v1.AccountService.ListIdentities:output_type -> ward.account.v1.ListIdentitiesResponse
+	31, // 55: ward.account.v1.AccountService.DeleteIdentity:output_type -> ward.account.v1.DeleteIdentityResponse
+	36, // 56: ward.account.v1.AccountService.ListSessions:output_type -> ward.account.v1.ListSessionsResponse
+	38, // 57: ward.account.v1.AccountService.RevokeSession:output_type -> ward.account.v1.RevokeSessionResponse
+	34, // 58: ward.account.v1.AccountService.ListEvents:output_type -> ward.account.v1.ListEventsResponse
+	40, // 59: ward.account.v1.AccountService.SetPushToken:output_type -> ward.account.v1.SetPushTokenResponse
+	42, // 60: ward.account.v1.AccountService.RevokeAllSessions:output_type -> ward.account.v1.RevokeAllSessionsResponse
+	37, // [37:61] is the sub-list for method output_type
+	13, // [13:37] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_ward_account_v1_account_proto_init() }
@@ -2416,7 +2441,7 @@ func file_ward_account_v1_account_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ward_account_v1_account_proto_rawDesc), len(file_ward_account_v1_account_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   43,
+			NumMessages:   44,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

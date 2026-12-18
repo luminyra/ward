@@ -90,6 +90,15 @@ service UserService {
     option (trans.v1.access) = {scopes: ["ward.backend"]};
   }
 
+  // ListUserIdentities lists the providers' accounts that sign in to one of
+  // the app's users, oldest first, such as for the openid of a WeChat user
+  // in the WeChat app that the backend asks WeChat Pay to charge them in. It
+  // takes a secret key.
+  rpc ListUserIdentities(ListUserIdentitiesRequest) returns (ListUserIdentitiesResponse) {
+    option (google.api.http) = {get: "/v1/users/{user_id}/identities"};
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
   // ListPushTargets returns the push tokens of the user's open sessions,
   // oldest session first, for the app's backend to send notifications to.
   // It takes a secret key.
@@ -171,6 +180,25 @@ service UserAdminService {
       post: "/v1/apps/{app_id}/users/{user_id}:resetFactors"
       body: "*"
     };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // ImportIdentity connects a user, such as one moved from another system,
+  // to a provider's account that they signed in with there, and sends no
+  // mail. Importing it again is no error and adds the openids it did not
+  // have. One that another account has is refused with IDENTITY_TAKEN.
+  rpc ImportIdentity(ImportIdentityRequest) returns (UserIdentity) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}/users/{user_id}/identities"
+      body: "identity"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // ListAppUserIdentities lists the providers' accounts that sign in to a
+  // user, oldest first.
+  rpc ListAppUserIdentities(ListAppUserIdentitiesRequest) returns (ListUserIdentitiesResponse) {
+    option (google.api.http) = {get: "/v1/apps/{app_id}/users/{user_id}/identities"};
     option (trans.v1.access) = {scopes: ["ward.admin"]};
   }
 
@@ -330,6 +358,65 @@ message CreateUserRequest {
   string phone = 7;
   // Whether the number is already known to be the user's.
   bool phone_verified = 8;
+  // The providers' accounts the user signed in with, at most 10, connected
+  // with the account, as ImportIdentity does. A user with one needs no
+  // password_hash with a username alone, since they sign in with it.
+  repeated ImportedIdentity identities = 9;
+}
+
+// ImportedIdentity is a provider's account that a user signed in with in
+// another system.
+message ImportedIdentity {
+  // The ID of one of the app's providers.
+  string provider = 1;
+  // An OpenID Provider's sub of the person. Empty for WeChat.
+  string subject = 2;
+  // A WeChat provider's: the person's unionid, their openids by the AppID of
+  // the WeChat app, or both. The openids may be of WeChat apps the provider
+  // does not sign in with, such as a Mini Program's, at most 20.
+  string union_id = 3;
+  map<string, string> open_ids = 4;
+  // What the provider said of the person's address, to tell the account
+  // apart. It may be empty.
+  string email = 5;
+}
+
+message ImportIdentityRequest {
+  string app_id = 1;
+  string user_id = 2;
+  ImportedIdentity identity = 3;
+}
+
+// UserIdentity is a provider's account that signs in to a user.
+message UserIdentity {
+  string identity_id = 1;
+  // The ID of the provider in the app it was connected in.
+  string provider = 2;
+  // The provider's issuer; https://open.weixin.qq.com for WeChat.
+  string issuer = 3;
+  // An OpenID Provider's sub of the person, or, for WeChat, unionid: and
+  // the unionid, or, without one, openid:, the AppID, : and the openid.
+  string subject = 4;
+  // The address the provider gave then. It may be empty.
+  string email = 5;
+  // A WeChat user's unionid, if WeChat gave it, and their openid in each
+  // WeChat app they signed in with, by AppID, such as for WeChat Pay.
+  string union_id = 6;
+  map<string, string> open_ids = 7;
+  google.protobuf.Timestamp create_time = 8;
+}
+
+message ListUserIdentitiesRequest {
+  string user_id = 1;
+}
+
+message ListAppUserIdentitiesRequest {
+  string app_id = 1;
+  string user_id = 2;
+}
+
+message ListUserIdentitiesResponse {
+  repeated UserIdentity identities = 1;
 }
 
 message ListUsersRequest {

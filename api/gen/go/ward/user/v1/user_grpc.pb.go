@@ -26,6 +26,7 @@ const (
 	UserService_ResetPassword_FullMethodName           = "/ward.user.v1.UserService/ResetPassword"
 	UserService_ConfirmEmailChange_FullMethodName      = "/ward.user.v1.UserService/ConfirmEmailChange"
 	UserService_GetUser_FullMethodName                 = "/ward.user.v1.UserService/GetUser"
+	UserService_ListUserIdentities_FullMethodName      = "/ward.user.v1.UserService/ListUserIdentities"
 	UserService_ListPushTargets_FullMethodName         = "/ward.user.v1.UserService/ListPushTargets"
 	UserService_UnregisterPushToken_FullMethodName     = "/ward.user.v1.UserService/UnregisterPushToken"
 )
@@ -69,6 +70,11 @@ type UserServiceClient interface {
 	// GetUser lets an app's backend look one of its users up, such as to learn
 	// whether an account was deleted. It takes a secret key.
 	GetUser(ctx context.Context, in *GetUserRequest, opts ...grpc.CallOption) (*User, error)
+	// ListUserIdentities lists the providers' accounts that sign in to one of
+	// the app's users, oldest first, such as for the openid of a WeChat user
+	// in the WeChat app that the backend asks WeChat Pay to charge them in. It
+	// takes a secret key.
+	ListUserIdentities(ctx context.Context, in *ListUserIdentitiesRequest, opts ...grpc.CallOption) (*ListUserIdentitiesResponse, error)
 	// ListPushTargets returns the push tokens of the user's open sessions,
 	// oldest session first, for the app's backend to send notifications to.
 	// It takes a secret key.
@@ -157,6 +163,16 @@ func (c *userServiceClient) GetUser(ctx context.Context, in *GetUserRequest, opt
 	return out, nil
 }
 
+func (c *userServiceClient) ListUserIdentities(ctx context.Context, in *ListUserIdentitiesRequest, opts ...grpc.CallOption) (*ListUserIdentitiesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListUserIdentitiesResponse)
+	err := c.cc.Invoke(ctx, UserService_ListUserIdentities_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *userServiceClient) ListPushTargets(ctx context.Context, in *ListPushTargetsRequest, opts ...grpc.CallOption) (*ListPushTargetsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListPushTargetsResponse)
@@ -216,6 +232,11 @@ type UserServiceServer interface {
 	// GetUser lets an app's backend look one of its users up, such as to learn
 	// whether an account was deleted. It takes a secret key.
 	GetUser(context.Context, *GetUserRequest) (*User, error)
+	// ListUserIdentities lists the providers' accounts that sign in to one of
+	// the app's users, oldest first, such as for the openid of a WeChat user
+	// in the WeChat app that the backend asks WeChat Pay to charge them in. It
+	// takes a secret key.
+	ListUserIdentities(context.Context, *ListUserIdentitiesRequest) (*ListUserIdentitiesResponse, error)
 	// ListPushTargets returns the push tokens of the user's open sessions,
 	// oldest session first, for the app's backend to send notifications to.
 	// It takes a secret key.
@@ -254,6 +275,9 @@ func (UnimplementedUserServiceServer) ConfirmEmailChange(context.Context, *Confi
 }
 func (UnimplementedUserServiceServer) GetUser(context.Context, *GetUserRequest) (*User, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetUser not implemented")
+}
+func (UnimplementedUserServiceServer) ListUserIdentities(context.Context, *ListUserIdentitiesRequest) (*ListUserIdentitiesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListUserIdentities not implemented")
 }
 func (UnimplementedUserServiceServer) ListPushTargets(context.Context, *ListPushTargetsRequest) (*ListPushTargetsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListPushTargets not implemented")
@@ -408,6 +432,24 @@ func _UserService_GetUser_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _UserService_ListUserIdentities_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListUserIdentitiesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserServiceServer).ListUserIdentities(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserService_ListUserIdentities_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserServiceServer).ListUserIdentities(ctx, req.(*ListUserIdentitiesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _UserService_ListPushTargets_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListPushTargetsRequest)
 	if err := dec(in); err != nil {
@@ -480,6 +522,10 @@ var UserService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _UserService_GetUser_Handler,
 		},
 		{
+			MethodName: "ListUserIdentities",
+			Handler:    _UserService_ListUserIdentities_Handler,
+		},
+		{
 			MethodName: "ListPushTargets",
 			Handler:    _UserService_ListPushTargets_Handler,
 		},
@@ -493,14 +539,16 @@ var UserService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	UserAdminService_CreateUser_FullMethodName     = "/ward.user.v1.UserAdminService/CreateUser"
-	UserAdminService_ListUsers_FullMethodName      = "/ward.user.v1.UserAdminService/ListUsers"
-	UserAdminService_GetAppUser_FullMethodName     = "/ward.user.v1.UserAdminService/GetAppUser"
-	UserAdminService_DisableUser_FullMethodName    = "/ward.user.v1.UserAdminService/DisableUser"
-	UserAdminService_EnableUser_FullMethodName     = "/ward.user.v1.UserAdminService/EnableUser"
-	UserAdminService_DeleteUser_FullMethodName     = "/ward.user.v1.UserAdminService/DeleteUser"
-	UserAdminService_ResetFactors_FullMethodName   = "/ward.user.v1.UserAdminService/ResetFactors"
-	UserAdminService_ListUserEvents_FullMethodName = "/ward.user.v1.UserAdminService/ListUserEvents"
+	UserAdminService_CreateUser_FullMethodName            = "/ward.user.v1.UserAdminService/CreateUser"
+	UserAdminService_ListUsers_FullMethodName             = "/ward.user.v1.UserAdminService/ListUsers"
+	UserAdminService_GetAppUser_FullMethodName            = "/ward.user.v1.UserAdminService/GetAppUser"
+	UserAdminService_DisableUser_FullMethodName           = "/ward.user.v1.UserAdminService/DisableUser"
+	UserAdminService_EnableUser_FullMethodName            = "/ward.user.v1.UserAdminService/EnableUser"
+	UserAdminService_DeleteUser_FullMethodName            = "/ward.user.v1.UserAdminService/DeleteUser"
+	UserAdminService_ResetFactors_FullMethodName          = "/ward.user.v1.UserAdminService/ResetFactors"
+	UserAdminService_ImportIdentity_FullMethodName        = "/ward.user.v1.UserAdminService/ImportIdentity"
+	UserAdminService_ListAppUserIdentities_FullMethodName = "/ward.user.v1.UserAdminService/ListAppUserIdentities"
+	UserAdminService_ListUserEvents_FullMethodName        = "/ward.user.v1.UserAdminService/ListUserEvents"
 )
 
 // UserAdminServiceClient is the client API for UserAdminService service.
@@ -528,6 +576,14 @@ type UserAdminServiceClient interface {
 	// calling it. Their sessions stay, and it succeeds for an account with none
 	// of these.
 	ResetFactors(ctx context.Context, in *ResetFactorsRequest, opts ...grpc.CallOption) (*User, error)
+	// ImportIdentity connects a user, such as one moved from another system,
+	// to a provider's account that they signed in with there, and sends no
+	// mail. Importing it again is no error and adds the openids it did not
+	// have. One that another account has is refused with IDENTITY_TAKEN.
+	ImportIdentity(ctx context.Context, in *ImportIdentityRequest, opts ...grpc.CallOption) (*UserIdentity, error)
+	// ListAppUserIdentities lists the providers' accounts that sign in to a
+	// user, oldest first.
+	ListAppUserIdentities(ctx context.Context, in *ListAppUserIdentitiesRequest, opts ...grpc.CallOption) (*ListUserIdentitiesResponse, error)
 	// ListUserEvents lists what happened to a user's account.
 	ListUserEvents(ctx context.Context, in *ListUserEventsRequest, opts ...grpc.CallOption) (*ListUserEventsResponse, error)
 }
@@ -610,6 +666,26 @@ func (c *userAdminServiceClient) ResetFactors(ctx context.Context, in *ResetFact
 	return out, nil
 }
 
+func (c *userAdminServiceClient) ImportIdentity(ctx context.Context, in *ImportIdentityRequest, opts ...grpc.CallOption) (*UserIdentity, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UserIdentity)
+	err := c.cc.Invoke(ctx, UserAdminService_ImportIdentity_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *userAdminServiceClient) ListAppUserIdentities(ctx context.Context, in *ListAppUserIdentitiesRequest, opts ...grpc.CallOption) (*ListUserIdentitiesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListUserIdentitiesResponse)
+	err := c.cc.Invoke(ctx, UserAdminService_ListAppUserIdentities_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *userAdminServiceClient) ListUserEvents(ctx context.Context, in *ListUserEventsRequest, opts ...grpc.CallOption) (*ListUserEventsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListUserEventsResponse)
@@ -645,6 +721,14 @@ type UserAdminServiceServer interface {
 	// calling it. Their sessions stay, and it succeeds for an account with none
 	// of these.
 	ResetFactors(context.Context, *ResetFactorsRequest) (*User, error)
+	// ImportIdentity connects a user, such as one moved from another system,
+	// to a provider's account that they signed in with there, and sends no
+	// mail. Importing it again is no error and adds the openids it did not
+	// have. One that another account has is refused with IDENTITY_TAKEN.
+	ImportIdentity(context.Context, *ImportIdentityRequest) (*UserIdentity, error)
+	// ListAppUserIdentities lists the providers' accounts that sign in to a
+	// user, oldest first.
+	ListAppUserIdentities(context.Context, *ListAppUserIdentitiesRequest) (*ListUserIdentitiesResponse, error)
 	// ListUserEvents lists what happened to a user's account.
 	ListUserEvents(context.Context, *ListUserEventsRequest) (*ListUserEventsResponse, error)
 	mustEmbedUnimplementedUserAdminServiceServer()
@@ -677,6 +761,12 @@ func (UnimplementedUserAdminServiceServer) DeleteUser(context.Context, *DeleteUs
 }
 func (UnimplementedUserAdminServiceServer) ResetFactors(context.Context, *ResetFactorsRequest) (*User, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ResetFactors not implemented")
+}
+func (UnimplementedUserAdminServiceServer) ImportIdentity(context.Context, *ImportIdentityRequest) (*UserIdentity, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ImportIdentity not implemented")
+}
+func (UnimplementedUserAdminServiceServer) ListAppUserIdentities(context.Context, *ListAppUserIdentitiesRequest) (*ListUserIdentitiesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListAppUserIdentities not implemented")
 }
 func (UnimplementedUserAdminServiceServer) ListUserEvents(context.Context, *ListUserEventsRequest) (*ListUserEventsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListUserEvents not implemented")
@@ -828,6 +918,42 @@ func _UserAdminService_ResetFactors_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _UserAdminService_ImportIdentity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ImportIdentityRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserAdminServiceServer).ImportIdentity(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserAdminService_ImportIdentity_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserAdminServiceServer).ImportIdentity(ctx, req.(*ImportIdentityRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _UserAdminService_ListAppUserIdentities_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListAppUserIdentitiesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserAdminServiceServer).ListAppUserIdentities(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserAdminService_ListAppUserIdentities_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserAdminServiceServer).ListAppUserIdentities(ctx, req.(*ListAppUserIdentitiesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _UserAdminService_ListUserEvents_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListUserEventsRequest)
 	if err := dec(in); err != nil {
@@ -880,6 +1006,14 @@ var UserAdminService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ResetFactors",
 			Handler:    _UserAdminService_ResetFactors_Handler,
+		},
+		{
+			MethodName: "ImportIdentity",
+			Handler:    _UserAdminService_ImportIdentity_Handler,
+		},
+		{
+			MethodName: "ListAppUserIdentities",
+			Handler:    _UserAdminService_ListAppUserIdentities_Handler,
 		},
 		{
 			MethodName: "ListUserEvents",

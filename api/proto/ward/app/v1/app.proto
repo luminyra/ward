@@ -325,9 +325,34 @@ message IdentityProvider {
   // What the login page calls it, such as Google.
   string name = 2;
   // As the provider's discovery document writes it, such as
-  // https://accounts.google.com or https://appleid.apple.com.
+  // https://accounts.google.com or https://appleid.apple.com. Empty for
+  // WeChat, whose is https://open.weixin.qq.com.
   string issuer = 3;
+  // Empty for WeChat.
   string client_id = 4;
+  // oidc, the default, or wechat.
+  string kind = 5;
+  // The WeChat apps of a provider of the wechat kind.
+  WeChatApps wechat = 6;
+}
+
+// WeChatApps are the WeChat apps that a WeChat provider signs in with: a
+// website app, whose QR code the login page shows outside WeChat, an
+// Official Account, whose web authorization works inside WeChat's browser,
+// or both, which then belong to one WeChat Open Platform account so that
+// WeChat tells the person's unionid.
+message WeChatApps {
+  // The AppID of the website app of the WeChat Open Platform.
+  string open_app_id = 1;
+  // The AppID of the Official Account.
+  string mp_app_id = 2;
+  // snsapi_userinfo, the default, which asks the user and tells their
+  // nickname and unionid, or snsapi_base, which asks nothing and tells the
+  // unionid only of those who authorized the account before.
+  string mp_scope = 3;
+  // Whether the login page offers a new account, with no address and a
+  // made-up username, to a WeChat user whom no account knows.
+  bool sign_up = 4;
 }
 
 message SetIdentityProviderRequest {
@@ -341,6 +366,9 @@ message SetIdentityProviderRequest {
   string team_id = 4;
   string key_id = 5;
   string private_key = 6;
+  // The AppSecrets of a WeChat provider's website app and Official Account.
+  string wechat_open_secret = 7;
+  string wechat_mp_secret = 8;
 }
 
 message RemoveIdentityProviderRequest {
