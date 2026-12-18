@@ -13,8 +13,8 @@ import (
 
 	"github.com/luminyra/errs"
 	"github.com/luminyra/trans"
-	"github.com/luminyra/trans/rest"
 	"github.com/luminyra/trans/rpc"
+	"github.com/luminyra/trans/rpc/inproc"
 	appv1 "github.com/luminyra/ward/api/gen/go/ward/app/v1"
 	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
@@ -298,7 +298,7 @@ func TestClientIP(t *testing.T) {
 		want string
 	}{
 		"gRPC client":            {tcp, metadata.MD{}, "203.0.113.7"},
-		"in-process call":        {rest.LocalAddr{}, metadata.MD{}, ""},
+		"in-process call":        {inproc.Addr{}, metadata.MD{}, ""},
 		"no peer at all":         {nil, metadata.MD{}, ""},
 		"backend reporting":      {tcp, metadata.Pairs("authorization", "Bearer sk_backend", ClientIPHeader, " 2001:db8::1 "), "2001:db8::1"},
 		"backend not reporting":  {tcp, metadata.Pairs("authorization", "Bearer sk_backend"), ""},

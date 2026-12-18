@@ -61,19 +61,18 @@ func New(next apps.ReadModel, cfg Config) (*ReadModel, error) {
 		cfg.Origins = purgeOn{cfg.Origins, ""}
 	}
 	apps, appsErr := memo.New(memo.Config[uuid.UUID, *app.App]{
-		Broadcaster: cfg.Apps, OnRemoteError: cfg.OnError, Codec: memo.Codec[uuid.UUID, *app.App]{Key: func(k uuid.UUID) string { return k.String() }},
 		Capacity: cfg.Capacity, TTL: cfg.TTL, Jitter: 0.1, CacheMissing: true, LoadTimeout: loadTimeout,
-		Loader: one(func(ctx context.Context, id uuid.UUID) (*app.App, error) { return next.AppByID(ctx, id) }),
+		Loader:      one(func(ctx context.Context, id uuid.UUID) (*app.App, error) { return next.AppByID(ctx, id) }),
+		Distributed: distributed[uuid.UUID, *app.App](cfg.Apps, cfg.OnError, func(k uuid.UUID) string { return k.String() }),
 	})
 	keys, keysErr := memo.New(memo.Config[app.Digest, *app.App]{
-		Broadcaster: cfg.Keys, OnRemoteError: cfg.OnError, Codec: memo.Codec[app.Digest, *app.App]{Key: func(k app.Digest) string { return hex.EncodeToString(k[:]) }},
 		Capacity: cfg.Capacity, TTL: cfg.SecretKeyTTL, Jitter: 0.1, CacheMissing: true, LoadTimeout: loadTimeout,
 		Loader: one(func(ctx context.Context, digest app.Digest) (*app.App, error) {
 			return next.AppBySecretKey(ctx, digest)
 		}),
+		Distributed: distributed[app.Digest, *app.App](cfg.Keys, cfg.OnError, func(k app.Digest) string { return hex.EncodeToString(k[:]) }),
 	})
 	origins, originsErr := memo.New(memo.Config[originKey, bool]{
-		Broadcaster: cfg.Origins, OnRemoteError: cfg.OnError, Codec: memo.Codec[originKey, bool]{Key: func(k originKey) string { return k.app.String() + "/" + string(k.origin) }},
 		Capacity: cfg.Capacity, TTL: cfg.TTL, Jitter: 0.1, LoadTimeout: loadTimeout,
 		Loader: func(ctx context.Context, keys []originKey) (map[originKey]bool, error) {
 			found := make(map[originKey]bool, len(keys))
@@ -86,6 +85,7 @@ func New(next apps.ReadModel, cfg Config) (*ReadModel, error) {
 			}
 			return found, nil
 		},
+		Distributed: distributed[originKey, bool](cfg.Origins, cfg.OnError, func(k originKey) string { return k.app.String() + "/" + string(k.origin) }),
 	})
 	if err := errors.Join(appsErr, keysErr, originsErr); err != nil {
 		if apps != nil {
@@ -205,4 +205,13 @@ func (b purgeOn) Subscribe(fn func([]string), reset func()) (func() error, error
 		}
 		fn(keys)
 	}, reset)
+}
+
+// distributed shares a cache's invalidations through b, or keeps the cache
+// local when b is nil.
+func distributed[K comparable, V any](b memo.Broadcaster, onError func(string, []string, error), key func(K) string) *memo.DistributedConfig[K, V] {
+	if b == nil {
+		return nil
+	}
+	return &memo.DistributedConfig[K, V]{Broadcaster: b, OnError: onError, Codec: memo.Codec[K, V]{Key: key}}
 }

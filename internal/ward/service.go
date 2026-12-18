@@ -148,7 +148,10 @@ func registerService(c *ioc.Container) {
 			// within its own timeout.
 			life.WithdrawTimeout = cmp.Or(cfg.Discovery.Announce.Timeout, 5*time.Second)
 		}
-		lifecycle := srv.New(life)
+		lifecycle, err := srv.New(life)
+		if err != nil {
+			return nil, srv.UsageError(fmt.Errorf("lifecycle: %w", err))
+		}
 		server, auth, err := newServer(c, lifecycle, id, discoverer)
 		if err != nil {
 			return nil, err
