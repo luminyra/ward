@@ -42,8 +42,25 @@ func TestSubject(t *testing.T) {
 	if got := event.Subject("acme.ward", event.UserCreated); got != "acme.ward.user.created" {
 		t.Errorf("prefix: %s", got)
 	}
-	if len(event.Types) != 5 {
+	if len(event.Types) != 8 {
 		t.Errorf("types: %v", event.Types)
+	}
+}
+
+func TestMachines(t *testing.T) {
+	if !event.MachineDeleted.Matches("machine.*") || event.MachineDeleted.Matches("user.*") {
+		t.Error("machine types")
+	}
+	if !event.IsMachine("machine_0193a4c2-7d1e-7c3a-9b1f-2a3b4c5d6e7f") || event.IsMachine("0193a4c2-7d1e-7c3a-9b1f-2a3b4c5d6e7f") {
+		t.Error("IsMachine")
+	}
+	body, err := json.Marshal(event.MachineData{AppID: "app", Machine: event.Machine{MachineID: "machine_1", Kind: "agent", DisplayName: "Helper", Disabled: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"appId":"app","machine":{"machineId":"machine_1","kind":"agent","displayName":"Helper","ownerUserId":"","organizationId":"","disabled":true}}`
+	if string(body) != want {
+		t.Errorf("body:\n%s\nwant\n%s", body, want)
 	}
 }
 

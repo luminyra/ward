@@ -1,6 +1,7 @@
 // Package event is what ward tells apps' backends: the body of the message
 // that ward posts to a webhook, and publishes to NATS, when one of an app's
-// users changes, a session ends or the push tokens of a session change.
+// users changes, a session ends, the push tokens of a session change or one
+// of its machines changes.
 //
 // It imports nothing but the standard library, so that any service can
 // decode ward's events. The sdk module receives them.
@@ -36,7 +37,7 @@ func (t Type) MatchesAny(patterns []string) bool {
 }
 
 // Types lists every type ward sends, in no particular order of importance.
-var Types = []Type{UserCreated, UserUpdated, UserDeleted, SessionEnded, SessionPushTokensChanged}
+var Types = []Type{UserCreated, UserUpdated, UserDeleted, SessionEnded, SessionPushTokensChanged, MachineCreated, MachineUpdated, MachineDeleted}
 
 // DefaultSubjectPrefix comes before the type in the NATS subject of an
 // event, when ward's nats.subject_prefix is not set.
@@ -54,7 +55,7 @@ func Subject(prefix string, t Type) string {
 }
 
 // The headers of an event published to NATS, besides dove's envelope
-// (Dove-Id, the event's ID, and Dove-Key, the user's ID). Webhooks carry
+// (Dove-Id, the event's ID, and Dove-Key, the user's ID, or the machine's). Webhooks carry
 // neither: their body says the same.
 const (
 	// HeaderType holds the event's Type.
@@ -73,11 +74,17 @@ const (
 	// tokens than before. The tokens a session takes with it when it ends are
 	// told of by SessionEnded alone.
 	SessionPushTokensChanged Type = "session.push_tokens_changed"
+	// MachineCreated, MachineUpdated and MachineDeleted tell of an app's
+	// machines, as the user events tell of its users. Disabling or enabling
+	// one is an update, of Machine.Disabled.
+	MachineCreated Type = "machine.created"
+	MachineUpdated Type = "machine.updated"
+	MachineDeleted Type = "machine.deleted"
 )
 
 // Message is the body of an event, whose Data is that of its Type: UserData
-// of the user events, SessionData of session.ended and PushTokensData of
-// session.push_tokens_changed.
+// of the user events, SessionData of session.ended, PushTokensData of
+// session.push_tokens_changed and MachineData of the machine events.
 type Message[D any] struct {
 	// ID identifies the event: the Webhook-Id header of a webhook, and the
 	// Dove-Id header of a NATS message. A retry repeats it, and an event
@@ -108,6 +115,36 @@ type User struct {
 	DisplayName   string `json:"displayName"`
 	Disabled      bool   `json:"disabled"`
 }
+
+// MachineData is the data of the machine events.
+type MachineData struct {
+	AppID string `json:"appId"`
+	// Machine is the machine as it is after the change, or was before being
+	// deleted.
+	Machine Machine `json:"machine"`
+}
+
+// Machine is what an app sees of one of its machines: a principal that is
+// not a person, such as an AI agent, a bot or an executor.
+type Machine struct {
+	// MachineID is machine_ and a UUID, the sub of its access tokens.
+	MachineID string `json:"machineId"`
+	// Kind is the app's word for what it is, such as agent.
+	Kind        string `json:"kind"`
+	DisplayName string `json:"displayName"`
+	// OwnerUserID is the user who owns it, or empty when the app does.
+	OwnerUserID string `json:"ownerUserId"`
+	// OrganizationID is the organization it acts in, or empty.
+	OrganizationID string `json:"organizationId"`
+	Disabled       bool   `json:"disabled"`
+}
+
+// IsMachine reports whether id, the subject of an access token or the ID
+// of an event, names a machine rather than a user.
+func IsMachine(id string) bool { return strings.HasPrefix(id, MachinePrefix) }
+
+// MachinePrefix starts the ID of every machine. A user's ID is a bare UUID.
+const MachinePrefix = "machine_"
 
 // SessionData is the data of session.ended.
 type SessionData struct {

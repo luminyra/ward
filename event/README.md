@@ -13,9 +13,12 @@ The module imports nothing but the standard library, so any service can decode w
 | `user.created`, `user.updated`, `user.deleted` | `UserData`: `appId` and the `user` as it is after the change |
 | `session.ended` | `SessionData`: `appId`, `userId`, `sessionId`, `reason`, `endTime`, `device` |
 | `session.push_tokens_changed` | `PushTokensData`: `appId`, `userId`, `sessionId`, `providers` |
+| `machine.created`, `machine.updated`, `machine.deleted` | `MachineData`: `appId` and the `machine` (`machineId`, `kind`, `displayName`, `ownerUserId`, `organizationId`, `disabled`) as it is after the change; disabling or enabling one is an update |
 
 `Message[D]` is the body: `type`, `timestamp` and `data`. Its `ID` is not in the body: it is the `Webhook-Id` header of a webhook and the dove message ID (`Dove-Id`) of a NATS message, the same for one event either way. ward may add types; acknowledge and ignore those you do not know.
 
 **NATS.** ward publishes each event on `Subject(prefix, type)`, `<prefix>.<type>`, with `DefaultSubjectPrefix` `ward.events`, such as `ward.events.session.ended`; subscribe to `ward.events.>` for all of them. The headers `HeaderType` (`Ward-Event-Type`) and `HeaderApp` (`Ward-App-Id`) carry the type and the app.
+
+**Machines.** A machine is a principal that is not a person, such as an AI agent, a bot or an executor. Its ID, the `sub` of its access tokens, is `MachinePrefix` (`machine_`) and a UUID, where a user's is a bare UUID; `IsMachine(id)` tells them apart.
 
 **Patterns.** A webhook subscription takes the types its patterns name: a type, a prefix ending in `*` such as `session.*`, or `*`. `Type.Matches(pattern)` and `Type.MatchesAny(patterns)` decide as ward does; no pattern takes every type. `Types` lists the types ward sends.
