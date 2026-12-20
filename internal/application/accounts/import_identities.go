@@ -101,27 +101,36 @@ func (i ImportedIdentity) identity(a *app.App, userID uuid.UUID, field string) (
 // its openids, with identity.ErrTooMany, and reports invalid fields, an
 // unknown provider among them, as a validation error.
 func (o *Operator) ImportIdentity(ctx context.Context, appID, userID uuid.UUID, i ImportedIdentity) (*identity.Identity, error) {
-	a, err := o.Apps.Get(ctx, appID)
+	return o.commands().importIdentity.Handle(ctx, ImportIdentity{AppID: appID, UserID: userID, Identity: i})
+}
+
+// ImportIdentity links the user UserID of the app AppID's pool to Identity,
+// as Operator.ImportIdentity says.
+type ImportIdentity struct {
+	AppID, UserID uuid.UUID
+	Identity      ImportedIdentity
+}
+
+type importIdentity struct{ o *Operator }
+
+func (h importIdentity) Handle(ctx context.Context, c ImportIdentity) (*identity.Identity, error) {
+	o := h.o
+	a, err := o.Apps.Get(ctx, c.AppID)
 	if err != nil {
 		return nil, err
 	}
-	linked, err := i.identity(a, userID, "identity")
+	linked, err := c.Identity.identity(a, c.UserID, "identity")
 	if err != nil {
 		return nil, err
 	}
-	var result *identity.Identity
-	err = o.Tx.Tx(ctx, func(ctx context.Context) error {
-		u, err := o.Users.Lock(ctx, userID)
-		if err != nil {
-			return err
-		}
-		if u.PoolID() != a.PoolID() {
-			return user.ErrNotFound
-		}
-		result, err = o.link(ctx, linked)
-		return err
-	})
-	return result, err
+	u, err := o.Users.Lock(ctx, c.UserID)
+	if err != nil {
+		return nil, err
+	}
+	if u.PoolID() != a.PoolID() {
+		return nil, user.ErrNotFound
+	}
+	return o.link(ctx, linked)
 }
 
 // link stores the identity of an import, or adds what it says to the one the

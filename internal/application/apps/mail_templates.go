@@ -49,29 +49,57 @@ func (m *Manager) MailTemplates(ctx context.Context, appID uuid.UUID) ([]MailTem
 // SetMailTemplate replaces one of the app's emails. See Layouts.Check for
 // what it refuses.
 func (m *Manager) SetMailTemplate(ctx context.Context, appID uuid.UUID, t app.MailTemplate) (MailTemplate, error) {
-	if _, err := m.Apps.Get(ctx, appID); err != nil {
+	return m.commands().setMailTemplate.Handle(ctx, SetMailTemplate{AppID: appID, Template: t})
+}
+
+// SetMailTemplate replaces the template of Template's name of the app
+// AppID with Template.
+type SetMailTemplate struct {
+	AppID    uuid.UUID
+	Template app.MailTemplate
+}
+
+type setMailTemplate struct{ m *Manager }
+
+func (h setMailTemplate) Handle(ctx context.Context, c SetMailTemplate) (MailTemplate, error) {
+	m := h.m
+	if _, err := m.Apps.Get(ctx, c.AppID); err != nil {
 		return MailTemplate{}, err
 	}
-	if err := m.Layouts.Check(t); err != nil {
+	if err := m.Layouts.Check(c.Template); err != nil {
 		return MailTemplate{}, err
 	}
-	if err := m.Templates.Put(ctx, appID, t); err != nil {
+	if err := m.Templates.Put(ctx, c.AppID, c.Template); err != nil {
 		return MailTemplate{}, err
 	}
-	return MailTemplate{MailTemplate: t, Custom: true}, nil
+	return MailTemplate{MailTemplate: c.Template, Custom: true}, nil
 }
 
 // ResetMailTemplate returns the app to ward's own template of the name.
 func (m *Manager) ResetMailTemplate(ctx context.Context, appID uuid.UUID, name string) (MailTemplate, error) {
-	if _, err := m.Apps.Get(ctx, appID); err != nil {
+	return m.commands().resetMailTemplate.Handle(ctx, ResetMailTemplate{AppID: appID, Name: name})
+}
+
+// ResetMailTemplate returns the app AppID to ward's own template named
+// Name.
+type ResetMailTemplate struct {
+	AppID uuid.UUID
+	Name  string
+}
+
+type resetMailTemplate struct{ m *Manager }
+
+func (h resetMailTemplate) Handle(ctx context.Context, c ResetMailTemplate) (MailTemplate, error) {
+	m := h.m
+	if _, err := m.Apps.Get(ctx, c.AppID); err != nil {
 		return MailTemplate{}, err
 	}
 	builtins := m.Layouts.Builtins()
-	i := slices.IndexFunc(builtins, func(t app.MailTemplate) bool { return t.Name == name })
+	i := slices.IndexFunc(builtins, func(t app.MailTemplate) bool { return t.Name == c.Name })
 	if i < 0 {
 		return MailTemplate{}, app.ErrUnknownMailTemplate
 	}
-	if err := m.Templates.Delete(ctx, appID, name); err != nil {
+	if err := m.Templates.Delete(ctx, c.AppID, c.Name); err != nil {
 		return MailTemplate{}, err
 	}
 	return MailTemplate{MailTemplate: builtins[i]}, nil

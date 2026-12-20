@@ -175,3 +175,7 @@ func toPublic(err error) error {
 	}
 	return err
 }
+
+// Status returns the HTTP status with which ward answers a call that fails
+// with err, for a log that tells a caller's refusal from a failure.
+func Status(err error) int { return trans.Public(toPublic(err)).Status }

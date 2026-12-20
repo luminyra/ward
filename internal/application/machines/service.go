@@ -8,15 +8,18 @@ package machines
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 	"uuid"
 
+	"github.com/luminyra/ward/internal/application/usecase"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/machine"
 	"github.com/luminyra/ward/internal/domain/org"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
 	"github.com/luminyra/ward/pkg/page"
+	"github.com/luminyra/writ"
 )
 
 // Apps finds the app a call is for.
@@ -50,7 +53,13 @@ type Throttle interface {
 
 // Service makes, manages and signs in machines. Every method takes who asks:
 // the app's backend, which reaches every machine of its app, or a user of
-// it, who reaches only those they own. All fields are required.
+// it, who reaches only those they own. All fields but Layers are required.
+//
+// Each change is a writ command in a file of its own (create_machine.go,
+// enroll_machine.go, ...), built once in usecase.Chain's layers, so that
+// it runs in one transaction of Tx; the methods that change something run
+// them. Reads call the repositories directly, and Token signs a machine in
+// as tokens.go describes.
 type Service struct {
 	Apps     Apps
 	Users    Users
@@ -64,6 +73,41 @@ type Service struct {
 	EnrollmentTTL time.Duration
 	Tx            Transactor
 	Clock         clock.Clock
+	// Layers are the outermost layers of every command, such as otelwrit's
+	// middleware and usecase.Log; nil adds none.
+	Layers []writ.Layer
+
+	once sync.Once
+	cmd  commands
+}
+
+type commands struct {
+	create               writ.Command[CreateMachine, *machine.Machine]
+	update               writ.Command[UpdateMachine, *machine.Machine]
+	setDisabled          writ.Command[SetMachineDisabled, *machine.Machine]
+	delete               writ.Command[DeleteMachine, struct{}]
+	addKey               writ.Command[AddMachineKey, *machine.Key]
+	deleteKey            writ.Command[DeleteMachineKey, struct{}]
+	createEnrollmentCode writ.Command[CreateEnrollmentCode, machine.EnrollmentCode]
+	enroll               writ.Command[EnrollMachine, Enrolled]
+}
+
+// commands builds the commands on first use, once the fields are set.
+func (s *Service) commands() *commands {
+	s.once.Do(func() {
+		layers := usecase.Chain(s.Layers, s.Tx)
+		s.cmd = commands{
+			create:               writ.NewCommand("machines.CreateMachine", createMachine{s}, layers...),
+			update:               writ.NewCommand("machines.UpdateMachine", updateMachine{s}, layers...),
+			setDisabled:          writ.NewCommand("machines.SetMachineDisabled", setMachineDisabled{s}, layers...),
+			delete:               writ.NewCommand("machines.DeleteMachine", deleteMachine{s}, layers...),
+			addKey:               writ.NewCommand("machines.AddMachineKey", addMachineKey{s}, layers...),
+			deleteKey:            writ.NewCommand("machines.DeleteMachineKey", deleteMachineKey{s}, layers...),
+			createEnrollmentCode: writ.NewCommand("machines.CreateEnrollmentCode", createEnrollmentCode{s}, layers...),
+			enroll:               writ.NewCommand("machines.EnrollMachine", enrollMachine{s}, layers...),
+		}
+	})
+	return &s.cmd
 }
 
 // Caller is who manages machines: an app's backend, with a zero UserID, or
@@ -86,40 +130,7 @@ type NewMachine struct {
 // Create makes a machine of the app, owned by a user of its pool or by the
 // app, and acting in an organization of the pool or none.
 func (s *Service) Create(ctx context.Context, appID uuid.UUID, n NewMachine) (*machine.Machine, error) {
-	a, err := s.Apps.Get(ctx, appID)
-	if err != nil {
-		return nil, err
-	}
-	m, err := machine.Create(machine.New{
-		ID: uuid.NewV7(), AppID: a.ID(), PoolID: a.PoolID(), Kind: n.Kind, Name: n.Name, OwnerID: n.OwnerID, OrgID: n.OrgID, Grants: n.Grants,
-	}, s.Clock.Now())
-	if err != nil {
-		return nil, err
-	}
-	if n.OwnerID != (uuid.UUID{}) {
-		u, err := s.Users.Get(ctx, n.OwnerID)
-		if err != nil {
-			return nil, err
-		}
-		if u.PoolID() != a.PoolID() {
-			return nil, user.ErrNotFound
-		}
-	}
-	if n.OrgID != (uuid.UUID{}) {
-		o, err := s.Orgs.Get(ctx, n.OrgID)
-		if err != nil {
-			return nil, err
-		}
-		if o.PoolID() != a.PoolID() {
-			return nil, org.ErrNotFound
-		}
-	}
-	return m, s.Tx.Tx(ctx, func(ctx context.Context) error {
-		if err := s.Machines.Add(ctx, m); err != nil {
-			return err
-		}
-		return s.record(ctx, m.ID(), machine.Created)
-	})
+	return s.commands().create.Handle(ctx, CreateMachine{AppID: appID, Machine: n})
 }
 
 // Get returns a machine the caller reaches, or machine.ErrNotFound.
@@ -147,71 +158,60 @@ func (s *Service) List(ctx context.Context, who Caller, ownerID, after uuid.UUID
 
 // Update gives a machine of the app this name and these grants.
 func (s *Service) Update(ctx context.Context, appID, id uuid.UUID, name string, g machine.Grants) (*machine.Machine, error) {
-	return s.change(ctx, Caller{AppID: appID}, id, machine.Updated, func(m *machine.Machine) error {
-		return m.Update(name, g, s.Clock.Now())
-	})
+	return s.commands().update.Handle(ctx, UpdateMachine{AppID: appID, ID: id, Name: name, Grants: g})
 }
 
 // SetDisabled stops a machine getting tokens, or lets it again. A user may
 // only stop one.
 func (s *Service) SetDisabled(ctx context.Context, who Caller, id uuid.UUID, disabled bool) (*machine.Machine, error) {
-	if !disabled && who.UserID != (uuid.UUID{}) {
-		return nil, machine.ErrNotFound
-	}
-	kind := machine.Enabled
-	if disabled {
-		kind = machine.Disabled
-	}
-	return s.change(ctx, who, id, kind, func(m *machine.Machine) error {
-		if disabled {
-			m.Disable(s.Clock.Now())
-		} else {
-			m.Enable(s.Clock.Now())
-		}
-		return nil
-	})
+	return s.commands().setDisabled.Handle(ctx, SetMachineDisabled{By: who, ID: id, Disabled: disabled})
+}
+
+// Delete removes a machine the caller reaches, with its keys, for good.
+func (s *Service) Delete(ctx context.Context, who Caller, id uuid.UUID) error {
+	_, err := s.commands().delete.Handle(ctx, DeleteMachine{By: who, ID: id})
+	return err
+}
+
+// AddKey registers a public key of a machine of the app.
+func (s *Service) AddKey(ctx context.Context, appID, id uuid.UUID, publicKey, name string, expiresAt *time.Time) (*machine.Key, error) {
+	return s.commands().addKey.Handle(ctx, AddMachineKey{AppID: appID, ID: id, PublicKey: publicKey, Name: name, ExpiresAt: expiresAt})
+}
+
+// DeleteKey removes a key of a machine the caller reaches.
+func (s *Service) DeleteKey(ctx context.Context, who Caller, id uuid.UUID, keyID string) error {
+	_, err := s.commands().deleteKey.Handle(ctx, DeleteMachineKey{By: who, ID: id, KeyID: keyID})
+	return err
+}
+
+// CreateEnrollmentCode returns a code with which a machine of the app
+// registers a key of its own, voiding any earlier one.
+func (s *Service) CreateEnrollmentCode(ctx context.Context, appID, id uuid.UUID) (machine.EnrollmentCode, error) {
+	return s.commands().createEnrollmentCode.Handle(ctx, CreateEnrollmentCode{AppID: appID, ID: id})
+}
+
+// Enroll trades an enrollment code for the registration of the public key,
+// and returns the machine and the key. An unknown, used or expired code, or
+// one of a disabled machine, fails with machine.ErrInvalidEnrollment.
+func (s *Service) Enroll(ctx context.Context, code, publicKey, name string) (*machine.Machine, *machine.Key, error) {
+	enrolled, err := s.commands().enroll.Handle(ctx, EnrollMachine{Code: code, PublicKey: publicKey, Name: name})
+	return enrolled.Machine, enrolled.Key, err
 }
 
 // change applies fn to a machine the caller reaches, and records kind.
 func (s *Service) change(ctx context.Context, who Caller, id uuid.UUID, kind machine.EventKind, fn func(*machine.Machine) error) (*machine.Machine, error) {
 	var changed *machine.Machine
-	err := s.Tx.Tx(ctx, func(ctx context.Context) error {
-		err := s.Machines.Update(ctx, id, func(m *machine.Machine) error {
-			if m.AppID() != who.AppID || who.UserID != (uuid.UUID{}) && m.OwnerID() != who.UserID {
-				return machine.ErrNotFound
-			}
-			changed = m
-			return fn(m)
-		})
-		if err != nil {
-			return err
+	err := s.Machines.Update(ctx, id, func(m *machine.Machine) error {
+		if m.AppID() != who.AppID || who.UserID != (uuid.UUID{}) && m.OwnerID() != who.UserID {
+			return machine.ErrNotFound
 		}
-		return s.record(ctx, id, kind)
+		changed = m
+		return fn(m)
 	})
-	return changed, err
-}
-
-// Delete removes a machine the caller reaches, with its keys, for good.
-func (s *Service) Delete(ctx context.Context, who Caller, id uuid.UUID) error {
-	if _, err := s.Get(ctx, who, id); err != nil {
-		return err
-	}
-	return s.Machines.Delete(ctx, id)
-}
-
-// AddKey registers a public key of a machine of the app.
-func (s *Service) AddKey(ctx context.Context, appID, id uuid.UUID, publicKey, name string, expiresAt *time.Time) (*machine.Key, error) {
-	k, err := machine.NewKey(publicKey, name, expiresAt, s.Clock.Now())
 	if err != nil {
 		return nil, err
 	}
-	return k, s.Tx.Tx(ctx, func(ctx context.Context) error {
-		m, err := s.Get(ctx, Caller{AppID: appID}, id)
-		if err != nil {
-			return err
-		}
-		return s.addKey(ctx, m, k, machine.KeyAdded)
-	})
+	return changed, s.record(ctx, id, kind)
 }
 
 // addKey adds k to m, which the caller has locked or is about to.
@@ -229,64 +229,6 @@ func (s *Service) addKey(ctx context.Context, m *machine.Machine, k *machine.Key
 		}
 		return s.record(ctx, m.ID(), kind)
 	})
-}
-
-// DeleteKey removes a key of a machine the caller reaches.
-func (s *Service) DeleteKey(ctx context.Context, who Caller, id uuid.UUID, keyID string) error {
-	return s.Tx.Tx(ctx, func(ctx context.Context) error {
-		if _, err := s.Get(ctx, who, id); err != nil {
-			return err
-		}
-		if err := s.Machines.DeleteKey(ctx, id, keyID); err != nil {
-			return err
-		}
-		return s.record(ctx, id, machine.KeyRemoved)
-	})
-}
-
-// CreateEnrollmentCode returns a code with which a machine of the app
-// registers a key of its own, voiding any earlier one.
-func (s *Service) CreateEnrollmentCode(ctx context.Context, appID, id uuid.UUID) (machine.EnrollmentCode, error) {
-	if _, err := s.Get(ctx, Caller{AppID: appID}, id); err != nil {
-		return machine.EnrollmentCode{}, err
-	}
-	code := machine.NewEnrollmentCode(s.Clock.Now(), s.EnrollmentTTL)
-	digest, _ := machine.EnrollmentDigest(code.Code)
-	return code, s.Machines.SetEnrollment(ctx, id, digest, code.ExpiresAt)
-}
-
-// Enroll trades an enrollment code for the registration of the public key,
-// and returns the machine and the key. An unknown, used or expired code, or
-// one of a disabled machine, fails with machine.ErrInvalidEnrollment.
-func (s *Service) Enroll(ctx context.Context, code, publicKey, name string) (*machine.Machine, *machine.Key, error) {
-	now := s.Clock.Now()
-	digest, ok := machine.EnrollmentDigest(code)
-	if !ok {
-		return nil, nil, machine.ErrInvalidEnrollment
-	}
-	k, err := machine.NewKey(publicKey, name, nil, now)
-	if err != nil {
-		return nil, nil, err
-	}
-	var m *machine.Machine
-	err = s.Tx.Tx(ctx, func(ctx context.Context) error {
-		id, err := s.Machines.TakeEnrollment(ctx, digest, now)
-		if err != nil {
-			return err
-		}
-		if m, err = s.Machines.Get(ctx, id); err != nil {
-			return err
-		}
-		if m.Disabled() {
-			return machine.ErrInvalidEnrollment
-		}
-		return s.addKey(ctx, m, k, machine.Enrolled)
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-	m, err = s.Machines.Get(ctx, m.ID())
-	return m, k, err
 }
 
 // Events returns a page of what happened to a machine of the app, newest

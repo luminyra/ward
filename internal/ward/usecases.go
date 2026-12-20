@@ -30,7 +30,10 @@ import (
 	"github.com/luminyra/ward/internal/application/usecase"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/port/oidc"
+	"github.com/luminyra/ward/internal/port/rpc"
 	"github.com/luminyra/ward/pkg/clock"
+	"github.com/luminyra/writ"
+	"github.com/luminyra/writ/otelwrit"
 )
 
 // breaches checks new passwords as cfg says.
@@ -41,7 +44,14 @@ func breaches(cfg PasswordConfig, logger *slog.Logger) accounts.Breaches {
 	return breach.NewRangeAPI(cfg.BreachCheckURL, logger)
 }
 
+// commandLayers are the outermost layers of every command: a span and a
+// duration for each call, then a log line, at info for a caller's refusal.
+type commandLayers []writ.Layer
+
 func registerUseCases(c *ioc.Container) {
+	c.Provide(func(c *ioc.Container) (commandLayers, error) {
+		return commandLayers{otelwrit.Middleware(c.Need[*telemetry.Instruments]()), usecase.Log(c.Need[*slog.Logger](), rpc.Status)}, nil
+	})
 	c.Provide(func(c *ioc.Container) (limits, error) {
 		return newLimits(c.Need[Config]().RateLimits, c.Need[rateCounters](), c.Need[*slog.Logger](), otelresil.New(c.Need[*telemetry.Instruments]()))
 	})
@@ -86,6 +96,7 @@ func registerUseCases(c *ioc.Container) {
 			Hashes:     c.Need[*password.Argon2Hasher](),
 			Tx:         c.Need[*usecase.Unit](),
 			Clock:      c.Need[clock.Clock](),
+			Layers:     c.Need[commandLayers](),
 		}, nil
 	})
 	c.Provide(func(c *ioc.Container) (*sessions.Service, error) {
@@ -141,10 +152,12 @@ func registerUseCases(c *ioc.Container) {
 	})
 	c.Provide(func(c *ioc.Container) (*access.Service, error) {
 		return &access.Service{
-			Apps:  c.Need[*persistence.AppRepository](),
-			Users: c.Need[*changes.Users](),
-			Orgs:  c.Need[*persistence.OrgRepository](),
-			Clock: c.Need[clock.Clock](),
+			Apps:   c.Need[*persistence.AppRepository](),
+			Users:  c.Need[*changes.Users](),
+			Orgs:   c.Need[*persistence.OrgRepository](),
+			Clock:  c.Need[clock.Clock](),
+			Tx:     c.Need[*usecase.Unit](),
+			Layers: c.Need[commandLayers](),
 		}, nil
 	})
 	c.Provide(func(c *ioc.Container) (*jwt.Machines, error) {
@@ -164,6 +177,7 @@ func registerUseCases(c *ioc.Container) {
 			EnrollmentTTL: c.Need[Config]().Machines.EnrollmentTTL,
 			Tx:            c.Need[*usecase.Unit](),
 			Clock:         c.Need[clock.Clock](),
+			Layers:        c.Need[commandLayers](),
 		}, nil
 	})
 	c.Provide(func(c *ioc.Container) (*apps.Manager, error) {
@@ -180,6 +194,7 @@ func registerUseCases(c *ioc.Container) {
 			Reads:    persistence.NewAppReadModel(db),
 			Cache:    c.Need[*appcache.ReadModel](),
 			Clock:    c.Need[clock.Clock](),
+			Layers:   c.Need[commandLayers](),
 		}, nil
 	})
 	c.Provide(func(c *ioc.Container) (*appcache.ReadModel, error) {

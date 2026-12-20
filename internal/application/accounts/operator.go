@@ -2,26 +2,32 @@ package accounts
 
 import (
 	"context"
-	"errors"
 	"strconv"
+	"sync"
 	"time"
 	"uuid"
 
 	"github.com/luminyra/veto"
+	"github.com/luminyra/ward/internal/application/usecase"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/factor"
 	"github.com/luminyra/ward/internal/domain/identity"
 	"github.com/luminyra/ward/internal/domain/passkey"
-	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
 	"github.com/luminyra/ward/pkg/page"
+	"github.com/luminyra/writ"
 )
 
 // Operator is what the operator, and an app's backend reading, do with the
 // accounts of an app's users. A user of another pool is not found. All
-// fields are required.
+// fields but Layers are required.
+//
+// Each change is a writ command in a file of its own (create_user.go,
+// disable_user.go, ...), built once in usecase.Chain's layers, so that it
+// runs in one transaction of Tx; the methods that change something run
+// them. Reads call the repositories directly.
 type Operator struct {
 	Users    user.Repository
 	Apps     app.Repository
@@ -37,6 +43,37 @@ type Operator struct {
 	Hashes     Hashes
 	Tx         Transactor
 	Clock      clock.Clock
+	// Layers are the outermost layers of every command, such as otelwrit's
+	// middleware and usecase.Log; nil adds none.
+	Layers []writ.Layer
+
+	once sync.Once
+	cmd  operatorCommands
+}
+
+type operatorCommands struct {
+	createUser     writ.Command[CreateUser, *user.User]
+	disableUser    writ.Command[DisableUser, *user.User]
+	enableUser     writ.Command[EnableUser, *user.User]
+	resetFactors   writ.Command[ResetFactors, *user.User]
+	deleteUser     writ.Command[DeleteUser, struct{}]
+	importIdentity writ.Command[ImportIdentity, *identity.Identity]
+}
+
+// commands builds the commands on first use, once the fields are set.
+func (o *Operator) commands() *operatorCommands {
+	o.once.Do(func() {
+		layers := usecase.Chain(o.Layers, o.Tx)
+		o.cmd = operatorCommands{
+			createUser:     writ.NewCommand("accounts.CreateUser", createUser{o}, layers...),
+			disableUser:    writ.NewCommand("accounts.DisableUser", disableUser{o}, layers...),
+			enableUser:     writ.NewCommand("accounts.EnableUser", enableUser{o}, layers...),
+			resetFactors:   writ.NewCommand("accounts.ResetFactors", resetFactors{o}, layers...),
+			deleteUser:     writ.NewCommand("accounts.DeleteUser", deleteUser{o}, layers...),
+			importIdentity: writ.NewCommand("accounts.ImportIdentity", importIdentity{o}, layers...),
+		}
+	})
+	return &o.cmd
 }
 
 // Hashes tells which password hashes made elsewhere ward can check.
@@ -96,51 +133,7 @@ func (n NewUser) claims(now time.Time) ([]user.Claim, error) {
 // identifier that has an account, and reports invalid fields as a validation
 // error.
 func (o *Operator) Create(ctx context.Context, n NewUser) (*user.User, error) {
-	now := o.Clock.Now()
-	claims, claimsErr := n.claims(now)
-	var hashErr error
-	switch {
-	case n.PasswordHash == "" && n.Email == "" && n.Phone == "" && n.Username != "" && len(n.Identities) == 0:
-		// With nowhere to reset it by or to send a code to, or a provider to
-		// sign in with, such a user could never sign in.
-		hashErr = veto.Field("password_hash", n.PasswordHash, veto.Required)
-	case n.PasswordHash != "":
-		hashErr = veto.Field("password_hash", n.PasswordHash, veto.NewRule("UNSUPPORTED_HASH",
-			"must be an Argon2id hash with m up to 131072 and t and p up to 16, or a bcrypt hash of cost 4 to 14", o.Hashes.Supported))
-	}
-	if err := veto.All(claimsErr, hashErr); err != nil {
-		return nil, err
-	}
-	a, err := o.Apps.Get(ctx, n.AppID)
-	if err != nil {
-		return nil, err
-	}
-	u, err := user.Import(uuid.NewV7(), a.PoolID(), claims, n.DisplayName, n.PasswordHash, now)
-	if err != nil {
-		return nil, err
-	}
-	linked, err := n.identities(a, u.ID())
-	if err != nil {
-		return nil, err
-	}
-	err = o.Tx.Tx(ctx, func(ctx context.Context) error {
-		if err := o.Users.Add(ctx, u); err != nil {
-			return err
-		}
-		if err := o.record(ctx, u.ID(), activity.Created); err != nil {
-			return err
-		}
-		for _, i := range linked {
-			if _, err := o.link(ctx, i); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return u, nil
+	return o.commands().createUser.Handle(ctx, CreateUser{User: n})
 }
 
 // identities are those of n for the user, checked against the app.
@@ -209,21 +202,12 @@ func (o *Operator) Get(ctx context.Context, appID, userID uuid.UUID) (*user.User
 // Disable stops the user signing in, ends their sessions and voids their
 // mailed links.
 func (o *Operator) Disable(ctx context.Context, appID, userID uuid.UUID) (*user.User, error) {
-	return o.change(ctx, appID, userID, func(ctx context.Context, u *user.User) error {
-		u.Disable()
-		if err := o.record(ctx, userID, activity.Disabled); err != nil {
-			return err
-		}
-		return revoke(ctx, o.Sessions, o.Tokens, o.Pending, userID, uuid.UUID{}, o.Clock.Now(), session.UserDisabled)
-	})
+	return o.commands().disableUser.Handle(ctx, DisableUser{AppID: appID, UserID: userID})
 }
 
 // Enable lets a disabled user sign in again.
 func (o *Operator) Enable(ctx context.Context, appID, userID uuid.UUID) (*user.User, error) {
-	return o.change(ctx, appID, userID, func(ctx context.Context, u *user.User) error {
-		u.Enable()
-		return o.record(ctx, userID, activity.Enabled)
-	})
+	return o.commands().enableUser.Handle(ctx, EnableUser{AppID: appID, UserID: userID})
 }
 
 // ResetFactors turns the user's second factor off, removes their passkeys and
@@ -231,65 +215,22 @@ func (o *Operator) Enable(ctx context.Context, appID, userID uuid.UUID) (*user.U
 // codes, or whose account another may have used, and mails them of it. Their
 // sessions stay, and an account with none of these is left as it is.
 func (o *Operator) ResetFactors(ctx context.Context, appID, userID uuid.UUID) (*user.User, error) {
-	a, err := o.Apps.Get(ctx, appID)
-	if err != nil {
-		return nil, err
-	}
-	return o.change(ctx, appID, userID, func(ctx context.Context, u *user.User) error {
-		var removed []Template
-		switch err := o.Factors.Remove(ctx, userID); {
-		case err == nil:
-			removed = append(removed, TwoFactorDisabledMail)
-		case !errors.Is(err, factor.ErrNotEnrolled):
-			return err
-		}
-		n, err := o.Passkeys.DeleteAllOfUser(ctx, userID)
-		if err != nil {
-			return err
-		}
-		if n > 0 {
-			removed = append(removed, PasskeyRemovedMail)
-		}
-		linked, err := o.Identities.DeleteAllOfUser(ctx, userID)
-		if err != nil {
-			return err
-		}
-		if linked > 0 {
-			removed = append(removed, IdentityRemovedMail)
-		}
-		if len(removed) == 0 {
-			return nil
-		}
-		if err := o.record(ctx, userID, activity.FactorsReset); err != nil {
-			return err
-		}
-		if u.Email().IsZero() {
-			return nil
-		}
-		for _, template := range removed {
-			if err := o.Mailer.Send(ctx, notice(a, template, u.Email())); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	return o.commands().resetFactors.Handle(ctx, ResetFactors{AppID: appID, UserID: userID})
 }
 
-// change applies fn to the app's user in one transaction.
+// change applies fn to the app's user, in the transaction of the command.
 func (o *Operator) change(ctx context.Context, appID, userID uuid.UUID, fn func(context.Context, *user.User) error) (*user.User, error) {
 	a, err := o.Apps.Get(ctx, appID)
 	if err != nil {
 		return nil, err
 	}
 	var changed *user.User
-	err = o.Tx.Tx(ctx, func(ctx context.Context) error {
-		return o.Users.Update(ctx, userID, func(u *user.User) error {
-			if u.PoolID() != a.PoolID() {
-				return user.ErrNotFound
-			}
-			changed = u
-			return fn(ctx, u)
-		})
+	err = o.Users.Update(ctx, userID, func(u *user.User) error {
+		if u.PoolID() != a.PoolID() {
+			return user.ErrNotFound
+		}
+		changed = u
+		return fn(ctx, u)
 	})
 	if err != nil {
 		return nil, err
@@ -300,21 +241,8 @@ func (o *Operator) change(ctx context.Context, appID, userID uuid.UUID, fn func(
 // Delete removes the app's user with their sessions for good, from every app
 // of the pool.
 func (o *Operator) Delete(ctx context.Context, appID, userID uuid.UUID) error {
-	if _, err := o.Get(ctx, appID, userID); err != nil {
-		return err
-	}
-	return o.Tx.Tx(ctx, func(ctx context.Context) error {
-		// The lock keeps a sign-in from adding a session that would go
-		// with the user untold.
-		if _, err := o.Users.Lock(ctx, userID); err != nil {
-			return err
-		}
-		// The sessions go with the user; ending them first tells of it.
-		if _, err := o.Sessions.EndAllOfDeleted(ctx, userID, o.Clock.Now()); err != nil {
-			return err
-		}
-		return o.Users.Delete(ctx, userID)
-	})
+	_, err := o.commands().deleteUser.Handle(ctx, DeleteUser{AppID: appID, UserID: userID})
+	return err
 }
 
 // History returns a page of what happened to the app's user, newest first,

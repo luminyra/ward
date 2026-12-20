@@ -5,13 +5,16 @@ package apps
 import (
 	"context"
 	"errors"
+	"sync"
 	"uuid"
 
 	"github.com/luminyra/veto"
+	"github.com/luminyra/ward/internal/application/usecase"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
+	"github.com/luminyra/writ"
 )
 
 // Cache holds lookups that a change makes stale.
@@ -24,7 +27,14 @@ type Cache interface {
 // Manager is what the operator does with apps. After a change it makes the
 // Cache forget what the change made stale, whether or not the change
 // reported success, as a failed one may still have been applied. All fields
-// are required.
+// but Layers are required.
+//
+// Each change is a writ command (create_app.go, update_app.go, ...), built
+// once in usecase.Chain's layers; the methods that change something run
+// them. A change is one write of a repository, which runs its own
+// transaction, so the commands run in none of their own, and the cache
+// forgets after that transaction ends. Reads call the repositories
+// directly.
 type Manager struct {
 	Apps app.Repository
 	Keys app.SecretKeyRepository
@@ -38,6 +48,65 @@ type Manager struct {
 	// Webhooks keeps the apps' webhooks, and drops what was queued for one
 	// it deletes.
 	Webhooks app.WebhookRepository
+	// Layers are the outermost layers of every command, such as otelwrit's
+	// middleware and usecase.Log; nil adds none.
+	Layers []writ.Layer
+
+	once sync.Once
+	cmd  commands
+}
+
+type commands struct {
+	create              writ.Command[CreateApp, *app.App]
+	setSignUp           writ.Command[SetSignUp, *app.App]
+	setSignIn           writ.Command[SetSignIn, *app.App]
+	setAllowedOrigins   writ.Command[SetAllowedOrigins, *app.App]
+	setEmailLinks       writ.Command[SetEmailLinks, *app.App]
+	setLoginPolicy      writ.Command[SetLoginPolicy, *app.App]
+	setPasskeys         writ.Command[SetPasskeys, *app.App]
+	setProvider         writ.Command[SetIdentityProvider, *app.App]
+	removeProvider      writ.Command[RemoveIdentityProvider, *app.App]
+	setRedirects        writ.Command[SetRedirects, *app.App]
+	rename              writ.Command[RenameApp, *app.App]
+	delete              writ.Command[DeleteApp, struct{}]
+	createSecretKey     writ.Command[CreateSecretKey, CreatedSecretKey]
+	revokeSecretKey     writ.Command[RevokeSecretKey, *app.SecretKey]
+	createWebhook       writ.Command[CreateWebhook, *app.Webhook]
+	updateWebhook       writ.Command[UpdateWebhook, *app.Webhook]
+	rotateWebhookSecret writ.Command[RotateWebhookSecret, RotatedSecret]
+	deleteWebhook       writ.Command[DeleteWebhook, struct{}]
+	setMailTemplate     writ.Command[SetMailTemplate, MailTemplate]
+	resetMailTemplate   writ.Command[ResetMailTemplate, MailTemplate]
+}
+
+// commands builds the commands on first use, once the fields are set.
+func (m *Manager) commands() *commands {
+	m.once.Do(func() {
+		layers := usecase.Chain(m.Layers, nil)
+		m.cmd = commands{
+			create:              writ.NewCommand("apps.CreateApp", createApp{m}, layers...),
+			setSignUp:           writ.NewCommand("apps.SetSignUp", updateApp[SetSignUp]{m}, layers...),
+			setSignIn:           writ.NewCommand("apps.SetSignIn", updateApp[SetSignIn]{m}, layers...),
+			setAllowedOrigins:   writ.NewCommand("apps.SetAllowedOrigins", updateApp[SetAllowedOrigins]{m}, layers...),
+			setEmailLinks:       writ.NewCommand("apps.SetEmailLinks", updateApp[SetEmailLinks]{m}, layers...),
+			setLoginPolicy:      writ.NewCommand("apps.SetLoginPolicy", updateApp[SetLoginPolicy]{m}, layers...),
+			setPasskeys:         writ.NewCommand("apps.SetPasskeys", updateApp[SetPasskeys]{m}, layers...),
+			setProvider:         writ.NewCommand("apps.SetIdentityProvider", updateApp[SetIdentityProvider]{m}, layers...),
+			removeProvider:      writ.NewCommand("apps.RemoveIdentityProvider", updateApp[RemoveIdentityProvider]{m}, layers...),
+			setRedirects:        writ.NewCommand("apps.SetRedirects", updateApp[SetRedirects]{m}, layers...),
+			rename:              writ.NewCommand("apps.RenameApp", updateApp[RenameApp]{m}, layers...),
+			delete:              writ.NewCommand("apps.DeleteApp", deleteApp{m}, layers...),
+			createSecretKey:     writ.NewCommand("apps.CreateSecretKey", createSecretKey{m}, layers...),
+			revokeSecretKey:     writ.NewCommand("apps.RevokeSecretKey", revokeSecretKey{m}, layers...),
+			createWebhook:       writ.NewCommand("apps.CreateWebhook", createWebhook{m}, layers...),
+			updateWebhook:       writ.NewCommand("apps.UpdateWebhook", updateWebhook{m}, layers...),
+			rotateWebhookSecret: writ.NewCommand("apps.RotateWebhookSecret", rotateWebhookSecret{m}, layers...),
+			deleteWebhook:       writ.NewCommand("apps.DeleteWebhook", deleteWebhook{m}, layers...),
+			setMailTemplate:     writ.NewCommand("apps.SetMailTemplate", setMailTemplate{m}, layers...),
+			resetMailTemplate:   writ.NewCommand("apps.ResetMailTemplate", resetMailTemplate{m}, layers...),
+		}
+	})
+	return &m.cmd
 }
 
 // NewApp is an app to add.
@@ -52,26 +121,7 @@ type NewApp struct {
 // invalid name, and an app to share users with that there is not, as a
 // validation error.
 func (m *Manager) Create(ctx context.Context, n NewApp) (*app.App, error) {
-	a, err := app.New(uuid.NewV7(), n.Name, m.Clock.Now())
-	if err != nil {
-		return nil, err
-	}
-	if n.ShareUsersWith != "" {
-		other, err := m.pool(ctx, n.ShareUsersWith)
-		if err != nil {
-			return nil, err
-		}
-		a.JoinPool(other)
-	}
-	defer m.Cache.ForgetApp(a.ID())
-	if err := m.Apps.Add(ctx, a); err != nil {
-		// The pool can go between the look above and the adding.
-		if n.ShareUsersWith != "" && errors.Is(err, app.ErrNotFound) {
-			return nil, noAppToShare(n.ShareUsersWith)
-		}
-		return nil, err
-	}
-	return a, nil
+	return m.commands().create.Handle(ctx, CreateApp{App: n})
 }
 
 // pool returns the pool of the app that a request to share users names.
@@ -99,14 +149,14 @@ func noAppToShare(appID string) error {
 // the app. It fails with app.ErrNotFound for an unknown app, and reports
 // kinds ward does not sign up with as a validation error.
 func (m *Manager) SetSignUp(ctx context.Context, id uuid.UUID, kinds []user.Kind) (*app.App, error) {
-	return m.update(ctx, id, func(a *app.App) error { return a.SetSignUp(kinds) })
+	return m.commands().setSignUp.Handle(ctx, SetSignUp{ID: id, Kinds: kinds})
 }
 
 // SetSignIn replaces the ways users may sign in to the app. It fails with
 // app.ErrNotFound for an unknown app, and reports unknown methods as a
 // validation error.
 func (m *Manager) SetSignIn(ctx context.Context, id uuid.UUID, methods []app.Method) (*app.App, error) {
-	return m.update(ctx, id, func(a *app.App) error { return a.SetSignIn(methods) })
+	return m.commands().setSignIn.Handle(ctx, SetSignIn{ID: id, Methods: methods})
 }
 
 // Get fails with app.ErrNotFound for an unknown app.
@@ -124,17 +174,14 @@ func (m *Manager) List(ctx context.Context) ([]*app.App, error) {
 // app.ErrNotFound for an unknown app, and reports invalid origins as a
 // validation error.
 func (m *Manager) SetAllowedOrigins(ctx context.Context, id uuid.UUID, origins []string) (*app.App, error) {
-	defer m.Cache.ForgetOrigins()
-	return m.update(ctx, id, func(a *app.App) error { return a.SetAllowedOrigins(origins) })
+	return m.commands().setAllowedOrigins.Handle(ctx, SetAllowedOrigins{ID: id, Origins: origins})
 }
 
 // SetEmailLinks sets the app pages that emails link to; empty ones are
 // unset. It fails with app.ErrNotFound for an unknown app, and reports
 // invalid links as a validation error.
 func (m *Manager) SetEmailLinks(ctx context.Context, id uuid.UUID, links EmailLinks) (*app.App, error) {
-	return m.update(ctx, id, func(a *app.App) error {
-		return a.SetEmailLinks(links.VerifyEmail, links.ResetPassword, links.ChangeEmail)
-	})
+	return m.commands().setEmailLinks.Handle(ctx, SetEmailLinks{ID: id, Links: links})
 }
 
 // EmailLinks are the page URLs as the operator gives them.
@@ -148,38 +195,38 @@ type EmailLinks struct {
 // sessions. It fails with app.ErrNotFound for an unknown app, and reports an
 // invalid policy as a validation error.
 func (m *Manager) SetLoginPolicy(ctx context.Context, id uuid.UUID, p session.LoginPolicy) (*app.App, error) {
-	return m.update(ctx, id, func(a *app.App) error { return a.SetLoginPolicy(p) })
+	return m.commands().setLoginPolicy.Handle(ctx, SetLoginPolicy{ID: id, Policy: p})
 }
 
 // SetPasskeys lets users sign in with passkeys of the domain from the
 // origins, or turns passkeys off with an empty rpID; see app.App.SetPasskeys.
 // It fails with app.ErrNotFound for an unknown app.
 func (m *Manager) SetPasskeys(ctx context.Context, id uuid.UUID, rpID string, origins []string) (*app.App, error) {
-	return m.update(ctx, id, func(a *app.App) error { return a.SetPasskeys(rpID, origins) })
+	return m.commands().setPasskeys.Handle(ctx, SetPasskeys{ID: id, RPID: rpID, Origins: origins})
 }
 
 // SetIdentityProvider adds a provider that the app's users may sign in with,
 // or replaces the one of its ID; see app.App.SetProvider.
 func (m *Manager) SetIdentityProvider(ctx context.Context, id uuid.UUID, p app.Provider) (*app.App, error) {
-	return m.update(ctx, id, func(a *app.App) error { return a.SetProvider(p) })
+	return m.commands().setProvider.Handle(ctx, SetIdentityProvider{ID: id, Provider: p})
 }
 
 // RemoveIdentityProvider takes a provider away. It fails with
 // app.ErrUnknownProvider.
 func (m *Manager) RemoveIdentityProvider(ctx context.Context, id uuid.UUID, providerID string) (*app.App, error) {
-	return m.update(ctx, id, func(a *app.App) error { return a.RemoveProvider(providerID) })
+	return m.commands().removeProvider.Handle(ctx, RemoveIdentityProvider{ID: id, ProviderID: providerID})
 }
 
 // SetRedirects sets where ward's login page may send the app's users back; see
 // app.App.SetRedirects. It fails with app.ErrNotFound for an unknown app.
 func (m *Manager) SetRedirects(ctx context.Context, id uuid.UUID, r app.Redirects) (*app.App, error) {
-	return m.update(ctx, id, func(a *app.App) error { return a.SetRedirects(r) })
+	return m.commands().setRedirects.Handle(ctx, SetRedirects{ID: id, Redirects: r})
 }
 
 // Rename changes the name that the app's emails show. It fails with
 // app.ErrNotFound for an unknown app.
 func (m *Manager) Rename(ctx context.Context, id uuid.UUID, name string) (*app.App, error) {
-	return m.update(ctx, id, func(a *app.App) error { return a.Rename(name) })
+	return m.commands().rename.Handle(ctx, RenameApp{ID: id, Name: name})
 }
 
 // Delete removes the app with its sessions and keys, and its users unless
@@ -187,21 +234,8 @@ func (m *Manager) Rename(ctx context.Context, id uuid.UUID, name string) (*app.A
 // confirmName must be the app's name. It fails with app.ErrNotFound for an
 // unknown app.
 func (m *Manager) Delete(ctx context.Context, id uuid.UUID, confirmName string) error {
-	keys, err := m.Reads.SecretKeysOfApp(ctx, id)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		m.Cache.ForgetApp(id)
-		m.Cache.ForgetOrigins()
-		for _, k := range keys {
-			m.Cache.ForgetSecretKey(k.Digest())
-		}
-	}()
-	return m.Apps.Delete(ctx, id, func(a *app.App) error {
-		return veto.Field("confirm_name", confirmName, veto.NewRule("NAME_MISMATCH", "must be the name of the app",
-			func(name string) bool { return name == a.Name() }))
-	})
+	_, err := m.commands().delete.Handle(ctx, DeleteApp{ID: id, ConfirmName: confirmName})
+	return err
 }
 
 func (m *Manager) update(ctx context.Context, id uuid.UUID, change func(*app.App) error) (*app.App, error) {
@@ -228,19 +262,7 @@ type CreatedSecretKey struct {
 // app.ErrNotFound for an unknown app. The cache has nothing to forget: no
 // one could have looked up the new key before.
 func (m *Manager) CreateSecretKey(ctx context.Context, appID uuid.UUID) (CreatedSecretKey, error) {
-	a, err := m.Apps.Get(ctx, appID)
-	if err != nil {
-		return CreatedSecretKey{}, err
-	}
-	secret := app.GenerateSecretKey()
-	k, err := app.NewSecretKey(uuid.NewV7(), a.ID(), secret, m.Clock.Now())
-	if err != nil {
-		return CreatedSecretKey{}, err
-	}
-	if err := m.Keys.Add(ctx, k); err != nil {
-		return CreatedSecretKey{}, err
-	}
-	return CreatedSecretKey{Key: k, Secret: secret}, nil
+	return m.commands().createSecretKey.Handle(ctx, CreateSecretKey{AppID: appID})
 }
 
 // ListSecretKeys lists an app's keys, revoked ones included. It fails with
@@ -257,25 +279,7 @@ func (m *Manager) ListSecretKeys(ctx context.Context, appID uuid.UUID) ([]*app.S
 // twice is not an error. It fails with app.ErrNotFound for an unknown app,
 // and with app.ErrSecretKeyNotFound for a key the app does not have.
 func (m *Manager) RevokeSecretKey(ctx context.Context, appID, keyID uuid.UUID) (*app.SecretKey, error) {
-	a, err := m.Apps.Get(ctx, appID)
-	if err != nil {
-		return nil, err
-	}
-	var revoked *app.SecretKey
-	defer func() {
-		if revoked != nil {
-			m.Cache.ForgetSecretKey(revoked.Digest())
-		}
-	}()
-	err = m.Keys.Update(ctx, a.ID(), keyID, func(k *app.SecretKey) error {
-		k.Revoke(m.Clock.Now())
-		revoked = k
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return revoked, nil
+	return m.commands().revokeSecretKey.Handle(ctx, RevokeSecretKey{AppID: appID, KeyID: keyID})
 }
 
 // CreateWebhook subscribes an endpoint to the app's events. Its secret is
@@ -283,14 +287,7 @@ func (m *Manager) RevokeSecretKey(ctx context.Context, appID, keyID uuid.UUID) (
 // unknown app and app.ErrTooManyWebhooks past app.MaxWebhooks, and reports
 // an invalid spec as a validation error.
 func (m *Manager) CreateWebhook(ctx context.Context, appID uuid.UUID, spec app.WebhookSpec) (*app.Webhook, error) {
-	w, err := app.NewWebhook(uuid.NewV7(), appID, spec, m.Clock.Now())
-	if err != nil {
-		return nil, err
-	}
-	if err := m.Webhooks.Add(ctx, w); err != nil {
-		return nil, err
-	}
-	return w, nil
+	return m.commands().createWebhook.Handle(ctx, CreateWebhook{AppID: appID, Spec: spec})
 }
 
 // ListWebhooks lists the app's webhooks, oldest first. It fails with
@@ -319,53 +316,20 @@ type WebhookChange struct {
 // app.ErrWebhookNotFound, and reports an invalid change as a validation
 // error.
 func (m *Manager) UpdateWebhook(ctx context.Context, appID, id uuid.UUID, change WebhookChange) (*app.Webhook, error) {
-	var updated *app.Webhook
-	err := m.Webhooks.Update(ctx, appID, id, func(w *app.Webhook) error {
-		now, spec := m.Clock.Now(), w.Spec()
-		if change.URL != nil {
-			spec.URL = *change.URL
-		}
-		if change.EventTypes != nil {
-			spec.EventTypes = *change.EventTypes
-		}
-		if change.Description != nil {
-			spec.Description = *change.Description
-		}
-		if change.URL != nil || change.EventTypes != nil || change.Description != nil {
-			if err := w.Update(spec, now); err != nil {
-				return err
-			}
-		}
-		if change.Disabled != nil {
-			w.SetDisabled(*change.Disabled, now)
-		}
-		updated = w
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return updated, nil
+	return m.commands().updateWebhook.Handle(ctx, UpdateWebhook{AppID: appID, ID: id, Change: change})
 }
 
 // RotateWebhookSecret gives one of the app's webhooks a new secret, which it
 // returns; the old one still signs for app.RotationOverlap. It fails with
 // app.ErrWebhookNotFound.
 func (m *Manager) RotateWebhookSecret(ctx context.Context, appID, id uuid.UUID) (*app.Webhook, string, error) {
-	var rotated *app.Webhook
-	var secret string
-	err := m.Webhooks.Update(ctx, appID, id, func(w *app.Webhook) error {
-		secret, rotated = w.RotateSecret(m.Clock.Now()), w
-		return nil
-	})
-	if err != nil {
-		return nil, "", err
-	}
-	return rotated, secret, nil
+	rotated, err := m.commands().rotateWebhookSecret.Handle(ctx, RotateWebhookSecret{AppID: appID, ID: id})
+	return rotated.Webhook, rotated.Secret, err
 }
 
 // DeleteWebhook removes one of the app's webhooks. It fails with
 // app.ErrWebhookNotFound.
 func (m *Manager) DeleteWebhook(ctx context.Context, appID, id uuid.UUID) error {
-	return m.Webhooks.Delete(ctx, appID, id)
+	_, err := m.commands().deleteWebhook.Handle(ctx, DeleteWebhook{AppID: appID, ID: id})
+	return err
 }

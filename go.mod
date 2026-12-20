@@ -44,6 +44,7 @@ require (
 	github.com/luminyra/ward/event v0.2.0
 	github.com/luminyra/ward/sdk v0.8.0
 	github.com/luminyra/writ v0.1.0
+	github.com/luminyra/writ/otelwrit v0.1.0
 	github.com/nats-io/nats.go v1.56.0
 	github.com/redis/go-redis/v9 v9.24.1
 	go.opentelemetry.io/otel v1.48.0
