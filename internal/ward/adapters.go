@@ -16,6 +16,7 @@ import (
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/resil"
 	"github.com/luminyra/resil/redis"
+	"github.com/luminyra/ward/internal/adapter/changes"
 	"github.com/luminyra/ward/internal/adapter/jwt"
 	"github.com/luminyra/ward/internal/adapter/mail"
 	"github.com/luminyra/ward/internal/adapter/password"
@@ -23,6 +24,7 @@ import (
 	"github.com/luminyra/ward/internal/adapter/sms"
 	"github.com/luminyra/ward/internal/adapter/webhook"
 	"github.com/luminyra/ward/internal/application/codes"
+	"github.com/luminyra/ward/internal/application/usecase"
 	"github.com/luminyra/ward/pkg/clock"
 	goredis "github.com/redis/go-redis/v9"
 )
@@ -50,9 +52,8 @@ func registerAdapters(c *ioc.Container) {
 		publisher := oteldove.Publisher(c.Need[*telemetry.Instruments](), box.TxPublisher(db.TxOf))
 		return mail.NewOutbox(db, publisher, c.Need[*persistence.MailTemplateRepository]()), nil
 	})
-	// Webhooks are staged likewise, in a queue of their own, by the
-	// repository every change to a user goes through: a copy for each
-	// webhook that takes the event, and with nats.url one in the event
+	// Webhooks are staged likewise, in a queue of their own: a copy for
+	// each webhook that takes the event, and with nats.url one in the event
 	// outbox for NATS, all with the same ID.
 	c.Provide(func(c *ioc.Container) (*hail.Queue, error) { return webhook.NewQueue(c.Need[*cask.DB]()) })
 	c.Provide(func(c *ioc.Container) (webhookPublisher, error) {
@@ -62,15 +63,20 @@ func registerAdapters(c *ioc.Container) {
 		}
 		return oteldove.Publisher(c.Need[*telemetry.Instruments](), pub), nil
 	})
-	c.Provide(func(c *ioc.Container) (*webhook.Users, error) {
-		db := c.Need[*cask.DB]()
-		return webhook.NewUsers(persistence.NewUserRepository(db), c.Need[*persistence.AppRepository](), db,
-			c.Need[webhookPublisher](), c.Need[clock.Clock]()).WithMachines(c.Need[*webhook.Machines]()), nil
+	// Every change to a user, a machine, a session's end or its push tokens
+	// goes through a repository that raises its domain event in a unit of
+	// work, which stages the event's messages through that publisher in the
+	// change's transaction.
+	c.Provide(func(c *ioc.Container) (*usecase.Unit, error) {
+		return usecase.NewUnit(c.Need[*cask.DB](), c.Need[webhookPublisher](), webhook.Mapper(c.Need[*persistence.AppRepository]())), nil
 	})
-	// So are changes of machines, and a deleted user's machines go with them.
-	c.Provide(func(c *ioc.Container) (*webhook.Machines, error) {
-		db := c.Need[*cask.DB]()
-		return webhook.NewMachines(c.Need[*persistence.MachineRepository](), db, c.Need[webhookPublisher](), c.Need[clock.Clock]()), nil
+	c.Provide(func(c *ioc.Container) (*changes.Users, error) {
+		return changes.NewUsers(persistence.NewUserRepository(c.Need[*cask.DB]()), c.Need[*usecase.Unit](), c.Need[clock.Clock]()).
+			WithMachines(c.Need[*changes.Machines]()), nil
+	})
+	// A deleted user's machines go with them.
+	c.Provide(func(c *ioc.Container) (*changes.Machines, error) {
+		return changes.NewMachines(c.Need[*persistence.MachineRepository](), c.Need[*usecase.Unit](), c.Need[clock.Clock]()), nil
 	})
 	// Text messages wait in a queue of their own for the SMS endpoint.
 	c.Provide(func(c *ioc.Container) (textQueue, error) {
@@ -94,16 +100,11 @@ func registerAdapters(c *ioc.Container) {
 		}
 		return s, nil
 	})
-	// And so are the ends of sessions, by the repository every session ends
-	// through, in the same queue, so that a user's news arrives in order.
-	c.Provide(func(c *ioc.Container) (*webhook.Sessions, error) {
-		db := c.Need[*cask.DB]()
-		return webhook.NewSessions(c.Need[*persistence.SessionRepository](), db, c.Need[webhookPublisher](), c.Need[clock.Clock]()), nil
+	c.Provide(func(c *ioc.Container) (*changes.Sessions, error) {
+		return changes.NewSessions(c.Need[*persistence.SessionRepository](), c.Need[*usecase.Unit](), c.Need[clock.Clock]()), nil
 	})
-	// So are changes of push tokens, for what sends to them.
-	c.Provide(func(c *ioc.Container) (*webhook.Pushes, error) {
-		db := c.Need[*cask.DB]()
-		return webhook.NewPushes(c.Need[*persistence.PushRepository](), db, c.Need[webhookPublisher](), c.Need[clock.Clock]()), nil
+	c.Provide(func(c *ioc.Container) (*changes.Pushes, error) {
+		return changes.NewPushes(c.Need[*persistence.PushRepository](), c.Need[*usecase.Unit](), c.Need[clock.Clock]()), nil
 	})
 	// The per-account rate limits are counted in Redis or the database, so
 	// that every instance counts against the same ones.

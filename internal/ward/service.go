@@ -36,6 +36,7 @@ import (
 	"github.com/luminyra/trans/rpc/mw"
 	"github.com/luminyra/ward/authz"
 	"github.com/luminyra/ward/internal/adapter/appcache"
+	"github.com/luminyra/ward/internal/adapter/changes"
 	"github.com/luminyra/ward/internal/adapter/jwt"
 	"github.com/luminyra/ward/internal/adapter/mail"
 	"github.com/luminyra/ward/internal/adapter/persistence"
@@ -474,7 +475,7 @@ const expiredBatch = 500
 // text messages long past theirs, hourly.
 func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.Scheduler {
 	sessions, tokens := c.Need[*persistence.SessionRepository](), c.Need[*persistence.LinkTokenRepository]()
-	ending := c.Need[*webhook.Sessions]()
+	ending := c.Need[*changes.Sessions]()
 	clk, counters := c.Need[clock.Clock](), c.Need[rateCounters]()
 	events, retention := c.Need[*persistence.EventRepository](), c.Need[Config]().Events.Retention
 	challenges := c.Need[*persistence.ChallengeRepository]()
@@ -512,7 +513,7 @@ func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.S
 
 // endExpired ends every session whose refresh token expired before now, a
 // batch at a time.
-func endExpired(ctx context.Context, sessions *webhook.Sessions, now time.Time) error {
+func endExpired(ctx context.Context, sessions *changes.Sessions, now time.Time) error {
 	for {
 		ended, err := sessions.EndExpired(ctx, now, expiredBatch)
 		if err != nil || len(ended) < expiredBatch {

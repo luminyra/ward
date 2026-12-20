@@ -1,4 +1,4 @@
-package webhook_test
+package changes_test
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/dove"
+	"github.com/luminyra/ward/internal/adapter/changes"
 	"github.com/luminyra/ward/internal/adapter/webhook"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/pkg/clock"
@@ -112,7 +113,7 @@ type ended struct {
 
 func TestSessionsTellOfEveryEnd(t *testing.T) {
 	s := &sessionStore{held: map[uuid.UUID]*session.Session{}}
-	sessions := webhook.NewSessions(s, s, s, clock.Fixed(now))
+	sessions := changes.NewSessions(s, unitOf(s, s, nil), clock.Fixed(now))
 	ctx := context.Background()
 	ada := uuid.NewV7()
 	phone := s.add(ada, session.Device{ID: "d-1", Platform: session.IOS, Name: "Ada's iPhone", Model: "iPhone16,2", AppVersion: "1.0"})
@@ -183,7 +184,7 @@ func TestSessionsTellOfEveryEnd(t *testing.T) {
 // Ends told in one publication take the queue locks in one order.
 func TestSessionsTellOfABatchAtOnce(t *testing.T) {
 	s := &sessionStore{held: map[uuid.UUID]*session.Session{}}
-	sessions := webhook.NewSessions(s, s, s, clock.Fixed(now))
+	sessions := changes.NewSessions(s, unitOf(s, s, nil), clock.Fixed(now))
 	ada := uuid.NewV7()
 	s.add(ada, session.Device{})
 	s.add(ada, session.Device{})
@@ -196,7 +197,7 @@ func TestSessionsTellOfABatchAtOnce(t *testing.T) {
 func TestSessionsTellNothingOfAFailedEnd(t *testing.T) {
 	boom := errors.New("boom")
 	s := &sessionStore{held: map[uuid.UUID]*session.Session{}, fail: boom}
-	sessions := webhook.NewSessions(s, s, s, clock.Fixed(now))
+	sessions := changes.NewSessions(s, unitOf(s, s, nil), clock.Fixed(now))
 	ctx := context.Background()
 	ada := uuid.NewV7()
 	phone := s.add(ada, session.Device{})
@@ -247,7 +248,7 @@ func (s *sessionStore) EndSignOn(_ context.Context, userID, signOnID uuid.UUID, 
 // Apps hear of the sessions a sign-on started, and nothing of the sign-on.
 func TestSessionsTellNothingOfSignOns(t *testing.T) {
 	s := &sessionStore{held: map[uuid.UUID]*session.Session{}}
-	sessions := webhook.NewSessions(s, s, s, clock.Fixed(now))
+	sessions := changes.NewSessions(s, unitOf(s, s, nil), clock.Fixed(now))
 	ada := uuid.NewV7()
 	signOn, started := s.add(ada, session.Device{}), s.add(ada, session.Device{})
 	signOn.MakeSignOn()

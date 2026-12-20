@@ -12,6 +12,7 @@ import (
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/ward/internal/adapter/appcache"
 	"github.com/luminyra/ward/internal/adapter/breach"
+	"github.com/luminyra/ward/internal/adapter/changes"
 	"github.com/luminyra/ward/internal/adapter/jwt"
 	"github.com/luminyra/ward/internal/adapter/mail"
 	"github.com/luminyra/ward/internal/adapter/openid"
@@ -26,6 +27,7 @@ import (
 	"github.com/luminyra/ward/internal/application/federation"
 	"github.com/luminyra/ward/internal/application/machines"
 	"github.com/luminyra/ward/internal/application/sessions"
+	"github.com/luminyra/ward/internal/application/usecase"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/port/oidc"
 	"github.com/luminyra/ward/pkg/clock"
@@ -45,10 +47,10 @@ func registerUseCases(c *ioc.Container) {
 	})
 	c.Provide(func(c *ioc.Container) (*accounts.Service, error) {
 		return &accounts.Service{
-			Users:    c.Need[*webhook.Users](),
+			Users:    c.Need[*changes.Users](),
 			Apps:     c.Need[*persistence.AppRepository](),
 			Tokens:   c.Need[*persistence.LinkTokenRepository](),
-			Sessions: c.Need[*webhook.Sessions](),
+			Sessions: c.Need[*changes.Sessions](),
 			Hasher:   c.Need[*password.Argon2Hasher](),
 			Mailer:   c.Need[*mail.Outbox](),
 			Codes:    c.Need[*codes.Service](),
@@ -65,15 +67,15 @@ func registerUseCases(c *ioc.Container) {
 			Throttle: c.Need[limits]().mail,
 			// A signed-in user's password guesses and sign-ins share a budget.
 			Guesses: c.Need[limits]().login,
-			Tx:      c.Need[*cask.DB](),
+			Tx:      c.Need[*usecase.Unit](),
 			Clock:   c.Need[clock.Clock](),
 		}, nil
 	})
 	c.Provide(func(c *ioc.Container) (*accounts.Operator, error) {
 		return &accounts.Operator{
-			Users:      c.Need[*webhook.Users](),
+			Users:      c.Need[*changes.Users](),
 			Apps:       c.Need[*persistence.AppRepository](),
-			Sessions:   c.Need[*webhook.Sessions](),
+			Sessions:   c.Need[*changes.Sessions](),
 			Tokens:     c.Need[*persistence.LinkTokenRepository](),
 			Events:     c.Need[*persistence.EventRepository](),
 			Factors:    c.Need[*persistence.FactorRepository](),
@@ -82,7 +84,7 @@ func registerUseCases(c *ioc.Container) {
 			Identities: c.Need[*persistence.IdentityRepository](),
 			Mailer:     c.Need[*mail.Outbox](),
 			Hashes:     c.Need[*password.Argon2Hasher](),
-			Tx:         c.Need[*cask.DB](),
+			Tx:         c.Need[*usecase.Unit](),
 			Clock:      c.Need[clock.Clock](),
 		}, nil
 	})
@@ -97,10 +99,10 @@ func registerUseCases(c *ioc.Container) {
 			return nil, err
 		}
 		return &sessions.Service{
-			Users:     c.Need[*webhook.Users](),
+			Users:     c.Need[*changes.Users](),
 			Apps:      c.Need[*persistence.AppRepository](),
-			Sessions:  c.Need[*webhook.Sessions](),
-			Pushes:    c.Need[*webhook.Pushes](),
+			Sessions:  c.Need[*changes.Sessions](),
+			Pushes:    c.Need[*changes.Pushes](),
 			Hasher:    c.Need[*password.Argon2Hasher](),
 			Issuer:    issuer,
 			IDs:       issuer,
@@ -120,7 +122,7 @@ func registerUseCases(c *ioc.Container) {
 			PasskeyChallenges: c.Need[*persistence.PasskeyChallengeRepository](),
 			Identities:        c.Need[*persistence.IdentityRepository](),
 
-			Tx:     c.Need[*cask.DB](),
+			Tx:     c.Need[*usecase.Unit](),
 			Policy: session.Policy{Idle: cfg.Tokens.RefreshTTL, Lifetime: cfg.Tokens.SessionTTL, ReuseGrace: cfg.Tokens.RefreshReuseGrace},
 			Clock:  clk,
 		}, nil
@@ -140,7 +142,7 @@ func registerUseCases(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (*access.Service, error) {
 		return &access.Service{
 			Apps:  c.Need[*persistence.AppRepository](),
-			Users: c.Need[*webhook.Users](),
+			Users: c.Need[*changes.Users](),
 			Orgs:  c.Need[*persistence.OrgRepository](),
 			Clock: c.Need[clock.Clock](),
 		}, nil
@@ -153,14 +155,14 @@ func registerUseCases(c *ioc.Container) {
 		signer := c.Need[*jwt.Machines]()
 		return &machines.Service{
 			Apps:          c.Need[*persistence.AppRepository](),
-			Users:         c.Need[*webhook.Users](),
+			Users:         c.Need[*changes.Users](),
 			Orgs:          c.Need[*persistence.OrgRepository](),
-			Machines:      c.Need[*webhook.Machines](),
+			Machines:      c.Need[*changes.Machines](),
 			Tokens:        signer,
 			Assertions:    signer,
 			Throttle:      c.Need[limits]().machines,
 			EnrollmentTTL: c.Need[Config]().Machines.EnrollmentTTL,
-			Tx:            c.Need[*cask.DB](),
+			Tx:            c.Need[*usecase.Unit](),
 			Clock:         c.Need[clock.Clock](),
 		}, nil
 	})

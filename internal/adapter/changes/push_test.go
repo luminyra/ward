@@ -1,4 +1,4 @@
-package webhook_test
+package changes_test
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/ward/event"
+	"github.com/luminyra/ward/internal/adapter/changes"
 	"github.com/luminyra/ward/internal/adapter/webhook"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/pkg/clock"
@@ -52,7 +53,7 @@ func TestPushesTellOfEveryChange(t *testing.T) {
 	laptop := session.PushChange{AppID: phone.AppID, UserID: uuid.NewV7(), SessionID: uuid.NewV7(), Providers: []session.PushProvider{}}
 	for name := range calls(nil) {
 		outbox := &sessionStore{}
-		call := calls(webhook.NewPushes(pushStore{changed: []session.PushChange{phone, laptop}}, outbox, outbox, clock.Fixed(now)))[name]
+		call := calls(changes.NewPushes(pushStore{changed: []session.PushChange{phone, laptop}}, unitOf(outbox, outbox, nil), clock.Fixed(now)))[name]
 		changed, err := call()
 		if err != nil || len(changed) != 2 || len(outbox.staged) != 2 || outbox.calls != 1 {
 			t.Fatalf("%s: %d told in %d publications, %v", name, len(outbox.staged), outbox.calls, err)
@@ -86,7 +87,7 @@ func TestPushesTellNothingWithoutAChange(t *testing.T) {
 			"the outbox is down": {store: pushStore{changed: one}, publish: boom},
 		} {
 			outbox := &sessionStore{publish: test.publish}
-			_, err := calls(webhook.NewPushes(test.store, outbox, outbox, clock.Fixed(now)))[name]()
+			_, err := calls(changes.NewPushes(test.store, unitOf(outbox, outbox, nil), clock.Fixed(now)))[name]()
 			want := test.store.err
 			if want == nil {
 				want = test.publish

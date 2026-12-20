@@ -1,19 +1,16 @@
-package webhook
+package changes
 
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"slices"
 	"time"
 	"uuid"
 
-	"github.com/luminyra/dove"
-	"github.com/luminyra/ward/event"
-	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/pkg/clock"
+	"github.com/luminyra/writ"
 )
 
 // SessionStore is the session.Repository that Sessions watches, with the
@@ -25,26 +22,25 @@ type SessionStore interface {
 	EndExpired(ctx context.Context, now time.Time, limit int) ([]*session.Session, error)
 }
 
-// Sessions is a session.Repository that stages a session.ended webhook for
-// every session that ends through it, for whatever reason, in the
-// transaction that ends it. Like those of Users, the webhooks of one user
-// arrive in the order they happened. The queue looks up whether the app has
-// a webhook when one is staged and leaves out those of apps without one.
+// Sessions is a session.Repository that raises a session.Ended for every
+// session that ends through it, for whatever reason, in the transaction
+// that ends it. A sign-on at ward's login page is no app's to know of, and
+// raises nothing.
 type Sessions struct {
 	SessionStore
-	tx        accounts.Transactor
-	publisher dove.Publisher
-	clock     clock.Clock
+	unit  Unit
+	clock clock.Clock
 }
 
-// NewSessions watches repo. tx runs the transactions repo joins, and
-// publisher must stage in the transaction of the publishing context.
-func NewSessions(repo SessionStore, tx accounts.Transactor, publisher dove.Publisher, clk clock.Clock) *Sessions {
-	return &Sessions{SessionStore: repo, tx: tx, publisher: publisher, clock: clk}
+// NewSessions watches repo, whose transactions unit runs.
+func NewSessions(repo SessionStore, unit Unit, clk clock.Clock) *Sessions {
+	return &Sessions{SessionStore: repo, unit: unit, clock: clk}
 }
 
-// UpdateByToken tells of a session that fn ended, also when fn ends it and
-// reports session.ErrInvalidToken, which the repository keeps.
+// UpdateByToken raises the event of a session that fn ended, also when fn
+// ends it and reports session.ErrInvalidToken, which the repository keeps.
+// The event is raised in the repository's own transaction, so that it is
+// kept with the session.
 func (r *Sessions) UpdateByToken(ctx context.Context, digest [sha256.Size]byte,
 	fn func(context.Context, *session.Session, session.Presented) error) error {
 	return r.SessionStore.UpdateByToken(ctx, digest, func(ctx context.Context, s *session.Session, p session.Presented) error {
@@ -58,7 +54,7 @@ func (r *Sessions) Update(ctx context.Context, id uuid.UUID, fn func(context.Con
 	})
 }
 
-// telling runs change, then stages the webhook of s if change ended it and
+// telling runs change, then raises the event of s if change ended it and
 // the repository is to keep the change.
 func (r *Sessions) telling(ctx context.Context, s *session.Session, change func() error) error {
 	open := s.EndedAt() == nil
@@ -66,20 +62,20 @@ func (r *Sessions) telling(ctx context.Context, s *session.Session, change func(
 	if !open || s.EndedAt() == nil || err != nil && !errors.Is(err, session.ErrInvalidToken) {
 		return err
 	}
-	if stageErr := r.stage(ctx, s); stageErr != nil {
-		return stageErr
+	if raiseErr := r.raise(ctx, s); raiseErr != nil {
+		return raiseErr
 	}
 	return err
 }
 
 func (r *Sessions) End(ctx context.Context, userID, id uuid.UUID, now time.Time, reason session.EndReason) (*session.Session, error) {
 	var ended *session.Session
-	err := r.tx.Tx(ctx, func(ctx context.Context) error {
+	err := r.unit.Tx(ctx, func(ctx context.Context) error {
 		var err error
 		if ended, err = r.SessionStore.End(ctx, userID, id, now, reason); err != nil {
 			return err
 		}
-		return r.stage(ctx, ended)
+		return r.raise(ctx, ended)
 	})
 	if err != nil {
 		return nil, err
@@ -113,12 +109,12 @@ func (r *Sessions) EndAllOfDeleted(ctx context.Context, userID uuid.UUID, now ti
 
 func (r *Sessions) endMany(ctx context.Context, end func(context.Context) ([]*session.Session, error)) ([]*session.Session, error) {
 	var ended []*session.Session
-	err := r.tx.Tx(ctx, func(ctx context.Context) error {
+	err := r.unit.Tx(ctx, func(ctx context.Context) error {
 		var err error
 		if ended, err = end(ctx); err != nil {
 			return err
 		}
-		return r.stage(ctx, ended...)
+		return r.raise(ctx, ended...)
 	})
 	if err != nil {
 		return nil, err
@@ -126,31 +122,19 @@ func (r *Sessions) endMany(ctx context.Context, end func(context.Context) ([]*se
 	return ended, nil
 }
 
-// stage publishes the news of the ended sessions in one call: publishing
-// locks the queue of each user at each app until the transaction ends, and
-// one call takes those locks in one order, as the news of a user does, so
-// that two transactions do not deadlock.
-func (r *Sessions) stage(ctx context.Context, ended ...*session.Session) error {
-	// A sign-on at ward's login page is no app's to know of.
+// raise raises the events of the ended sessions together, which the unit
+// stages in one publication: publishing locks the queue of each user at
+// each app until the transaction ends, and one publication takes those
+// locks in one order, so that two transactions do not deadlock.
+func (r *Sessions) raise(ctx context.Context, ended ...*session.Session) error {
 	ended = slices.DeleteFunc(slices.Clone(ended), (*session.Session).IsSignOn)
 	if len(ended) == 0 {
 		return nil
 	}
-	msgs := make([]dove.Message, len(ended))
+	now := r.clock.Now()
+	events := make([]writ.Event, len(ended))
 	for i, s := range ended {
-		d := s.Device()
-		body, err := json.Marshal(event.Message[event.SessionData]{Type: event.SessionEnded, Timestamp: r.clock.Now().UTC(), Data: event.SessionData{
-			AppID: s.AppID().String(), UserID: s.UserID().String(), SessionID: s.ID().String(),
-			Reason: event.Reason(s.EndReason()), EndTime: s.EndedAt().UTC(),
-			Device: event.Device{DeviceID: d.ID, Platform: string(d.Platform), Name: d.Name, Model: d.Model, AppVersion: d.AppVersion},
-		}})
-		if err != nil {
-			return err
-		}
-		msgs[i] = dove.Message{
-			Topic: Topic, Key: s.UserID().String(), Payload: body,
-			Headers: map[string]string{appHeader: s.AppID().String(), typeHeader: string(event.SessionEnded)},
-		}
+		events[i] = s.Ended(now)
 	}
-	return r.publisher.Publish(ctx, msgs...)
+	return r.unit.Raise(ctx, events...)
 }
