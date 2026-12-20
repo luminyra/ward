@@ -6,6 +6,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The application layer runs on [writ](https://github.com/luminyra/writ) v0.1.0. Every change the operator and apps' backends make, to apps, mail templates, secret keys, webhooks, users, organizations, roles and machines, is a writ command in a file of its own, in shared layers: an OpenTelemetry span and the `writ.call.duration` histogram by `writ.operation`, a log line (`debug` on success, `info` for a caller's mistake, `error` for a fault), validation and, but for apps, one transaction per command. The API and its errors are unchanged.
+- Webhooks and NATS events come from domain events (`user.Changed`, `machine.Changed`, `session.Ended`, `session.PushTokensChanged`) that the repositories raise, staged by a unit of work, `usecase.Unit`, together and in the order they were raised, in the transaction of the change, through `webhook.Mapper`. What receivers get is unchanged: the same subjects, bodies, headers, keys and IDs. The decorators of `internal/adapter/webhook` that wrote the outbox themselves are gone; `internal/adapter/changes` raises the events instead.
+- Requires writ v0.1.0 and writ/otelwrit v0.1.0.
+
 ## [0.17.0] - 2026-12-20
 
 Released as `v0.17.0`.
