@@ -110,6 +110,17 @@ func TestVerifier(t *testing.T) {
 	if err != nil || got != want {
 		t.Fatalf("got %+v, %v", got, err)
 	}
+	// The organization comes from the same verification, with the
+	// audience's verifier reused.
+	inOrg := claims
+	inOrg.OrgID = uuid.NewV7()
+	orgSigned, _, err := issuer.Issue(t.Context(), inOrg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := verifier.Verify(t.Context(), orgSigned); err != nil || got.OrgID != inOrg.OrgID || got.SessionID != claims.SessionID {
+		t.Fatalf("in an organization: %+v, %v", got, err)
+	}
 
 	parts := strings.Split(signed, ".")
 	encode := base64.RawURLEncoding.EncodeToString
@@ -133,6 +144,12 @@ func TestVerifier(t *testing.T) {
 		if _, err := verifier.Verify(t.Context(), token); !errors.Is(err, session.ErrInvalidAccessToken) {
 			t.Errorf("%s: got %v, want ErrInvalidAccessToken", label, err)
 		}
+	}
+	// Tokens that failed to verify leave no verifier behind.
+	cached := 0
+	verifier.access.Range(func(any, any) bool { cached++; return true })
+	if cached != 1 {
+		t.Errorf("%d cached verifiers, want 1", cached)
 	}
 	if _, err := NewVerifier("https://elsewhere.test", keysOf(t, ring), clock.Fixed(now)).Verify(t.Context(), signed); !errors.Is(err, session.ErrInvalidAccessToken) {
 		t.Errorf("another issuer: %v", err)

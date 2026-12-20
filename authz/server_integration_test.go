@@ -87,6 +87,11 @@ func TestDelegation(t *testing.T) {
 	if _, err := c.Create(ctx, "alice", expired); !errors.Is(err, authz.ErrInvalid) {
 		t.Fatal(err)
 	}
+	forever := r
+	forever.Expires = time.Now().Add(authz.MaxLifetime + time.Hour)
+	if _, err := c.Create(ctx, "alice", forever); !errors.Is(err, authz.ErrInvalid) {
+		t.Fatal(err)
+	}
 	self := r
 	self.Subject = user
 	if _, err := c.Create(ctx, "alice", self); !errors.Is(err, authz.ErrDenied) {

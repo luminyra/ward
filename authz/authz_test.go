@@ -47,7 +47,7 @@ func TestOwnerFailures(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/credentials/redirect":
-			http.Redirect(w, r, "/unexpected", 302)
+			http.Redirect(w, r, "/unexpected", http.StatusFound)
 		case "/unexpected":
 			t.Error("followed redirect")
 		case "/v1/credentials/broken":

@@ -27,6 +27,8 @@ type Identity struct {
 	AppID     uuid.UUID
 	UserID    uuid.UUID
 	SessionID uuid.UUID
+	// OrgID is the organization the token was issued in, zero outside one.
+	OrgID uuid.UUID
 }
 
 // Presented is a refresh token as the repository found it.

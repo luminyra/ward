@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 	"uuid"
 
@@ -20,6 +21,10 @@ type Verifier struct {
 	issuer string
 	keys   Keys
 	clock  clock.Clock
+	// access holds a *seal.Verifier of access tokens per audience, stored
+	// only once a token of the audience verified, so that unverified
+	// audiences cannot grow it.
+	access sync.Map
 }
 
 // NewVerifier accepts the tokens of issuer signed with any of the keys.
@@ -35,18 +40,31 @@ func (v *Verifier) Verify(ctx context.Context, token string) (session.Identity, 
 	if !ok || headerType(token) != "at+jwt" {
 		return session.Identity{}, session.ErrInvalidAccessToken
 	}
-	return v.identity(ctx, token, audience, v.keys.Access, 0)
-}
-
-// identity verifies the token of the audience with the keys, and reads whom it
-// is of.
-func (v *Verifier) identity(ctx context.Context, token, audience string, keys *seal.KeyRing, leeway time.Duration) (session.Identity, error) {
-	verifier, err := seal.NewVerifier(seal.VerifierConfig{
-		Issuer: v.issuer, Audience: []string{audience}, Keys: keys, Now: v.clock.Now, Leeway: leeway,
-	})
+	if cached, ok := v.access.Load(audience); ok {
+		return v.identity(ctx, token, audience, cached.(*seal.Verifier))
+	}
+	verifier, err := v.verifier(audience, v.keys.Access, 0)
 	if err != nil {
 		return session.Identity{}, err
 	}
+	who, err := v.identity(ctx, token, audience, verifier)
+	if err == nil {
+		v.access.Store(audience, verifier)
+	}
+	return who, err
+}
+
+// verifier returns a verifier of the tokens of the audience signed with the
+// keys.
+func (v *Verifier) verifier(audience string, keys *seal.KeyRing, leeway time.Duration) (*seal.Verifier, error) {
+	return seal.NewVerifier(seal.VerifierConfig{
+		Issuer: v.issuer, Audience: []string{audience}, Keys: keys, Now: v.clock.Now, Leeway: leeway,
+	})
+}
+
+// identity verifies the token of the audience with verifier, and reads whom
+// it is of.
+func (v *Verifier) identity(ctx context.Context, token, audience string, verifier *seal.Verifier) (session.Identity, error) {
 	claims, err := verifier.Verify(ctx, token)
 	if errors.Is(err, seal.ErrUnauthenticated) {
 		return session.Identity{}, session.ErrInvalidAccessToken
@@ -60,7 +78,11 @@ func (v *Verifier) identity(ctx context.Context, token, audience string, keys *s
 	if errors.Join(appErr, userErr, json.Unmarshal(claims.Raw["sid"], &sessionID)) != nil {
 		return session.Identity{}, session.ErrInvalidAccessToken
 	}
-	return session.Identity{AppID: appID, UserID: userID, SessionID: sessionID}, nil
+	var orgID uuid.UUID
+	if raw, ok := claims.Raw["org_id"]; ok && json.Unmarshal(raw, &orgID) != nil {
+		return session.Identity{}, session.ErrInvalidAccessToken
+	}
+	return session.Identity{AppID: appID, UserID: userID, SessionID: sessionID, OrgID: orgID}, nil
 }
 
 // Hint reads an ID token that ward signed, which may have expired up to
@@ -71,7 +93,11 @@ func (v *Verifier) Hint(ctx context.Context, token string, lifetime time.Duratio
 	if !ok {
 		return session.Identity{}, session.ErrInvalidAccessToken
 	}
-	return v.identity(ctx, token, audience, v.keys.ID, lifetime)
+	verifier, err := v.verifier(audience, v.keys.ID, lifetime)
+	if err != nil {
+		return session.Identity{}, err
+	}
+	return v.identity(ctx, token, audience, verifier)
 }
 
 // LogoutHint verifies an ID token at the earlier of now and its last

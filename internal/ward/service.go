@@ -54,7 +54,6 @@ import (
 	"github.com/luminyra/ward/internal/port/oidc"
 	"github.com/luminyra/ward/internal/port/rpc"
 	"github.com/luminyra/ward/pkg/clock"
-	sdk "github.com/luminyra/ward/sdk"
 )
 
 // Service is the assembled ward process. srv runs it: migrations first,
@@ -161,10 +160,7 @@ func registerService(c *ioc.Container) {
 		if err != nil {
 			return nil, err
 		}
-		events, err := newEventRelay(c)
-		if err != nil {
-			return nil, err
-		}
+		events := newEventRelay(c)
 		webhooks, err := newWebhookDispatcher(c)
 		if err != nil {
 			return nil, err
@@ -242,39 +238,19 @@ func newServer(c *ioc.Container, lifecycle *srv.App, id *workload.Identity, disc
 	// The keys of access tokens alone; see jwt.Keys.
 	handlers["GET /.well-known/jwks.json"] = c.Need[jwt.Keys]().Access.Handler(5 * time.Minute)
 	if cfg.CofferOrigin != "" {
-		keys := c.Need[jwt.Keys]().Access
 		db := c.Need[*cask.DB]().Pool()
 		limiter := c.Need[limits]().client
 		authenticate := func(ctx context.Context, token string) (authz.Actor, error) {
 			who, err := users.Authenticate(ctx, token, rpc.AccessCheck(limiter, netip.Addr{}))
-			if errors.Is(err, session.ErrInvalidAccessToken) {
+			switch {
+			case errors.Is(err, session.ErrInvalidAccessToken):
 				return authz.Actor{}, authz.ErrDenied
-			}
-			if err != nil {
+			case rpc.IsRateLimited(err):
+				return authz.Actor{}, authz.ErrRateLimited
+			case err != nil:
 				return authz.Actor{}, err
 			}
-			// Match the token's organization to the live session. A switch
-			// must not give a pre-switch token access to the new organization.
-			verifier, err := seal.NewVerifier(seal.VerifierConfig{Issuer: cfg.Issuer, Audience: []string{who.AppID.String()}, Types: []string{seal.AccessTokenType}, Keys: keys})
-			if err != nil {
-				return authz.Actor{}, err
-			}
-			claims, err := verifier.Verify(ctx, token)
-			if err != nil {
-				return authz.Actor{}, authz.ErrDenied
-			}
-			id, err := sdk.IdentityOf(claims)
-			if err != nil {
-				return authz.Actor{}, authz.ErrDenied
-			}
-			var org string
-			if err := db.QueryRowContext(ctx, "SELECT COALESCE(organization_id::text,'') FROM sessions WHERE id=$1 AND ended_at IS NULL", id.SessionID).Scan(&org); err != nil {
-				return authz.Actor{}, err
-			}
-			if id.OrganizationID != org {
-				return authz.Actor{}, authz.ErrDenied
-			}
-			return authz.Actor{App: id.AppID, User: id.UserID, Org: org, Session: id.SessionID}, nil
+			return authzActor(ctx, db, who)
 		}
 		coffer, err := cofferClient(c, cfg.CofferOrigin, id, discoverer, services)
 		if err != nil {
@@ -290,7 +266,7 @@ func newServer(c *ioc.Container, lifecycle *srv.App, id *workload.Identity, disc
 		if id != nil {
 			callers = []string{"coffer", "atoll"}
 		}
-		handlers[authz.Prefix] = authz.NewHandler(db, authenticate, client, callers...)
+		handlers[authz.Prefix] = authz.NewHandler(db, authenticate, client, logger, callers...)
 	}
 
 	auth := rpc.NewAuth(directory, users, cfg.AdminToken)

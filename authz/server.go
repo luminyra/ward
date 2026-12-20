@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 	"uuid"
 
 	"github.com/luminyra/seal"
@@ -16,31 +18,41 @@ import (
 )
 
 // Authenticate must check the signed token and the current Ward session.
-// Roles supplied by the caller are ignored.
+// Roles supplied by the caller are ignored. It fails with ErrDenied for a
+// token or session that is not good, which the API answers with 401, and
+// with ErrRateLimited for a caller over its budget, answered with 429; any
+// other error is answered with 503 and logged.
 type Authenticate func(context.Context, string) (Actor, error)
 
 type handler struct {
 	db           *sql.DB
 	authenticate Authenticate
 	coffer       *Client
+	logger       *slog.Logger
 	callers      []string
 }
 
-// Handler enables the HTTP delegation API for one trusted Coffer origin.
+// Handler enables the HTTP delegation API for one trusted Coffer origin,
+// logging its failures with slog.Default.
 func Handler(db *sql.DB, authenticate Authenticate, cofferOrigin string) (http.Handler, error) {
 	coffer, err := NewClient(cofferOrigin)
 	if err != nil {
 		return nil, err
 	}
-	return NewHandler(db, authenticate, coffer), nil
+	return NewHandler(db, authenticate, coffer, nil), nil
 }
 
 // NewHandler enables the HTTP delegation API with coffer, the client of the
-// Coffer that owns the credentials. With callers, it serves only those
-// services, as the caller that github.com/luminyra/seal/workload found in
-// the request's context says: 401 without a caller, 403 for another one.
-func NewHandler(db *sql.DB, authenticate Authenticate, coffer *Client, callers ...string) http.Handler {
-	h := handler{db, authenticate, coffer, callers}
+// Coffer that owns the credentials. It logs the failures it answers with
+// 503 to logger, or to slog.Default when nil. With callers, it serves only
+// those services, as the caller that github.com/luminyra/seal/workload
+// found in the request's context says: 401 without a caller, 403 for
+// another one.
+func NewHandler(db *sql.DB, authenticate Authenticate, coffer *Client, logger *slog.Logger, callers ...string) http.Handler {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	h := handler{db, authenticate, coffer, logger, callers}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+Prefix+"identity", h.serve)
 	mux.HandleFunc("POST "+Prefix+"grants", h.serve)
@@ -51,7 +63,7 @@ func NewHandler(db *sql.DB, authenticate Authenticate, coffer *Client, callers .
 }
 
 func decode(w http.ResponseWriter, r *http.Request, dst any) error {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
 	dec.DisallowUnknownFields()
 	if dec.Decode(dst) != nil || dec.Decode(new(any)) != io.EOF {
 		return ErrInvalid
@@ -63,39 +75,50 @@ func (h handler) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if len(h.callers) > 0 {
 		if err := workload.Require(r.Context(), h.callers...); errors.Is(err, seal.ErrForbidden) {
-			w.WriteHeader(403)
+			w.WriteHeader(http.StatusForbidden)
 			return
 		} else if err != nil {
-			w.WriteHeader(401)
+			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 	}
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || token == "" {
-		w.WriteHeader(401)
+		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
 	a, err := h.authenticate(r.Context(), token)
-	if errors.Is(err, ErrDenied) {
-		w.WriteHeader(401)
+	switch {
+	case errors.Is(err, ErrDenied):
+		w.WriteHeader(http.StatusUnauthorized)
 		return
-	}
-	if err != nil {
-		w.WriteHeader(503)
+	case err != nil:
+		h.fail(w, r, "authenticate", err)
 		return
 	}
 	result, err := h.route(w, r, a, token)
 	switch {
 	case errors.Is(err, ErrDenied), errors.Is(err, sql.ErrNoRows):
-		w.WriteHeader(403)
+		w.WriteHeader(http.StatusForbidden)
 	case errors.Is(err, ErrInvalid):
-		w.WriteHeader(400)
+		w.WriteHeader(http.StatusBadRequest)
 	case err != nil:
-		w.WriteHeader(503)
+		h.fail(w, r, "decide", err)
 	default:
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(result)
 	}
+}
+
+// fail answers a request that could not be served: 429 for a caller over
+// its budget, else 503, logging the cause, which the response leaves out.
+func (h handler) fail(w http.ResponseWriter, r *http.Request, step string, err error) {
+	if errors.Is(err, ErrRateLimited) {
+		w.WriteHeader(http.StatusTooManyRequests)
+		return
+	}
+	h.logger.ErrorContext(r.Context(), "authz: request failed", "method", r.Method, "path", r.URL.Path, "step", step, "error", err)
+	w.WriteHeader(http.StatusServiceUnavailable)
 }
 
 func (h handler) route(w http.ResponseWriter, r *http.Request, a Actor, token string) (any, error) {
@@ -165,7 +188,7 @@ func (h handler) roles(ctx context.Context, a *Actor) error {
 // Confirm the resource at its owner, forwarding the verified session only
 // to the configured origin. Describe must independently require management.
 func (h handler) owns(ctx context.Context, token, id string) error {
-	req, err := http.NewRequestWithContext(ctx, "GET", h.coffer.base+"/v1/credentials/"+id, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, h.coffer.base+"/v1/credentials/"+id, nil)
 	if err != nil {
 		return err
 	}
@@ -174,21 +197,21 @@ func (h handler) owns(ctx context.Context, token, id string) error {
 	if err != nil {
 		return ErrUnavailable
 	}
-	defer res.Body.Close()
+	defer drain(res.Body)
 	switch res.StatusCode {
-	case 200:
+	case http.StatusOK:
 		var meta struct {
 			ID     string `json:"id"`
 			Active bool   `json:"active"`
 		}
-		if json.NewDecoder(io.LimitReader(res.Body, 16384)).Decode(&meta) != nil {
+		if json.NewDecoder(io.LimitReader(res.Body, maxBody)).Decode(&meta) != nil {
 			return ErrUnavailable
 		}
 		if meta.ID != id || !meta.Active {
 			return ErrDenied
 		}
 		return nil
-	case 401, 403, 404:
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
 		return ErrDenied
 	default:
 		return ErrUnavailable
@@ -200,7 +223,8 @@ func (h handler) create(ctx context.Context, a Actor, token string, r Request) (
 		return Grant{}, ErrDenied
 	}
 	repo, err := strconv.ParseUint(r.Repository, 10, 63)
-	if r.Action != Issues || r.Target != "coffer" || !validID(r.Resource) || !validID(r.Subject) || err != nil || repo == 0 || strconv.FormatUint(repo, 10) != r.Repository || r.Expires.IsZero() {
+	if r.Action != Issues || r.Target != "coffer" || !validID(r.Resource) || !validID(r.Subject) || err != nil || repo == 0 || strconv.FormatUint(repo, 10) != r.Repository || r.Expires.IsZero() ||
+		r.Expires.After(time.Now().Add(MaxLifetime)) {
 		return Grant{}, ErrInvalid
 	}
 	subject := Actor{User: r.Subject, App: a.App, Org: a.Org}
@@ -227,11 +251,12 @@ func (h handler) create(ctx context.Context, a Actor, token string, r Request) (
 	return h.get(ctx, id)
 }
 
-func (h handler) get(ctx context.Context, id string) (g Grant, err error) {
-	err = h.db.QueryRowContext(ctx, `SELECT id::text,app_id::text,COALESCE(organization_id::text,''),grantor::text,subject::text,
+func (h handler) get(ctx context.Context, id string) (Grant, error) {
+	var g Grant
+	err := h.db.QueryRowContext(ctx, `SELECT id::text,app_id::text,COALESCE(organization_id::text,''),grantor::text,subject::text,
  target,resource,action,repository_id,approval_required,expires_at,version,revoked_at
  FROM ward_delegations WHERE id=$1`, id).Scan(&g.ID, &g.App, &g.Org, &g.Grantor, &g.Subject, &g.Target, &g.Resource, &g.Action, &g.Repository, &g.Approval, &g.Expires, &g.Version, &g.Revoked)
-	return
+	return g, err
 }
 
 func (h handler) check(ctx context.Context, a Actor, q Check) (Decision, error) {

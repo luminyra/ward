@@ -18,14 +18,31 @@ import (
 )
 
 const (
-	Prefix        = "/v1/authz/"
-	Allow         = "allow"
-	Deny          = "deny"
+	// Prefix is the path under which the delegation API is served.
+	Prefix = "/v1/authz/"
+	// Allow is the effect of a Decision that permits the operation.
+	Allow = "allow"
+	// Deny is the effect of a Decision that refuses the operation.
+	Deny = "deny"
+	// NeedsApproval is the effect of a Decision that permits the operation
+	// once its grantor approves it.
 	NeedsApproval = "needs_approval"
-	Issues        = "github.issues.list"
+	// Issues is the action of listing a repository's GitHub issues with a
+	// Coffer credential.
+	Issues = "github.issues.list"
+	// CreateSandbox is the action of creating an Atoll sandbox from a
+	// template.
 	CreateSandbox = "sandbox.create"
 )
 
+// MaxLifetime is the longest a delegation may last: Request.Expires must
+// be no later than this from its creation.
+const MaxLifetime = 90 * 24 * time.Hour
+
+// Actor is the caller of the delegation API, as the server derives it from
+// the access token's live session and the user's current roles. Agent,
+// Manager and Builder say what the roles allow: acting under delegations,
+// issuing them, and creating sandboxes without one.
 type Actor struct {
 	App     string `json:"app_id"`
 	User    string `json:"user_id"`
@@ -45,6 +62,10 @@ type Scope struct {
 	Repository string `json:"repository_id,omitempty"`
 }
 
+// Request asks for a delegation of Scope to Subject, an agent user of the
+// same app and organization, until Expires, which is in the future and at
+// most MaxLifetime away. With Approval, each use needs the grantor's
+// approval.
 type Request struct {
 	Scope
 	Subject  string    `json:"subject"`
@@ -52,6 +73,8 @@ type Request struct {
 	Approval bool      `json:"approval_required"`
 }
 
+// Grant is a delegation that a manager, its Grantor, issued. Version
+// changes with each change, such as a revocation, which sets Revoked.
 type Grant struct {
 	Request
 	ID      string     `json:"id"`
@@ -62,11 +85,16 @@ type Grant struct {
 	Revoked *time.Time `json:"revoked_at,omitempty"`
 }
 
+// Check asks whether the caller may perform Scope, under the delegation
+// GrantID when it acts for a grantor.
 type Check struct {
 	Scope
 	GrantID string `json:"grant_id,omitempty"`
 }
 
+// Decision answers a Check. Effect is Allow, Deny or NeedsApproval, and
+// Reason says why, such as delegated, revoked or expired. Version is that
+// of the grant decided on, for consumers to detect later changes.
 type Decision struct {
 	ID      string `json:"decision_id"`
 	Actor   Actor  `json:"actor"`
@@ -77,9 +105,17 @@ type Decision struct {
 }
 
 var (
-	ErrDenied      = errors.New("ward: permission denied")
-	ErrInvalid     = errors.New("ward: invalid delegation")
+	// ErrDenied is a missing or invalid session, or a refused operation.
+	ErrDenied = errors.New("ward: permission denied")
+	// ErrInvalid is a malformed request.
+	ErrInvalid = errors.New("ward: invalid delegation")
+	// ErrUnavailable is a failure to reach a decision, such as an
+	// unreachable server; consumers stop rather than proceed.
 	ErrUnavailable = errors.New("ward: authorization unavailable")
+	// ErrRateLimited is a caller over its request budget, answered with 429.
+	// It matches ErrUnavailable too, so that consumers that stop on
+	// ErrUnavailable stop on it.
+	ErrRateLimited = fmt.Errorf("%w: rate limited", ErrUnavailable)
 )
 
 // Client sends access tokens only to the configured Ward origin.
@@ -88,6 +124,8 @@ type Client struct {
 	http *http.Client
 }
 
+// NewClient returns the client of the Ward at base, an HTTPS origin, or a
+// loopback HTTP origin for local tests. It does not follow redirects.
 func NewClient(base string) (*Client, error) {
 	u, err := url.Parse(base)
 	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" && u.Path != "/" {
@@ -129,48 +167,79 @@ func (c *Client) send(ctx context.Context, token, method, path string, in, out a
 	if err != nil {
 		return ErrUnavailable
 	}
-	defer res.Body.Close()
+	defer drain(res.Body)
 	switch res.StatusCode {
 	case http.StatusOK:
-		if json.NewDecoder(io.LimitReader(res.Body, 16384)).Decode(out) != nil {
+		if json.NewDecoder(io.LimitReader(res.Body, maxBody)).Decode(out) != nil {
 			return ErrUnavailable
 		}
 		return nil
-	case 400:
+	case http.StatusBadRequest:
 		return ErrInvalid
-	case 401, 403, 404:
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
 		return ErrDenied
+	case http.StatusTooManyRequests:
+		return ErrRateLimited
 	default:
 		return ErrUnavailable
 	}
 }
 
-func (c *Client) Current(ctx context.Context, token string) (a Actor, err error) {
-	err = c.send(ctx, token, "GET", "identity", nil, &a)
-	return
+// maxBody bounds the bodies read and written by the API.
+const maxBody = 16384
+
+// drain reads what is left of a bounded part of body and closes it, so
+// that its connection can be reused.
+func drain(body io.ReadCloser) {
+	_, _ = io.Copy(io.Discard, io.LimitReader(body, maxBody))
+	_ = body.Close()
 }
-func (c *Client) Create(ctx context.Context, token string, r Request) (g Grant, err error) {
-	err = c.send(ctx, token, "POST", "grants", r, &g)
-	return
+
+// Current returns the actor of token.
+func (c *Client) Current(ctx context.Context, token string) (Actor, error) {
+	var a Actor
+	err := c.send(ctx, token, http.MethodGet, "identity", nil, &a)
+	return a, err
 }
-func (c *Client) Get(ctx context.Context, token, id string) (g Grant, err error) {
+
+// Create issues the delegation r as the manager of token, after Coffer
+// confirms that the manager may use the credential.
+func (c *Client) Create(ctx context.Context, token string, r Request) (Grant, error) {
+	var g Grant
+	err := c.send(ctx, token, http.MethodPost, "grants", r, &g)
+	return g, err
+}
+
+// Get returns the delegation id, which the manager of token issued or may
+// manage.
+func (c *Client) Get(ctx context.Context, token, id string) (Grant, error) {
+	var g Grant
 	if !validID(id) {
 		return g, ErrInvalid
 	}
-	err = c.send(ctx, token, "GET", "grants/"+id, nil, &g)
-	return
+	err := c.send(ctx, token, http.MethodGet, "grants/"+id, nil, &g)
+	return g, err
 }
-func (c *Client) Revoke(ctx context.Context, token, id string) (g Grant, err error) {
+
+// Revoke revokes the delegation id and returns it; revoking it again
+// changes nothing.
+func (c *Client) Revoke(ctx context.Context, token, id string) (Grant, error) {
+	var g Grant
 	if !validID(id) {
 		return g, ErrInvalid
 	}
-	err = c.send(ctx, token, "DELETE", "grants/"+id, nil, &g)
-	return
+	err := c.send(ctx, token, http.MethodDelete, "grants/"+id, nil, &g)
+	return g, err
 }
-func (c *Client) Check(ctx context.Context, token string, q Check) (d Decision, err error) {
-	err = c.send(ctx, token, "POST", "check", q, &d)
-	return
+
+// Check decides whether the caller of token may perform q. Consumers check
+// the Effect on every request.
+func (c *Client) Check(ctx context.Context, token string, q Check) (Decision, error) {
+	var d Decision
+	err := c.send(ctx, token, http.MethodPost, "check", q, &d)
+	return d, err
 }
+
 func validID(id string) bool {
 	u, err := uuid.Parse(id)
 	return err == nil && u.String() == id && u != (uuid.UUID{})
