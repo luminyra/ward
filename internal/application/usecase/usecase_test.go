@@ -228,8 +228,9 @@ func TestLogTellsRefusalsFromFailures(t *testing.T) {
 		buf.Reset()
 		fail = c.err
 		got, err := cmd.Handle(ctx, struct{}{})
-		// The caller gets the error as it was.
-		if !errors.Is(err, c.err) || err != nil && errors.Unwrap(err) != nil || (err == nil) != (got == 1) {
+		// The caller gets the error as it was, and the handler's result
+		// with it (writ v0.5.0 passes it on with the error).
+		if !errors.Is(err, c.err) || err != nil && errors.Unwrap(err) != nil || got != 1 {
 			t.Errorf("%v: got %d, %v", c.err, got, err)
 		}
 		if line := buf.String(); !strings.Contains(line, c.level) || !strings.Contains(line, "operation=test.Do") {

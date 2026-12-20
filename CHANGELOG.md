@@ -6,6 +6,28 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-21
+
+Released as `v0.19.1`, `sdk/v0.8.2` and `api/v0.4.1`.
+
+### Changed
+
+- The `whsec_` secrets of `webhooks` and `sms.secret` must decode to at least 16 bytes (hail v0.9.1): a shorter one stops ward at startup and on reload. Secrets that ward generates, and `whsec_$(openssl rand -base64 32)` as `deploy/ward.toml` suggests, are long enough.
+- The dove metrics of `oteldove` v0.3.0 carry `messaging.destination.template` instead of `messaging.destination.name`; update dashboards and alert rules that filter on the old attribute.
+- sdk: `AsUser` replaces an authorization the context already carries instead of adding a second one, which ward now refuses.
+- Built against the latest Luminyra libraries (cask v0.7.0, codec v0.6.0, conc v0.5.1, conf v0.5.1, conf/consul v0.5.2, disc v0.5.2, dove v0.5.2, dove/nats v0.7.2, dove/outbox v0.5.1, dove/smtp v0.3.2, hail v0.9.2, ioc v0.4.0, memo v0.9.2, obs/oteltrans v0.5.0, obs/oteldove v0.3.0, obs/telemetry v0.8.1, resil v0.7.1, seal v0.9.1, srv v0.8.2, tick v0.3.1, trans v0.7.1, trans/rpc v0.7.1, trans/rest v0.6.1, writ v0.5.0, writ/otelwrit v0.3.0, writ/writsql v0.4.1). sdk requires hail v0.9.2, seal v0.9.1, trans/rpc v0.7.1 and api v0.4.1; api requires trans/rest v0.6.1.
+
+### Fixed
+
+- A gRPC call with more than one `authorization` value is refused as unauthenticated before any method runs, so a method open to anonymous calls no longer sees such a call as anonymous (trans/rpc v0.7.1).
+- A webhook or SMS secret left empty, as by a missing environment variable, can no longer sign or verify a request (hail v0.9.1).
+- An outbox row that a slow but working broker left no publishing time no longer uses up its attempts and becomes a dead letter (dove/outbox v0.5.1); a message with a header key NATS cannot carry is dead-lettered instead of retried for ever, and a lease renewal in flight when a source closes no longer strands its message until `AckWait` (dove/nats v0.7.2).
+- Durable tick entries that no longer decode are disabled instead of failing every run, and a store call times out after 30 seconds (tick v0.3.1).
+- Refused commands no longer mark their spans as errors, and a failed span's description is its `error.type` (writ/otelwrit v0.3.0).
+- Consul configuration watches start their blocking queries at least a second apart, and a KV response over 1 MiB is refused (conf/consul v0.5.2).
+- An API key check whose request ends while the key store is still answering fails as unavailable instead of unauthenticated (seal v0.9.1).
+
+
 ## [0.19.0] - 2026-12-20
 
 Released as `v0.19.0` and `sdk/v0.8.1`.
