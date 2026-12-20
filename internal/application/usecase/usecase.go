@@ -34,7 +34,6 @@ package usecase
 import (
 	"context"
 
-	"github.com/luminyra/cask"
 	"github.com/luminyra/dove"
 	"github.com/luminyra/writ"
 	"github.com/luminyra/writ/writsql"
@@ -43,9 +42,7 @@ import (
 // Transactor runs fn in a transaction that the repositories join through
 // the context, joining one that ctx already carries. *cask.DB implements
 // it.
-type Transactor interface {
-	Tx(ctx context.Context, fn func(context.Context) error) error
-}
+type Transactor = writ.Transactor
 
 // Mapper turns a domain event into the messages that announce it. It runs
 // in the transaction of the change, and again when the transaction is
@@ -55,9 +52,13 @@ type Mapper func(ctx context.Context, e writ.Event) ([]dove.Message, error)
 
 // Unit runs units of work: transactions whose domain events are staged, as
 // the messages of a Mapper, through a Publisher that stages in the
-// transaction of the context. On a *cask.DB, a unit is
-// writsql.CommitTo's layer with the unit's [Unit.Sink]. It is safe for
-// concurrent use.
+// transaction of the context. A unit is writsql.CommitTo's layer with the
+// unit's [Unit.Sink]. It is safe for concurrent use.
+//
+// The sink is ward's own rather than writsql.Outbox: one mapping of each
+// event feeds both the webhook queue and the NATS outbox, so that every
+// copy has the same message ID, through one publisher, which oteldove
+// traces once.
 type Unit struct {
 	db        Transactor
 	publisher dove.Publisher
@@ -68,34 +69,14 @@ type Unit struct {
 // NewUnit runs units in transactions of db, and stages the messages that
 // mapper makes of their events through publisher, which must stage in the
 // transaction of the publishing context, as the TxPublisher of a dove
-// outbox does. With a *cask.DB, the units are writsql.CommitTo's; any
-// other Transactor, such as a test's, gets a layer that collects the
-// events the same way.
+// outbox does.
 func NewUnit(db Transactor, publisher dove.Publisher, mapper Mapper) *Unit {
 	if db == nil || publisher == nil || mapper == nil {
 		panic("usecase: a unit needs a transactor, a publisher and a mapper")
 	}
 	u := &Unit{db: db, publisher: publisher, mapper: mapper}
-	if cdb, ok := db.(*cask.DB); ok {
-		u.commit = writsql.CommitTo(cdb, u.Sink())
-	} else {
-		u.commit = commitTo(db, u.Sink())
-	}
+	u.commit = writsql.CommitTo(db, u.Sink())
 	return u
-}
-
-// commitTo is writsql.CommitTo for a Transactor that is no *cask.DB.
-func commitTo(db Transactor, sink writsql.Sink) writ.Middleware {
-	return func(ctx context.Context, _ writ.Call, next func(context.Context) error) error {
-		return db.Tx(ctx, func(ctx context.Context) error {
-			// A retried transaction starts with no events.
-			var c writ.Collector
-			if err := next(writ.Collect(ctx, &c)); err != nil {
-				return err
-			}
-			return sink(ctx, c.Take())
-		})
-	}
 }
 
 // unitCall names the units that Tx runs outside a command.
