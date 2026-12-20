@@ -74,7 +74,7 @@ type Service struct {
 	Tx            Transactor
 	Clock         clock.Clock
 	// Layers are the outermost layers of every command, such as otelwrit's
-	// middleware and usecase.Log; nil adds none.
+	// middleware and writ.Log; nil adds none.
 	Layers []writ.Layer
 
 	once sync.Once

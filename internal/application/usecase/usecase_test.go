@@ -219,7 +219,7 @@ func TestLogTellsRefusalsFromFailures(t *testing.T) {
 	var fail error
 	cmd := writ.NewCommand("test.Do", writ.Func[struct{}, int](func(context.Context, struct{}) (int, error) {
 		return 1, fail
-	}), usecase.Log(logger, status))
+	}), writ.Log(logger, writ.RefusedWhen(usecase.Refused(status))))
 	ctx := t.Context()
 	for _, c := range []struct {
 		err   error

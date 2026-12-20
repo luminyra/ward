@@ -79,7 +79,7 @@ func TestCommandsStageTheirEventsWithTheChange(t *testing.T) {
 	service := &machines.Service{
 		Apps: appStore, Users: changes.NewUsers(persistence.NewUserRepository(db), unit, clk), Orgs: persistence.NewOrgRepository(db),
 		Machines: changes.NewMachines(persistence.NewMachineRepository(db), unit, clk), Tx: unit, Clock: clk,
-		Layers: []writ.Layer{usecase.Log(slog.New(slog.DiscardHandler), func(error) int { return 404 })},
+		Layers: []writ.Layer{writ.Log(slog.New(slog.DiscardHandler), writ.RefusedWhen(usecase.Refused(func(error) int { return 404 })))},
 	}
 
 	a, err := app.New(uuid.NewV7(), "Shop", clk.Now())

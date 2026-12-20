@@ -43,7 +43,7 @@ require (
 	github.com/luminyra/ward/api v0.4.0
 	github.com/luminyra/ward/event v0.2.0
 	github.com/luminyra/ward/sdk v0.8.0
-	github.com/luminyra/writ v0.1.0
+	github.com/luminyra/writ v0.2.0
 	github.com/luminyra/writ/otelwrit v0.1.0
 	github.com/nats-io/nats.go v1.56.0
 	github.com/redis/go-redis/v9 v9.24.1
@@ -74,6 +74,7 @@ require (
 	github.com/luminyra/obs v0.1.3 // indirect
 	github.com/luminyra/rx v0.3.0 // indirect
 	github.com/luminyra/trans/proto v0.3.4 // indirect
+	github.com/luminyra/writ/writsql v0.2.0 // indirect
 	github.com/nats-io/nkeys v0.5.1 // indirect
 	github.com/nats-io/nuid v1.0.1 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect

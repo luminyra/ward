@@ -50,7 +50,7 @@ type commandLayers []writ.Layer
 
 func registerUseCases(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (commandLayers, error) {
-		return commandLayers{otelwrit.Middleware(c.Need[*telemetry.Instruments]()), usecase.Log(c.Need[*slog.Logger](), rpc.Status)}, nil
+		return commandLayers{otelwrit.Middleware(c.Need[*telemetry.Instruments]()), writ.Log(c.Need[*slog.Logger](), writ.RefusedWhen(usecase.Refused(rpc.Status)))}, nil
 	})
 	c.Provide(func(c *ioc.Container) (limits, error) {
 		return newLimits(c.Need[Config]().RateLimits, c.Need[rateCounters](), c.Need[*slog.Logger](), otelresil.New(c.Need[*telemetry.Instruments]()))
