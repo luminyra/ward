@@ -6,6 +6,24 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-20
+
+Released as `v0.19.0` and `sdk/v0.8.1`.
+
+### Changed
+
+- The delegation API (`authz`) answers 429 for a caller over its lookup budget, in place of 503, and logs each failure it answers with 503 at error level, with the method, path and cause. `authz.NewHandler` takes a `*slog.Logger` (nil for `slog.Default`) before the callers; `authz.Handler` logs to `slog.Default`. The client returns the new `authz.ErrRateLimited` for 429, which matches `authz.ErrUnavailable` too, so consumers that stop on `ErrUnavailable` behave as before.
+- A delegation lasts at most `authz.MaxLifetime`, 90 days: `POST /v1/authz/grants` with a later `expires_at` is a 400.
+- sdk: `MachineTokens.Token` no longer holds every caller while it renews a token. While the token in hand has not expired, one caller asks ward and the others get that token at once; after a failed renewal ward is asked again at most every five seconds. Callers without an unexpired token share one request.
+- Access tokens are verified once per request on the delegation API: the organization comes from the same verification, and the verifier of each app is reused across requests.
+- Documented every exported name of `authz`.
+- Integration tests wait for PostgreSQL to report a lock wait instead of sleeping, and tests use `errors.AsType`.
+
+### Fixed
+
+- A session that ended between authenticating a token and the delegation API reading it is a 401, not a 503.
+- The `authz` client and server drain what is left of a response body before closing it, so the connection can be reused; so does the SDK's token request.
+
 ## [0.18.2] - 2026-12-20
 
 Released as `v0.18.2`.
