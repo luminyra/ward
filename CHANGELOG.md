@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-20
+
+Released as `v0.18.1`.
+
 ### Changed
 
 - Requires writ v0.2.0 and writ/writsql v0.2.0. A unit of work is `writsql.CommitTo` with the unit's `writsql.Sink`, joins any layer that collects events (`writ.Collecting`), and commands log with `writ.Log` and `writ.RefusedWhen`, in place of ward's own versions of each. Nothing else changes.
