@@ -153,9 +153,14 @@ func (k keyed) NewStream(ctx context.Context, desc *grpc.StreamDesc, method stri
 }
 
 // AsUser makes the calls of the context as the user of an access token, in
-// place of the app's backend.
+// place of the app's backend. It replaces an authorization the context
+// already carries, such as an earlier AsUser: ward refuses a call with more
+// than one.
 func AsUser(ctx context.Context, accessToken string) context.Context {
-	return metadata.AppendToOutgoingContext(ctx, authorizationKey, "Bearer "+accessToken)
+	md, _ := metadata.FromOutgoingContext(ctx)
+	md = md.Copy()
+	md.Set(authorizationKey, "Bearer "+accessToken)
+	return metadata.NewOutgoingContext(ctx, md)
 }
 
 // ForEndUser tells ward whose request the calls of the context serve, by the

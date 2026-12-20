@@ -559,6 +559,7 @@ func TestClient(t *testing.T) {
 		"for a user":    {"shop", ward.ForEndUser(t.Context(), "203.0.113.7", "browser"), "Bearer sk_shop", "203.0.113.7", "browser"},
 		"nothing known": {"shop", ward.ForEndUser(t.Context(), "", ""), "Bearer sk_shop", "", ""},
 		"as a user":     {"blog", ward.AsUser(t.Context(), "token"), "Bearer token", "", ""},
+		"as another":    {"blog", ward.AsUser(ward.AsUser(t.Context(), "token"), "other"), "Bearer other", "", ""},
 	} {
 		app, _ := client.App(c.app)
 		if _, err := app.Users.GetUser(c.ctx, &userv1.GetUserRequest{UserId: "u"}); err != nil {
