@@ -49,7 +49,7 @@ func (p *Provider) offer(r *http.Request, req *request, v *view) {
 	// A request to connect one comes here for a sign-in first.
 	connecting := req.query.Get("link")
 	for _, provider := range req.app.Providers() {
-		if provider.IsWeChat() && provider.WeChatVariant(inWeChat(r)) == "" {
+		if !p.offers(r, req.app, provider.ID) {
 			continue
 		}
 		offered := choice{ID: provider.ID, Name: provider.Name}
@@ -63,6 +63,13 @@ func (p *Provider) offer(r *http.Request, req *request, v *view) {
 	if v.Linking != nil && v.Identifier == "" {
 		v.Identifier = v.Linking.Email
 	}
+}
+
+// offers reports whether the login page would offer the app's provider id in
+// this browser.
+func (p *Provider) offers(r *http.Request, a *app.App, id string) bool {
+	provider, ok := a.Provider(id)
+	return ok && (!provider.IsWeChat() || provider.WeChatVariant(inWeChat(r)) != "")
 }
 
 // held returns the flow whose identity waits to be linked in this browser, and

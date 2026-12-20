@@ -103,6 +103,22 @@ func (p *Provider) parse(ctx context.Context, q url.Values) (*request, *refusal,
 	return r, nil, nil
 }
 
+// without returns the request without the parameter key, so that the login
+// page, and the request it resumes, do not act on it again.
+func (r *request) without(key string) *request {
+	if !r.query.Has(key) {
+		return r
+	}
+	next := *r
+	next.query = url.Values{}
+	for k, values := range r.query {
+		if k != key {
+			next.query[k] = values
+		}
+	}
+	return &next
+}
+
 // expects reports whether the request may connect a provider to the user: one
 // with a hint connects to that account alone.
 func (r *request) expects(userID uuid.UUID) bool {
@@ -176,6 +192,14 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 		req.query.Has("link") && !p.recent(signOn):
 		if slices.Contains(req.prompt, "none") {
 			p.refuse(w, req, refusal{"login_required", "The user is not signed in."})
+			return
+		}
+		// An app with sign-in screens of its own names the provider that the
+		// user chose there, and skips ward's page on the way to it.
+		hint := req.query.Get("provider")
+		req = req.without("provider")
+		if hint != "" && !req.query.Has("link") && p.offers(r, req.app, hint) {
+			p.leave(w, r, req, hint, uuid.UUID{})
 			return
 		}
 		seeOther(w, p.issuer+loginPath+"?"+req.query.Encode())

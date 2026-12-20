@@ -276,7 +276,7 @@ Then give any OpenID Connect library the `issuer`, the `client_id` and one of th
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /oauth2/authorize` | Send the browser here with `response_type=code`, `client_id`, `redirect_uri`, `code_challenge`, `code_challenge_method=S256`, `scope`, `state` and `nonce`. ward also honours `prompt` (`none`, `login`), `max_age`, `login_hint` and `id_token_hint`. |
+| `GET /oauth2/authorize` | Send the browser here with `response_type=code`, `client_id`, `redirect_uri`, `code_challenge`, `code_challenge_method=S256`, `scope`, `state` and `nonce`. ward also honours `prompt` (`none`, `login`), `max_age`, `login_hint` and `id_token_hint`, and `provider`, which sends a browser that is not signed on straight to that [provider](#google-apple-and-other-providers) of the app, for apps with sign-in screens of their own. |
 | `POST /oauth2/token` | Trade the `code`, once and within a minute, or a `refresh_token`. |
 | `GET /oauth2/userinfo` | The account of an access token. |
 | `POST /oauth2/revoke` | Sign out the app's session of a refresh token. |

@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `/oauth2/authorize` takes `provider`, the ID of one of the app's identity providers: a browser that is not signed on goes straight to that provider instead of ward's login page, so that an app with sign-in screens of its own can offer its providers there. An unknown provider, one that does not work in the browser, `prompt=none` or `link` fall back to the usual behaviour.
+
 ## [0.16.0] - 2026-12-18
 
 Released as `v0.16.0`.

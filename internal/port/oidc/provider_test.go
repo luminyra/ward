@@ -13,6 +13,7 @@ import (
 
 	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/adapter/jwt"
+	"github.com/luminyra/ward/internal/application/federation"
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/identity"
@@ -36,6 +37,7 @@ type fixture struct {
 	ss                                                     *session.Session
 	queries, signOuts, revoked, returned, released, linked int
 	deny, signedOut                                        bool
+	started                                                []federation.Start
 }
 
 func setup(t *testing.T) (*Provider, *fixture) {
@@ -223,6 +225,53 @@ func TestAuthorize(t *testing.T) {
 			u, err := url.Parse(location)
 			if err != nil || w.Code != 303 || !strings.HasPrefix(location, redirect+"?") || u.Query().Get("error") != tc.problem || (u.Query().Get("code") == "grant") != (tc.problem == "") {
 				t.Fatalf("status=%d location=%q", w.Code, location)
+			}
+		})
+	}
+}
+
+func (f *fixture) Begin(_ context.Context, start federation.Start) (string, string, error) {
+	f.started = append(f.started, start)
+	return "https://id.test/authorize", "flow", nil
+}
+
+func TestAuthorizeProviderHint(t *testing.T) {
+	for _, tc := range []struct {
+		name, provider, extra string
+		signedOut             bool
+		leaves                bool
+	}{
+		{"signed out", "oidc", "", true, true},
+		{"unknown provider", "github", "", true, false},
+		{"connecting", "oidc", "link", true, false},
+		{"signed on", "oidc", "", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, f := setup(t)
+			f.signedOut = tc.signedOut
+			q := url.Values{"client_id": {f.a.ID().String()}, "redirect_uri": {redirect}, "response_type": {"code"}, "code_challenge_method": {"S256"}, "code_challenge": {"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"}, "provider": {tc.provider}}
+			if tc.extra == "link" {
+				q.Set("link", "oidc")
+			}
+			w := httptest.NewRecorder()
+			p.authorize(w, httptest.NewRequest("GET", "/?"+q.Encode(), nil))
+			location := w.Header().Get("Location")
+			if tc.leaves {
+				if w.Code != 303 || location != "https://id.test/authorize" || len(f.started) != 1 {
+					t.Fatalf("status=%d location=%q started=%d", w.Code, location, len(f.started))
+				}
+				// The request that the provider's answer resumes names no provider, so it cannot loop.
+				back, _ := url.ParseQuery(f.started[0].Query)
+				if f.started[0].Provider != "oidc" || back.Has("provider") || back.Get("client_id") != f.a.ID().String() {
+					t.Fatalf("start=%+v", f.started[0])
+				}
+				return
+			}
+			if len(f.started) != 0 || w.Code != 303 {
+				t.Fatalf("status=%d started=%d", w.Code, len(f.started))
+			}
+			if tc.signedOut && (!strings.HasPrefix(location, "https://auth.test/oauth2/login?") || strings.Contains(location, "provider=")) {
+				t.Fatalf("login page %q", location)
 			}
 		})
 	}
