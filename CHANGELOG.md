@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-20
+
+Released as `v0.18.0`.
+
 ### Changed
 
 - The application layer runs on [writ](https://github.com/luminyra/writ) v0.1.0. Every change the operator and apps' backends make, to apps, mail templates, secret keys, webhooks, users, organizations, roles and machines, is a writ command in a file of its own, in shared layers: an OpenTelemetry span and the `writ.call.duration` histogram by `writ.operation`, a log line (`debug` on success, `info` for a caller's mistake, `error` for a fault), validation and, but for apps, one transaction per command. The API and its errors are unchanged.
