@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.18.2] - 2026-12-20
+
+Released as `v0.18.2`.
+
+### Changed
+
+- Requires writ v0.3.0 and writ/writsql v0.3.0. A unit of work is `writsql.CommitTo` over any transactor, so ward's own copy of that layer for other transactors is gone. Nothing else changes.
+
 ## [0.18.1] - 2026-12-20
 
 Released as `v0.18.1`.
