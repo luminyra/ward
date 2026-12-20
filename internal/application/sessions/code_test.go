@@ -269,8 +269,8 @@ func TestCodeSignInRefusals(t *testing.T) {
 		t.Fatalf("accounts were made: %v", f.users)
 	}
 
-	var invalid *veto.Error
-	if _, err := f.service.SignInWithCode(t.Context(), sessions.CodeCredentials{AppID: appID}); !errors.As(err, &invalid) || len(invalid.Violations) != 2 {
+	_, err = f.service.SignInWithCode(t.Context(), sessions.CodeCredentials{AppID: appID})
+	if invalid, ok := errors.AsType[*veto.Error](err); !ok || len(invalid.Violations) != 2 {
 		t.Errorf("nothing to check: %v", err)
 	}
 }
@@ -295,9 +295,9 @@ func TestCodeSignInOfAChangedAccount(t *testing.T) {
 
 func TestSendCodeRefusals(t *testing.T) {
 	f := setupCodes()
-	var invalid *veto.Error
 	for _, identifier := range []string{"ada", "", "not an address@"} {
-		if _, err := f.service.SendCode(t.Context(), appID, identifier); !errors.As(err, &invalid) {
+		_, err := f.service.SendCode(t.Context(), appID, identifier)
+		if _, ok := errors.AsType[*veto.Error](err); !ok {
 			t.Errorf("%q: %v", identifier, err)
 		}
 	}

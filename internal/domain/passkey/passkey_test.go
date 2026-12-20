@@ -147,11 +147,12 @@ func TestChallenges(t *testing.T) {
 	if _, err := c.Register(offered, rpID, origins, "", now.Add(passkey.ChallengeLifetime)); !errors.Is(err, passkey.ErrNoChallenge) {
 		t.Errorf("late: %v", err)
 	}
-	var invalid *veto.Error
-	if _, err := c.Register(offered, rpID, origins, string(make([]rune, 101)), now); !errors.As(err, &invalid) {
+	_, err = c.Register(offered, rpID, origins, string(make([]rune, 101)), now)
+	if _, ok := errors.AsType[*veto.Error](err); !ok {
 		t.Errorf("a long name: %v", err)
 	}
-	if _, err := c.Register(offered, rpID, origins, "a\x00b", now); !errors.As(err, &invalid) {
+	_, err = c.Register(offered, rpID, origins, "a\x00b", now)
+	if _, ok := errors.AsType[*veto.Error](err); !ok {
 		t.Errorf("an unprintable name: %v", err)
 	}
 	if _, err := c.Register([]byte("{"), rpID, origins, "", now); !errors.Is(err, passkey.ErrInvalid) {

@@ -27,8 +27,7 @@ func TestSharingUsersAndSignUp(t *testing.T) {
 	}
 	for _, unknown := range []string{"nope", uuid.NewV7().String()} {
 		_, err := manager.Create(ctx, apps.NewApp{Name: "Lost", ShareUsersWith: unknown})
-		var invalid *veto.Error
-		if !errors.As(err, &invalid) || invalid.Violations[0].Field != "share_users_with" {
+		if invalid, ok := errors.AsType[*veto.Error](err); !ok || invalid.Violations[0].Field != "share_users_with" {
 			t.Fatalf("share with %q: %v", unknown, err)
 		}
 	}

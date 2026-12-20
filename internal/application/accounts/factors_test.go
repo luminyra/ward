@@ -126,8 +126,8 @@ func TestTOTPRefusals(t *testing.T) {
 	}
 	stranger := session.Identity{AppID: who.AppID, UserID: uuid.NewV7(), SessionID: who.SessionID}
 	for name, change := range changes {
-		var invalid *veto.Error
-		if err := change(t.Context(), who, ""); !errors.As(err, &invalid) {
+		err := change(t.Context(), who, "")
+		if _, ok := errors.AsType[*veto.Error](err); !ok {
 			t.Errorf("%s without a password: %v", name, err)
 		}
 		if err := change(t.Context(), who, "wrong password"); !errors.Is(err, user.ErrWrongPassword) {
@@ -142,8 +142,8 @@ func TestTOTPRefusals(t *testing.T) {
 		}
 		delete(w.fail, "apps.get")
 	}
-	var invalid *veto.Error
-	if _, err := s.ConfirmTOTP(t.Context(), who, ""); !errors.As(err, &invalid) {
+	_, err := s.ConfirmTOTP(t.Context(), who, "")
+	if _, ok := errors.AsType[*veto.Error](err); !ok {
 		t.Errorf("no code: %v", err)
 	}
 	if _, err := s.ConfirmTOTP(t.Context(), who, "123456"); !errors.Is(err, factor.ErrNotEnrolled) {

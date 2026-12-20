@@ -69,8 +69,8 @@ func TestPasskeys(t *testing.T) {
 		"a short Android hash":   {"example.com", []string{"android:apk-key-hash:AAAA"}, "INVALID_PASSKEY_ORIGIN"},
 		"origins without domain": {"", []string{"https://example.com"}, "NEEDS_RP_ID"},
 	} {
-		var invalid *veto.Error
-		if err := a.SetPasskeys(tc.rpID, tc.origins); !errors.As(err, &invalid) || invalid.Violations[0].Reason != tc.reason {
+		err := a.SetPasskeys(tc.rpID, tc.origins)
+		if invalid, ok := errors.AsType[*veto.Error](err); !ok || invalid.Violations[0].Reason != tc.reason {
 			t.Errorf("%s: got %v", name, err)
 		}
 	}

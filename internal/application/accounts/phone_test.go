@@ -115,8 +115,7 @@ func TestChangePhone(t *testing.T) {
 		t.Fatalf("a code used twice: %v", err)
 	}
 	_, err = p.service().ChangePhone(t.Context(), who, accounts.PhoneChange{Phone: "+8613800138000", Password: "old password"})
-	var invalid *veto.Error
-	if !errors.As(err, &invalid) || invalid.Violations[0].Reason != "SAME_PHONE" {
+	if invalid, ok := errors.AsType[*veto.Error](err); !ok || invalid.Violations[0].Reason != "SAME_PHONE" {
 		t.Fatalf("the number it has: %v", err)
 	}
 }
@@ -124,9 +123,8 @@ func TestChangePhone(t *testing.T) {
 func TestChangePhoneRefusals(t *testing.T) {
 	p := newPhones(t)
 	_, who := p.signedIn()
-	var invalid *veto.Error
 	_, err := p.service().ChangePhone(t.Context(), who, accounts.PhoneChange{Phone: "12"})
-	if !errors.As(err, &invalid) || len(invalid.Violations) != 2 {
+	if invalid, ok := errors.AsType[*veto.Error](err); !ok || len(invalid.Violations) != 2 {
 		t.Errorf("nothing usable: %v", err)
 	}
 	change := accounts.PhoneChange{Phone: "+8613800138000", Password: "wrong password"}
@@ -150,7 +148,8 @@ func TestChangePhoneRefusals(t *testing.T) {
 		t.Fatalf("texted %v", p.texts)
 	}
 
-	if _, err := p.service().ConfirmPhoneChange(t.Context(), who, "", ""); !errors.As(err, &invalid) || len(invalid.Violations) != 2 {
+	_, err = p.service().ConfirmPhoneChange(t.Context(), who, "", "")
+	if invalid, ok := errors.AsType[*veto.Error](err); !ok || len(invalid.Violations) != 2 {
 		t.Errorf("nothing to check: %v", err)
 	}
 	id, code := p.ask(t, who, change.Phone)

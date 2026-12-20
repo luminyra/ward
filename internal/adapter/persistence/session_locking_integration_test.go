@@ -40,28 +40,36 @@ func TestSessionRepositoryUpdateByTokenAlongsideChangesToTheUser(t *testing.T) {
 	// signOut records a sign-out while change, which hold began by locking
 	// the user, goes on to the session. It returns how each ended.
 	signOut := func(refresh string, hold, change func(context.Context) error) (signedOut, changed error) {
-		userLocked, sessionLocked := make(chan struct{}), make(chan struct{})
+		userLocked, sessionLocked, eventAdded := make(chan struct{}), make(chan struct{}), make(chan struct{})
 		holdsUser := sync.OnceFunc(func() { close(userLocked) })
 		holdsSession := sync.OnceFunc(func() { close(sessionLocked) })
+		addedEvent := sync.OnceFunc(func() { close(eventAdded) })
 		done := make(chan error, 1)
 		go func() {
 			done <- db.Tx(ctx, func(ctx context.Context) error {
 				if err := hold(ctx); err != nil {
 					return err
 				}
+				pid, err := backendPID(ctx, db)
+				if err != nil {
+					return err
+				}
 				holdsUser()
 				<-sessionLocked
-				// Time for the sign-out to reach the event, so that if the
-				// two deadlock it is the first to find out, and the one
-				// PostgreSQL refuses.
-				time.Sleep(200 * time.Millisecond)
+				// The sign-out reaches the event first, so that if the two
+				// deadlock it is the first to find out, and the one
+				// PostgreSQL refuses: it either waits for this transaction
+				// or gets past the event.
+				waitForLock(t, db, pid, eventAdded)
 				return change(ctx)
 			})
 		}()
 		<-userLocked
 		signedOut = sessions.UpdateByToken(ctx, seal.HashOpaqueToken(refresh), func(ctx context.Context, found *session.Session, _ session.Presented) error {
 			holdsSession()
-			return events.Add(ctx, activity.NewEvent(ctx, found.UserID(), activity.SignedOut, now))
+			err := events.Add(ctx, activity.NewEvent(ctx, found.UserID(), activity.SignedOut, now))
+			addedEvent()
+			return err
 		})
 		return signedOut, <-done
 	}
@@ -101,5 +109,40 @@ func TestSessionRepositoryUpdateByTokenAlongsideChangesToTheUser(t *testing.T) {
 	}, func(ctx context.Context) error { return users.Delete(ctx, bob) })
 	if changed != nil || !errors.Is(signedOut, session.ErrInvalidToken) {
 		t.Fatalf("sign-out: %v, delete: %v", signedOut, changed)
+	}
+}
+
+// backendPID returns the PostgreSQL backend of ctx's transaction.
+func backendPID(ctx context.Context, db *cask.DB) (int64, error) {
+	return db.Get[int64](ctx, "SELECT pg_backend_pid()::bigint", cask.Args{})
+}
+
+// waitForLock waits until another backend waits for a lock that the backend
+// pid holds, or until passed closes, the waiter having got by without
+// waiting.
+func waitForLock(t *testing.T, db *cask.DB, pid int64, passed <-chan struct{}) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		select {
+		case <-passed:
+			return
+		default:
+		}
+		var waiting bool
+		err := db.Pool().QueryRowContext(context.WithoutCancel(t.Context()),
+			"SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY (pg_blocking_pids(pid)))", pid).Scan(&waiting)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		if waiting {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Error("no backend waited for the lock")
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

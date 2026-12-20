@@ -461,8 +461,7 @@ func TestLogin(t *testing.T) {
 	}
 
 	_, err = f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Identifier: "n"})
-	var ve *veto.Error
-	if !errors.As(err, &ve) || len(ve.Violations) != 2 {
+	if ve, ok := errors.AsType[*veto.Error](err); !ok || len(ve.Violations) != 2 {
 		t.Fatalf("got %v, want violations for identifier and password", err)
 	}
 }

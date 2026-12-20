@@ -81,8 +81,7 @@ func TestSetAllowedOrigins(t *testing.T) {
 	}
 
 	err = p.SetAllowedOrigins([]string{"https://ok.example.com", "http://bad.example.com"})
-	var ve *veto.Error
-	if !errors.As(err, &ve) || len(ve.Violations) != 1 || ve.Violations[0].Field != "allowed_origins[1]" {
+	if ve, ok := errors.AsType[*veto.Error](err); !ok || len(ve.Violations) != 1 || ve.Violations[0].Field != "allowed_origins[1]" {
 		t.Fatalf("got %v, want one violation on allowed_origins[1]", err)
 	}
 	if !slices.Equal(p.AllowedOrigins(), want) {
@@ -141,8 +140,7 @@ func TestSetEmailLinks(t *testing.T) {
 		t.Fatalf("got %+v", a.EmailLinks())
 	}
 	err := a.SetEmailLinks("nope", "also nope", "")
-	var ve *veto.Error
-	if !errors.As(err, &ve) || len(ve.Violations) != 2 || a.EmailLinks() != want {
+	if ve, ok := errors.AsType[*veto.Error](err); !ok || len(ve.Violations) != 2 || a.EmailLinks() != want {
 		t.Fatalf("got %v; want two violations and no change", err)
 	}
 	if err := a.SetEmailLinks("", "", ""); err != nil || a.EmailLinks() != (EmailLinks{}) {

@@ -93,14 +93,15 @@ func TestPasskeyRefusals(t *testing.T) {
 		t.Errorf("create while off: %v", err)
 	}
 	device := w.withPasskeys(t)
-	var invalid *veto.Error
-	if _, err := s.BeginPasskey(t.Context(), who, ""); !errors.As(err, &invalid) {
+	_, err := s.BeginPasskey(t.Context(), who, "")
+	if _, ok := errors.AsType[*veto.Error](err); !ok {
 		t.Errorf("without a password: %v", err)
 	}
 	if _, err := s.BeginPasskey(t.Context(), who, "wrong password"); !errors.Is(err, user.ErrWrongPassword) {
 		t.Errorf("with a wrong password: %v", err)
 	}
-	if _, err := s.CreatePasskey(t.Context(), who, accounts.NewPasskey{}); !errors.As(err, &invalid) || len(invalid.Violations) != 2 {
+	_, err = s.CreatePasskey(t.Context(), who, accounts.NewPasskey{})
+	if invalid, ok := errors.AsType[*veto.Error](err); !ok || len(invalid.Violations) != 2 {
 		t.Errorf("nothing given: %v", err)
 	}
 	for name, id := range map[string]string{"malformed": "nope", "unknown": uuid.NewV7().String()} {

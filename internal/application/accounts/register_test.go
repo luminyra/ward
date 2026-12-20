@@ -64,8 +64,7 @@ func TestRegisterWithoutVerifyPage(t *testing.T) {
 func TestRegisterReportsEveryInvalidField(t *testing.T) {
 	w := newWorld(t)
 	err := register(w).Register(t.Context(), accounts.Registration{AppID: w.app.ID(), Email: "nope", Password: "short"})
-	var ve *veto.Error
-	if !errors.As(err, &ve) || len(ve.Violations) != 2 {
+	if ve, ok := errors.AsType[*veto.Error](err); !ok || len(ve.Violations) != 2 {
 		t.Fatalf("got %v, want violations for email and password", err)
 	}
 	if w.hashes != 0 || len(w.users) != 0 {

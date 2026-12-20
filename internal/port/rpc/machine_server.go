@@ -75,7 +75,9 @@ func (s *MachineServer) ListMachines(ctx context.Context, req *machinev1.ListMac
 	var owner uuid.UUID
 	if raw := req.GetOwnerUserId(); raw != "" {
 		if owner, err = user.ParseID(raw); err != nil {
-			return &machinev1.ListMachinesResponse{}, nil
+			// A filter by a user that cannot exist matches nothing, as one
+			// by an unknown user does.
+			return &machinev1.ListMachinesResponse{}, nil //nolint:nilerr // see above
 		}
 	}
 	return s.list(ctx, machines.Caller{AppID: appID}, owner, req.GetPageToken(), req.GetPageSize())

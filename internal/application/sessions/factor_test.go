@@ -187,8 +187,8 @@ func TestVerifyFactorRefusals(t *testing.T) {
 	}
 
 	f := setupFactor()
-	var invalid *veto.Error
-	if _, err := f.service.VerifyFactor(t.Context(), sessions.FactorCredentials{AppID: appID}); !errors.As(err, &invalid) || len(invalid.Violations) != 2 {
+	_, err := f.service.VerifyFactor(t.Context(), sessions.FactorCredentials{AppID: appID})
+	if invalid, ok := errors.AsType[*veto.Error](err); !ok || len(invalid.Violations) != 2 {
 		t.Errorf("nothing entered: %v", err)
 	}
 }

@@ -13,8 +13,7 @@ import (
 func TestExposedPasswordsAreRefused(t *testing.T) {
 	refused := func(t *testing.T, w *world, field string, err error) {
 		t.Helper()
-		var ve *veto.Error
-		if !errors.As(err, &ve) || len(ve.Violations) != 1 || ve.Violations[0].Field != field || ve.Violations[0].Reason != "BREACHED" {
+		if ve, ok := errors.AsType[*veto.Error](err); !ok || len(ve.Violations) != 1 || ve.Violations[0].Field != field || ve.Violations[0].Reason != "BREACHED" {
 			t.Fatalf("got %v", err)
 		}
 		if w.hashes != 0 || len(w.ended) != 0 || len(w.throttled) != 0 || len(w.guessed) != 0 {

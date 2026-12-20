@@ -65,8 +65,7 @@ func TestLoginOnADevice(t *testing.T) {
 
 	_, err = f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Identifier: "ada@example.test", Password: "pw",
 		Device: session.Device{ID: "two words", Platform: "palm"}})
-	var invalid *veto.Error
-	if !errors.As(err, &invalid) || len(invalid.Violations) != 2 || invalid.Violations[0].Field != "device.device_id" ||
+	if invalid, ok := errors.AsType[*veto.Error](err); !ok || len(invalid.Violations) != 2 || invalid.Violations[0].Field != "device.device_id" ||
 		invalid.Violations[1].Field != "device.platform" {
 		t.Fatalf("an invalid device: %v", err)
 	}
@@ -265,8 +264,8 @@ func TestPush(t *testing.T) {
 
 // fieldsOf returns the fields of a validation error.
 func fieldsOf(err error) []string {
-	var invalid *veto.Error
-	if !errors.As(err, &invalid) {
+	invalid, ok := errors.AsType[*veto.Error](err)
+	if !ok {
 		return nil
 	}
 	var names []string

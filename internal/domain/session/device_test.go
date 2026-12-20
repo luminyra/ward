@@ -11,8 +11,8 @@ import (
 
 // fields returns the fields that err finds fault with, in order.
 func fields(err error) []string {
-	var invalid *veto.Error
-	if !errors.As(err, &invalid) {
+	invalid, ok := errors.AsType[*veto.Error](err)
+	if !ok {
 		return nil
 	}
 	var names []string

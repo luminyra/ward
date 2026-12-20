@@ -306,8 +306,8 @@ func TestMachines(t *testing.T) {
 		t.Fatalf("disabled: %v", got.body)
 	}
 	stopped, _ := ward.NewMachineTokens(ward.MachineConfig{Issuer: public.URL, MachineID: machineID, Key: key})
-	var refused *ward.TokenError
-	if _, err := stopped.Token(t.Context()); !errors.As(err, &refused) || refused.Code != "invalid_client" {
+	_, err = stopped.Token(t.Context())
+	if refused, ok := errors.AsType[*ward.TokenError](err); !ok || refused.Code != "invalid_client" {
 		t.Fatalf("a disabled machine: %v", err)
 	}
 	if m := hear(event.MachineUpdated, machineID); m.Data.Machine.DisplayName != "Helper 2" || m.Data.Machine.Disabled {
@@ -423,7 +423,8 @@ func TestMachines(t *testing.T) {
 	ok("POST", "/v1/machines/"+carols+"/keys", backend, `{"publicKey":`+string(pemJSON)+`}`)
 	ok("POST", "/v1/apps/"+shop.id+"/users/"+carol+":disable", admin(), `{}`)
 	ownerless, _ := ward.NewMachineTokens(ward.MachineConfig{Issuer: public.URL, MachineID: carols, Key: key})
-	if _, err := ownerless.Token(t.Context()); !errors.As(err, &refused) || refused.Code != "invalid_client" {
+	_, err = ownerless.Token(t.Context())
+	if refused, ok := errors.AsType[*ward.TokenError](err); !ok || refused.Code != "invalid_client" {
 		t.Fatalf("a disabled owner's machine: %v", err)
 	}
 	ok("POST", "/v1/machines/"+backendMade+":delete", backend, `{}`)

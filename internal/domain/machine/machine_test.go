@@ -26,8 +26,8 @@ import (
 
 // reasons returns the reasons of a veto error, by field.
 func reasons(err error) map[string]string {
-	var v *veto.Error
-	if !errors.As(err, &v) {
+	v, ok := errors.AsType[*veto.Error](err)
+	if !ok {
 		return nil
 	}
 	got := map[string]string{}

@@ -59,8 +59,7 @@ func TestCheck(t *testing.T) {
 		"lifetime, no link": {"password_changed", "s", "{{.LinkHours}}", "text", "UNKNOWN_PLACEHOLDER"},
 	} {
 		err := (Layouts{}).Check(app.MailTemplate{Name: tc.email, Subject: tc.subject, Text: tc.text})
-		var ve *veto.Error
-		if !errors.As(err, &ve) || len(ve.Violations) != 1 || ve.Violations[0].Field != tc.field || ve.Violations[0].Reason != tc.reason {
+		if ve, ok := errors.AsType[*veto.Error](err); !ok || len(ve.Violations) != 1 || ve.Violations[0].Field != tc.field || ve.Violations[0].Reason != tc.reason {
 			t.Errorf("%s: got %v", name, err)
 		}
 	}

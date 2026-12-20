@@ -359,8 +359,8 @@ func TestConfigReportsEveryProblem(t *testing.T) {
 		Passwords: PasswordConfig{BreachCheckURL: "api.pwnedpasswords.com/range"},
 		WeChat:    WeChatConfig{OpenURL: "http://open.weixin.qq.com", APIURL: "https://api.example.test/?x=1"},
 	}
-	var ve *veto.Error
-	if !errors.As(cfg.Validate(), &ve) {
+	ve, ok := errors.AsType[*veto.Error](cfg.Validate())
+	if !ok {
 		t.Fatal("an invalid configuration passed")
 	}
 	var fields []string

@@ -110,12 +110,8 @@ func (r *request) without(key string) *request {
 		return r
 	}
 	next := *r
-	next.query = url.Values{}
-	for k, values := range r.query {
-		if k != key {
-			next.query[k] = values
-		}
-	}
+	next.query = r.query.Clone()
+	next.query.Del(key)
 	return &next
 }
 
@@ -222,11 +218,11 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 // another user ask. A hint stays with link, which connects to that account
 // alone.
 func (p *Provider) signedIn(req *request) string {
-	q := url.Values{}
-	for key, values := range req.query {
-		if key != "prompt" && key != "max_age" && (key != "id_token_hint" || req.query.Has("link")) {
-			q[key] = values
-		}
+	q := req.query.Clone()
+	q.Del("prompt")
+	q.Del("max_age")
+	if !q.Has("link") {
+		q.Del("id_token_hint")
 	}
 	return p.issuer + authorizePath + "?" + q.Encode()
 }

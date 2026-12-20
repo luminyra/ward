@@ -101,8 +101,8 @@ func TestImportIdentity(t *testing.T) {
 		"a bad AppID":                   {Provider: "wechat", OpenIDs: map[string]string{"wx mp": "o"}},
 		"too long an address of WeChat": {Provider: "wechat", UnionID: "u", Email: string(make([]byte, 300))},
 	} {
-		var ve *veto.Error
-		if _, err := o.ImportIdentity(t.Context(), w.app.ID(), grace.ID(), i); !errors.As(err, &ve) {
+		_, err := o.ImportIdentity(t.Context(), w.app.ID(), grace.ID(), i)
+		if _, ok := errors.AsType[*veto.Error](err); !ok {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -162,17 +162,19 @@ func TestCreateUserWithIdentities(t *testing.T) {
 	}}); !errors.Is(err, identity.ErrTaken) || len(w.users) != before {
 		t.Fatalf("taken: %v, %d users", err, len(w.users))
 	}
-	var ve *veto.Error
-	if _, err := o.Create(t.Context(), accounts.NewUser{AppID: w.app.ID(), Username: "grace", Identities: []accounts.ImportedIdentity{
+	_, err = o.Create(t.Context(), accounts.NewUser{AppID: w.app.ID(), Username: "grace", Identities: []accounts.ImportedIdentity{
 		{Provider: "nope"},
-	}}); !errors.As(err, &ve) || ve.Violations[0].Field != "identities[0].provider" {
+	}})
+	if ve, ok := errors.AsType[*veto.Error](err); !ok || ve.Violations[0].Field != "identities[0].provider" {
 		t.Fatalf("an unknown provider: %v", err)
 	}
 	many := make([]accounts.ImportedIdentity, identity.MaxPerUser+1)
-	if _, err := o.Create(t.Context(), accounts.NewUser{AppID: w.app.ID(), Username: "grace", Identities: many}); !errors.As(err, &ve) {
+	_, err = o.Create(t.Context(), accounts.NewUser{AppID: w.app.ID(), Username: "grace", Identities: many})
+	if _, ok := errors.AsType[*veto.Error](err); !ok {
 		t.Fatalf("too many: %v", err)
 	}
-	if _, err := o.Create(t.Context(), accounts.NewUser{AppID: w.app.ID(), Username: "grace"}); !errors.As(err, &ve) {
+	_, err = o.Create(t.Context(), accounts.NewUser{AppID: w.app.ID(), Username: "grace"})
+	if _, ok := errors.AsType[*veto.Error](err); !ok {
 		t.Fatalf("a username alone, with no way in: %v", err)
 	}
 }

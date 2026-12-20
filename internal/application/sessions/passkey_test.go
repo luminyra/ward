@@ -134,9 +134,8 @@ func TestSignInWithPasskeyRefusals(t *testing.T) {
 			t.Errorf("%s: got %v, want %v", name, err, want)
 		}
 	}
-	var invalid *veto.Error
-	if _, err := f.service.SignInWithPasskey(t.Context(), sessions.PasskeyCredentials{AppID: appID}); !errors.As(err, &invalid) ||
-		len(invalid.Violations) != 2 {
+	_, err := f.service.SignInWithPasskey(t.Context(), sessions.PasskeyCredentials{AppID: appID})
+	if invalid, ok := errors.AsType[*veto.Error](err); !ok || len(invalid.Violations) != 2 {
 		t.Errorf("nothing given: %v", err)
 	}
 	c := f.answer(t)

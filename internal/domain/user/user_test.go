@@ -12,8 +12,8 @@ import (
 
 func reasons(t *testing.T, err error) []string {
 	t.Helper()
-	var ve *veto.Error
-	if !errors.As(err, &ve) {
+	ve, ok := errors.AsType[*veto.Error](err)
+	if !ok {
 		t.Fatalf("got %v, want a veto error", err)
 	}
 	var out []string

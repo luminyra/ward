@@ -77,17 +77,17 @@ const eventTable = "event_outbox"
 // ID as its message ID, which JetStream deduplicates on, so that an event
 // the relay publishes twice, after a crash, is kept once. It returns nil
 // without nats.url.
-func newEventRelay(c *ioc.Container) (*outbox.Relay, error) {
+func newEventRelay(c *ioc.Container) *outbox.Relay {
 	cfg := c.Need[Config]().NATS
 	if cfg.URL == "" {
-		return nil, nil
+		return nil
 	}
 	link := c.Need[natsLink]()
 	pub := &streamPublisher{next: nats.NewPublisher(link.js), ensure: func(ctx context.Context) error {
 		return ensureStream(ctx, link.js, cfg)
 	}}
 	box := c.Need[eventOutbox]().Outbox
-	return box.Relay(pub, outbox.RelayConfig{Interval: time.Second, Claimer: box.Claimer(), Logger: c.Need[baseLogger]().Logger}), nil
+	return box.Relay(pub, outbox.RelayConfig{Interval: time.Second, Claimer: box.Claimer(), Logger: c.Need[baseLogger]().Logger})
 }
 
 // streamPublisher makes sure that the stream exists before it publishes the

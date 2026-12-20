@@ -17,8 +17,8 @@ import (
 
 // reasonsOf returns the field and reason of each violation.
 func reasonsOf(err error) []string {
-	var invalid *veto.Error
-	if !errors.As(err, &invalid) {
+	invalid, ok := errors.AsType[*veto.Error](err)
+	if !ok {
 		return nil
 	}
 	var out []string

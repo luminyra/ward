@@ -66,8 +66,8 @@ func tokenOf(t *testing.T, link string) string {
 }
 
 func violations(err error) []string {
-	var ve *veto.Error
-	if !errors.As(err, &ve) {
+	ve, ok := errors.AsType[*veto.Error](err)
+	if !ok {
 		return nil
 	}
 	var fields []string

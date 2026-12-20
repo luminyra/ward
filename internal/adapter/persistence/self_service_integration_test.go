@@ -247,13 +247,17 @@ func TestAppDeleteWaitsForASignIn(t *testing.T) {
 			return err
 		}
 		if signIns == 1 {
+			pid, err := backendPID(txCtx, db)
+			if err != nil {
+				return err
+			}
 			go func() {
 				deleted <- apps.Delete(ctx, shop.ID(), func(*app.App) error {
 					confirms++
 					return nil
 				})
 			}()
-			time.Sleep(300 * time.Millisecond) // for the delete to block
+			waitForLock(t, db, pid, nil) // for the delete to block
 		}
 		s, _ := session.Start(uuid.NewV7(), shop.ID(), ada.ID(), time.Now(), session.Policy{Idle: time.Hour, Lifetime: time.Hour})
 		return sessions.Add(txCtx, s)
