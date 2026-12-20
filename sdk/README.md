@@ -56,7 +56,7 @@ A [machine](https://github.com/luminyra/ward#machines) is a principal that is no
 key, _, err := ward.GenerateMachineKey()                           // once
 enrolled, err := ward.EnrollMachine(ctx, nil, issuer, code, key, host) // once, with the backend's code
 tokens, err := ward.NewMachineTokens(ward.MachineConfig{Issuer: issuer, MachineID: enrolled.MachineID, Key: key})
-token, err := tokens.Token(ctx) // renewed at four fifths of its lifetime; a seal.TokenSource
+token, err := tokens.Token(ctx) // renewed at four fifths of its lifetime without holding callers up; a seal.TokenSource
 ```
 
 `*TokenError` carries the token endpoint's OAuth error, such as `invalid_client` for a disabled machine or a removed key.

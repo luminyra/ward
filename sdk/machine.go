@@ -57,7 +57,8 @@ type MachineConfig struct {
 // MachineTokens supplies a machine's access tokens, signing a new assertion
 // for a new token when the one it has has a fifth of its lifetime left. It
 // implements seal.TokenSource, so that a trans or HTTP client sends its
-// tokens, and is safe for concurrent use.
+// tokens, and is safe for concurrent use: a renewal does not hold up the
+// callers while the token in hand has not expired.
 type MachineTokens struct {
 	cfg      MachineConfig
 	signer   *seal.Signer
@@ -67,7 +68,23 @@ type MachineTokens struct {
 	token     string
 	renewAt   time.Time
 	expiresAt time.Time
+	// retryAt holds off another request after a failed renewal while the
+	// token in hand still serves.
+	retryAt time.Time
+	// flight is the token request under way, if any.
+	flight *tokenFlight
 }
+
+// tokenFlight is a token request that callers without a usable token wait
+// for.
+type tokenFlight struct {
+	done chan struct{}
+	err  error
+}
+
+// renewRetry is how long MachineTokens waits after a failed renewal before
+// asking ward again, while its token has not expired.
+const renewRetry = 5 * time.Second
 
 // NewMachineTokens returns the token source of the machine cfg names. It
 // asks ward for nothing until the first Token.
@@ -115,22 +132,60 @@ func (m *MachineTokens) KeyID() string {
 // yet, getting a new one when needed. An error from ward's token endpoint
 // says its OAuth error, such as invalid_client for a disabled machine or a
 // removed key.
+//
+// Once a token has a fifth of its lifetime left, one caller asks ward for
+// the next while the others keep the token in hand; when that fails, the
+// token serves until it expires and ward is asked again at most every five
+// seconds. Only callers without an unexpired token wait for ward, and they
+// share one request.
 func (m *MachineTokens) Token(ctx context.Context) (string, error) {
+	for {
+		m.mu.Lock()
+		now := m.cfg.Now()
+		valid := m.token != "" && now.Before(m.expiresAt)
+		if valid && (now.Before(m.renewAt) || m.flight != nil || now.Before(m.retryAt)) {
+			token := m.token
+			m.mu.Unlock()
+			return token, nil
+		}
+		if f := m.flight; f != nil {
+			m.mu.Unlock()
+			select {
+			case <-f.done:
+			case <-ctx.Done():
+				return "", ctx.Err()
+			}
+			// A request that its own caller gave up on says nothing of ward.
+			if f.err != nil && !errors.Is(f.err, context.Canceled) && !errors.Is(f.err, context.DeadlineExceeded) {
+				return "", f.err
+			}
+			continue
+		}
+		f := &tokenFlight{done: make(chan struct{})}
+		m.flight = f
+		m.mu.Unlock()
+		return m.renew(ctx, f, now)
+	}
+}
+
+// renew asks ward for a token as f, which began at now.
+func (m *MachineTokens) renew(ctx context.Context, f *tokenFlight, now time.Time) (string, error) {
+	token, ttl, err := m.fetch(ctx)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	now := m.cfg.Now()
-	if m.token != "" && now.Before(m.renewAt) {
-		return m.token, nil
-	}
-	token, ttl, err := m.fetch(ctx)
+	m.flight, f.err = nil, err
+	close(f.done)
 	if err != nil {
+		if ctx.Err() == nil {
+			m.retryAt = m.cfg.Now().Add(renewRetry)
+		}
 		// A token that has not expired still serves while ward cannot be had.
-		if m.token != "" && now.Before(m.expiresAt) {
+		if m.token != "" && m.cfg.Now().Before(m.expiresAt) {
 			return m.token, nil
 		}
 		return "", err
 	}
-	m.token, m.renewAt, m.expiresAt = token, now.Add(ttl*4/5), now.Add(ttl)
+	m.token, m.renewAt, m.expiresAt, m.retryAt = token, now.Add(ttl*4/5), now.Add(ttl), time.Time{}
 	return token, nil
 }
 
@@ -166,7 +221,10 @@ func (m *MachineTokens) fetch(ctx context.Context) (string, time.Duration, error
 	if err != nil {
 		return "", 0, fmt.Errorf("ward: token request: %w", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
+	defer func() {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+		_ = resp.Body.Close()
+	}()
 	var body struct {
 		AccessToken string `json:"access_token"`
 		ExpiresIn   int64  `json:"expires_in"`

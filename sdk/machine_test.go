@@ -107,8 +107,8 @@ func TestMachineTokens(t *testing.T) {
 		t.Fatalf("fallback: %q %v", got, err)
 	}
 	now = now.Add(20 * time.Second)
-	var refused *ward.TokenError
-	if _, err := get(); !errors.As(err, &refused) || refused.Code != "invalid_client" || refused.Status != 401 ||
+	_, err = get()
+	if refused, ok := errors.AsType[*ward.TokenError](err); !ok || refused.Code != "invalid_client" || refused.Status != 401 ||
 		!strings.Contains(err.Error(), "disabled") {
 		t.Fatalf("refused: %v", err)
 	}
@@ -341,5 +341,139 @@ func TestMachineEvents(t *testing.T) {
 	}
 	if strings.Join(got, ",") != "machine.created m,machine.updated m,machine.deleted m" {
 		t.Errorf("got %q", got)
+	}
+}
+
+// TestMachineTokensRenewInBackground is the regression test for renewals
+// that held every caller up behind a slow or failing ward although the
+// token in hand had not expired.
+func TestMachineTokensRenewInBackground(t *testing.T) {
+	key, _, _ := ward.GenerateMachineKey()
+	kid, _ := ward.MachineKeyID(key.Public())
+	var clock atomic.Int64
+	clock.Store(time.Now().UnixNano())
+	now := func() time.Time { return time.Unix(0, clock.Load()) }
+	advance := func(d time.Duration) { clock.Add(int64(d)) }
+	entered, release := make(chan struct{}, 1), make(chan struct{})
+	var failing atomic.Bool
+	url, calls := tokenEndpoint(t, now, key.Public(), kid, "ES256", func(n int64) (int, string) {
+		if n == 2 {
+			entered <- struct{}{}
+			<-release
+		}
+		if failing.Load() {
+			return http.StatusServiceUnavailable, `{"error":"temporarily_unavailable"}`
+		}
+		return http.StatusOK, `{"access_token":"token-` + string(rune('0'+n)) + `","expires_in":100}`
+	})
+	tokens, err := ward.NewMachineTokens(ward.MachineConfig{Issuer: url, MachineID: machineID, Key: key, Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := tokens.Token(t.Context()); err != nil || got != "token-1" {
+		t.Fatalf("first: %q %v", got, err)
+	}
+
+	// While one caller renews, another gets the token in hand at once.
+	advance(90 * time.Second)
+	renewed := make(chan string, 1)
+	go func() {
+		got, _ := tokens.Token(t.Context())
+		renewed <- got
+	}()
+	<-entered
+	cached := make(chan string, 1)
+	go func() {
+		got, _ := tokens.Token(t.Context())
+		cached <- got
+	}()
+	select {
+	case got := <-cached:
+		if got != "token-1" {
+			t.Fatalf("during the renewal: %q", got)
+		}
+	case <-time.After(5 * time.Second):
+		close(release)
+		t.Fatal("a caller waited for the renewal although its token had not expired")
+	}
+	close(release)
+	if got := <-renewed; got != "token-2" {
+		t.Fatalf("renewed: %q", got)
+	}
+
+	// After a failed renewal, ward is asked again only after a pause.
+	failing.Store(true)
+	advance(85 * time.Second)
+	for range 3 {
+		if got, err := tokens.Token(t.Context()); err != nil || got != "token-2" {
+			t.Fatalf("fallback: %q %v", got, err)
+		}
+	}
+	if n := calls.Load(); n != 3 {
+		t.Fatalf("%d token requests, want 3", n)
+	}
+	advance(6 * time.Second)
+	if got, _ := tokens.Token(t.Context()); got != "token-2" || calls.Load() != 4 {
+		t.Fatalf("retry: %q after %d requests", got, calls.Load())
+	}
+	// Once the token expires, the error shows.
+	advance(20 * time.Second)
+	_, err = tokens.Token(t.Context())
+	if refused, ok := errors.AsType[*ward.TokenError](err); !ok || refused.Status != http.StatusServiceUnavailable {
+		t.Fatalf("expired: %v", err)
+	}
+}
+
+// TestMachineTokensShareRequest checks that callers without a token share
+// one request, and that a caller who gives up does not fail the others.
+func TestMachineTokensShareRequest(t *testing.T) {
+	key, _, _ := ward.GenerateMachineKey()
+	kid, _ := ward.MachineKeyID(key.Public())
+	entered, release := make(chan struct{}, 1), make(chan struct{})
+	url, calls := tokenEndpoint(t, time.Now, key.Public(), kid, "ES256", func(n int64) (int, string) {
+		if n == 1 {
+			entered <- struct{}{}
+			<-release
+		}
+		return http.StatusOK, `{"access_token":"token-` + string(rune('0'+n)) + `","expires_in":100}`
+	})
+	tokens, err := ward.NewMachineTokens(ward.MachineConfig{Issuer: url, MachineID: machineID, Key: key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := make(chan string, 1)
+	go func() {
+		got, _ := tokens.Token(t.Context())
+		first <- got
+	}()
+	<-entered
+	const waiters = 4
+	results := make(chan string, waiters)
+	for range waiters {
+		go func() {
+			got, err := tokens.Token(t.Context())
+			if err != nil {
+				t.Error(err)
+			}
+			results <- got
+		}()
+	}
+	// A waiter that gives up returns its context's error.
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := tokens.Token(gone); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled waiter: %v", err)
+	}
+	close(release)
+	if got := <-first; got != "token-1" {
+		t.Fatalf("first: %q", got)
+	}
+	for range waiters {
+		if got := <-results; got != "token-1" {
+			t.Fatalf("waiter: %q", got)
+		}
+	}
+	if n := calls.Load(); n != 1 {
+		t.Fatalf("%d token requests, want 1", n)
 	}
 }
