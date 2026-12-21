@@ -25,7 +25,7 @@ type Webhook struct {
 	url         string
 	eventTypes  []string
 	description string
-	disabled    bool
+	enabled     bool
 	// secret signs what is sent. previous, until previousUntil, also does,
 	// so that a receiver moves to a rotated secret without missing anything.
 	secret        string
@@ -57,10 +57,11 @@ const RotationOverlap = 24 * time.Hour
 // MaxWebhooks is how many webhooks an app may have.
 const MaxWebhooks = 20
 
-// NewWebhook returns a webhook of the app, enabled, with a secret made for
-// it. It reports an invalid spec as a validation error.
-func NewWebhook(id, appID uuid.UUID, spec WebhookSpec, now time.Time) (*Webhook, error) {
-	w := &Webhook{id: id, appID: appID, secret: newSecret(), createdAt: now, updatedAt: now}
+// NewWebhook returns a webhook of the app, with a secret made for it. It is
+// sent nothing unless enabled. It reports an invalid spec as a validation
+// error.
+func NewWebhook(id, appID uuid.UUID, spec WebhookSpec, enabled bool, now time.Time) (*Webhook, error) {
+	w := &Webhook{id: id, appID: appID, enabled: enabled, secret: newSecret(), createdAt: now, updatedAt: now}
 	if err := w.Update(spec, now); err != nil {
 		return nil, err
 	}
@@ -69,9 +70,9 @@ func NewWebhook(id, appID uuid.UUID, spec WebhookSpec, now time.Time) (*Webhook,
 
 // RestoreWebhook rebuilds a stored webhook without validating it. Only
 // repositories call it.
-func RestoreWebhook(id, appID uuid.UUID, spec WebhookSpec, disabled bool, secret, previous string, previousUntil, createdAt, updatedAt time.Time) *Webhook {
+func RestoreWebhook(id, appID uuid.UUID, spec WebhookSpec, enabled bool, secret, previous string, previousUntil, createdAt, updatedAt time.Time) *Webhook {
 	return &Webhook{
-		id: id, appID: appID, url: spec.URL, eventTypes: spec.EventTypes, description: spec.Description, disabled: disabled,
+		id: id, appID: appID, url: spec.URL, eventTypes: spec.EventTypes, description: spec.Description, enabled: enabled,
 		secret: secret, previous: previous, previousUntil: previousUntil, createdAt: createdAt, updatedAt: updatedAt,
 	}
 }
@@ -106,11 +107,12 @@ func ValidEventPattern(p string) bool {
 	return p != "" && slices.ContainsFunc(event.Types, func(t event.Type) bool { return t.Matches(p) })
 }
 
-// SetDisabled stops or resumes sending. While a webhook is disabled, nothing
-// is queued for it, and what was queued is dropped when its turn comes.
-func (w *Webhook) SetDisabled(disabled bool, now time.Time) {
-	if w.disabled != disabled {
-		w.disabled, w.updatedAt = disabled, now
+// SetEnabled starts or stops sending. While a webhook is not enabled,
+// nothing is queued for it, and what was queued is dropped when its turn
+// comes.
+func (w *Webhook) SetEnabled(enabled bool, now time.Time) {
+	if w.enabled != enabled {
+		w.enabled, w.updatedAt = enabled, now
 	}
 }
 
@@ -123,7 +125,7 @@ func (w *Webhook) RotateSecret(now time.Time) string {
 }
 
 // Takes reports whether the webhook is sent events of type t now.
-func (w *Webhook) Takes(t event.Type) bool { return !w.disabled && t.MatchesAny(w.eventTypes) }
+func (w *Webhook) Takes(t event.Type) bool { return w.enabled && t.MatchesAny(w.eventTypes) }
 
 // Secrets returns the secrets that sign what is sent at now, newest first.
 func (w *Webhook) Secrets(now time.Time) []string {
@@ -138,7 +140,7 @@ func (w *Webhook) AppID() uuid.UUID     { return w.appID }
 func (w *Webhook) URL() string          { return w.url }
 func (w *Webhook) EventTypes() []string { return slices.Clone(w.eventTypes) }
 func (w *Webhook) Description() string  { return w.description }
-func (w *Webhook) Disabled() bool       { return w.disabled }
+func (w *Webhook) Enabled() bool        { return w.enabled }
 func (w *Webhook) Secret() string       { return w.secret }
 
 // PreviousSecret returns the secret that RotateSecret replaced and until

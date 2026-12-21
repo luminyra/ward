@@ -118,7 +118,7 @@ func TestRelayKeepsNoMail(t *testing.T) {
 func TestRegisterWithNATSAndWebhooks(t *testing.T) {
 	cfg := testConfig(t)
 	cfg.NATS.URL = "nats://127.0.0.1:1"
-	cfg.Webhooks = []WebhookConfig{{Name: "audit", URL: "https://audit.example.com", Secrets: []string{testSecret}}}
+	cfg.Webhooks = []WebhookConfig{{Name: "audit", URL: "https://audit.example.com", Secrets: []string{testSecret}, Enabled: true}}
 	c := ioc.New()
 	Register(c, cfg, slog.New(slog.DiscardHandler))
 	if _, err := c.Resolve[*Service](); err != nil {
@@ -162,7 +162,7 @@ func TestServiceAppliesReloads(t *testing.T) {
 		t.Fatal("a webhook before it was configured")
 	}
 
-	doc := testTOML(t, "admin_token = \""+strings.Repeat("c", 40)+"\"\n", "\n[[webhooks]]\nname = \"audit\"\nurl = \"https://audit.example.com/ward\"\nsecrets = [\""+testSecret+"\"]\n")
+	doc := testTOML(t, "admin_token = \""+strings.Repeat("c", 40)+"\"\n", "\n[[webhooks]]\nname = \"audit\"\nurl = \"https://audit.example.com/ward\"\nsecrets = [\""+testSecret+"\"]\nenabled = true\n")
 	if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func TestServiceAppliesReloads(t *testing.T) {
 	if endpoint, err := hooks.Resolve(t.Context(), "config:audit"); err != nil || endpoint.URL != "https://audit.example.com/ward" {
 		t.Fatalf("got %v, %v", endpoint.URL, err)
 	}
-	if err := service.Apply(Config{Webhooks: []WebhookConfig{{Apps: []string{"shop"}}}}); err == nil {
+	if err := service.Apply(Config{Webhooks: []WebhookConfig{{Apps: []string{"shop"}, Enabled: true}}}); err == nil {
 		t.Fatal("a bad webhook was applied")
 	}
 

@@ -8,16 +8,17 @@ import (
 )
 
 // CreateWebhook subscribes the endpoint of Spec to the events of the app
-// AppID.
+// AppID. It is sent nothing unless Enabled.
 type CreateWebhook struct {
-	AppID uuid.UUID
-	Spec  app.WebhookSpec
+	AppID   uuid.UUID
+	Spec    app.WebhookSpec
+	Enabled bool
 }
 
 type createWebhook struct{ m *Manager }
 
 func (h createWebhook) Handle(ctx context.Context, c CreateWebhook) (*app.Webhook, error) {
-	w, err := app.NewWebhook(uuid.NewV7(), c.AppID, c.Spec, h.m.Clock.Now())
+	w, err := app.NewWebhook(uuid.NewV7(), c.AppID, c.Spec, c.Enabled, h.m.Clock.Now())
 	if err != nil {
 		return nil, err
 	}

@@ -282,12 +282,12 @@ func (m *Manager) RevokeSecretKey(ctx context.Context, appID, keyID uuid.UUID) (
 	return m.commands().revokeSecretKey.Handle(ctx, RevokeSecretKey{AppID: appID, KeyID: keyID})
 }
 
-// CreateWebhook subscribes an endpoint to the app's events. Its secret is
-// Secret of the webhook returned. It fails with app.ErrNotFound for an
+// CreateWebhook subscribes an endpoint to the app's events, sent nothing
+// unless enabled. Its secret is Secret of the webhook returned. It fails with app.ErrNotFound for an
 // unknown app and app.ErrTooManyWebhooks past app.MaxWebhooks, and reports
 // an invalid spec as a validation error.
-func (m *Manager) CreateWebhook(ctx context.Context, appID uuid.UUID, spec app.WebhookSpec) (*app.Webhook, error) {
-	return m.commands().createWebhook.Handle(ctx, CreateWebhook{AppID: appID, Spec: spec})
+func (m *Manager) CreateWebhook(ctx context.Context, appID uuid.UUID, spec app.WebhookSpec, enabled bool) (*app.Webhook, error) {
+	return m.commands().createWebhook.Handle(ctx, CreateWebhook{AppID: appID, Spec: spec, Enabled: enabled})
 }
 
 // ListWebhooks lists the app's webhooks, oldest first. It fails with
@@ -309,7 +309,7 @@ type WebhookChange struct {
 	URL         *string
 	EventTypes  *[]string
 	Description *string
-	Disabled    *bool
+	Enabled     *bool
 }
 
 // UpdateWebhook applies change to one of the app's webhooks. It fails with

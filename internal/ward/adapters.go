@@ -95,7 +95,7 @@ func registerAdapters(c *ioc.Container) {
 			Tx:         c.Need[*cask.DB](),
 			Clock:      c.Need[clock.Clock](),
 		}
-		if c.Need[Config]().SMS.URL != "" {
+		if c.Need[Config]().SMS.Enabled {
 			s.Text = sms.NewSender(c.Need[textQueue](), c.Need[clock.Clock]())
 		}
 		return s, nil

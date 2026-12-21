@@ -17,7 +17,7 @@ type webhookPO struct {
 	URL         string    `db:"url"`
 	EventTypes  string    `db:"event_types"`
 	Description string    `db:"description"`
-	Disabled    bool      `db:"disabled"`
+	Enabled     bool      `db:"enabled"`
 	Secret      string    `db:"secret"`
 	// PreviousSecret signs until PreviousSecretExpiresAt, besides Secret.
 	PreviousSecret          string     `db:"previous_secret"`
@@ -29,7 +29,7 @@ type webhookPO struct {
 func newWebhookPO(w *app.Webhook) webhookPO {
 	po := webhookPO{
 		ID: w.ID(), AppID: w.AppID(), URL: w.URL(), EventTypes: strings.Join(w.EventTypes(), " "), Description: w.Description(),
-		Disabled: w.Disabled(), Secret: w.Secret(), CreatedAt: w.CreatedAt(), UpdatedAt: w.UpdatedAt(),
+		Enabled: w.Enabled(), Secret: w.Secret(), CreatedAt: w.CreatedAt(), UpdatedAt: w.UpdatedAt(),
 	}
 	if previous, until := w.PreviousSecret(); previous != "" {
 		po.PreviousSecret, po.PreviousSecretExpiresAt = previous, &until
@@ -43,7 +43,7 @@ func (po webhookPO) toDomain() *app.Webhook {
 		until = *po.PreviousSecretExpiresAt
 	}
 	spec := app.WebhookSpec{URL: po.URL, EventTypes: strings.Fields(po.EventTypes), Description: po.Description}
-	return app.RestoreWebhook(po.ID, po.AppID, spec, po.Disabled, po.Secret, po.PreviousSecret, until, po.CreatedAt, po.UpdatedAt)
+	return app.RestoreWebhook(po.ID, po.AppID, spec, po.Enabled, po.Secret, po.PreviousSecret, until, po.CreatedAt, po.UpdatedAt)
 }
 
 // lockedApp is an app row locked while its webhooks are counted.

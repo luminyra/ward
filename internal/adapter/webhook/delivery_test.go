@@ -68,13 +68,12 @@ func TestPublisherStagesAnEventPerWebhook(t *testing.T) {
 	all := newHook(t, shop, "https://shop.example.test/hooks")
 	sessions := newHook(t, shop, "http://chat/hooks", "session.*")
 	off := newHook(t, shop, "https://off.example.test/hooks")
-	off.SetDisabled(true, now)
+	off.SetEnabled(false, now)
 	webhooks := webhook.NewWebhooks(hooks{held: []*app.Webhook{all, sessions, off, newHook(t, blog, "https://blog.example.test/hooks")}}, clock.Fixed(now))
 	secret := hail.NewSecret()
 	webhooks.SetStatic([]webhook.Static{
 		{Name: "lark", URL: "http://lark/hooks", Secrets: []hail.Secret{secret}, EventTypes: []string{"session.ended"}},
 		{Name: "blog-only", URL: "http://x/hooks", Apps: []uuid.UUID{blog}},
-		{Name: "off", URL: "http://x/hooks", Disabled: true},
 	})
 	publisher := webhook.NewPublisher(q, webhooks)
 	ctx := context.Background()
@@ -147,10 +146,10 @@ func TestWebhooksResolveTheirEndpoints(t *testing.T) {
 	old := hook.Secret()
 	hook.RotateSecret(now)
 	off := newHook(t, shop, "https://off.example.test/hooks")
-	off.SetDisabled(true, now)
+	off.SetEnabled(false, now)
 	webhooks := webhook.NewWebhooks(hooks{held: []*app.Webhook{hook, off}}, clock.Fixed(now))
 	secret := hail.NewSecret()
-	webhooks.SetStatic([]webhook.Static{{Name: "lark", URL: "http://lark/hooks", Secrets: []hail.Secret{secret}, EventTypes: []string{"session.*"}}, {Name: "off", URL: "http://x", Disabled: true}})
+	webhooks.SetStatic([]webhook.Static{{Name: "lark", URL: "http://lark/hooks", Secrets: []hail.Secret{secret}, EventTypes: []string{"session.*"}}})
 	ctx := context.Background()
 
 	endpoint, err := webhooks.Resolve(ctx, hook.ID().String())

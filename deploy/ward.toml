@@ -44,7 +44,7 @@ coffer_origin = ""
 #   secrets = ["whsec_..."]                # the first is new; each signs
 #   apps = []                              # app IDs; empty takes every app
 #   event_types = ["user.*"]               # exact or prefix*; empty takes all
-#   disabled = false
+#   enabled = true                         # off by default: not posted to, not checked
 
 # Every request is logged. false logs only those ward fails to serve.
 access_log = true
@@ -101,9 +101,10 @@ local_name = ""  # host name sent in EHLO; empty uses the machine's, a container
 
 # Text messages, for codes sent to phone numbers. ward talks to no SMS
 # provider: it posts each message to url, an endpoint of yours that sends it,
-# signed with secret as webhooks are. Empty sends none, so no phone number
-# can sign in.
+# signed with secret as webhooks are. Unless enabled, none is sent, so no
+# phone number can sign in, and url and secret are not checked.
 [sms]
+enabled = false
 url = ""  # https, or http on a private network, such as http://sms.internal/send
 secret = ""  # whsec_ followed by base64, such as whsec_$(openssl rand -base64 32)
 

@@ -41,7 +41,8 @@ func NewQueue(db *cask.DB) (*hail.Queue, error) {
 	return hail.NewQueue(db.Pool(), hail.QueueConfig{Table: Table, TxOf: db.TxOf})
 }
 
-// Static is a webhook of the configuration file, rather than of an app.
+// Static is an enabled webhook of the configuration file, rather than of an
+// app.
 type Static struct {
 	// Name names it in the logs, and in the queue as the tenant
 	// "config:<name>".
@@ -53,7 +54,6 @@ type Static struct {
 	Apps []uuid.UUID
 	// EventTypes are the types it takes; none takes every type.
 	EventTypes []string
-	Disabled   bool
 }
 
 // staticPrefix starts the tenant of a webhook of the configuration file. An
@@ -61,7 +61,7 @@ type Static struct {
 const staticPrefix = "config:"
 
 func (s Static) takes(appID uuid.UUID, t event.Type) bool {
-	return !s.Disabled && t.MatchesAny(s.EventTypes) && (len(s.Apps) == 0 || slices.Contains(s.Apps, appID))
+	return t.MatchesAny(s.EventTypes) && (len(s.Apps) == 0 || slices.Contains(s.Apps, appID))
 }
 
 // Store finds the apps' webhooks, as a *persistence.WebhookRepository does.
@@ -88,7 +88,7 @@ func NewWebhooks(store Store, clk clock.Clock) *Webhooks {
 	return w
 }
 
-// SetStatic replaces the webhooks of the configuration file. Events already
+// SetStatic replaces the enabled webhooks of the configuration file. Events already
 // queued for one that is gone are dropped when their turn comes.
 func (w *Webhooks) SetStatic(static []Static) { w.static.Store(&static) }
 
@@ -119,7 +119,7 @@ func (w *Webhooks) Tenants(ctx context.Context, appID uuid.UUID, t event.Type) (
 func (w *Webhooks) Resolve(ctx context.Context, tenant string) (hail.Endpoint, error) {
 	if name, ok := strings.CutPrefix(tenant, staticPrefix); ok {
 		for _, s := range *w.static.Load() {
-			if s.Name == name && !s.Disabled {
+			if s.Name == name {
 				return hail.Endpoint{URL: s.URL, Secrets: s.Secrets, Types: s.EventTypes}, nil
 			}
 		}
@@ -136,7 +136,7 @@ func (w *Webhooks) Resolve(ctx context.Context, tenant string) (hail.Endpoint, e
 	if err != nil {
 		return hail.Endpoint{}, err
 	}
-	if hook.Disabled() {
+	if !hook.Enabled() {
 		return hail.Endpoint{}, hail.ErrNoEndpoint
 	}
 	endpoint := hail.Endpoint{URL: hook.URL(), Types: hook.EventTypes()}

@@ -33,7 +33,7 @@ type Apps interface {
 	CreateSecretKey(ctx context.Context, appID uuid.UUID) (apps.CreatedSecretKey, error)
 	ListSecretKeys(ctx context.Context, appID uuid.UUID) ([]*app.SecretKey, error)
 	RevokeSecretKey(ctx context.Context, appID, keyID uuid.UUID) (*app.SecretKey, error)
-	CreateWebhook(ctx context.Context, appID uuid.UUID, spec app.WebhookSpec) (*app.Webhook, error)
+	CreateWebhook(ctx context.Context, appID uuid.UUID, spec app.WebhookSpec, enabled bool) (*app.Webhook, error)
 	ListWebhooks(ctx context.Context, appID uuid.UUID) ([]*app.Webhook, error)
 	GetWebhook(ctx context.Context, appID, id uuid.UUID) (*app.Webhook, error)
 	UpdateWebhook(ctx context.Context, appID, id uuid.UUID, change apps.WebhookChange) (*app.Webhook, error)
@@ -351,7 +351,7 @@ func (s *AppServer) CreateWebhook(ctx context.Context, req *appv1.CreateWebhookR
 	if err != nil {
 		return nil, err
 	}
-	w, err := s.apps.CreateWebhook(ctx, id, app.WebhookSpec{URL: req.GetUrl(), EventTypes: req.GetEventTypes(), Description: req.GetDescription()})
+	w, err := s.apps.CreateWebhook(ctx, id, app.WebhookSpec{URL: req.GetUrl(), EventTypes: req.GetEventTypes(), Description: req.GetDescription()}, req.GetEnabled())
 	if err != nil {
 		return nil, err
 	}
@@ -391,7 +391,7 @@ func (s *AppServer) UpdateWebhook(ctx context.Context, req *appv1.UpdateWebhookR
 	if err != nil {
 		return nil, err
 	}
-	change := apps.WebhookChange{URL: req.Url, Description: req.Description, Disabled: req.Disabled}
+	change := apps.WebhookChange{URL: req.Url, Description: req.Description, Enabled: req.Enabled}
 	if req.EventTypes != nil {
 		types := req.GetEventTypes().GetPatterns()
 		change.EventTypes = &types

@@ -77,7 +77,8 @@ CREATE TABLE app_webhooks (
     -- The patterns of the types it takes, space-separated; empty takes all.
     event_types                text        NOT NULL DEFAULT '',
     description                text        NOT NULL DEFAULT '',
-    disabled                   boolean     NOT NULL DEFAULT false,
+    -- Whether events are sent to it; one that is not enabled is sent nothing.
+    enabled                    boolean     NOT NULL DEFAULT false,
     -- The whsec_ secret that signs, and the one it replaced, which also
     -- signs until previous_secret_expires_at.
     secret                     text        NOT NULL,

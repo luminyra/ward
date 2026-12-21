@@ -447,13 +447,13 @@ type appsSpy struct {
 
 // hook is the webhook appsSpy answers with, rotated once.
 var hook = func() *app.Webhook {
-	w, _ := app.NewWebhook(uuid.NewV7(), shop.ID(), app.WebhookSpec{URL: "https://shop.example.test/hooks", EventTypes: []string{"user.*"}}, time.Now())
+	w, _ := app.NewWebhook(uuid.NewV7(), shop.ID(), app.WebhookSpec{URL: "https://shop.example.test/hooks", EventTypes: []string{"user.*"}}, true, time.Now())
 	w.RotateSecret(time.Now())
 	return w
 }()
 
-func (r appsSpy) CreateWebhook(_ context.Context, appID uuid.UUID, spec app.WebhookSpec) (*app.Webhook, error) {
-	return hook, r.record("CreateWebhook", appID, spec)
+func (r appsSpy) CreateWebhook(_ context.Context, appID uuid.UUID, spec app.WebhookSpec, enabled bool) (*app.Webhook, error) {
+	return hook, r.record("CreateWebhook", appID, spec, enabled)
 }
 
 func (r appsSpy) ListWebhooks(_ context.Context, appID uuid.UUID) ([]*app.Webhook, error) {
@@ -524,11 +524,11 @@ func TestAppServerWebhooks(t *testing.T) {
 	s := NewAppServer(appsSpy{spy: used})
 	ctx, appID, hookID := t.Context(), shop.ID().String(), hook.ID().String()
 
-	created, err := s.CreateWebhook(ctx, &appv1.CreateWebhookRequest{AppId: appID, Url: "https://x.test/hooks", EventTypes: []string{"user.*"}, Description: "d"})
+	created, err := s.CreateWebhook(ctx, &appv1.CreateWebhookRequest{AppId: appID, Url: "https://x.test/hooks", EventTypes: []string{"user.*"}, Description: "d", Enabled: true})
 	expect(t, used, "CreateWebhook", err)
 	spec := used.args[1].(app.WebhookSpec)
 	if created.GetSecret() != hook.Secret() || created.GetWebhook().GetWebhookId() != hookID || spec.URL != "https://x.test/hooks" ||
-		spec.Description != "d" || created.GetWebhook().GetPreviousSecretExpireTime() == nil || created.GetWebhook().GetEventTypes()[0] != "user.*" {
+		spec.Description != "d" || used.args[2] != true || !created.GetWebhook().GetEnabled() || created.GetWebhook().GetPreviousSecretExpireTime() == nil || created.GetWebhook().GetEventTypes()[0] != "user.*" {
 		t.Fatalf("got %v from %v", created, used.args)
 	}
 	listed, err := s.ListWebhooks(ctx, &appv1.ListWebhooksRequest{AppId: appID})
@@ -539,12 +539,12 @@ func TestAppServerWebhooks(t *testing.T) {
 	_, err = s.GetWebhook(ctx, &appv1.GetWebhookRequest{AppId: appID, WebhookId: hookID})
 	expect(t, used, "GetWebhook", err)
 
-	url, off := "http://chat/hooks", true
-	_, err = s.UpdateWebhook(ctx, &appv1.UpdateWebhookRequest{AppId: appID, WebhookId: hookID, Url: &url, Disabled: &off,
+	url, off := "http://chat/hooks", false
+	_, err = s.UpdateWebhook(ctx, &appv1.UpdateWebhookRequest{AppId: appID, WebhookId: hookID, Url: &url, Enabled: &off,
 		EventTypes: &appv1.EventTypes{}})
 	expect(t, used, "UpdateWebhook", err)
 	change := used.args[2].(apps.WebhookChange)
-	if *change.URL != url || !*change.Disabled || change.EventTypes == nil || len(*change.EventTypes) != 0 || change.Description != nil {
+	if *change.URL != url || change.Enabled == nil || *change.Enabled || change.EventTypes == nil || len(*change.EventTypes) != 0 || change.Description != nil {
 		t.Fatalf("change: %+v", change)
 	}
 	_, err = s.UpdateWebhook(ctx, &appv1.UpdateWebhookRequest{AppId: appID, WebhookId: hookID})

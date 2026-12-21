@@ -128,8 +128,8 @@ github.com/luminyra/trans/sse v0.3.1 h1:PpPPvnmBT8p3874O/H4OFplDxLDo4Oqbm2UXL4z2
 github.com/luminyra/trans/sse v0.3.1/go.mod h1:IQQBFwSmUteuf+BwFIvBDNqSixcO4XF8f+KOMKZs0kg=
 github.com/luminyra/veto v0.3.3 h1:Vfxh823TaS4UMR6Ylz1dMunhaSluj3MPHyDKJW5n2E8=
 github.com/luminyra/veto v0.3.3/go.mod h1:UxgxH91I5RA71iS5gjl9pBDPM7uspnmg0RaMX8IUkqk=
-github.com/luminyra/ward/api v0.4.1 h1:VBPZuDwXVM0/fJ4+wf+5gdB46O2qBl5du7abQXpeBFs=
-github.com/luminyra/ward/api v0.4.1/go.mod h1:Fz5G8vRsEK59sNw1zScr17hv5oFkFZWiqZhBQSqPheU=
+github.com/luminyra/ward/api v0.5.0 h1:744NaVIEgpHGWqfuDumxpJgeCelIRFpkevR6ZBR7dqg=
+github.com/luminyra/ward/api v0.5.0/go.mod h1:Fz5G8vRsEK59sNw1zScr17hv5oFkFZWiqZhBQSqPheU=
 github.com/luminyra/ward/event v0.2.0 h1:+8A5WA4a9Mbpxm5kQuom9u/ZhC5uehh5zH8/cMl94bs=
 github.com/luminyra/ward/event v0.2.0/go.mod h1:VIxsumWhkGgcmyZTZ7L6baK+K889UccvzRZJecsSIKA=
 github.com/luminyra/ward/sdk v0.8.2 h1:i/LRxr75d+EdncZsbGw/l1QySjVHnlWjO2a5f41GIOE=

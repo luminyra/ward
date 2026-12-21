@@ -89,7 +89,7 @@ func TestCommandsStageTheirEventsWithTheChange(t *testing.T) {
 	if err := appStore.Add(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	hook, err := app.NewWebhook(uuid.NewV7(), a.ID(), app.WebhookSpec{URL: "https://shop.example.test/hooks"}, clk.Now())
+	hook, err := app.NewWebhook(uuid.NewV7(), a.ID(), app.WebhookSpec{URL: "https://shop.example.test/hooks"}, true, clk.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

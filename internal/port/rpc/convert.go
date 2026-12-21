@@ -69,7 +69,7 @@ func passkeyToProto(p *passkey.Passkey) *accountv1.Passkey {
 func webhookToProto(w *app.Webhook) *appv1.Webhook {
 	out := &appv1.Webhook{
 		WebhookId: w.ID().String(), AppId: w.AppID().String(), Url: w.URL(), EventTypes: w.EventTypes(), Description: w.Description(),
-		Disabled: w.Disabled(), CreateTime: timestamppb.New(w.CreatedAt()), UpdateTime: timestamppb.New(w.UpdatedAt()),
+		Enabled: w.Enabled(), CreateTime: timestamppb.New(w.CreatedAt()), UpdateTime: timestamppb.New(w.UpdatedAt()),
 	}
 	if previous, until := w.PreviousSecret(); previous != "" {
 		out.PreviousSecretExpireTime = timestamppb.New(until)

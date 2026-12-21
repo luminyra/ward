@@ -42,7 +42,7 @@ func (h hooks) List(_ context.Context, appID uuid.UUID) ([]*app.Webhook, error) 
 // newHook returns a webhook of the app at url that takes types.
 func newHook(t *testing.T, appID uuid.UUID, url string, types ...string) *app.Webhook {
 	t.Helper()
-	w, err := app.NewWebhook(uuid.NewV7(), appID, app.WebhookSpec{URL: url, EventTypes: types}, now)
+	w, err := app.NewWebhook(uuid.NewV7(), appID, app.WebhookSpec{URL: url, EventTypes: types}, true, now)
 	if err != nil {
 		t.Fatal(err)
 	}

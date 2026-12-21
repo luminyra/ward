@@ -241,6 +241,7 @@ name = "audit"
 url = "https://audit.example.com/ward"
 secrets = ["whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0"]
 event_types = ["user.*"]
+enabled = true
 `), `addr = "127.0.0.1:0"`, `addr = "127.0.0.1:1"`, 1)
 	if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
 		t.Fatal(err)
@@ -256,8 +257,8 @@ event_types = ["user.*"]
 	}
 }
 
-// The operator's webhooks are checked one by one, and their names must
-// differ.
+// The operator's enabled webhooks are checked one by one, and their names
+// must differ. Those not enabled are neither checked nor posted to.
 func TestConfigWebhooks(t *testing.T) {
 	cfg, err := load(t, testTOML(t, "", `
 [[webhooks]]
@@ -266,19 +267,32 @@ url = "https://audit.example.com/ward"
 secrets = ["whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0", "whsec_b2xkb2xkb2xkb2xkb2xkb2xkb2xkb2xk"]
 apps = ["0193c3b0-0000-7000-8000-000000000001"]
 event_types = ["user.*", "session.ended"]
+enabled = true
 
 [[webhooks]]
-name = "paused"
+name = "plain"
 url = "http://hooks.internal/ward"
 secrets = ["whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0"]
-disabled = true
+enabled = true
+
+[[webhooks]]
+name = "Stale Name"
+url = "ftp://stale"
+secrets = ["whsec_c2hvcnQ="]
+apps = ["shop"]
+event_types = ["user.*.x"]
+
+[[webhooks]]
+name = "audit"
+url = "https://audit.example.com/old"
+enabled = false
 `))
 	if err != nil {
 		t.Fatal(err)
 	}
 	static, err := cfg.staticWebhooks()
 	if err != nil || len(static) != 2 || static[0].Name != "audit" || len(static[0].Secrets) != 2 || len(static[0].Apps) != 1 ||
-		!slices.Equal(static[0].EventTypes, []string{"user.*", "session.ended"}) || !static[1].Disabled || len(static[1].Apps) != 0 {
+		!slices.Equal(static[0].EventTypes, []string{"user.*", "session.ended"}) || static[1].Name != "plain" || len(static[1].Apps) != 0 {
 		t.Fatalf("got %+v, %v", static, err)
 	}
 	if v := cfg.LogValue().String(); strings.Contains(v, "whsec_") {
@@ -291,15 +305,24 @@ url = "http://example.com/hook"
 secrets = ["nope"]
 apps = ["shop"]
 event_types = ["user.*.x"]
+enabled = true
 
 [[webhooks]]
 name = "twice"
 url = "https://a.example.com"
+enabled = true
 
 [[webhooks]]
 name = "twice"
 url = "https://b.example.com"
 secrets = ["whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0"]
+enabled = true
+
+[[webhooks]]
+name = "short"
+url = "https://c.example.com"
+secrets = ["whsec_c2hvcnQ="]
+enabled = true
 
 [nats]
 stream = "bad stream"
@@ -311,7 +334,7 @@ max_age = "1s"
 	}
 	for _, want := range []string{
 		"webhooks[0].name", "webhooks[0].url", "webhooks[0].secrets", "webhooks[0].apps", "webhooks[0].event_types",
-		"webhooks[1].secrets", "names twice twice", "nats.stream", "nats.subject_prefix", "nats.max_age",
+		"webhooks[1].secrets", "webhooks[3].secrets", "names twice twice", "nats.stream", "nats.subject_prefix", "nats.max_age",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("no problem says %q:\n%v", want, err)
@@ -323,7 +346,7 @@ max_age = "1s"
 	if _, err := (WebhookConfig{Apps: []string{"shop"}}).static(); err == nil {
 		t.Error("a bad app was taken")
 	}
-	if _, err := (Config{Webhooks: []WebhookConfig{{Apps: []string{"shop"}}}}).staticWebhooks(); err == nil {
+	if _, err := (Config{Webhooks: []WebhookConfig{{Apps: []string{"shop"}, Enabled: true}}}).staticWebhooks(); err == nil {
 		t.Error("a bad webhook was taken")
 	}
 }
@@ -401,6 +424,7 @@ per_source = "often"
 per_account = "0/1h"
 
 [sms]
+enabled = true
 url = "http://texts.example.com/send"
 
 [factors]
@@ -439,9 +463,10 @@ disabled = true
 	}
 }
 
-// Text messages go to a private endpoint or an https one, signed.
+// Text messages go to a private endpoint or an https one, signed, once the
+// endpoint is enabled.
 func TestSMSEndpoint(t *testing.T) {
-	cfg, err := load(t, testTOML(t, "", "\n[sms]\nurl = \"http://sms.internal/send\"\nsecret = \"whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0\"\n"))
+	cfg, err := load(t, testTOML(t, "", "\n[sms]\nenabled = true\nurl = \"http://sms.internal/send\"\nsecret = \"whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0\"\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -451,9 +476,26 @@ func TestSMSEndpoint(t *testing.T) {
 	if endpoint, err := (SMSConfig{}).endpoint(); err != nil || endpoint.URL != "" {
 		t.Fatalf("without one: %v, %v", endpoint.URL, err)
 	}
-	_, err = load(t, testTOML(t, "", "\n[sms]\nurl = \"https://api.example.com/sms\"\nsecret = \"nonsense!\"\n"))
+	_, err = load(t, testTOML(t, "", "\n[sms]\nenabled = true\nurl = \"https://api.example.com/sms\"\nsecret = \"nonsense!\"\n"))
 	if err == nil || !strings.Contains(err.Error(), "conf: sms.secret (validate): must be whsec_") {
 		t.Fatalf("a bad secret: %v", err)
+	}
+	_, err = load(t, testTOML(t, "", "\n[sms]\nenabled = true\nsecret = \"whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0\"\n"))
+	if err == nil || !strings.Contains(err.Error(), "conf: sms.url (validate): is required") {
+		t.Fatalf("enabled without a URL: %v", err)
+	}
+	_, err = load(t, testTOML(t, "", "\n[sms]\nenabled = true\nurl = \"https://api.example.com/sms\"\nsecret = \"whsec_c2hvcnQ=\"\n"))
+	if err == nil || !strings.Contains(err.Error(), "conf: sms.secret (validate): must be whsec_") {
+		t.Fatalf("a short secret: %v", err)
+	}
+
+	// Not enabled, a half-filled endpoint is neither checked nor posted to.
+	cfg, err = load(t, testTOML(t, "", "\n[sms]\nurl = \"ftp://stale\"\nsecret = \"whsec_c2hvcnQ=\"\n"))
+	if err != nil {
+		t.Fatalf("a stale endpoint that is off stopped loading: %v", err)
+	}
+	if endpoint, err := cfg.SMS.endpoint(); err != nil || endpoint.URL != "" {
+		t.Fatalf("off: %v, %v", endpoint.URL, err)
 	}
 }
 

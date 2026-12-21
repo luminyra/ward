@@ -20,14 +20,14 @@ func TestNewWebhook(t *testing.T) {
 		"https://shop.example.com/hooks", " http://shop-api/hooks ", "http://127.0.0.1:8080/hooks",
 		"http://10.1.2.3/hooks", "http://api.shop.svc/hooks", "http://shop.internal./hooks",
 	} {
-		w, err := app.NewWebhook(uuid.NewV7(), appID, app.WebhookSpec{URL: url}, now)
-		if err != nil || w.URL() != strings.TrimSpace(url) || !strings.HasPrefix(w.Secret(), "whsec_") || w.Disabled() {
+		w, err := app.NewWebhook(uuid.NewV7(), appID, app.WebhookSpec{URL: url}, false, now)
+		if err != nil || w.URL() != strings.TrimSpace(url) || !strings.HasPrefix(w.Secret(), "whsec_") || w.Enabled() || w.Takes(event.UserCreated) {
 			t.Fatalf("%s: %v %+v", url, err, w)
 		}
 	}
 	w, err := app.NewWebhook(uuid.NewV7(), appID, app.WebhookSpec{
 		URL: "https://chat.example.com/hooks", EventTypes: []string{" session.* ", "user.deleted", "session.*", ""}, Description: " chat ",
-	}, now)
+	}, true, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestNewWebhook(t *testing.T) {
 		"opaque":         {URL: "https:shop.example.com"},
 		"another scheme": {URL: "ftp://shop.internal/hooks"},
 	} {
-		_, err := app.NewWebhook(uuid.NewV7(), appID, spec, now)
+		_, err := app.NewWebhook(uuid.NewV7(), appID, spec, true, now)
 		if _, ok := errors.AsType[*veto.Error](err); !ok {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -62,7 +62,7 @@ func TestNewWebhook(t *testing.T) {
 	for i := range 21 {
 		many.EventTypes = append(many.EventTypes, "user."+strings.Repeat("d", i)+"*")
 	}
-	if _, err := app.NewWebhook(uuid.NewV7(), appID, many, now); err == nil {
+	if _, err := app.NewWebhook(uuid.NewV7(), appID, many, true, now); err == nil {
 		t.Error("21 event types were accepted")
 	}
 	if !app.ValidEventPattern("*") || app.ValidEventPattern("") {
@@ -72,7 +72,7 @@ func TestNewWebhook(t *testing.T) {
 
 func TestWebhookChanges(t *testing.T) {
 	now := time.Date(2026, 12, 15, 8, 0, 0, 0, time.UTC)
-	w, err := app.NewWebhook(uuid.NewV7(), uuid.NewV7(), app.WebhookSpec{URL: "https://shop.example.com/hooks"}, now)
+	w, err := app.NewWebhook(uuid.NewV7(), uuid.NewV7(), app.WebhookSpec{URL: "https://shop.example.com/hooks"}, true, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,15 +95,15 @@ func TestWebhookChanges(t *testing.T) {
 		t.Fatalf("after the overlap: %v", got)
 	}
 
-	w.SetDisabled(true, later)
-	if !w.Disabled() || w.Takes(event.UserCreated) {
+	w.SetEnabled(false, later)
+	if w.Enabled() || w.Takes(event.UserCreated) {
 		t.Fatal("a disabled webhook takes events")
 	}
-	w.SetDisabled(true, later.Add(time.Hour))
+	w.SetEnabled(false, later.Add(time.Hour))
 	if !w.UpdatedAt().Equal(later) {
 		t.Fatal("disabling twice changed the webhook")
 	}
-	w.SetDisabled(false, later)
+	w.SetEnabled(true, later)
 	if err := w.Update(app.WebhookSpec{URL: "http://chat/hooks", EventTypes: []string{"session.ended"}}, later); err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestWebhookChanges(t *testing.T) {
 		t.Fatal("a refused update changed the webhook")
 	}
 	restored := app.RestoreWebhook(w.ID(), w.AppID(), w.Spec(), true, "whsec_a", "whsec_b", later, now, later)
-	if !restored.Disabled() || restored.Secret() != "whsec_a" || !slices.Equal(restored.Secrets(now), []string{"whsec_a", "whsec_b"}) {
+	if !restored.Enabled() || restored.Secret() != "whsec_a" || !slices.Equal(restored.Secrets(now), []string{"whsec_a", "whsec_b"}) {
 		t.Fatalf("restored: %+v", restored)
 	}
 }

@@ -327,11 +327,11 @@ func TestManagerWebhooks(t *testing.T) {
 	a, _ := manager.Create(ctx, apps.NewApp{Name: "Shop"})
 	unknown := uuid.NewV7()
 
-	w, err := manager.CreateWebhook(ctx, a.ID(), app.WebhookSpec{URL: "https://shop.example.com/hooks", EventTypes: []string{"user.*"}})
+	w, err := manager.CreateWebhook(ctx, a.ID(), app.WebhookSpec{URL: "https://shop.example.com/hooks", EventTypes: []string{"user.*"}}, true)
 	if err != nil || w.AppID() != a.ID() || w.Secret() == "" || !w.CreatedAt().Equal(now) || hooks.hooks[w.ID()] != w {
 		t.Fatalf("create: %v", err)
 	}
-	if _, err := manager.CreateWebhook(ctx, a.ID(), app.WebhookSpec{URL: "http://shop.example.com/hooks"}); err == nil {
+	if _, err := manager.CreateWebhook(ctx, a.ID(), app.WebhookSpec{URL: "http://shop.example.com/hooks"}, true); err == nil {
 		t.Fatal("a webhook in the clear was accepted")
 	}
 	if list, err := manager.ListWebhooks(ctx, a.ID()); err != nil || len(list) != 1 {
@@ -344,9 +344,9 @@ func TestManagerWebhooks(t *testing.T) {
 		t.Fatalf("get: %v", err)
 	}
 
-	url, types, off := "http://chat/hooks", []string{}, true
-	got, err := manager.UpdateWebhook(ctx, a.ID(), w.ID(), apps.WebhookChange{URL: &url, EventTypes: &types, Disabled: &off})
-	if err != nil || got.URL() != url || len(got.EventTypes()) != 0 || !got.Disabled() {
+	url, types, off := "http://chat/hooks", []string{}, false
+	got, err := manager.UpdateWebhook(ctx, a.ID(), w.ID(), apps.WebhookChange{URL: &url, EventTypes: &types, Enabled: &off})
+	if err != nil || got.URL() != url || len(got.EventTypes()) != 0 || got.Enabled() {
 		t.Fatalf("update: %v", err)
 	}
 	text := "the chat service"
@@ -376,7 +376,7 @@ func TestManagerWebhooks(t *testing.T) {
 		t.Fatalf("delete twice: %v", err)
 	}
 	hooks.err = errors.New("database down")
-	if _, err := manager.CreateWebhook(ctx, a.ID(), app.WebhookSpec{URL: "https://shop.example.com/hooks"}); !errors.Is(err, hooks.err) {
+	if _, err := manager.CreateWebhook(ctx, a.ID(), app.WebhookSpec{URL: "https://shop.example.com/hooks"}, false); !errors.Is(err, hooks.err) {
 		t.Fatalf("a store failure: %v", err)
 	}
 }

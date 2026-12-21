@@ -111,9 +111,9 @@ func anyNext(t *testing.T, got <-chan delivery, secret string) news {
 // the webhook's secret.
 func createWebhook(t *testing.T, c client, appID, url, eventTypes string) string {
 	t.Helper()
-	body := `{"url":"` + url + `"}`
+	body := `{"url":"` + url + `","enabled":true}`
 	if eventTypes != "" {
-		body = `{"url":"` + url + `","eventTypes":` + eventTypes + `}`
+		body = `{"url":"` + url + `","enabled":true,"eventTypes":` + eventTypes + `}`
 	}
 	r := c.do("POST", "/v1/apps/"+appID+"/webhooks", admin(), body)
 	secret, _ := r.body["secret"].(string)
@@ -231,15 +231,24 @@ func TestImportedUsersAndWebhooks(t *testing.T) {
 // An app has several webhooks, each with the event types it takes, which
 // the operator lists, changes, rotates the secret of, turns off and
 // deletes; the operator's own webhook from the configuration takes the
-// events of every app. Every copy of an event has the same ID.
+// events of every app. Every copy of an event has the same ID. A webhook
+// that is not enabled hears nothing, and one of the configuration is not
+// even checked.
 func TestWebhookSubscriptions(t *testing.T) {
 	auditURL, audit := receiver(t)
+	staleURL, stale := receiver(t)
 	const auditSecret = "whsec_YXVkaXRhdWRpdGF1ZGl0YXVkaXRhdWRpdGF1ZGl0"
 	h := start(t, `[[webhooks]]
 name = "audit"
 url = "`+auditURL+`"
 secrets = ["`+auditSecret+`"]
 event_types = ["user.deleted"]
+enabled = true
+
+[[webhooks]]
+name = "stale"
+url = "`+staleURL+`"
+secrets = ["whsec_short"]
 `)
 	c := h.c
 	appID, _ := c.do("POST", "/v1/apps", admin(), `{"name":"Shop"}`).body["appId"].(string)
@@ -254,20 +263,27 @@ event_types = ["user.deleted"]
 	allURL, all := receiver(t)
 	allSecret := createWebhook(t, c, appID, allURL, "")
 	deletedURL, deleted := receiver(t)
-	created := c.do("POST", hooks, admin(), `{"url":"`+deletedURL+`","eventTypes":["user.deleted"],"description":"deletions"}`)
+	created := c.do("POST", hooks, admin(), `{"url":"`+deletedURL+`","eventTypes":["user.deleted"],"description":"deletions","enabled":true}`)
 	deletedSecret, _ := created.body["secret"].(string)
 	webhook, _ := created.body["webhook"].(map[string]any)
 	deletedID, _ := webhook["webhookId"].(string)
-	if created.status != http.StatusOK || webhook["description"] != "deletions" || !slices.Equal(anyStrings(webhook["eventTypes"]), []string{"user.deleted"}) {
+	if created.status != http.StatusOK || webhook["description"] != "deletions" || webhook["enabled"] != true || !slices.Equal(anyStrings(webhook["eventTypes"]), []string{"user.deleted"}) {
 		t.Fatalf("create: %d %v", created.status, created.body)
 	}
+	idleURL, idle := receiver(t)
+	if r := c.do("POST", hooks, admin(), `{"url":"`+idleURL+`"}`); r.status != http.StatusOK {
+		t.Fatalf("create idle: %d %v", r.status, r.body)
+	} else if w, _ := r.body["webhook"].(map[string]any); w["enabled"] == true {
+		t.Fatalf("created enabled: %v", r.body)
+	}
 	listed, _ := c.do("GET", hooks, admin(), "").body["webhooks"].([]any)
-	if len(listed) != 2 {
+	if len(listed) != 3 {
 		t.Fatalf("listed %v", listed)
 	}
+	// Oldest first: the webhook of every type, then deletions, then idle.
 	allID, _ := listed[0].(map[string]any)["webhookId"].(string)
-	if allID == deletedID {
-		allID, _ = listed[1].(map[string]any)["webhookId"].(string)
+	if id, _ := listed[1].(map[string]any)["webhookId"].(string); id != deletedID {
+		t.Fatalf("listed %v", listed)
 	}
 
 	// user.created goes to the webhook of every type alone.
@@ -307,7 +323,7 @@ event_types = ["user.deleted"]
 
 	// Turned off, a webhook hears nothing; the operator's hears deletions
 	// of every app.
-	if r := c.do("PATCH", hooks+"/"+allID, admin(), `{"disabled":true}`); r.status != http.StatusOK || r.body["disabled"] != true {
+	if r := c.do("PATCH", hooks+"/"+allID, admin(), `{"enabled":false}`); r.status != http.StatusOK || r.body["enabled"] == true {
 		t.Fatalf("disable: %d %v", r.status, r.body)
 	}
 	c.do("POST", users+"/"+ada+":delete", admin(), `{}`)
@@ -320,6 +336,10 @@ event_types = ["user.deleted"]
 	select {
 	case d := <-all:
 		t.Fatalf("a disabled webhook got %s", d.body)
+	case d := <-idle:
+		t.Fatalf("a webhook never enabled got %s", d.body)
+	case d := <-stale:
+		t.Fatalf("a webhook of the configuration that is not enabled got %s", d.body)
 	case <-time.After(2 * time.Second):
 	}
 

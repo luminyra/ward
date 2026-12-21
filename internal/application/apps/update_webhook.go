@@ -34,8 +34,8 @@ func (h updateWebhook) Handle(ctx context.Context, c UpdateWebhook) (*app.Webhoo
 				return err
 			}
 		}
-		if change.Disabled != nil {
-			w.SetDisabled(*change.Disabled, now)
+		if change.Enabled != nil {
+			w.SetEnabled(*change.Enabled, now)
 		}
 		updated = w
 		return nil

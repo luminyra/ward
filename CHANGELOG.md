@@ -6,6 +6,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-21
+
+Released as `v0.20.0` and `api/v0.5.0`.
+
+### Changed
+
+- **Breaking:** every outbound endpoint has an explicit `enabled` switch, off by default. An endpoint that is not enabled is sent nothing, and its URL, secrets and other fields are not checked, so a half-filled or stale one never stops ward from starting; enabled, it is checked as before. Configurations must add `enabled = true` to keep sending:
+  - `[[webhooks]]`: `disabled` is replaced by `enabled`. Only enabled webhooks count towards the limit of 20 and must have different names.
+  - `[sms]`: new `enabled` (`WARD_SMS_ENABLED`); `sms.url` is required when it is set. An empty `sms.url` no longer turns texts off by itself.
+  - An app's webhooks: the `disabled` column of `app_webhooks` becomes `enabled`, default `false`, in `0001_init.sql`. api: `Webhook.disabled` (field 6) and `UpdateWebhookRequest.disabled` (field 6) are reserved and replaced by `Webhook.enabled` (field 10) and `UpdateWebhookRequest.enabled` (field 7); `CreateWebhookRequest` takes `enabled` (field 5). A webhook created without `enabled: true` is sent nothing until `UpdateWebhook` enables it.
+- Built against api v0.5.0.
+
 ## [0.19.1] - 2026-12-21
 
 Released as `v0.19.1`, `sdk/v0.8.2` and `api/v0.4.1`.

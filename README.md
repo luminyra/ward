@@ -161,7 +161,7 @@ curl -s "${me[@]}" "$base/v1/me:confirmPhoneChange" -d '{"challengeId":"…","co
 
 The account's address is mailed about it, and the number it left is texted, so that a change the owner did not make is noticed. An account with an unverified email address fails with `EMAIL_NOT_VERIFIED`: it verifies the address first.
 
-**Sending texts.** ward talks to no SMS provider. Set `sms.url` to an endpoint of yours and `sms.secret` to a `whsec_` secret, and ward posts it each message, signed as [webhooks](#hearing-of-changes) are and retried for as long as the code works:
+**Sending texts.** ward talks to no SMS provider. Set `sms.enabled = true`, `sms.url` to an endpoint of yours and `sms.secret` to a `whsec_` secret, and ward posts it each message, signed as [webhooks](#hearing-of-changes) are and retried for as long as the code works:
 
 ```json
 {"type": "sms.code", "timestamp": "2026-12-14T09:00:00Z",
@@ -171,7 +171,7 @@ The account's address is mailed about it, and the number it left is texted, so t
 
 Check the signature before sending anything, answer with a 2xx status once the message is accepted, and ignore a `Webhook-Id` you have already handled. `purpose` is `sign_in` or `change_phone`. A message of type `sms.notice`, with the purpose `phone_changed` and no code, tells a number that its account moved to another; word it so.
 
-Texts cost money, and anyone can ask for one, so ward limits them more than mail: 5 at once and 10 an hour from one client address or signed-in user, and 600 an hour for one app, set by `rate_limits.texts`. Send only to countries you serve, and answer the rest with a 2xx status too. Without `sms.url`, a call that needs a text fails with `TEXTS_UNAVAILABLE`, and codes reach addresses only.
+Texts cost money, and anyone can ask for one, so ward limits them more than mail: 5 at once and 10 an hour from one client address or signed-in user, and 600 an hour for one app, set by `rate_limits.texts`. Send only to countries you serve, and answer the rest with a 2xx status too. Unless `sms.enabled` is set, a call that needs a text fails with `TEXTS_UNAVAILABLE`, and codes reach addresses only.
 
 ## Two-factor authentication
 
@@ -644,22 +644,22 @@ The token header has `typ: at+jwt`. Verify with the keys of `/.well-known/jwks.j
 ward tells of every change to an app's users, every session that ends and every change of a session's push tokens, by webhook, and over [NATS](#events-over-nats) when it is configured. Give an app as many webhooks as the services that need to hear, up to 20, each with the event types it takes:
 
 ```sh
-curl -s "${admin[@]}" -d '{"url":"https://api.example.com/hooks/ward"}' "$base/v1/apps/${app}/webhooks"
-# {"webhook":{"webhookId":"…","url":"…","eventTypes":[],…},"secret":"whsec_..."}
-curl -s "${admin[@]}" -d '{"url":"http://gateway.internal/hooks/ward","eventTypes":["session.*"],"description":"gateway"}' \
+curl -s "${admin[@]}" -d '{"url":"https://api.example.com/hooks/ward","enabled":true}' "$base/v1/apps/${app}/webhooks"
+# {"webhook":{"webhookId":"…","url":"…","eventTypes":[],"enabled":true,…},"secret":"whsec_..."}
+curl -s "${admin[@]}" -d '{"url":"http://gateway.internal/hooks/ward","eventTypes":["session.*"],"description":"gateway","enabled":true}' \
   "$base/v1/apps/${app}/webhooks"
 ```
 
-The URL is `https`, or `http` to a host that only a private network reaches: loopback, a private address, a name without a dot, or one ending in `.internal`, `.local` or `.svc`. `eventTypes` lists the types the webhook takes, each exact, such as `session.ended`, or a prefix ending in `*`, such as `user.*`; none takes every type, those ward adds later included. The secret is shown only when the webhook is created and when it is rotated.
+The URL is `https`, or `http` to a host that only a private network reaches: loopback, a private address, a name without a dot, or one ending in `.internal`, `.local` or `.svc`. `eventTypes` lists the types the webhook takes, each exact, such as `session.ended`, or a prefix ending in `*`, such as `user.*`; none takes every type, those ward adds later included. The secret is shown only when the webhook is created and when it is rotated. A webhook is sent nothing until `enabled` is true, when it is created or later, so that it can be set up before its receiver is ready.
 
 | Call | What it does |
 |---|---|
 | `GET /v1/apps/{app}/webhooks`, `GET …/webhooks/{id}` | List the app's webhooks, or read one. Secrets are never shown. |
-| `PATCH …/webhooks/{id}` | Change any of `url`, `eventTypes` (as `{"patterns":[…]}`), `description` and `disabled`; a disabled webhook is sent nothing, and nothing is kept for it. |
+| `PATCH …/webhooks/{id}` | Change any of `url`, `eventTypes` (as `{"patterns":[…]}`), `description` and `enabled`; a webhook that is not enabled is sent nothing, and nothing is kept for it. |
 | `POST …/webhooks/{id}:rotateSecret` | Make a new secret, returned once. For 24 hours requests carry a signature of the old secret too, so the receiver can switch over. |
 | `DELETE …/webhooks/{id}` | Delete the webhook and what it has yet to be sent. |
 
-The operator may add webhooks of their own in the [configuration](#configuration), under `webhooks`, which take the events of the apps they name, or of every app, such as for an audit log. A reload applies them at once.
+The operator may add webhooks of their own in the [configuration](#configuration), under `webhooks`, which take the events of the apps they name, or of every app, such as for an audit log. Each is posted to only with `enabled = true`; one without it is ignored and not checked, so that a half-filled or stale entry never stops ward. A reload applies them at once.
 
 Every webhook that takes an event gets a copy of it, with the same `Webhook-Id`, the event's ID.
 
@@ -1038,8 +1038,9 @@ The file may hold ward's secrets, as before, so make it readable by ward's user 
 | `rate_limits.codes.per_source`, `per_account`, `per_address` | `10/24h burst=10`, `30/24h burst=30`, `300/24h burst=300` | Entries of one-time codes, right or wrong: per address or number from one client address and from all of them, and from one client address for whatever numbers. |
 | `rate_limits.factors.per_source`, `per_account`, `per_address` | `20/24h burst=20`, `30/24h burst=30`, `300/24h burst=300` | Entries of second factors, right or wrong: per account and password from one client address and from all of them, and from one client address for whatever accounts. |
 | `rate_limits.texts.per_source`, `per_app` | `10/1h burst=5`, `600/1h burst=300` | Texts caused by one client address or signed-in user, and texts of one app. |
-| `sms.url` | Empty | Your endpoint that texts codes: https, or http on a private network. Empty sends no text. |
-| `sms.secret` | Empty | The `whsec_` secret that signs requests to `sms.url`, required with it. Secret. |
+| `sms.enabled` | `false` | Text codes through `sms.url`. Off, no text is sent and `sms.url` and `sms.secret` are not checked. |
+| `sms.url` | Empty | Your endpoint that texts codes: https, or http on a private network. Required when enabled. |
+| `sms.secret` | Empty | The `whsec_` secret, of at least 16 bytes, that signs requests to `sms.url`, required when enabled. Secret. |
 | `rate_limits.max_keys` | `100000` | Client addresses each instance remembers. |
 | `rate_limits.machine_tokens` | `120/1h burst=30` | Token requests of one [machine](#machines), whatever key it signs with, counted once its assertion is verified; before that they count against `client_ip`. |
 | `machines.token_ttl` | `15m` | Lifetime of a machine's access token, `1m` to `24h`. Machines get no refresh token. |
@@ -1061,7 +1062,7 @@ The file may hold ward's secrets, as before, so make it readable by ward's user 
 | `nats.url` | Empty | NATS server URL, such as `nats://nats:4222`, that [events](#events-over-nats) are published to. Empty publishes none. |
 | `nats.creds_file` | Empty | A NATS credentials file, for a server that asks for one. |
 | `nats.stream`, `subject_prefix`, `max_age` | `WARD_EVENTS`, `ward.events`, `168h` | The stream of the events, created when missing; the start of each subject; how long a stream ward creates keeps them. |
-| `webhooks` | None | The operator's webhooks, each with `name` (unique, of `a-z`, `0-9`, `_` and `-`), `url`, `secrets` (`whsec_` secrets, the first new; each signs), `apps` (app IDs; none for every app), `event_types` (as an app's webhook takes them) and `disabled`. Applied at once on reload. Secret: `secrets`. |
+| `webhooks` | None | The operator's webhooks, each with `name` (unique, of `a-z`, `0-9`, `_` and `-`), `url`, `secrets` (`whsec_` secrets, the first new; each signs), `apps` (app IDs; none for every app), `event_types` (as an app's webhook takes them) and `enabled` (default `false`; one not enabled is posted nothing and not checked). Applied at once on reload. Secret: `secrets`. |
 
 ## Operating ward
 

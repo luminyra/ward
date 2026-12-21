@@ -148,11 +148,18 @@ type WebhookConfig struct {
 	// EventTypes limits it to these types, each exact or a prefix ending in
 	// *, such as user.*; empty takes every type.
 	EventTypes []string `toml:"event_types" usage:"event types posted, such as user.* ; empty for all"`
-	Disabled   bool     `toml:"disabled" usage:"post nothing to the webhook"`
+	// Enabled turns the webhook on. One that is not enabled is posted
+	// nothing and not checked, so that a half-filled or stale entry never
+	// stops ward from starting.
+	Enabled bool `toml:"enabled" usage:"post events to the webhook; off, it is ignored and not checked"`
 }
 
-// Validate checks one webhook. Fields are named by their place in it.
+// Validate checks one webhook, when it is enabled. Fields are named by their
+// place in it.
 func (c WebhookConfig) Validate() error {
+	if !c.Enabled {
+		return nil
+	}
 	return veto.All(
 		veto.Field("name", c.Name, veto.Required, veto.Match(webhookName)),
 		veto.Field("url", c.URL, veto.Required, func(s string) error {
@@ -185,7 +192,7 @@ func (c WebhookConfig) Validate() error {
 // static returns the webhook as the delivery adapter takes it. It has been
 // validated.
 func (c WebhookConfig) static() (webhook.Static, error) {
-	s := webhook.Static{Name: c.Name, URL: c.URL, EventTypes: c.EventTypes, Disabled: c.Disabled}
+	s := webhook.Static{Name: c.Name, URL: c.URL, EventTypes: c.EventTypes}
 	for _, raw := range c.Secrets {
 		secret, err := hail.ParseSecret(raw)
 		if err != nil {
@@ -203,10 +210,10 @@ func (c WebhookConfig) static() (webhook.Static, error) {
 	return s, nil
 }
 
-// staticWebhooks returns the operator's webhooks.
+// staticWebhooks returns the operator's enabled webhooks.
 func (cfg Config) staticWebhooks() ([]webhook.Static, error) {
 	static := make([]webhook.Static, 0, len(cfg.Webhooks))
-	for _, c := range cfg.Webhooks {
+	for _, c := range cfg.enabledWebhooks() {
 		s, err := c.static()
 		if err != nil {
 			return nil, err
@@ -302,10 +309,12 @@ type TokenConfig struct {
 }
 
 // SMSConfig names the endpoint that texts one-time codes to phones, as
-// ward talks to no SMS provider itself. Without one, ward sends no code to a
-// phone number.
+// ward talks to no SMS provider itself. Unless it is enabled, ward sends no
+// code to a phone number, and the URL and secret are not checked.
 type SMSConfig struct {
-	URL string `toml:"url" env:"URL" usage:"endpoint that texts codes, posted a signed request; empty sends none"`
+	Enabled bool `toml:"enabled" env:"ENABLED" usage:"text codes through sms.url; off, sms.url and sms.secret are ignored and not checked"`
+	// URL is required when enabled.
+	URL string `toml:"url" env:"URL" usage:"endpoint that texts codes, posted a signed request"`
 	// Secret signs the requests, as Standard Webhooks describes.
 	Secret string `toml:"secret" env:"SECRET" secret:"true" usage:"whsec_ secret that signs requests to sms.url"`
 }
@@ -485,8 +494,7 @@ func (cfg Config) Validate() error {
 		veto.Field("tokens.refresh_reuse_grace", cfg.Tokens.RefreshReuseGrace, veto.Between(0, time.Minute)),
 		veto.Field("rate_limits.max_keys", cfg.RateLimits.MaxKeys, veto.Min(1)),
 		veto.Field("events.retention", cfg.Events.Retention, positive),
-		veto.Field("sms.url", cfg.SMS.URL, smsEndpoint),
-		cfg.SMS.checkSecret(),
+		cfg.SMS.check(),
 		veto.Field("factors.encryption_keys", cfg.Factors.EncryptionKeys, encryptionKeys),
 		veto.Field("passwords.breach_check_url", cfg.Passwords.BreachCheckURL, rangeAPI),
 		veto.Field("wechat.open_url", cfg.WeChat.OpenURL, weChatURL),
@@ -501,10 +509,22 @@ func (cfg Config) Validate() error {
 		veto.Field("machines.token_ttl", cfg.Machines.TokenTTL, veto.Min(time.Minute), veto.Max(24*time.Hour)),
 		veto.Field("machines.enrollment_ttl", cfg.Machines.EnrollmentTTL, veto.Min(time.Minute), veto.Max(7*24*time.Hour)),
 		veto.Field("services.accounts", cfg.Services.Accounts, veto.Items(ServiceAccountConfig.Validate)),
-		// conf checks no struct in a slice: each webhook is checked here.
+		// conf checks no struct in a slice: each webhook is checked here,
+		// and only the enabled ones count.
 		veto.Field("webhooks", cfg.Webhooks, veto.Items(WebhookConfig.Validate)),
-		veto.Field("webhooks", cfg.Webhooks, veto.MaxItems[WebhookConfig](app.MaxWebhooks), uniqueNames),
+		veto.Field("webhooks", cfg.enabledWebhooks(), veto.MaxItems[WebhookConfig](app.MaxWebhooks), uniqueNames),
 	)
+}
+
+// enabledWebhooks returns the operator's webhooks that are enabled.
+func (cfg Config) enabledWebhooks() []WebhookConfig {
+	var on []WebhookConfig
+	for _, c := range cfg.Webhooks {
+		if c.Enabled {
+			on = append(on, c)
+		}
+	}
+	return on
 }
 
 // checkPrometheus requires the listener that serves the metrics, when they
@@ -518,7 +538,7 @@ func (cfg Config) checkPrometheus() error {
 	})
 }
 
-// uniqueNames requires a different name of each webhook.
+// uniqueNames requires a different name of each enabled webhook.
 func uniqueNames(hooks []WebhookConfig) error {
 	seen := map[string]bool{}
 	for _, h := range hooks {
@@ -580,31 +600,33 @@ func encryptionKeys(s string) error {
 	return nil
 }
 
-// smsEndpoint accepts an empty URL, which sends no text, or one that ward
-// may post codes to, by the rule for webhooks.
-func smsEndpoint(s string) error {
-	if s != "" && !app.IsEndpointURL(s) {
-		return veto.Fail("INVALID_URL", "must be an https URL, or an http one on a private network")
-	}
-	return nil
-}
-
-// checkSecret requires a secret that signs, when there is an endpoint.
-func (c SMSConfig) checkSecret() error {
-	if c.URL == "" {
+// check requires, when the endpoint is enabled, a URL that ward may post
+// codes to, by the rule for webhooks, and a secret that signs. Off, neither
+// is checked.
+func (c SMSConfig) check() error {
+	if !c.Enabled {
 		return nil
 	}
-	return veto.Field("sms.secret", c.Secret, veto.Required, func(s string) error {
-		if _, err := hail.ParseSecret(s); err != nil {
-			return veto.Fail("INVALID_SECRET", "must be whsec_ followed by base64, as openssl rand -base64 32 makes")
-		}
-		return nil
-	})
+	return veto.All(
+		veto.Field("sms.url", c.URL, veto.Required, func(s string) error {
+			if !app.IsEndpointURL(s) {
+				return veto.Fail("INVALID_URL", "must be an https URL, or an http one on a private network")
+			}
+			return nil
+		}),
+		veto.Field("sms.secret", c.Secret, veto.Required, func(s string) error {
+			if _, err := hail.ParseSecret(s); err != nil {
+				return veto.Fail("INVALID_SECRET", "must be whsec_ followed by base64, as openssl rand -base64 32 makes")
+			}
+			return nil
+		}),
+	)
 }
 
-// endpoint is where text messages go; it has no URL when none is configured.
+// endpoint is where text messages go; it has no URL when the endpoint is not
+// enabled.
 func (c SMSConfig) endpoint() (hail.Endpoint, error) {
-	if c.URL == "" {
+	if !c.Enabled {
 		return hail.Endpoint{}, nil
 	}
 	secret, err := hail.ParseSecret(c.Secret)

@@ -23,7 +23,7 @@ func TestWebhooks(t *testing.T) {
 
 	add := func(appID uuid.UUID, spec app.WebhookSpec) *app.Webhook {
 		t.Helper()
-		w, err := app.NewWebhook(uuid.NewV7(), appID, spec, now)
+		w, err := app.NewWebhook(uuid.NewV7(), appID, spec, true, now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -60,14 +60,14 @@ func TestWebhooks(t *testing.T) {
 	var rotated string
 	err = hooks.Update(ctx, shop.ID(), first.ID(), func(w *app.Webhook) error {
 		rotated = w.RotateSecret(now)
-		w.SetDisabled(true, now)
+		w.SetEnabled(false, now)
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, _ = hooks.Get(ctx, shop.ID(), first.ID())
-	if !got.Disabled() || !slices.Equal(got.Secrets(now), []string{rotated, first.Secret()}) {
+	if got.Enabled() || !slices.Equal(got.Secrets(now), []string{rotated, first.Secret()}) {
 		t.Fatalf("updated: %+v", got)
 	}
 	failure := errors.New("rejected")
@@ -88,7 +88,7 @@ func TestWebhooks(t *testing.T) {
 		t.Fatalf("deleted: %v", err)
 	}
 
-	unknown, _ := app.NewWebhook(uuid.NewV7(), uuid.NewV7(), app.WebhookSpec{URL: "https://x.example.com/hooks"}, now)
+	unknown, _ := app.NewWebhook(uuid.NewV7(), uuid.NewV7(), app.WebhookSpec{URL: "https://x.example.com/hooks"}, true, now)
 	if err := hooks.Add(ctx, unknown); !errors.Is(err, app.ErrNotFound) {
 		t.Fatalf("an unknown app's webhook: %v", err)
 	}
@@ -96,7 +96,7 @@ func TestWebhooks(t *testing.T) {
 		add(blog.ID(), app.WebhookSpec{URL: "https://blog.example.com/hooks"})
 	}
 	add(blog.ID(), app.WebhookSpec{URL: "https://blog.example.com/hooks"})
-	extra, _ := app.NewWebhook(uuid.NewV7(), blog.ID(), app.WebhookSpec{URL: "https://blog.example.com/hooks"}, now)
+	extra, _ := app.NewWebhook(uuid.NewV7(), blog.ID(), app.WebhookSpec{URL: "https://blog.example.com/hooks"}, true, now)
 	if err := hooks.Add(ctx, extra); !errors.Is(err, app.ErrTooManyWebhooks) {
 		t.Fatalf("one too many: %v", err)
 	}
