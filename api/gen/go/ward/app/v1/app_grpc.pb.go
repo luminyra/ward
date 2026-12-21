@@ -129,7 +129,8 @@ type AppServiceClient interface {
 	// CreateWebhook subscribes an endpoint to the app's events, as
 	// https://www.standardwebhooks.com describes, and returns the secret that
 	// signs them. An app may have up to 20 webhooks, each told of the events
-	// it takes apart from the others, so that a slow one delays no other.
+	// it takes apart from the others, so that a slow one delays no other. A
+	// webhook is sent nothing until it is enabled, at creation or later.
 	//
 	// The body is JSON: type, timestamp and data, as the Go module
 	// github.com/luminyra/ward/event defines them. user.created, user.updated
@@ -149,8 +150,8 @@ type AppServiceClient interface {
 	ListWebhooks(ctx context.Context, in *ListWebhooksRequest, opts ...grpc.CallOption) (*ListWebhooksResponse, error)
 	GetWebhook(ctx context.Context, in *GetWebhookRequest, opts ...grpc.CallOption) (*Webhook, error)
 	// UpdateWebhook changes the fields the request sets and leaves the others.
-	// Disabling a webhook queues nothing more for it and drops what was
-	// queued, as its turn comes.
+	// Disabling a webhook, by setting enabled to false, queues nothing more for
+	// it and drops what was queued, as its turn comes.
 	UpdateWebhook(ctx context.Context, in *UpdateWebhookRequest, opts ...grpc.CallOption) (*Webhook, error)
 	// RotateWebhookSecret makes a new secret and returns it. For a day, each
 	// webhook is signed with both, so that the receiver can take the new one
@@ -510,7 +511,8 @@ type AppServiceServer interface {
 	// CreateWebhook subscribes an endpoint to the app's events, as
 	// https://www.standardwebhooks.com describes, and returns the secret that
 	// signs them. An app may have up to 20 webhooks, each told of the events
-	// it takes apart from the others, so that a slow one delays no other.
+	// it takes apart from the others, so that a slow one delays no other. A
+	// webhook is sent nothing until it is enabled, at creation or later.
 	//
 	// The body is JSON: type, timestamp and data, as the Go module
 	// github.com/luminyra/ward/event defines them. user.created, user.updated
@@ -530,8 +532,8 @@ type AppServiceServer interface {
 	ListWebhooks(context.Context, *ListWebhooksRequest) (*ListWebhooksResponse, error)
 	GetWebhook(context.Context, *GetWebhookRequest) (*Webhook, error)
 	// UpdateWebhook changes the fields the request sets and leaves the others.
-	// Disabling a webhook queues nothing more for it and drops what was
-	// queued, as its turn comes.
+	// Disabling a webhook, by setting enabled to false, queues nothing more for
+	// it and drops what was queued, as its turn comes.
 	UpdateWebhook(context.Context, *UpdateWebhookRequest) (*Webhook, error)
 	// RotateWebhookSecret makes a new secret and returns it. For a day, each
 	// webhook is signed with both, so that the receiver can take the new one

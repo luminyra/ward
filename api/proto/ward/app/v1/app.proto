@@ -214,7 +214,8 @@ service AppService {
   // CreateWebhook subscribes an endpoint to the app's events, as
   // https://www.standardwebhooks.com describes, and returns the secret that
   // signs them. An app may have up to 20 webhooks, each told of the events
-  // it takes apart from the others, so that a slow one delays no other.
+  // it takes apart from the others, so that a slow one delays no other. A
+  // webhook is sent nothing until it is enabled, at creation or later.
   //
   // The body is JSON: type, timestamp and data, as the Go module
   // github.com/luminyra/ward/event defines them. user.created, user.updated
@@ -249,8 +250,8 @@ service AppService {
   }
 
   // UpdateWebhook changes the fields the request sets and leaves the others.
-  // Disabling a webhook queues nothing more for it and drops what was
-  // queued, as its turn comes.
+  // Disabling a webhook, by setting enabled to false, queues nothing more for
+  // it and drops what was queued, as its turn comes.
   rpc UpdateWebhook(UpdateWebhookRequest) returns (Webhook) {
     option (google.api.http) = {
       patch: "/v1/apps/{app_id}/webhooks/{webhook_id}"
@@ -564,12 +565,17 @@ message Webhook {
   // ending in *, such as session.*. Empty takes every type.
   repeated string event_types = 4;
   string description = 5;
-  bool disabled = 6;
+  // Field 6 was disabled: a webhook is now sent nothing unless enabled.
+  reserved 6;
+  reserved "disabled";
   google.protobuf.Timestamp create_time = 7;
   google.protobuf.Timestamp update_time = 8;
   // Until when the secret that the last rotation replaced still signs, unset
   // when none does.
   google.protobuf.Timestamp previous_secret_expire_time = 9;
+  // Whether events are sent to it. A webhook that is not enabled is sent
+  // nothing, and nothing is kept for it.
+  bool enabled = 10;
 }
 
 message CreateWebhookRequest {
@@ -577,6 +583,9 @@ message CreateWebhookRequest {
   string url = 2;
   repeated string event_types = 3;
   string description = 4;
+  // Whether events are sent to it from the start; a webhook created without
+  // it is sent nothing until UpdateWebhook enables it.
+  bool enabled = 5;
 }
 
 message CreateWebhookResponse {
@@ -606,7 +615,10 @@ message UpdateWebhookRequest {
   // Replaces the event types when set; an empty list takes every type.
   optional EventTypes event_types = 4;
   optional string description = 5;
-  optional bool disabled = 6;
+  // Field 6 was disabled; see enabled.
+  reserved 6;
+  reserved "disabled";
+  optional bool enabled = 7;
 }
 
 // EventTypes is a list of event type patterns that may be set to none.

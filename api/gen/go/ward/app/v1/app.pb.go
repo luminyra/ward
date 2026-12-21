@@ -1996,14 +1996,16 @@ type Webhook struct {
 	// ending in *, such as session.*. Empty takes every type.
 	EventTypes  []string               `protobuf:"bytes,4,rep,name=event_types,json=eventTypes,proto3" json:"event_types,omitempty"`
 	Description string                 `protobuf:"bytes,5,opt,name=description,proto3" json:"description,omitempty"`
-	Disabled    bool                   `protobuf:"varint,6,opt,name=disabled,proto3" json:"disabled,omitempty"`
 	CreateTime  *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	UpdateTime  *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
 	// Until when the secret that the last rotation replaced still signs, unset
 	// when none does.
 	PreviousSecretExpireTime *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=previous_secret_expire_time,json=previousSecretExpireTime,proto3" json:"previous_secret_expire_time,omitempty"`
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	// Whether events are sent to it. A webhook that is not enabled is sent
+	// nothing, and nothing is kept for it.
+	Enabled       bool `protobuf:"varint,10,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Webhook) Reset() {
@@ -2071,13 +2073,6 @@ func (x *Webhook) GetDescription() string {
 	return ""
 }
 
-func (x *Webhook) GetDisabled() bool {
-	if x != nil {
-		return x.Disabled
-	}
-	return false
-}
-
 func (x *Webhook) GetCreateTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.CreateTime
@@ -2099,12 +2094,22 @@ func (x *Webhook) GetPreviousSecretExpireTime() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *Webhook) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
 type CreateWebhookRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AppId         string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
-	Url           string                 `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
-	EventTypes    []string               `protobuf:"bytes,3,rep,name=event_types,json=eventTypes,proto3" json:"event_types,omitempty"`
-	Description   string                 `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	AppId       string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	Url         string                 `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
+	EventTypes  []string               `protobuf:"bytes,3,rep,name=event_types,json=eventTypes,proto3" json:"event_types,omitempty"`
+	Description string                 `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
+	// Whether events are sent to it from the start; a webhook created without
+	// it is sent nothing until UpdateWebhook enables it.
+	Enabled       bool `protobuf:"varint,5,opt,name=enabled,proto3" json:"enabled,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2165,6 +2170,13 @@ func (x *CreateWebhookRequest) GetDescription() string {
 		return x.Description
 	}
 	return ""
+}
+
+func (x *CreateWebhookRequest) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
 }
 
 type CreateWebhookResponse struct {
@@ -2369,7 +2381,7 @@ type UpdateWebhookRequest struct {
 	// Replaces the event types when set; an empty list takes every type.
 	EventTypes    *EventTypes `protobuf:"bytes,4,opt,name=event_types,json=eventTypes,proto3,oneof" json:"event_types,omitempty"`
 	Description   *string     `protobuf:"bytes,5,opt,name=description,proto3,oneof" json:"description,omitempty"`
-	Disabled      *bool       `protobuf:"varint,6,opt,name=disabled,proto3,oneof" json:"disabled,omitempty"`
+	Enabled       *bool       `protobuf:"varint,7,opt,name=enabled,proto3,oneof" json:"enabled,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2439,9 +2451,9 @@ func (x *UpdateWebhookRequest) GetDescription() string {
 	return ""
 }
 
-func (x *UpdateWebhookRequest) GetDisabled() bool {
-	if x != nil && x.Disabled != nil {
-		return *x.Disabled
+func (x *UpdateWebhookRequest) GetEnabled() bool {
+	if x != nil && x.Enabled != nil {
+		return *x.Enabled
 	}
 	return false
 }
@@ -2766,7 +2778,7 @@ const file_ward_app_v1_app_proto_rawDesc = "" +
 	"\videntifiers\x18\x02 \x03(\tR\videntifiers\"C\n" +
 	"\x10SetSignInRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x18\n" +
-	"\amethods\x18\x02 \x03(\tR\amethods\"\x85\x03\n" +
+	"\amethods\x18\x02 \x03(\tR\amethods\"\x93\x03\n" +
 	"\aWebhook\x12\x1d\n" +
 	"\n" +
 	"webhook_id\x18\x01 \x01(\tR\twebhookId\x12\x15\n" +
@@ -2774,19 +2786,21 @@ const file_ward_app_v1_app_proto_rawDesc = "" +
 	"\x03url\x18\x03 \x01(\tR\x03url\x12\x1f\n" +
 	"\vevent_types\x18\x04 \x03(\tR\n" +
 	"eventTypes\x12 \n" +
-	"\vdescription\x18\x05 \x01(\tR\vdescription\x12\x1a\n" +
-	"\bdisabled\x18\x06 \x01(\bR\bdisabled\x12;\n" +
+	"\vdescription\x18\x05 \x01(\tR\vdescription\x12;\n" +
 	"\vcreate_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"updateTime\x12Y\n" +
-	"\x1bprevious_secret_expire_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x18previousSecretExpireTime\"\x82\x01\n" +
+	"\x1bprevious_secret_expire_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x18previousSecretExpireTime\x12\x18\n" +
+	"\aenabled\x18\n" +
+	" \x01(\bR\aenabledJ\x04\b\x06\x10\aR\bdisabled\"\x9c\x01\n" +
 	"\x14CreateWebhookRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12\x1f\n" +
 	"\vevent_types\x18\x03 \x03(\tR\n" +
 	"eventTypes\x12 \n" +
-	"\vdescription\x18\x04 \x01(\tR\vdescription\"_\n" +
+	"\vdescription\x18\x04 \x01(\tR\vdescription\x12\x18\n" +
+	"\aenabled\x18\x05 \x01(\bR\aenabled\"_\n" +
 	"\x15CreateWebhookResponse\x12.\n" +
 	"\awebhook\x18\x01 \x01(\v2\x14.ward.app.v1.WebhookR\awebhook\x12\x16\n" +
 	"\x06secret\x18\x02 \x01(\tR\x06secret\",\n" +
@@ -2797,7 +2811,7 @@ const file_ward_app_v1_app_proto_rawDesc = "" +
 	"\x11GetWebhookRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x1d\n" +
 	"\n" +
-	"webhook_id\x18\x02 \x01(\tR\twebhookId\"\x9f\x02\n" +
+	"webhook_id\x18\x02 \x01(\tR\twebhookId\"\xac\x02\n" +
 	"\x14UpdateWebhookRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x1d\n" +
 	"\n" +
@@ -2805,12 +2819,13 @@ const file_ward_app_v1_app_proto_rawDesc = "" +
 	"\x03url\x18\x03 \x01(\tH\x00R\x03url\x88\x01\x01\x12=\n" +
 	"\vevent_types\x18\x04 \x01(\v2\x17.ward.app.v1.EventTypesH\x01R\n" +
 	"eventTypes\x88\x01\x01\x12%\n" +
-	"\vdescription\x18\x05 \x01(\tH\x02R\vdescription\x88\x01\x01\x12\x1f\n" +
-	"\bdisabled\x18\x06 \x01(\bH\x03R\bdisabled\x88\x01\x01B\x06\n" +
+	"\vdescription\x18\x05 \x01(\tH\x02R\vdescription\x88\x01\x01\x12\x1d\n" +
+	"\aenabled\x18\a \x01(\bH\x03R\aenabled\x88\x01\x01B\x06\n" +
 	"\x04_urlB\x0e\n" +
 	"\f_event_typesB\x0e\n" +
-	"\f_descriptionB\v\n" +
-	"\t_disabled\"(\n" +
+	"\f_descriptionB\n" +
+	"\n" +
+	"\b_enabledJ\x04\b\x06\x10\aR\bdisabled\"(\n" +
 	"\n" +
 	"EventTypes\x12\x1a\n" +
 	"\bpatterns\x18\x01 \x03(\tR\bpatterns\"R\n" +
