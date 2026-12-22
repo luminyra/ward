@@ -11,6 +11,7 @@ import (
 	"github.com/luminyra/ward/internal/application/access"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/org"
+	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
 	"github.com/luminyra/writ"
@@ -183,5 +184,42 @@ func TestInvalidRolesOpenNoTransaction(t *testing.T) {
 	}
 	if len(w.writes) != 0 {
 		t.Fatalf("writes %v", w.writes)
+	}
+}
+
+type appRoles func(appID, userID uuid.UUID) ([]string, error)
+
+func (f appRoles) AppRoles(_ context.Context, appID, userID uuid.UUID) ([]string, error) {
+	return f(appID, userID)
+}
+
+func TestAdmins(t *testing.T) {
+	console, root := uuid.NewV7(), uuid.NewV7()
+	broken := errors.New("broken")
+	admins := func(roles []string, err error) access.Admins {
+		return access.Admins{AppID: console, Holding: []string{"ward.admin", "ward.support"}, Roles: appRoles(func(appID, userID uuid.UUID) ([]string, error) {
+			if appID != console || userID != root {
+				t.Errorf("asked for the roles of %v in %v", userID, appID)
+			}
+			return roles, err
+		})}
+	}
+	who := session.Identity{AppID: console, UserID: root}
+	for name, tc := range map[string]struct {
+		admins access.Admins
+		who    session.Identity
+		want   bool
+	}{
+		"one of the roles": {admins([]string{"editor", "ward.support"}, nil), who, true},
+		"other roles":      {admins([]string{"editor"}, nil), who, false},
+		"no roles":         {admins(nil, nil), who, false},
+		"another app":      {admins([]string{"ward.admin"}, nil), session.Identity{AppID: uuid.NewV7(), UserID: root}, false},
+	} {
+		if got, err := tc.admins.IsAdmin(t.Context(), tc.who); got != tc.want || err != nil {
+			t.Errorf("%s: %v, %v", name, got, err)
+		}
+	}
+	if _, err := admins(nil, broken).IsAdmin(t.Context(), who); !errors.Is(err, broken) {
+		t.Errorf("got %v", err)
 	}
 }

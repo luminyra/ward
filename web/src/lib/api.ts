@@ -1,0 +1,233 @@
+import i18next from "i18next";
+
+import { serverURL } from "./server";
+import { bearer, SessionOver, type WardProvider } from "./ward";
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+// ConsoleConfig is config.json, beside index.html: the ward to sign in at,
+// the app whose users with an operator's role may administer it, and where
+// ward's API is, which is the issuer unless said otherwise. A server is
+// resolved against the console's own address, so "/" is its own origin, as
+// behind one reverse proxy.
+export interface ConsoleConfig extends WardProvider {
+  server: string;
+}
+
+let settings: ConsoleConfig = { issuer: "", client_id: "", server: "" };
+
+export async function config(): Promise<ConsoleConfig> {
+  const res = await fetch(new URL("config.json", document.baseURI), { cache: "no-store" });
+  // A host that answers every path with index.html, as single-page hosts
+  // and the dev server do, has no config.json either.
+  const json = res.headers.get("content-type")?.includes("json") ?? false;
+  if (!res.ok && res.status !== 404) throw new ApiError(res.status, res.statusText);
+  const cfg: Partial<ConsoleConfig> = res.ok && json ? await res.json() : {};
+  if (!cfg.issuer || !cfg.client_id) throw new Error(i18next.t("login.unconfigured"));
+  settings = { issuer: cfg.issuer, client_id: cfg.client_id, server: serverURL(cfg.server || cfg.issuer, window.location.href).href };
+  return settings;
+}
+
+type Query = Record<string, string | number | undefined>;
+
+// request calls ward's API as the signed-in user. ward holds a browser to
+// the allowed origins of the app in X-Ward-App, the console's; app is the
+// one to act for, in X-Ward-For-App, in the calls an app's backend makes.
+async function request<T>(method: string, path: string, { body, query, app }: { body?: unknown; query?: Query; app?: string } = {}): Promise<T> {
+  let token: string;
+  try {
+    token = await bearer();
+  } catch (e) {
+    throw e instanceof SessionOver ? new ApiError(401, e.message) : e;
+  }
+  const url = new URL(path.replace(/^\//, ""), settings.server);
+  for (const [k, v] of Object.entries(query ?? {})) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}`, "X-Ward-App": settings.client_id, "Accept-Language": i18next.language?.startsWith("zh") ? "zh-CN" : "en" };
+  if (app) headers["X-Ward-For-App"] = app;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const res = await fetch(url, { method, headers, credentials: "omit", body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await res.text();
+  if (!res.ok) throw new ApiError(res.status, errorMessage(text) || res.statusText || String(res.status));
+  return (text ? JSON.parse(text) : undefined) as T;
+}
+
+// ward answers errors as problem details ({title, status, detail}), with
+// what is wrong with each field of the request in errors.
+export function errorMessage(text: string): string {
+  try {
+    const v = JSON.parse(text);
+    return String(v?.detail || v?.title || v?.message || text);
+  } catch {
+    return text.trim();
+  }
+}
+
+// api calls ward; api with an app acts for that app.
+export const api = {
+  get: <T>(path: string, query?: Query, app?: string) => request<T>("GET", path, { query, app }),
+  post: <T>(path: string, body: unknown = {}, app?: string) => request<T>("POST", path, { body, app }),
+  patch: <T>(path: string, body: unknown) => request<T>("PATCH", path, { body }),
+  del: (path: string) => request<unknown>("DELETE", path),
+};
+
+export const enc = encodeURIComponent;
+
+// appPath is a path of an app's own API.
+export const appPath = (app: string, rest = "") => `/v1/apps/${enc(app)}${rest}`;
+
+// me is who signed in.
+export const me = () => api.get<User>("/v1/me");
+
+// --- shapes of ward's API, as api/proto defines them ---
+
+export interface App {
+  appId: string;
+  name: string;
+  allowedOrigins: string[];
+  createTime: string;
+  verifyEmailUrl: string;
+  resetPasswordUrl: string;
+  changeEmailUrl: string;
+  loginPolicy?: LoginPolicy;
+  poolId: string;
+  signUp: string[];
+  signIn: string[];
+  passkeyRpId: string;
+  passkeyOrigins: string[];
+  redirectUris: string[];
+  postLogoutRedirectUris: string[];
+  identityProviders: IdentityProvider[];
+}
+
+export interface LoginPolicy {
+  platformRules: { platform: string; conflict: string }[];
+  maxSessions: number;
+}
+
+export interface IdentityProvider {
+  id: string;
+  name: string;
+  issuer: string;
+  clientId: string;
+  kind: string;
+  wechat?: { openAppId: string; mpAppId: string; mpScope: string; signUp: boolean };
+}
+
+export interface SecretKey {
+  keyId: string;
+  hint: string;
+  createTime: string;
+  revokeTime?: string;
+}
+
+export interface Webhook {
+  webhookId: string;
+  url: string;
+  eventTypes: string[];
+  description: string;
+  createTime: string;
+  updateTime: string;
+  previousSecretExpireTime?: string;
+  enabled: boolean;
+}
+
+export interface MailTemplate {
+  name: string;
+  subject: string;
+  text: string;
+  custom: boolean;
+}
+
+export interface User {
+  userId: string;
+  email: string;
+  emailVerified: boolean;
+  displayName: string;
+  createTime: string;
+  disabled: boolean;
+  username: string;
+  phone: string;
+  phoneVerified: boolean;
+}
+
+export interface Identity {
+  identityId: string;
+  provider: string;
+  issuer: string;
+  subject: string;
+  email: string;
+  createTime: string;
+}
+
+export interface Event {
+  type: string;
+  time: string;
+  ipAddress: string;
+  userAgent: string;
+}
+
+export interface Organization {
+  organizationId: string;
+  name: string;
+  createTime: string;
+}
+
+export interface Member {
+  userId: string;
+  roles: string[];
+  joinTime: string;
+}
+
+export interface Access {
+  roles: string[];
+  organizations: { organization: Organization; roles: string[] }[];
+}
+
+export interface Machine {
+  machineId: string;
+  kind: string;
+  displayName: string;
+  ownerUserId: string;
+  organizationId: string;
+  roles: string[];
+  organizationRoles: string[];
+  scopes: string[];
+  disabled: boolean;
+  keys: MachineKey[];
+  createTime: string;
+  updateTime: string;
+}
+
+export interface MachineKey {
+  keyId: string;
+  algorithm: string;
+  name: string;
+  createTime: string;
+  expireTime?: string;
+  lastUseTime?: string;
+}
+
+export interface OpenSession {
+  sessionId: string;
+  createTime: string;
+  expireTime: string;
+  current: boolean;
+  lastUsedTime: string;
+  ipAddress: string;
+  userAgent: string;
+  device?: { platform: string; name: string };
+  appId: string;
+  singleSignOn: boolean;
+}
+
+// nameOf is what to call a user: their name, or what they sign in with.
+export function nameOf(u: Pick<User, "displayName" | "username" | "email" | "phone" | "userId">): string {
+  return u.displayName || u.username || u.email || u.phone || u.userId.slice(0, 8);
+}

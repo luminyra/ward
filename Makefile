@@ -8,7 +8,7 @@ WORKSPACE := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../go.work)
 export GOWORK ?= $(if $(wildcard $(WORKSPACE)),$(WORKSPACE),off)
 
 .DEFAULT_GOAL := help
-.PHONY: help generate fmt fmt-check vet fix caskvet lint test sdk-cover cover check integration dev run image
+.PHONY: help generate fmt fmt-check vet fix caskvet lint test sdk-cover cover check integration dev run image web web-check
 
 help: ## List the available targets
 	@awk 'BEGIN { FS = ":.*## " } /^[a-z-]+:.*## / { printf "  %-12s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -70,3 +70,9 @@ run: ## Run ward with the configuration file CONFIG, deploy/ward.local.toml by d
 
 image: ## Build the ward image from the workspace root, using go.work
 	docker build --build-arg GOPROXY="$$($(GO) env GOPROXY)" -f Dockerfile -t ward:dev ..
+
+web: ## Build the web console into web/dist, a static site deployed apart from ward
+	cd web && pnpm install --frozen-lockfile && pnpm build
+
+web-check: ## Lint, type check, test and build the web console
+	cd web && pnpm install --frozen-lockfile && pnpm lint && pnpm types:check && pnpm test && pnpm build

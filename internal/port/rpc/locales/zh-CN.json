@@ -1,6 +1,7 @@
 {
   "ward.luminyra.dev/UNKNOWN_APP": "未知的应用。",
   "ward.luminyra.dev/INVALID_CREDENTIALS": "凭证无效。",
+  "ward.luminyra.dev/NOT_AN_OPERATOR": "只有管理员才能代其他应用操作。",
   "ward.luminyra.dev/APP_NOT_FOUND": "找不到该应用。",
   "ward.luminyra.dev/SECRET_KEY_NOT_FOUND": "找不到该密钥。",
   "ward.luminyra.dev/WEBHOOK_NOT_FOUND": "找不到该 Webhook。",
@@ -37,6 +38,7 @@
   "veto/UNCHANGED": "必须与当前邮箱不同",
   "veto/UNSUPPORTED_HASH": "必须是 Argon2id 哈希（m 不超过 131072，t 和 p 不超过 16），或 cost 为 4 到 14 的 bcrypt 哈希",
   "veto/NAME_MISMATCH": "必须与应用名称一致",
+  "veto/ONE_PASSWORD": "不能和 password_hash 同时提供",
   "veto/BREACHED": "出现在已泄露的密码库中，请换一个",
   "veto/INVALID_ORIGIN": "必须是形如 https://app.example.com 的来源地址",
   "veto/INVALID_LINK": "必须是形如 https://app.example.com/verify-email 的网址",

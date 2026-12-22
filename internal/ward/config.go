@@ -53,6 +53,9 @@ type Config struct {
 	// turns the admin API off.
 	AdminToken string `toml:"admin_token" env:"ADMIN_TOKEN" secret:"true" usage:"operator bearer token; empty turns the admin API off"`
 
+	// Console lets users administer ward, in its web console.
+	Console ConsoleConfig `toml:"console" env:"CONSOLE" reload:"restart"`
+
 	Database   cask.PoolConfig  `toml:"database" env:"DATABASE" reload:"restart"`
 	Redis      RedisConfig      `toml:"redis" env:"REDIS" reload:"restart"`
 	HTTP       HTTPConfig       `toml:"http" env:"HTTP" reload:"restart"`
@@ -488,6 +491,7 @@ func (cfg Config) Validate() error {
 	return veto.All(
 		veto.Field("issuer", cfg.Issuer, issuer),
 		veto.Field("admin_token", cfg.AdminToken, adminToken),
+		cfg.Console.check(),
 		veto.Field("tokens.access_ttl", cfg.Tokens.AccessTTL, positive, veto.Max(24*time.Hour)),
 		veto.Field("tokens.refresh_ttl", cfg.Tokens.RefreshTTL, positive),
 		veto.Field("tokens.session_ttl", cfg.Tokens.SessionTTL, veto.Min(cfg.Tokens.RefreshTTL)),
@@ -513,6 +517,28 @@ func (cfg Config) Validate() error {
 		// and only the enabled ones count.
 		veto.Field("webhooks", cfg.Webhooks, veto.Items(WebhookConfig.Validate)),
 		veto.Field("webhooks", cfg.enabledWebhooks(), veto.MaxItems[WebhookConfig](app.MaxWebhooks), uniqueNames),
+	)
+}
+
+// ConsoleConfig says which users are operators besides the holder of the
+// admin token: those signed in to App who hold one of Roles in it.
+type ConsoleConfig struct {
+	App   string   `toml:"app" env:"APP" usage:"app ID whose users with one of console.roles administer ward, in its web console; empty is none"`
+	Roles []string `toml:"roles" env:"ROLES" default:"ward.admin" usage:"roles in console.app that make a user an operator"`
+}
+
+func (c ConsoleConfig) check() error {
+	if c.App == "" {
+		return nil
+	}
+	return veto.All(
+		veto.Field("console.app", c.App, func(s string) error {
+			if _, err := app.ParseID(s); err != nil {
+				return veto.Fail("INVALID_APP_ID", "must be an app ID")
+			}
+			return nil
+		}),
+		veto.Field("console.roles", c.Roles, veto.MinItems[string](1), veto.Items(veto.Required[string])),
 	)
 }
 

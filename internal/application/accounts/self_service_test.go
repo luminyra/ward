@@ -350,6 +350,67 @@ func TestOperatorCreatesUsers(t *testing.T) {
 	}
 }
 
+func TestOperatorSetsPasswords(t *testing.T) {
+	w := newWorld(t)
+	o, ctx, appID := w.operator(), t.Context(), w.app.ID()
+	const chosen = "a fine new password"
+
+	bob, err := o.Create(ctx, accounts.NewUser{AppID: appID, Username: "bob", Password: chosen})
+	if err != nil || bob.PasswordHash() != "hashed:"+chosen {
+		t.Fatalf("create: %v", err)
+	}
+	_, err = o.Create(ctx, accounts.NewUser{AppID: appID, Email: "nowhere", Password: "short"})
+	if got := violations(err); !slices.Equal(got, []string{"email", "password"}) {
+		t.Errorf("violations of %v: %v", got, err)
+	}
+	_, err = o.Create(ctx, accounts.NewUser{AppID: appID, Username: "cat", Password: chosen, PasswordHash: "hashed:x"})
+	if got := violations(err); !slices.Equal(got, []string{"password"}) {
+		t.Errorf("violations of %v: %v", got, err)
+	}
+	if len(w.mail) != 0 {
+		t.Errorf("creating mailed %d", len(w.mail))
+	}
+	if _, err := o.SetPassword(ctx, appID, bob.ID(), chosen+"!"); err != nil || len(w.mail) != 0 {
+		t.Fatalf("a user without an address: %v, %d mails", err, len(w.mail))
+	}
+
+	ada := w.register("ada@example.test", user.Active, true)
+	w.issue(t, user.ResetPassword)
+	w.ended = nil
+	if _, err := o.SetPassword(ctx, appID, ada.ID(), chosen); err != nil || w.users[ada.ID()].PasswordHash() != "hashed:"+chosen {
+		t.Fatalf("set: %v", err)
+	}
+	if !slices.Equal(w.ended, []uuid.UUID{ada.ID()}) || w.reason != session.PasswordReset || len(w.tokens) != 0 || len(w.mail) != 1 {
+		t.Errorf("ended %v for %q, %d links, %d mails", w.ended, w.reason, len(w.tokens), len(w.mail))
+	}
+	if w.hashedInTx {
+		t.Error("hashed in the transaction")
+	}
+	for name, tc := range map[string]struct {
+		app, user uuid.UUID
+		password  string
+		is        error
+	}{
+		"another pool": {w.other.ID(), ada.ID(), chosen, user.ErrNotFound},
+		"no such user": {appID, uuid.NewV7(), chosen, user.ErrNotFound},
+		"no such app":  {uuid.NewV7(), ada.ID(), chosen, app.ErrNotFound},
+	} {
+		if _, err := o.SetPassword(ctx, tc.app, tc.user, tc.password); !errors.Is(err, tc.is) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	_, err = o.SetPassword(ctx, appID, ada.ID(), "short")
+	if got := violations(err); !slices.Equal(got, []string{"password"}) {
+		t.Errorf("violations of %v: %v", got, err)
+	}
+	for _, fails := range []string{"hash", "sessions", "events", "mail"} {
+		w.fail = map[string]error{fails: errors.New("broken")}
+		if _, err := o.SetPassword(ctx, appID, ada.ID(), "another fine password"); err == nil || w.users[ada.ID()].PasswordHash() != "hashed:"+chosen {
+			t.Errorf("%s: %v", fails, err)
+		}
+	}
+}
+
 func TestOperator(t *testing.T) {
 	w := newWorld(t)
 	ada := w.register("ada@example.test", user.Active, true)

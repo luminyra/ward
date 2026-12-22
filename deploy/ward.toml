@@ -49,6 +49,15 @@ coffer_origin = ""
 # Every request is logged. false logs only those ward fails to serve.
 access_log = true
 
+# Who may administer ward besides the holder of admin_token: the users signed
+# in to this app, by its ID, who hold one of the roles in it, such as in
+# ward's web console. Roles are read at each call. Whoever holds a secret key
+# of the app can give its roles, so keep an app of its own for it. Empty lets
+# no one in but the admin token.
+[console]
+app = ""
+roles = ["ward.admin"]
+
 [database]
 url = "postgres://ward@postgres:5432/ward?sslmode=disable"
 password = ""

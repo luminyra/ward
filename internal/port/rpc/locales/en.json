@@ -1,6 +1,7 @@
 {
   "ward.luminyra.dev/UNKNOWN_APP": "Unknown app.",
   "ward.luminyra.dev/INVALID_CREDENTIALS": "Invalid credentials.",
+  "ward.luminyra.dev/NOT_AN_OPERATOR": "Only the operator may act for another app.",
   "ward.luminyra.dev/APP_NOT_FOUND": "App not found.",
   "ward.luminyra.dev/SECRET_KEY_NOT_FOUND": "Secret key not found.",
   "ward.luminyra.dev/WEBHOOK_NOT_FOUND": "Webhook not found.",
@@ -37,6 +38,7 @@
   "veto/UNCHANGED": "must differ from the current address",
   "veto/UNSUPPORTED_HASH": "must be an Argon2id hash with m up to 131072 and t and p up to 16, or a bcrypt hash of cost 4 to 14",
   "veto/NAME_MISMATCH": "must be the name of the app",
+  "veto/ONE_PASSWORD": "must not come with a password_hash",
   "veto/BREACHED": "has appeared in a data breach; choose another",
   "veto/INVALID_ORIGIN": "must be an origin such as https://app.example.com",
   "veto/INVALID_LINK": "must be a URL such as https://app.example.com/verify-email",

@@ -38,7 +38,7 @@ func ClientLimit(l Limiter) mw.Server {
 // clientKey names who a call counts against, or "" for no one.
 func clientKey(ctx context.Context) string {
 	switch c := callerOf(ctx); {
-	case c.kind == operator:
+	case c.kind == operator || c.admin:
 		return ""
 	case c.kind == signedIn:
 		return "user/" + c.UserID.String()

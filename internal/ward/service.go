@@ -49,6 +49,7 @@ import (
 	"github.com/luminyra/ward/internal/application/federation"
 	"github.com/luminyra/ward/internal/application/machines"
 	"github.com/luminyra/ward/internal/application/sessions"
+	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/port/gateway"
 	"github.com/luminyra/ward/internal/port/oidc"
@@ -269,7 +270,15 @@ func newServer(c *ioc.Container, lifecycle *srv.App, id *workload.Identity, disc
 		handlers[authz.Prefix] = authz.NewHandler(db, authenticate, client, logger, callers...)
 	}
 
-	auth := rpc.NewAuth(directory, users, cfg.AdminToken)
+	var admins rpc.Admins
+	if cfg.Console.App != "" {
+		appID, err := app.ParseID(cfg.Console.App)
+		if err != nil {
+			return nil, nil, err
+		}
+		admins = access.Admins{Roles: c.Need[*access.Service]().Orgs, AppID: appID, Holding: cfg.Console.Roles}
+	}
+	auth := rpc.NewAuth(directory, users, admins, cfg.AdminToken)
 	middleware := rpc.Middleware(auth, c.Need[limits]().client, logger, mw.LogConfig{Quiet: !cfg.AccessLog}, messages)
 	httpMiddleware := []func(http.Handler) http.Handler{sl.HTTPMiddleware(logger, requestLog(cfg))}
 	if id != nil {
@@ -285,7 +294,7 @@ func newServer(c *ioc.Container, lifecycle *srv.App, id *workload.Identity, disc
 		GRPCTLS:    id.ServerTLS(), TLSConfig: id.ServerTLS(),
 		// The cross-origin policy is the apps' own, enforced by cors.
 		Gateway: rest.Options{
-			ForwardHeaders:   []string{rpc.AppHeader, rpc.ClientIPHeader, rpc.ClientUserAgentHeader, rpc.UserAgentHeader},
+			ForwardHeaders:   []string{rpc.AppHeader, rpc.ForAppHeader, rpc.ClientIPHeader, rpc.ClientUserAgentHeader, rpc.UserAgentHeader},
 			AllowCrossOrigin: true,
 		},
 		WrapGateway:     func(h http.Handler) http.Handler { return cors(gateway.SessionCookies(gateway.UserAgent(h))) },

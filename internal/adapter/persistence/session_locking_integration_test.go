@@ -99,15 +99,16 @@ func TestSessionRepositoryUpdateByTokenAlongsideChangesToTheUser(t *testing.T) {
 		t.Fatalf("after %v: %v", time.Since(started), err)
 	}
 
-	// Deleting does make one. The sign-out is run again and finds the
-	// session gone.
+	// Deleting does make one, and PostgreSQL refuses one of the two, usually
+	// the sign-out, which is run again and finds the session gone. When it is
+	// the deletion, that is run again after a sign-out that went through.
 	bob := newUser(t, db, shop.ID(), "bob@example.test").ID()
 	_, refresh = signedIn(bob)
 	signedOut, changed = signOut(refresh, func(ctx context.Context) error {
 		_, err := db.Exec(ctx, `SELECT 1 FROM users WHERE id = @id FOR UPDATE`, cask.Args{"id": bob})
 		return err
 	}, func(ctx context.Context) error { return users.Delete(ctx, bob) })
-	if changed != nil || !errors.Is(signedOut, session.ErrInvalidToken) {
+	if changed != nil || signedOut != nil && !errors.Is(signedOut, session.ErrInvalidToken) {
 		t.Fatalf("sign-out: %v, delete: %v", signedOut, changed)
 	}
 }

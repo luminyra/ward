@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/netip"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"uuid"
 
@@ -30,13 +31,19 @@ import (
 //   - Authorization: Bearer <admin_token> from the operator, who
 //     manages apps and their users.
 //   - Authorization: Bearer <access token> from a signed-in user, who
-//     manages their own account.
+//     manages their own account, and is an operator too when Admins say so.
 //   - X-Ward-App: <app ID> from a browser, which names an app but proves
 //     nothing. Only public methods accept it.
 
 // AppHeader names the calling app by its ID. The HTTP gateway
 // forwards the X-Ward-App header under the same name.
 const AppHeader = "x-ward-app"
+
+// ForAppHeader names the app, by its ID, that an operator acts for, as
+// though with the app's secret key, on the methods for backends. Ward
+// refuses it from a signed-in user who is no operator, and ignores it from
+// everyone else.
+const ForAppHeader = "x-ward-for-app"
 
 // ClientIPHeader carries the end user's address on calls from an app's
 // backend, which ward would otherwise see as the client. Ward trusts it
@@ -82,8 +89,11 @@ const (
 type caller struct {
 	kind callerKind
 	// AppID is the app of a browser, a backend or a signed-in user, who
-	// alone has a UserID and a SessionID.
+	// alone has a UserID and a SessionID. An operator has the app of
+	// ForAppHeader, if any, and the user they signed in as, if they did.
 	session.Identity
+	// admin marks a signed-in user whom Admins name, an operator too.
+	admin bool
 }
 
 // callerOf returns the caller identify found, or the anonymous caller.
@@ -114,11 +124,21 @@ type Authenticator interface {
 	Authenticate(ctx context.Context, accessToken string, check func(uuid.UUID) error) (session.Identity, error)
 }
 
+// Admins says which signed-in users are operators.
+type Admins interface {
+	IsAdmin(ctx context.Context, who session.Identity) (bool, error)
+}
+
 // Auth identifies callers and enforces method scopes.
 type Auth struct {
 	apps  Directory
 	users Authenticator
-	admin atomic.Pointer[adminToken]
+	// admins is nil when only the admin token makes an operator.
+	admins Admins
+	admin  atomic.Pointer[adminToken]
+	// operators holds the IDs of the users who were operators at their last
+	// call, whose next one is not held to an end user's limit.
+	operators sync.Map
 }
 
 // adminToken is the hash of the operator's token; enabled is false when no
@@ -129,9 +149,10 @@ type adminToken struct {
 }
 
 // NewAuth checks app credentials in apps and access tokens with users. An
-// empty adminToken disables the operator credential.
-func NewAuth(apps Directory, users Authenticator, adminToken string) *Auth {
-	a := &Auth{apps: apps, users: users}
+// empty adminToken disables the operator credential. The signed-in users of
+// admins, unless it is nil, are operators too.
+func NewAuth(apps Directory, users Authenticator, admins Admins, adminToken string) *Auth {
+	a := &Auth{apps: apps, users: users, admins: admins}
 	a.SetAdminToken(adminToken)
 	return a
 }
@@ -211,7 +232,7 @@ func (a *Auth) caller(ctx context.Context, authorization string, clients Limiter
 		}
 		given := sha256.Sum256([]byte(token))
 		if admin := a.admin.Load(); admin.enabled && subtle.ConstantTimeCompare(given[:], admin.hash[:]) == 1 {
-			return caller{kind: operator}, nil
+			return a.forApp(ctx, caller{kind: operator})
 		}
 		if !isJWT(token) {
 			if err := CheckLookup(clients, clientIP(ctx, caller{})); err != nil {
@@ -228,17 +249,7 @@ func (a *Auth) caller(ctx context.Context, authorization string, clients Limiter
 	if len(values) > 1 {
 		return caller{}, errs.Wrap(errUnknownApp, "several app headers")
 	}
-	id, err := app.ParseID(values[0])
-	if err != nil {
-		return caller{}, errs.Wrap(errUnknownApp, "malformed app ID")
-	}
-	if err := CheckLookup(clients, clientIP(ctx, caller{})); err != nil {
-		return caller{}, err
-	}
-	found, err := a.apps.App(ctx, id)
-	if errors.Is(err, app.ErrNotFound) {
-		return caller{}, errs.Wrap(errUnknownApp, "no such app")
-	}
+	found, err := a.app(ctx, values[0], clients)
 	if err != nil {
 		return caller{}, err
 	}
@@ -248,10 +259,7 @@ func (a *Auth) caller(ctx context.Context, authorization string, clients Limiter
 // user identifies the signed-in user of an access token. An app named in
 // the request must be the token's.
 func (a *Auth) user(ctx context.Context, token string, clients Limiter) (caller, error) {
-	who, err := a.users.Authenticate(ctx, token, AccessCheck(clients, clientIP(ctx, caller{})))
-	if errors.Is(err, session.ErrInvalidAccessToken) {
-		return caller{}, errs.Wrap(errAccessToken, "rejected access token")
-	}
+	who, admin, err := a.signedIn(ctx, token, clients)
 	if err != nil {
 		return caller{}, err
 	}
@@ -260,7 +268,87 @@ func (a *Auth) user(ctx context.Context, token string, clients Limiter) (caller,
 			return caller{}, errs.Wrap(errAccessToken, "access token of another app")
 		}
 	}
-	return caller{kind: signedIn, Identity: who}, nil
+	if len(metadata.ValueFromIncomingContext(ctx, ForAppHeader)) == 0 {
+		return caller{kind: signedIn, Identity: who, admin: admin}, nil
+	}
+	if !admin {
+		return caller{}, errNotOperator
+	}
+	return a.forApp(ctx, caller{kind: operator, UserID: who.UserID, SessionID: who.SessionID})
+}
+
+// signedIn finds the user of an access token and whether they are an
+// operator. Like the admin token's holder, an operator is not limited, but
+// that is only known once the token has been looked up, so it counts from
+// their second call on; whoever stops being one is limited again after one
+// more call at most.
+func (a *Auth) signedIn(ctx context.Context, token string, clients Limiter) (session.Identity, bool, error) {
+	var subject uuid.UUID
+	check := AccessCheck(clients, clientIP(ctx, caller{}))
+	who, err := a.users.Authenticate(ctx, token, func(id uuid.UUID) error {
+		subject = id
+		if _, known := a.operators.Load(id); known {
+			return nil
+		}
+		return check(id)
+	})
+	if err != nil {
+		a.operators.Delete(subject)
+		if errors.Is(err, session.ErrInvalidAccessToken) {
+			err = errs.Wrap(errAccessToken, "rejected access token")
+		}
+		return session.Identity{}, false, err
+	}
+	admin, err := a.isAdmin(ctx, who)
+	if err != nil || !admin {
+		a.operators.Delete(who.UserID)
+		return who, false, err
+	}
+	a.operators.Store(who.UserID, struct{}{})
+	return who, true, nil
+}
+
+// isAdmin reports whether the signed-in user is an operator.
+func (a *Auth) isAdmin(ctx context.Context, who session.Identity) (bool, error) {
+	if a.admins == nil {
+		return false, nil
+	}
+	return a.admins.IsAdmin(ctx, who)
+}
+
+// forApp has the operator c act for the app that ForAppHeader names, if it
+// does.
+func (a *Auth) forApp(ctx context.Context, c caller) (caller, error) {
+	values := metadata.ValueFromIncomingContext(ctx, ForAppHeader)
+	if len(values) == 0 {
+		return c, nil
+	}
+	if len(values) > 1 {
+		return caller{}, errs.Wrap(errUnknownApp, "several app headers")
+	}
+	found, err := a.app(ctx, values[0], nil)
+	if err != nil {
+		return caller{}, err
+	}
+	c.AppID = found.ID()
+	return c, nil
+}
+
+// app looks up the app a header names, counting it against the client's
+// address unless clients is nil.
+func (a *Auth) app(ctx context.Context, named string, clients Limiter) (*app.App, error) {
+	id, err := app.ParseID(named)
+	if err != nil {
+		return nil, errs.Wrap(errUnknownApp, "malformed app ID")
+	}
+	if err := CheckLookup(clients, clientIP(ctx, caller{})); err != nil {
+		return nil, err
+	}
+	found, err := a.apps.App(ctx, id)
+	if errors.Is(err, app.ErrNotFound) {
+		return nil, errs.Wrap(errUnknownApp, "no such app")
+	}
+	return found, err
 }
 
 // IsAccessToken reports whether an Authorization header carries something
@@ -330,8 +418,10 @@ func ClientIP(ctx context.Context) netip.Addr {
 }
 
 // authorize admits each method's scope to the caller who holds it. A method
-// with no scope that is not public admits backends and the operator. A
-// browser proves nothing, so it counts as anonymous.
+// with no scope that is not public admits backends and the operator. An
+// operator who names an app is admitted where its backend is, and a
+// signed-in user whom Admins name where the operator is. A browser proves
+// nothing, so it counts as anonymous.
 func (a *Auth) authorize(ctx context.Context, scopes ...string) error {
 	c := callerOf(ctx)
 	if c.kind == anonymous || c.kind == browser {
@@ -342,7 +432,12 @@ func (a *Auth) authorize(ctx context.Context, scopes ...string) error {
 		return seal.ErrForbidden
 	}
 	for _, s := range scopes {
-		if holder, ok := scopeCallers[s]; !ok || c.kind != holder {
+		holder, ok := scopeCallers[s]
+		switch {
+		case ok && c.kind == holder:
+		case s == ScopeBackend && c.kind == operator && c.AppID != (uuid.UUID{}):
+		case s == ScopeAdmin && c.kind == signedIn && c.admin:
+		default:
 			return seal.ErrForbidden
 		}
 	}
@@ -350,23 +445,33 @@ func (a *Auth) authorize(ctx context.Context, scopes ...string) error {
 }
 
 // LogAttrs returns the calling app's ID as app.id, and a signed-in user's as
-// user.id, for log records. It returns nil for the operator and anonymous
-// callers.
+// user.id, for log records. It returns nil for anonymous callers. An operator
+// has those of the app they act for and the user they signed in as.
 func LogAttrs(ctx context.Context) []slog.Attr {
 	c := callerOf(ctx)
 	switch c.kind {
 	case browser, backend:
 		return []slog.Attr{slog.String("app.id", c.AppID.String())}
+	case operator:
+		var attrs []slog.Attr
+		if c.AppID != (uuid.UUID{}) {
+			attrs = append(attrs, slog.String("app.id", c.AppID.String()))
+		}
+		if c.UserID != (uuid.UUID{}) {
+			attrs = append(attrs, slog.String("user.id", c.UserID.String()))
+		}
+		return attrs
 	case signedIn:
 		return []slog.Attr{slog.String("app.id", c.AppID.String()), slog.String("user.id", c.UserID.String())}
 	}
 	return nil
 }
 
-// CallerApp returns the app a browser named, a backend key belongs to or a
-// user signed in to. It fails for anonymous and operator callers.
+// CallerApp returns the app a browser named, a backend key belongs to, a
+// user signed in to or an operator acts for. It fails for anonymous callers
+// and an operator who acts for none.
 func CallerApp(ctx context.Context) (uuid.UUID, error) {
-	if c := callerOf(ctx); c.kind == browser || c.kind == backend || c.kind == signedIn {
+	if c := callerOf(ctx); c.AppID != (uuid.UUID{}) {
 		return c.AppID, nil
 	}
 	return uuid.UUID{}, errs.Wrap(errUnknownApp, "the caller names no app")

@@ -119,12 +119,16 @@ type Transactor interface {
 // then against known breaches. Its violations name field, which is what the
 // request calls the password.
 func (s *Service) newPassword(ctx context.Context, field, plain string, identifiers ...user.Identifier) (user.Password, error) {
+	return newPassword(ctx, s.Breaches, field, plain, identifiers...)
+}
+
+func newPassword(ctx context.Context, known Breaches, field, plain string, identifiers ...user.Identifier) (user.Password, error) {
 	password, err := user.NewPassword(plain, identifiers...)
 	if err != nil {
 		return password, under(field, err)
 	}
 	unexposed := veto.NewRule("BREACHED", "has appeared in a data breach; choose another", func(plain string) bool {
-		return !s.Breaches.Breached(ctx, plain)
+		return !known.Breached(ctx, plain)
 	})
 	return password, veto.Field(field, plain, unexposed)
 }

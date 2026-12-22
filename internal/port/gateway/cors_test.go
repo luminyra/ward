@@ -56,7 +56,7 @@ func TestCORS(t *testing.T) {
 	}
 	w := serve(http.MethodOptions, site, "", http.MethodPost)
 	if w.Code != http.StatusNoContent || w.Header().Get("Access-Control-Allow-Origin") != site ||
-		w.Header().Get("Access-Control-Allow-Headers") != "Authorization, Content-Type, X-Ward-App" ||
+		w.Header().Get("Access-Control-Allow-Headers") != "Authorization, Content-Type, X-Ward-App, X-Ward-For-App" ||
 		w.Header().Get("Access-Control-Allow-Credentials") != "true" {
 		t.Fatalf("preflight: %d %v", w.Code, w.Header())
 	}

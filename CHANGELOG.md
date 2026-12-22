@@ -6,6 +6,30 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-23
+
+Released as `v0.21.0`, with `api/v0.6.0`. The schema is unchanged.
+
+### Added
+
+- A web console in `web/`, a static site deployed apart from ward, that manages every app: its users, organizations, machines, sign-in, providers, emails, webhooks, secret keys and settings, and the operator's own account. English and Chinese, light and dark.
+- `[console]` names the app (`console.app`) whose signed-in users administer ward when they hold one of `console.roles`, `ward.admin` by default. The admin token works as before, and without `console.app` it stays the only way in.
+- An operator acts for an app, on its users' roles, organizations and machines, by naming it in the `X-Ward-For-App` header.
+- `POST /v1/apps/{app_id}/users/{user_id}:setPassword` gives a user a new password, ending their sessions, and creating a user takes a `password` in place of a `passwordHash`.
+
+### Changed
+
+- Allowed origins may send `PATCH` and `DELETE` and the `X-Ward-For-App` header.
+- ward's login page is a clearer blue, with white on it easier to read in the dark.
+
+## [api 0.6.0] - 2026-12-23
+
+Released as `api/v0.6.0`.
+
+### Added
+
+- `UserAdminService.SetPassword`, and `CreateUserRequest.password`.
+
 ## [0.20.1] - 2026-12-22
 
 Released as `v0.20.1`.

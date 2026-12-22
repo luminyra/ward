@@ -94,6 +94,8 @@ func registerUseCases(c *ioc.Container) {
 			Identities: c.Need[*persistence.IdentityRepository](),
 			Mailer:     c.Need[*mail.Outbox](),
 			Hashes:     c.Need[*password.Argon2Hasher](),
+			Hasher:     c.Need[*password.Argon2Hasher](),
+			Breaches:   breaches(c.Need[Config]().Passwords, c.Need[*slog.Logger]()),
 			Tx:         c.Need[*usecase.Unit](),
 			Clock:      c.Need[clock.Clock](),
 			Layers:     c.Need[commandLayers](),

@@ -41,8 +41,12 @@ type Operator struct {
 	Pending    PendingSignIns
 	Mailer     Mailer
 	Hashes     Hashes
-	Tx         Transactor
-	Clock      clock.Clock
+	// Hasher and Breaches hash and check the passwords the operator sets, as
+	// Service does those of users.
+	Hasher   PasswordHasher
+	Breaches Breaches
+	Tx       Transactor
+	Clock    clock.Clock
 	// Layers are the outermost layers of every command, such as otelwrit's
 	// middleware and writ.Log; nil adds none.
 	Layers []writ.Layer
@@ -55,6 +59,7 @@ type operatorCommands struct {
 	createUser     writ.Command[CreateUser, *user.User]
 	disableUser    writ.Command[DisableUser, *user.User]
 	enableUser     writ.Command[EnableUser, *user.User]
+	setPassword    writ.Command[SetPassword, *user.User]
 	resetFactors   writ.Command[ResetFactors, *user.User]
 	deleteUser     writ.Command[DeleteUser, struct{}]
 	importIdentity writ.Command[ImportIdentity, *identity.Identity]
@@ -67,6 +72,7 @@ func (o *Operator) commands() *operatorCommands {
 		o.cmd = operatorCommands{
 			createUser:     writ.NewCommand("accounts.CreateUser", createUser{o}, layers...),
 			disableUser:    writ.NewCommand("accounts.DisableUser", disableUser{o}, layers...),
+			setPassword:    writ.NewCommand("accounts.SetPassword", setPassword{o}, layers...),
 			enableUser:     writ.NewCommand("accounts.EnableUser", enableUser{o}, layers...),
 			resetFactors:   writ.NewCommand("accounts.ResetFactors", resetFactors{o}, layers...),
 			deleteUser:     writ.NewCommand("accounts.DeleteUser", deleteUser{o}, layers...),
@@ -94,6 +100,8 @@ type NewUser struct {
 	// PasswordHash, unless empty, is a hash of the user's password that
 	// Hashes supports. A user without one sets a password by resetting it.
 	PasswordHash string
+	// Password, unless empty, is the password itself, instead of a hash.
+	Password string
 	// Identities are providers' accounts the user signed in with, which
 	// sign in to the new account; see Operator.ImportIdentity.
 	Identities []ImportedIdentity
@@ -133,6 +141,20 @@ func (n NewUser) claims(now time.Time) ([]user.Claim, error) {
 // identifier that has an account, and reports invalid fields as a validation
 // error.
 func (o *Operator) Create(ctx context.Context, n NewUser) (*user.User, error) {
+	if n.Password != "" {
+		if n.PasswordHash != "" {
+			return nil, veto.Field("password", n.Password, veto.NewRule("ONE_PASSWORD", "must not come with a password_hash", func(string) bool { return false }))
+		}
+		claims, err := n.claims(o.Clock.Now())
+		ids := make([]user.Identifier, len(claims))
+		for i, c := range claims {
+			ids[i] = c.Identifier
+		}
+		if n.PasswordHash, err = o.hash(ctx, n.Password, err, ids...); err != nil {
+			return nil, err
+		}
+		n.Password = ""
+	}
 	return o.commands().createUser.Handle(ctx, CreateUser{User: n})
 }
 
@@ -203,6 +225,32 @@ func (o *Operator) Get(ctx context.Context, appID, userID uuid.UUID) (*user.User
 // mailed links.
 func (o *Operator) Disable(ctx context.Context, appID, userID uuid.UUID) (*user.User, error) {
 	return o.commands().disableUser.Handle(ctx, DisableUser{AppID: appID, UserID: userID})
+}
+
+// SetPassword gives the user a new password, by the rules of sign-up, ends
+// their sessions, voids their mailed links and mails a notice.
+func (o *Operator) SetPassword(ctx context.Context, appID, userID uuid.UUID, plain string) (*user.User, error) {
+	u, err := o.Get(ctx, appID, userID)
+	if err != nil {
+		return nil, err
+	}
+	hash, err := o.hash(ctx, plain, nil, identifiers(u)...)
+	if err != nil {
+		return nil, err
+	}
+	return o.commands().setPassword.Handle(ctx, SetPassword{AppID: appID, UserID: userID, Hash: hash})
+}
+
+// hash checks a password of a user with the identifiers and hashes it,
+// before the command's transaction, so that the slow hash holds no
+// connection. invalid is what else is wrong with the request, reported with
+// the password's violations.
+func (o *Operator) hash(ctx context.Context, plain string, invalid error, ids ...user.Identifier) (string, error) {
+	password, err := newPassword(ctx, o.Breaches, "password", plain, ids...)
+	if err := veto.All(invalid, err); err != nil {
+		return "", err
+	}
+	return o.Hasher.Hash(ctx, password.Plain())
 }
 
 // Enable lets a disabled user sign in again.

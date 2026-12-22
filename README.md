@@ -33,7 +33,7 @@ An app builds its own screens and calls ward over gRPC or HTTP/JSON, from the br
 ## Contents
 
 - [When to use it](#when-to-use-it) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Accounts](#accounts) · [Signing in with codes](#signing-in-with-codes) · [Two-factor authentication](#two-factor-authentication) · [Passkeys](#passkeys) · [Signing in at ward](#signing-in-at-ward)
-- [Organizations and roles](#organizations-and-roles) · [Calling ward from a browser](#calling-ward-from-a-browser) · [Calling ward from a backend](#calling-ward-from-a-backend) · [Devices and push](#devices-and-push) · [Signed-in users](#signed-in-users) · [Machines](#machines) · [Verifying access tokens](#verifying-access-tokens) · [Hearing of changes](#hearing-of-changes) · [Managing users and apps](#managing-users-and-apps) · [Wording the emails](#wording-the-emails) · [Languages](#languages)
+- [Organizations and roles](#organizations-and-roles) · [Calling ward from a browser](#calling-ward-from-a-browser) · [Calling ward from a backend](#calling-ward-from-a-backend) · [Devices and push](#devices-and-push) · [Signed-in users](#signed-in-users) · [Machines](#machines) · [Verifying access tokens](#verifying-access-tokens) · [Hearing of changes](#hearing-of-changes) · [The web console](#the-web-console) · [Managing users and apps](#managing-users-and-apps) · [Wording the emails](#wording-the-emails) · [Languages](#languages)
 - [API](#api) · [Configuration](#configuration) · [Operating ward](#operating-ward) · [Development](#development)
 
 ## When to use it
@@ -82,7 +82,7 @@ The login response carries the access token in its body and the refresh token in
 
 <p align="center"><a href="https://images.luminyra.dev/luminyra/github/ward/demo-v4.webp"><img src="https://images.luminyra.dev/luminyra/github/ward/demo-v4.webp" alt="After sign-in, ward issues an access token for the notes app. The notes API accepts it and the photos API rejects the audience." width="760"></a></p>
 
-The **operator** holds the `admin_token` and manages apps and their users through the admin API. An **app** has:
+The **operator** holds the `admin_token` and manages apps and their users through the admin API, or signs in to the [web console](#the-web-console) as a user with the operator's role. An **app** has:
 
 - an ID, a UUID that clients send and access tokens carry as their audience
 - a [pool of users](#accounts), its own or shared with other apps, and the kinds of identifier that new users sign up with
@@ -779,6 +779,31 @@ consumer := ward.NewConsumer(src, events, dove.ConsumerConfig{})
 
 A function's error has dove deliver the event again; a body that is not an event is dropped as permanent. The subjects, headers and types are constants of `github.com/luminyra/ward/event`: `event.Subject`, `event.HeaderType`, `event.HeaderApp`.
 
+## The web console
+
+The console in [`web/`](web/README.md) manages every app from the browser: its users, organizations, machines, sign-in, providers, emails, webhooks, secret keys and settings. It is a static site, built and deployed apart from ward, in English and Chinese. Operators sign in to it at [ward's login page](#signing-in-at-ward), with their two-factor code if they turned that on, so the admin token never reaches a browser.
+
+The console signs in to an app of its own, whose users may be those of another app. The users who hold the role `ward.admin` in it are operators. With the console at `https://console.example.com`:
+
+```sh
+console=$(curl -s "${admin[@]}" "$base/v1/apps" -d "{\"name\":\"ward console\",\"shareUsersWith\":\"$app\"}" | jq -r .appId)
+curl -s "${admin[@]}" "$base/v1/apps/${console}:setRedirectURIs" \
+  -d '{"redirectUris":["https://console.example.com/"],"postLogoutRedirectUris":["https://console.example.com/"]}'
+curl -s "${admin[@]}" "$base/v1/apps/${console}:setAllowedOrigins" -d '{"allowedOrigins":["https://console.example.com"]}'
+curl -s "${admin[@]}" -H "X-Ward-For-App: $console" "$base/v1/users/${user_id}:setRoles" -d '{"roles":["ward.admin"]}'
+```
+
+Leave `shareUsersWith` out to keep operators in a pool of their own, which no other app's sign-up adds to. Then name the app in ward's configuration, restart ward, and [deploy the console](web/README.md#deploy) with the same ID:
+
+```toml
+[console]
+app = "<the console app's ID>"
+```
+
+- **What an operator may do.** With an access token of the console app, everything the admin token may, for as long as they hold a role of `console.roles`: roles are read at each call, so taking one away works at once. Operators are not held to `rate_limits.client_ip` once ward knows them. Their calls stay in the access log, with the user's ID.
+- **Acting for an app.** Roles, organizations and machines belong to an app's backend, which calls with the app's secret key. An operator, by either credential, reaches the same methods by naming the app in the `X-Ward-For-App` header, as the last command does.
+- **Keep it apart.** Whoever holds a secret key of the console app can make operators, so issue none. Anyone in its pool can sign in to it, and is then told they have no access.
+
 ## Managing users and apps
 
 The operator finds and manages any app's users:
@@ -788,7 +813,7 @@ curl -s "${admin[@]}" "$base/v1/apps/${app}/users?identifier=ada@example.test"
 curl -s "${admin[@]}" -d '{}' "$base/v1/apps/${app}/users/${user_id}:disable"
 ```
 
-`identifier` finds a user by email address, username or phone number. The list is oldest first, 50 users a page unless `pageSize` says otherwise, at most 200; pass `nextPageToken` as `pageToken` for the next. Disabling a user ends their sessions, voids their emailed links and stops them signing in until they are enabled again. Deleting removes them for good, without mailing them.
+`identifier` finds a user by email address, username or phone number. The list is oldest first, 50 users a page unless `pageSize` says otherwise, at most 200; pass `nextPageToken` as `pageToken` for the next. Disabling a user ends their sessions, voids their emailed links and stops them signing in until they are enabled again. `:setPassword` gives a user a new `password`, for one who cannot reset it by mail: it ends their sessions, voids their emailed links and mails them a notice. Deleting removes them for good, without mailing them.
 
 ### Moving users in
 
@@ -799,9 +824,9 @@ curl -s "${admin[@]}" "$base/v1/apps/${app}/users" \
   -d '{"email":"ada@example.com","displayName":"Ada","emailVerified":true,"passwordHash":"$2b$10$..."}'
 ```
 
-`passwordHash` is an Argon2id PHC string (`$argon2id$v=19$m=…,t=…,p=…$salt$hash`) with `m` up to 131072 (128 MiB) and `t` and `p` up to 16, or a bcrypt hash (`$2a$`, `$2b$` or `$2y$`) of cost 4 to 14. Users sign in with the password they had, even one ward's policy would now refuse, and ward replaces the hash with its own at their first sign-in. Leave it out for hashes of other kinds: the user then sets a password with the reset link. Set `emailVerified` only for addresses the old system confirmed.
+`passwordHash` is an Argon2id PHC string (`$argon2id$v=19$m=…,t=…,p=…$salt$hash`) with `m` up to 131072 (128 MiB) and `t` and `p` up to 16, or a bcrypt hash (`$2a$`, `$2b$` or `$2y$`) of cost 4 to 14. Users sign in with the password they had, even one ward's policy would now refuse, and ward replaces the hash with its own at their first sign-in. Leave it out for hashes of other kinds: the user then sets a password with the reset link, unless you give them one as `password`, which follows the rules of sign-up. Set `emailVerified` only for addresses the old system confirmed.
 
-A user is created with any of `email`, `username` and `phone`, and at least one, though one with a `username` alone needs a `passwordHash`, having no other way to sign in; set `phoneVerified` only for numbers the old system confirmed.
+A user is created with any of `email`, `username` and `phone`, and at least one, though one with a `username` alone needs a `password` or `passwordHash`, having no other way to sign in; set `phoneVerified` only for numbers the old system confirmed.
 
 No mail is sent. An identifier that already has an account is refused with `EMAIL_TAKEN`, `USERNAME_TAKEN` or `PHONE_TAKEN` and left as it is, so a move that stopped half way can run again and skip those. Webhooks created beforehand hear of every user created.
 
@@ -814,7 +839,7 @@ curl -s "${admin[@]}" "$base/v1/apps/${app}/users/${user_id}/identities" \
   -d '{"provider":"google","subject":"1234567890","email":"ada@example.com"}'
 ```
 
-`provider` is the ID of one of the app's providers, which must be set first. An OpenID Provider's identity takes its `subject`, the `sub` it gave. A WeChat identity takes the person's `unionId`, their `openIds` by the AppID of each WeChat app, at most 20, or both: openids of apps the provider does not sign in with, such as a Mini Program's, are kept too, for payments. Give the unionid wherever the old system had it, since an openid alone signs in only through its own app, until WeChat tells the unionid. `email` is optional, to tell the identity apart. A user with an identity needs no `passwordHash` with a username alone. An identity that another account has, by its subject, unionid or an openid, is refused with `IDENTITY_TAKEN`, and creating a user with one creates nothing; importing one the user has already is no error and adds the openids it did not have. `GET /v1/apps/{app_id}/users/{user_id}/identities` lists what a user has.
+`provider` is the ID of one of the app's providers, which must be set first. An OpenID Provider's identity takes its `subject`, the `sub` it gave. A WeChat identity takes the person's `unionId`, their `openIds` by the AppID of each WeChat app, at most 20, or both: openids of apps the provider does not sign in with, such as a Mini Program's, are kept too, for payments. Give the unionid wherever the old system had it, since an openid alone signs in only through its own app, until WeChat tells the unionid. `email` is optional, to tell the identity apart. A user with an identity needs neither with a username alone. An identity that another account has, by its subject, unionid or an openid, is refused with `IDENTITY_TAKEN`, and creating a user with one creates nothing; importing one the user has already is no error and adds the openids it did not have. `GET /v1/apps/{app_id}/users/{user_id}/identities` lists what a user has.
 
 A failed sign-in always takes at least 250 ms, so that its timing tells nothing. Checking a costly hash, such as bcrypt of cost 12 or more or Argon2id with many times ward's `m=19456,t=2`, can take longer, which could reveal that such an account exists until its owner has signed in once. Such checks also take up more of the room that all sign-ins share, since ward hashes only as many passwords at a time as it has CPUs.
 
@@ -911,6 +936,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/apps/{app_id}/users` | Operator | Create a user, such as one moved from another system. |
 | `GET /v1/apps/{app_id}/users`, `GET /v1/apps/{app_id}/users/{user_id}` | Operator | List and read an app's users. |
 | `POST /v1/apps/{app_id}/users/{user_id}:disable`, `:enable`, `:delete` | Operator | Disable, enable or delete a user. |
+| `POST /v1/apps/{app_id}/users/{user_id}:setPassword` | Operator | Give a user a new password, ending every session. |
 | `POST /v1/apps/{app_id}/users/{user_id}:resetFactors` | Operator | Turn off a user's two-factor authentication, remove their passkeys and disconnect their providers. |
 | `POST /v1/apps/{app_id}/users/{user_id}/identities`, `GET` the same path | Operator | Connect a moved user to a provider's account, such as their WeChat, and list what a user has. |
 | `GET /v1/apps/{app_id}/users/{user_id}/events` | Operator | List a user's security events. |
@@ -1015,6 +1041,8 @@ The file may hold ward's secrets, as before, so make it readable by ward's user 
 |---|---|---|
 | `issuer` | Required | ward's public URL, such as `https://auth.example.com`. Tokens carry it as `iss`, and the [login page](#signing-in-at-ward) takes forms from its origin alone. |
 | `admin_token` | Empty | The operator's bearer token, at least 32 characters. Empty turns the admin API off. Secret. |
+| `console.app` | Empty | The ID of the app whose users may be operators, for the [web console](#the-web-console). Empty lets no one in but the admin token. |
+| `console.roles` | `ward.admin` | The roles of that app that make a user an operator. |
 | `database.url` | Required | PostgreSQL connection URL, such as `postgres://ward@db:5432/ward`. Secret. |
 | `database.password` | Empty | The database password, added to the URL. Secret. |
 | `database.max_open_conns`, `max_idle_conns`, `conn_max_lifetime`, `conn_max_idle_time` | `20`, `10`, `30m`, none | Connection pool size and reuse. |
@@ -1032,7 +1060,7 @@ The file may hold ward's secrets, as before, so make it readable by ward's user 
 | `smtp.username`, `smtp.password` | Empty | SMTP login. The password is secret. |
 | `smtp.timeout` | `30s` | Time allowed for one delivery. |
 | `smtp.local_name` | The host name | The name ward gives in `EHLO`. In a container the host name is the container ID; set a name that resolves to the sending address if the server checks it. |
-| `rate_limits.client_ip` | `60/1m burst=30` | Calls per end-user address, an IPv6 address counting by its /64, written `rate/period burst=n`. RPCs with verified access tokens (including /v1/me) and userinfo count per subject. Session lookups use a separate per-subject bucket at the same rate. Invalid credentials and uncached app or backend-key lookups count by connecting address after trusted proxy handling. Cached positive backend keys skip the lookup. Only denied non-preflight origins count against a separate address bucket. |
+| `rate_limits.client_ip` | `60/1m burst=30` | Calls per end-user address, an IPv6 address counting by its /64, written `rate/period burst=n`. RPCs with verified access tokens (including /v1/me) and userinfo count per subject. Session lookups use a separate per-subject bucket at the same rate. Invalid credentials and uncached app or backend-key lookups count by connecting address after trusted proxy handling. Cached positive backend keys skip the lookup. Operators, known by their last call, count against neither. Only denied non-preflight origins count against a separate address bucket. |
 | `rate_limits.login.per_source`, `per_account` | `10/1h burst=10`, `50/1h burst=50` | Sign-in attempts per account from one client address, and from all of them, counting the passwords a signed-in user enters to change or delete their account. A source stopped by `per_source` spends nothing more of `per_account`, so the owner signing in from elsewhere is locked out only when several sources join in. Calls with no client address count against `per_account` alone. These and the mail limits are counted in the database, or in Redis, as `burst` calls in the time the burst takes to come back, `burst` over `rate` periods: `5/1h burst=3` is 3 calls in any 36 minutes, estimated from the counts of two fixed windows, and a spent burst comes back whole a window later. While it cannot be reached, each instance counts them on its own and logs a warning. |
 | `rate_limits.mail.per_source`, `per_account` | `5/1h burst=3`, `10/1h burst=6` | Emails and codes per address or number, requested from one client address, and from all of them. |
 | `rate_limits.codes.per_source`, `per_account`, `per_address` | `10/24h burst=10`, `30/24h burst=30`, `300/24h burst=300` | Entries of one-time codes, right or wrong: per address or number from one client address and from all of them, and from one client address for whatever numbers. |
@@ -1122,6 +1150,8 @@ make integration  # Integration and end-to-end tests against PostgreSQL, Redis a
 make lint         # golangci-lint with .golangci.yml; needs golangci-lint v2, and is not part of check
 make generate     # Regenerate the Go code under api/gen from api/proto
 make image        # Build the ward:dev image
+make web          # Build the web console into web/dist
+make web-check    # Lint, type check, test and build the web console
 make help         # Every target
 ```
 
@@ -1140,6 +1170,7 @@ internal/port              requests coming in: gRPC servers, authentication, and
 internal/ward              configuration and its reloads, wiring with ioc, and the logger
 pkg/clock, pkg/page        the clock, and lists cut into pages
 test/e2e                   end-to-end tests over HTTP and gRPC
+web                        the web console, a static site built and deployed apart from ward
 ```
 
 ward is assembled as every Luminyra service is, which is the standard to follow: [ioc](https://github.com/luminyra/ioc) builds each part once from its providers in `internal/ward`, and closes them in reverse order; [srv](https://github.com/luminyra/srv) runs the lifecycle, with migrations as a hook, the relays, dispatchers, housekeeping and configuration reloads as workers or endpoints, and the servers last, and ties readiness to the database. [conf](https://github.com/luminyra/conf) reads and reloads the configuration. Add a part as a provider and, if it runs, as a component of `srv`, rather than start goroutines of its own.

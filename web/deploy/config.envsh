@@ -1,0 +1,14 @@
+#!/bin/sh
+# Sourced by the nginx image before it renders its templates: writes
+# config.json, and has the Content-Security-Policy admit ward.
+set -eu
+: "${WARD_ISSUER:?name the issuer of ward, such as https://auth.example.com}"
+: "${WARD_CONSOLE_APP:?name the ID of the console app, console.app in the configuration of ward}"
+
+# origin prints the origin of an absolute URL, and nothing for a path.
+origin() { printf '%s' "$1" | sed -nE 's#^(https?://[^/]+).*#\1#p'; }
+
+printf '{"issuer":"%s","client_id":"%s","server":"%s"}\n' "$WARD_ISSUER" "$WARD_CONSOLE_APP" "${WARD_SERVER:-$WARD_ISSUER}" > /usr/share/nginx/html/config.json
+WARD_CONNECT="$(origin "$WARD_ISSUER") $(origin "${WARD_SERVER:-}")"
+export WARD_CONNECT
+set +eu

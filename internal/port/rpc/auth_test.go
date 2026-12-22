@@ -44,6 +44,8 @@ func (directory) App(_ context.Context, id uuid.UUID) (*app.App, error) {
 	switch id {
 	case shop.ID():
 		return shop, nil
+	case backendApp.ID():
+		return backendApp, nil
 	case brokenApp:
 		return nil, errBroken
 	}
@@ -90,7 +92,7 @@ func (authenticator) Authenticate(_ context.Context, token string, check func(uu
 	return session.Identity{}, session.ErrInvalidAccessToken
 }
 
-func testAuth(token string) *Auth { return NewAuth(directory{}, authenticator{}, token) }
+func testAuth(token string) *Auth { return NewAuth(directory{}, authenticator{}, nil, token) }
 
 func translations() *glot.Bundle {
 	messages, err := Translations()
@@ -322,4 +324,114 @@ func TestLimitBeforeIdentityLookup(t *testing.T) {
 			t.Errorf("lookup for %v: %v", md, err)
 		}
 	}
+}
+
+// admins knows one administrator: signedInAs while it is true.
+type admins struct {
+	is  bool
+	err error
+}
+
+func (a admins) IsAdmin(_ context.Context, who session.Identity) (bool, error) {
+	return a.is && who == signedInAs, a.err
+}
+
+func TestSignedInOperators(t *testing.T) {
+	const backendMethod = "/ward.access.v1.AccessService/ListOrganizations"
+	as := func(token string, app ...string) metadata.MD {
+		md := bearer(token)
+		md.Append(ForAppHeader, app...)
+		return md
+	}
+	yes := NewAuth(directory{}, authenticator{}, admins{is: true}, testAdminToken)
+	no := NewAuth(directory{}, authenticator{}, admins{}, testAdminToken)
+	other := backendApp.ID()
+	for name, tc := range map[string]struct {
+		auth   *Auth
+		method string
+		md     metadata.MD
+		app    uuid.UUID
+		code   codes.Code
+	}{
+		"an admin administers":                  {yes, adminMethod, bearer(userToken), signedInAs.AppID, codes.OK},
+		"another user does not":                 {no, adminMethod, bearer(userToken), uuid.UUID{}, codes.PermissionDenied},
+		"nobody without admins":                 {testAuth(testAdminToken), adminMethod, bearer(userToken), uuid.UUID{}, codes.PermissionDenied},
+		"an admin is still a user":              {yes, profileMethod, bearer(userToken), signedInAs.AppID, codes.OK},
+		"an admin is no backend by itself":      {yes, backendMethod, bearer(userToken), uuid.UUID{}, codes.PermissionDenied},
+		"an admin acts for an app":              {yes, backendMethod, as(userToken, other.String()), other, codes.OK},
+		"an admin acting for one administers":   {yes, adminMethod, as(userToken, other.String()), other, codes.OK},
+		"an admin acting for one is no user":    {yes, profileMethod, as(userToken, other.String()), uuid.UUID{}, codes.PermissionDenied},
+		"another user acts for none":            {no, backendMethod, as(userToken, other.String()), uuid.UUID{}, codes.PermissionDenied},
+		"not even their own":                    {no, profileMethod, as(userToken, signedInAs.AppID.String()), uuid.UUID{}, codes.PermissionDenied},
+		"the token acts for an app":             {no, backendMethod, as(testAdminToken, other.String()), other, codes.OK},
+		"the token alone is no backend":         {no, backendMethod, bearer(testAdminToken), uuid.UUID{}, codes.PermissionDenied},
+		"an unknown app":                        {yes, backendMethod, as(userToken, uuid.NewV7().String()), uuid.UUID{}, codes.InvalidArgument},
+		"a malformed app":                       {yes, backendMethod, as(testAdminToken, "shop"), uuid.UUID{}, codes.InvalidArgument},
+		"two apps":                              {yes, backendMethod, as(userToken, other.String(), other.String()), uuid.UUID{}, codes.InvalidArgument},
+		"a backend keeps its own":               {yes, backendMethod, as("sk_backend", shop.ID().String()), other, codes.OK},
+		"a browser gains nothing by the header": {yes, backendMethod, metadata.Pairs(AppHeader, shop.ID().String(), ForAppHeader, other.String()), uuid.UUID{}, codes.Unauthenticated},
+	} {
+		if id, err := call(t, tc.auth, tc.method, tc.md); code(err) != tc.code || id != tc.app {
+			t.Errorf("%s: app %v, %v", name, id, err)
+		}
+	}
+	broken := NewAuth(directory{}, authenticator{}, admins{err: errBroken}, testAdminToken)
+	for _, md := range []metadata.MD{bearer(userToken), as(userToken, other.String())} {
+		if _, err := call(t, broken, adminMethod, md); !errors.Is(err, errBroken) {
+			t.Errorf("a lookup failure was hidden: %v", err)
+		}
+	}
+	if _, err := call(t, yes, adminMethod, as(testAdminToken, brokenApp.String())); !errors.Is(err, errBroken) {
+		t.Errorf("an app lookup failure was hidden: %v", err)
+	}
+
+	ctx := metadata.NewIncomingContext(t.Context(), as(userToken, other.String()))
+	ctx, err := yes.identify(ctx, "Bearer "+userToken, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if attrs := LogAttrs(ctx); len(attrs) != 2 || attrs[0].Value.String() != other.String() || attrs[1].Value.String() != signedInAs.UserID.String() {
+		t.Errorf("log attributes %v", attrs)
+	}
+}
+
+// An operator's console asks for much at once, so nothing holds them to an
+// end user's limit once they are known, until they stop being one.
+func TestOperatorsAreNotLimited(t *testing.T) {
+	auth := NewAuth(directory{}, checkedAuthenticator{}, admins{is: true}, testAdminToken)
+	lookup := "lookup/user/" + signedInAs.UserID.String()
+	forApp := bearer(userToken)
+	forApp.Append(ForAppHeader, backendApp.ID().String())
+	run := func(l Limiter, method string, md metadata.MD) error {
+		_, err := chain(t.Context(), auth, l, method, md, nil, pass)
+		return err
+	}
+	if err := run(limiter{}, adminMethod, bearer(userToken)); code(err) != codes.ResourceExhausted {
+		t.Fatalf("an unknown user skipped the limit: %v", err)
+	}
+	if err := run(limiter{lookup: true}, adminMethod, bearer(userToken)); err != nil {
+		t.Fatal(err)
+	}
+	for _, md := range []metadata.MD{bearer(userToken), forApp} {
+		if err := run(limiter{}, adminMethod, md); err != nil {
+			t.Fatalf("a known operator was limited: %v", err)
+		}
+	}
+	auth.admins = admins{}
+	if err := run(limiter{}, adminMethod, bearer(userToken)); code(err) != codes.PermissionDenied && code(err) != codes.ResourceExhausted {
+		t.Fatalf("a former operator: %v", err)
+	}
+	if err := run(limiter{}, profileMethod, bearer(userToken)); code(err) != codes.ResourceExhausted {
+		t.Fatalf("a former operator is still not limited: %v", err)
+	}
+}
+
+// checkedAuthenticator runs the check of the token's user, as sessions do.
+type checkedAuthenticator struct{ authenticator }
+
+func (c checkedAuthenticator) Authenticate(ctx context.Context, token string, check func(uuid.UUID) error) (session.Identity, error) {
+	if err := check(signedInAs.UserID); err != nil {
+		return session.Identity{}, err
+	}
+	return c.authenticator.Authenticate(ctx, token, check)
 }

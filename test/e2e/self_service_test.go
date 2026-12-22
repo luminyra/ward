@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
 	"maps"
 	"net/http"
 	"slices"
@@ -71,7 +72,7 @@ func TestSelfService(t *testing.T) {
 
 	// A browser's preflight may ask to send the access token.
 	preflight := c.do("OPTIONS", "/v1/me", map[string]string{"Origin": appOrigin, "Access-Control-Request-Method": "GET"}, "")
-	if preflight.status != http.StatusNoContent || preflight.header.Get("Access-Control-Allow-Headers") != "Authorization, Content-Type, X-Ward-App" {
+	if preflight.status != http.StatusNoContent || preflight.header.Get("Access-Control-Allow-Headers") != "Authorization, Content-Type, X-Ward-App, X-Ward-For-App" {
 		t.Fatalf("preflight: %d %v", preflight.status, preflight.header)
 	}
 	me := c.do("GET", "/v1/me", laptop, "")
@@ -309,5 +310,81 @@ func TestOperatorManagesUsersAndApps(t *testing.T) {
 	}
 	if r := c.do("GET", "/v1/apps/"+appID, admin(), ""); r.status != http.StatusNotFound {
 		t.Fatalf("the app is still there: %d", r.status)
+	}
+}
+
+// Users with a role in the console's app administer ward with their access
+// tokens, from a browser too, and act for any app.
+func TestSignedInOperators(t *testing.T) {
+	dsn := dbtest.URL(t)
+	first := startReplica(t, issuer, dsn)
+	created := first.c.do("POST", "/v1/apps", admin(), `{"name":"Console"}`)
+	consoleID, _ := created.body["appId"].(string)
+	if created.status != http.StatusOK || consoleID == "" {
+		t.Fatalf("console app: %d %v", created.status, created.body)
+	}
+	app := "/v1/apps/" + consoleID
+	first.c.do("POST", app+":setAllowedOrigins", admin(), `{"allowedOrigins":["https://console.example.com"]}`)
+	newUser := first.c.do("POST", app+"/users", admin(), `{"username":"root","password":"`+password+`"}`)
+	rootID, _ := newUser.body["userId"].(string)
+	if newUser.status != http.StatusOK || rootID == "" {
+		t.Fatalf("create with a password: %d %v", newUser.status, newUser.body)
+	}
+
+	h := startReplica(t, issuer, dsn, "[console]\napp = \""+consoleID+"\"")
+	c := h.c
+	origin := map[string]string{"X-Ward-App": consoleID, "Origin": "https://console.example.com"}
+	login := c.do("POST", "/v1/sessions:login", origin, `{"identifier":"root","password":"`+password+`"}`)
+	token, _ := login.body["accessToken"].(string)
+	if token == "" {
+		t.Fatalf("sign in: %d %v", login.status, login.body)
+	}
+	root := with(origin, "Authorization", "Bearer "+token)
+	if r := c.do("GET", "/v1/apps", root, ""); r.status != http.StatusForbidden {
+		t.Fatalf("a user without the role: %d", r.status)
+	}
+	// The admin token gives the first administrator the role, acting for the app.
+	if r := c.do("POST", "/v1/users/"+rootID+":setRoles", with(admin(), "X-Ward-For-App", consoleID), `{"roles":["ward.admin"]}`); r.status != http.StatusOK {
+		t.Fatalf("grant: %d %v", r.status, r.body)
+	}
+	if r := c.do("GET", "/v1/apps", root, ""); r.status != http.StatusOK {
+		t.Fatalf("an administrator: %d %v", r.status, r.body)
+	}
+	shop := c.do("POST", "/v1/apps", root, `{"name":"Shop"}`)
+	shopID, _ := shop.body["appId"].(string)
+	forShop := with(root, "X-Ward-For-App", shopID)
+	org := c.do("POST", "/v1/organizations", forShop, `{"name":"Acme"}`)
+	if org.status != http.StatusOK {
+		t.Fatalf("acting for an app: %d %v", org.status, org.body)
+	}
+	if r := c.do("GET", "/v1/organizations", root, ""); r.status != http.StatusForbidden {
+		t.Errorf("acting for none: %d", r.status)
+	}
+	ada, _ := c.do("POST", "/v1/apps/"+shopID+"/users", root, `{"username":"ada","password":"`+password+`"}`).body["userId"].(string)
+	if r := c.do("POST", "/v1/apps/"+shopID+"/users/"+ada+":setPassword", root, `{"password":"short"}`); r.status != http.StatusBadRequest {
+		t.Errorf("a short password: %d %v", r.status, r.body)
+	}
+	if r := c.do("POST", "/v1/apps/"+shopID+"/users/"+ada+":setPassword", root, `{"password":"another battery staple"}`); r.status != http.StatusOK {
+		t.Errorf("set a password: %d %v", r.status, r.body)
+	}
+	if r := c.do("POST", "/v1/sessions:login", map[string]string{"X-Ward-App": shopID}, `{"identifier":"ada","password":"another battery staple"}`); r.status != http.StatusOK {
+		t.Errorf("sign in with it: %d %v", r.status, r.body)
+	}
+
+	preflight := c.do("OPTIONS", "/v1/apps/"+shopID+"/webhooks/x", map[string]string{"Origin": "https://console.example.com", "Access-Control-Request-Method": "PATCH"}, "")
+	if preflight.status != http.StatusNoContent || !strings.Contains(preflight.header.Get("Access-Control-Allow-Methods"), "PATCH") ||
+		!strings.Contains(preflight.header.Get("Access-Control-Allow-Headers"), "X-Ward-For-App") {
+		t.Errorf("preflight: %d %v", preflight.status, preflight.header)
+	}
+
+	// Taking the role away takes effect at once.
+	if r := c.do("POST", "/v1/users/"+rootID+":setRoles", with(root, "X-Ward-For-App", consoleID), `{"roles":[]}`); r.status != http.StatusOK {
+		t.Fatalf("give up the role: %d %v", r.status, r.body)
+	}
+	if r := c.do("GET", "/v1/apps", root, ""); r.status != http.StatusForbidden {
+		t.Errorf("without the role: %d", r.status)
+	}
+	if r := c.do("GET", "/v1/organizations", forShop, ""); r.status != http.StatusForbidden || reason(r) != "NOT_AN_OPERATOR" {
+		t.Errorf("acting for an app without it: %d %v", r.status, r.body)
 	}
 }

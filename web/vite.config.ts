@@ -1,0 +1,28 @@
+import path from "node:path";
+
+import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
+import { defineConfig } from "vite";
+
+// The console is a static site in dist/, deployed apart from ward.
+// `pnpm dev` passes ward's API on to the ward at
+// WARD_SERVER, and reads public/config.json, which is not in git.
+const server = process.env.WARD_SERVER ?? "http://127.0.0.1:8080";
+
+export default defineConfig({
+  base: "./",
+  plugins: [react(), tailwindcss()],
+  resolve: {
+    alias: { "@": path.resolve(import.meta.dirname, "src") },
+  },
+  build: {
+    outDir: "dist",
+    emptyOutDir: true,
+    assetsDir: "assets",
+  },
+  server: {
+    proxy: {
+      "/v1": server,
+    },
+  },
+});

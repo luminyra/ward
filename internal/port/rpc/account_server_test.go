@@ -147,6 +147,10 @@ func (o operatorUsers) Disable(_ context.Context, appID, userID uuid.UUID) (*use
 	return ada, o.record("Disable", appID, userID)
 }
 
+func (o operatorUsers) SetPassword(ctx context.Context, appID, userID uuid.UUID, _ string) (*user.User, error) {
+	return o.Enable(ctx, appID, userID)
+}
+
 func (o operatorUsers) Enable(_ context.Context, appID, userID uuid.UUID) (*user.User, error) {
 	return ada, o.record("Enable", appID, userID)
 }

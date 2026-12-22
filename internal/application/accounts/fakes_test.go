@@ -80,7 +80,7 @@ func (w *world) serviceAt(t time.Time) *accounts.Service {
 }
 
 func (w *world) operator() *accounts.Operator {
-	return &accounts.Operator{Users: users{w}, Apps: apps{w}, Sessions: sessions{w}, Tokens: tokens{w}, Events: events{w}, Factors: w.factors, Pending: w.factors.Pending(), Passkeys: w.passkeys, Identities: w.links, Mailer: mailer{w}, Hashes: hasher{w}, Tx: w, Clock: clock.Fixed(now)}
+	return &accounts.Operator{Users: users{w}, Apps: apps{w}, Sessions: sessions{w}, Tokens: tokens{w}, Events: events{w}, Factors: w.factors, Pending: w.factors.Pending(), Passkeys: w.passkeys, Identities: w.links, Mailer: mailer{w}, Hashes: hasher{w}, Hasher: hasher{w}, Breaches: breaches{}, Tx: w, Clock: clock.Fixed(now)}
 }
 
 func (w *world) Tx(ctx context.Context, fn func(context.Context) error) error {

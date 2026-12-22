@@ -1,0 +1,60 @@
+# ward console
+
+The web console of [ward](../README.md): a single-page application that calls ward's admin API as a user who signed in at ward. It is a static site, built and deployed apart from ward.
+
+It manages every app: its users, organizations, machines, sign-in, identity providers, emails, webhooks, secret keys and settings. **My account** changes the operator's own password, two-factor authentication and sessions.
+
+## Build
+
+Node.js 24 and pnpm 12:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build          # dist/
+pnpm lint && pnpm types:check && pnpm test
+```
+
+For live reloading against a running ward, `WARD_SERVER=http://127.0.0.1:8080 pnpm dev` serves the console and proxies `/v1/` to ward. It needs a `public/config.json`, which git ignores, with `"server": "/"`, and the dev server's address registered as [below](#configure).
+
+## Code
+
+The console shares its look and its parts with [weir's](https://github.com/luminyra/weir/tree/main/web): [shadcn/ui](https://ui.shadcn.com) on [Base UI](https://base-ui.com) in a [TailAdmin](https://tailadmin.com)-like layout, a clear blue as the brand color (others can be picked), [TanStack](https://tanstack.com) Router, Query and Table, [react-hook-form](https://react-hook-form.com) with [zod](https://zod.dev), [i18next](https://www.i18next.com) and [Motion](https://motion.dev). Text is in `src/locales/en.json` and `zh.json`, set in IBM Plex Sans, bundled from [Fontsource](https://fontsource.org).
+
+`src/features` holds a folder per page, `src/components` the parts pages share, and `src/lib` the API client, signing in, the queries and the logic that `pnpm test` covers.
+
+## Configure
+
+`config.json`, beside `index.html`, names ward and the console's app:
+
+```json
+{ "issuer": "https://auth.example.com", "client_id": "<the console app's ID>" }
+```
+
+- `issuer` is ward's `issuer`, where operators sign in.
+- `client_id` is ward's `console.app`.
+- `server`, optional, is where ward's API is when that is not the issuer: another address, or `/` for the console's own origin behind one reverse proxy, such as when the issuer's public address does not serve the admin API.
+
+ward's side, with commands to copy, is in [The web console](../README.md#the-web-console). The app needs:
+
+- the console's address, such as `https://console.example.com/`, as a redirect URI and a post-logout redirect URI;
+- the console's origin among its allowed origins;
+- a user with the role `ward.admin` in it.
+
+The console signs in as an OpenID Connect public client: the authorization code flow with PKCE (`S256`), `state` and `nonce` (`src/lib/oidc.ts`, `src/lib/ward.ts`). The tokens stay in the tab's sessionStorage, the access token is renewed a minute before it expires, and signing out goes through ward's logout. Requests about an app's roles, organizations and machines name it in `X-Ward-For-App`.
+
+## Deploy
+
+Upload `dist/` and a `config.json` to any static host or CDN, or run the nginx image:
+
+```sh
+docker build -t ward-console .
+docker run -p 8083:80 -e WARD_ISSUER=https://auth.example.com -e WARD_CONSOLE_APP=<app ID> ward-console
+```
+
+The image writes `config.json` from `WARD_ISSUER`, `WARD_CONSOLE_APP` and the optional `WARD_SERVER` at start and serves the console with the headers below. On another host, set them yourself:
+
+- `Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' https://auth.example.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, with ward's origin, and the server's if it is another, in `connect-src`;
+- `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff` and `X-Frame-Options: DENY`;
+- `Cache-Control: no-cache` for `index.html`, `no-store` for `config.json`, and a long immutable lifetime for `assets/`, whose names carry their content hash.
+
+Serve it over HTTPS: the access token travels in every request's `Authorization` header.

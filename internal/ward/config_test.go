@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/luminyra/cask"
 	"github.com/luminyra/conf"
@@ -546,5 +547,22 @@ secret_hash = "plain"
 	}
 	if cofferOrigin("https://coffer.example") != nil || cofferOrigin("") != nil {
 		t.Fatal("a good origin was refused")
+	}
+}
+
+func TestConsoleConfig(t *testing.T) {
+	id := uuid.NewV7().String()
+	cfg, err := load(t, testTOML(t, "", "\n[console]\napp = \""+id+"\"\n"))
+	if err != nil || cfg.Console.App != id || !slices.Equal(cfg.Console.Roles, []string{"ward.admin"}) {
+		t.Fatalf("got %+v, %v", cfg.Console, err)
+	}
+	for settings, want := range map[string]string{
+		`app = "console"`:                         "conf: console.app (validate): must be an app ID",
+		`app = "` + id + `"` + "\nroles = []":     "conf: console.roles (validate): must have at least 1",
+		`app = "` + id + `"` + "\nroles = [\"\"]": "conf: console.roles[0] (validate): is required",
+	} {
+		if _, err := load(t, testTOML(t, "", "\n[console]\n"+settings+"\n")); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", settings, err)
+		}
 	}
 }

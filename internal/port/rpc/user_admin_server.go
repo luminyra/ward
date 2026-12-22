@@ -21,6 +21,7 @@ type UserAdmin interface {
 	List(ctx context.Context, q accounts.UserQuery) ([]*user.User, uuid.UUID, error)
 	Get(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
 	Disable(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
+	SetPassword(ctx context.Context, appID, userID uuid.UUID, password string) (*user.User, error)
 	Enable(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
 	ResetFactors(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
 	Delete(ctx context.Context, appID, userID uuid.UUID) error
@@ -48,7 +49,7 @@ func (s *UserAdminServer) CreateUser(ctx context.Context, req *userv1.CreateUser
 	}
 	u, err := s.users.Create(ctx, accounts.NewUser{
 		AppID: appID, Email: req.GetEmail(), DisplayName: req.GetDisplayName(),
-		EmailVerified: req.GetEmailVerified(), PasswordHash: req.GetPasswordHash(),
+		EmailVerified: req.GetEmailVerified(), PasswordHash: req.GetPasswordHash(), Password: req.GetPassword(),
 		Username: req.GetUsername(), Phone: req.GetPhone(), PhoneVerified: req.GetPhoneVerified(),
 		Identities: importedIdentities(req.GetIdentities()),
 	})
@@ -89,6 +90,12 @@ func (s *UserAdminServer) DisableUser(ctx context.Context, req *userv1.DisableUs
 
 func (s *UserAdminServer) EnableUser(ctx context.Context, req *userv1.EnableUserRequest) (*userv1.User, error) {
 	return oneUser(ctx, req.GetAppId(), req.GetUserId(), s.users.Enable)
+}
+
+func (s *UserAdminServer) SetPassword(ctx context.Context, req *userv1.SetPasswordRequest) (*userv1.User, error) {
+	return oneUser(ctx, req.GetAppId(), req.GetUserId(), func(ctx context.Context, appID, userID uuid.UUID) (*user.User, error) {
+		return s.users.SetPassword(ctx, appID, userID, req.GetPassword())
+	})
 }
 
 func (s *UserAdminServer) ResetFactors(ctx context.Context, req *userv1.ResetFactorsRequest) (*userv1.User, error) {
