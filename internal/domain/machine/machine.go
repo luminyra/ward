@@ -77,12 +77,6 @@ func ParseID(s string) (uuid.UUID, error) {
 	return id, nil
 }
 
-// IsID reports whether s has the form of a machine's ID.
-func IsID(s string) bool {
-	_, err := ParseID(s)
-	return err == nil
-}
-
 // Machine is a principal of an app that is not a person.
 type Machine struct {
 	id      uuid.UUID
@@ -231,12 +225,3 @@ func (m *Machine) Disabled() bool       { return m.disabled }
 func (m *Machine) CreatedAt() time.Time { return m.createdAt }
 func (m *Machine) UpdatedAt() time.Time { return m.updatedAt }
 func (m *Machine) Keys() []*Key         { return slices.Clone(m.keys) }
-func (m *Machine) KeyIDs() []string     { return keyIDs(m.keys) }
-
-func keyIDs(keys []*Key) []string {
-	ids := make([]string, len(keys))
-	for i, k := range keys {
-		ids[i] = k.ID
-	}
-	return ids
-}

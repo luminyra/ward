@@ -40,14 +40,14 @@ func reasons(err error) map[string]string {
 func TestIDs(t *testing.T) {
 	id := uuid.NewV7()
 	s := machine.FormatID(id)
-	if !strings.HasPrefix(s, machine.IDPrefix) || !machine.IsID(s) {
+	if !strings.HasPrefix(s, machine.IDPrefix) {
 		t.Fatalf("got %q", s)
 	}
 	if got, err := machine.ParseID(s); err != nil || got != id {
 		t.Fatalf("got %v, %v", got, err)
 	}
 	for _, bad := range []string{id.String(), "machine_", "machine_x", machine.IDPrefix + strings.ToUpper(id.String()), "user_" + id.String()} {
-		if _, err := machine.ParseID(bad); !errors.Is(err, machine.ErrNotFound) || machine.IsID(bad) {
+		if _, err := machine.ParseID(bad); !errors.Is(err, machine.ErrNotFound) {
 			t.Errorf("%q was taken for an ID", bad)
 		}
 	}
@@ -119,7 +119,7 @@ func TestStates(t *testing.T) {
 
 	k, _ := machine.NewKey(pemOf(t, ecKey(t).Public()), "", nil, now)
 	r := machine.Restore(machine.New{ID: m.ID(), Kind: "bot", Name: "Bot"}, true, now, now, []*machine.Key{k})
-	if r.Key(k.ID) != k || r.Key("other") != nil || !slices.Equal(r.KeyIDs(), []string{k.ID}) || !r.Disabled() || r.Name() != "Bot" {
+	if r.Key(k.ID) != k || r.Key("other") != nil || len(r.Keys()) != 1 || !r.Disabled() || r.Name() != "Bot" {
 		t.Fatalf("restored %+v", r)
 	}
 }
