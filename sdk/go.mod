@@ -5,10 +5,10 @@ go 1.27
 require (
 	github.com/luminyra/disc v0.5.2
 	github.com/luminyra/dove v0.5.2
-	github.com/luminyra/hail v0.9.2
-	github.com/luminyra/seal v0.9.1
+	github.com/luminyra/hail v0.9.3
+	github.com/luminyra/seal v0.9.2
 	github.com/luminyra/trans/rpc v0.7.1
-	github.com/luminyra/ward/api v0.4.1
+	github.com/luminyra/ward/api v0.5.0
 	github.com/luminyra/ward/event v0.2.0
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
