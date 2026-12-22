@@ -126,7 +126,7 @@ consumer := ward.NewConsumer(src, events, dove.ConsumerConfig{})
 err = consumer.Start(ctx) // or run it with srv
 ```
 
-`Events.Dove()` is the bare `dove.Handler`, for a consumer of your own. Subscribe to `event.Subject("", event.SessionEnded)`, or a pattern such as `ward.events.session.>`, for some types alone.
+`Events.Dove()` is the bare `dove.Handler`, for a consumer of your own. A body that is not an event, or whose data does not match its type, is marked `dove.Permanent`; a function's error has it delivered again. Subscribe to `event.Subject("", event.SessionEnded)`, or a pattern such as `ward.events.session.>`, for some types alone.
 
 ## Events
 

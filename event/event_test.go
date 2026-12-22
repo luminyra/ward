@@ -2,6 +2,7 @@ package event_test
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -76,5 +77,23 @@ func TestMessageJSON(t *testing.T) {
 	want := `{"type":"session.ended","timestamp":"2026-12-15T08:00:00Z","data":{"appId":"app","userId":"u","sessionId":"s","reason":"logout","endTime":"2026-12-15T08:00:00Z","device":{"deviceId":"","platform":"","name":"","model":"","appVersion":""}}}`
 	if string(body) != want {
 		t.Errorf("body:\n%s\nwant\n%s", body, want)
+	}
+}
+
+func TestDecode(t *testing.T) {
+	body := []byte(`{"type":"user.deleted","data":{"appId":"app","user":{"userId":"u"}}}`)
+	if typ, err := event.TypeOf(body); err != nil || typ != event.UserDeleted {
+		t.Errorf("TypeOf: %q, %v", typ, err)
+	}
+	if m, err := event.Decode[event.UserData]("evt_1", body); err != nil || m.ID != "evt_1" || m.Type != event.UserDeleted || m.Data.User.UserID != "u" {
+		t.Errorf("Decode: %+v, %v", m, err)
+	}
+	for _, bad := range []string{`nope`, `{"type":5}`, `[]`} {
+		if _, err := event.TypeOf([]byte(bad)); !errors.Is(err, event.ErrMalformed) {
+			t.Errorf("TypeOf %s: %v", bad, err)
+		}
+	}
+	if _, err := event.Decode[event.UserData]("e", []byte(`{"type":"user.deleted","data":[]}`)); !errors.Is(err, event.ErrMalformed) {
+		t.Errorf("data of another type: %v", err)
 	}
 }

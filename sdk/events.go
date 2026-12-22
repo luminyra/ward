@@ -2,7 +2,7 @@ package ward
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/luminyra/dove"
@@ -33,15 +33,14 @@ type Events struct {
 }
 
 // Handle gives the event of body, whose ID is id, to the function of its
-// type. A body that is not an event is an error.
+// type. A body that is not an event fails with an error matching
+// event.ErrMalformed.
 func (e Events) Handle(ctx context.Context, id string, body []byte) error {
-	var head struct {
-		Type event.Type `json:"type"`
+	t, err := event.TypeOf(body)
+	if err != nil {
+		return fmt.Errorf("ward: %w", err)
 	}
-	if err := json.Unmarshal(body, &head); err != nil {
-		return fmt.Errorf("ward: event body: %w", err)
-	}
-	switch head.Type {
+	switch t {
 	case event.UserCreated, event.UserUpdated, event.UserDeleted:
 		return deliver(ctx, id, body, e.User)
 	case event.SessionEnded:
@@ -58,11 +57,10 @@ func deliver[D any](ctx context.Context, id string, body []byte, fn func(context
 	if fn == nil {
 		return nil
 	}
-	var m event.Message[D]
-	if err := json.Unmarshal(body, &m); err != nil {
-		return fmt.Errorf("ward: event body: %w", err)
+	m, err := event.Decode[D](id, body)
+	if err != nil {
+		return fmt.Errorf("ward: %w", err)
 	}
-	m.ID = id
 	return fn(ctx, m)
 }
 
@@ -71,11 +69,11 @@ func deliver[D any](ctx context.Context, id string, body []byte, fn func(context
 // handled, so its error is marked dove.Permanent.
 func (e Events) Dove() dove.Handler {
 	return func(ctx context.Context, m dove.Message) error {
-		var probe json.RawMessage
-		if json.Unmarshal(m.Payload, &probe) != nil {
-			return dove.Permanent(fmt.Errorf("ward: event body is not JSON"))
+		err := e.Handle(ctx, m.ID, m.Payload)
+		if errors.Is(err, event.ErrMalformed) {
+			return dove.Permanent(err)
 		}
-		return e.Handle(ctx, m.ID, m.Payload)
+		return err
 	}
 }
 

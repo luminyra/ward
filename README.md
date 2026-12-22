@@ -796,7 +796,7 @@ consumer := ward.NewConsumer(src, events, dove.ConsumerConfig{})
 // Start it, or run it with srv.
 ```
 
-A function's error has dove deliver the event again; a body that is not an event is dropped as permanent. The subjects, headers and types are constants of `github.com/luminyra/ward/event`: `event.Subject`, `event.HeaderType`, `event.HeaderApp`.
+A function's error has dove deliver the event again; a body that is not an event, or whose data does not match its type, is dropped as permanent. The subjects, headers and types are constants of `github.com/luminyra/ward/event`: `event.Subject`, `event.HeaderType`, `event.HeaderApp`.
 
 ## The web console
 

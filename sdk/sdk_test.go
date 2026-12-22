@@ -21,6 +21,7 @@ import (
 	"github.com/luminyra/disc"
 	"github.com/luminyra/dove"
 	"github.com/luminyra/hail"
+	"github.com/luminyra/resil"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/seal/pass"
 	"github.com/luminyra/trans/rpc"
@@ -456,11 +457,20 @@ func TestDove(t *testing.T) {
 	}
 
 	h := ward.Events{}.Dove()
-	if err := h(t.Context(), dove.Message{Payload: []byte("nope")}); err == nil {
-		t.Error("a body that is not JSON was handled")
-	}
-	if err := h(t.Context(), dove.Message{Payload: []byte(`{"type":"user.created"}`)}); err != nil {
+	if err := h(t.Context(), dove.Message{Payload: []byte(`{"type":"user.created","data":[]}`)}); err != nil {
 		t.Errorf("an event without a function: %v", err)
+	}
+	// A body that is not an event is never delivered again; a function's
+	// error is.
+	busy := errors.New("busy")
+	h = ward.Events{User: func(context.Context, event.Message[event.UserData]) error { return busy }}.Dove()
+	for _, body := range []string{`nope`, `{"type":5}`, `{"type":"user.created","data":[]}`, `{"type":"user.created","data":{"user":{"userId":1}}}`} {
+		if err := h(t.Context(), dove.Message{Payload: []byte(body)}); !resil.IsStop(err) {
+			t.Errorf("%s: %v is not permanent", body, err)
+		}
+	}
+	if err := h(t.Context(), dove.Message{Payload: []byte(`{"type":"user.created","data":{}}`)}); !errors.Is(err, busy) || resil.IsStop(err) {
+		t.Errorf("the function's error: %v", err)
 	}
 	if ward.Subjects("") != "ward.events.>" || ward.Subjects("acme.ward") != "acme.ward.>" {
 		t.Error("Subjects")

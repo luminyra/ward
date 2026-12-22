@@ -6,6 +6,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+The next sdk needs the next event module: release event first, then have sdk require it.
+
+### Added
+
+- event: `ErrMalformed`, and `TypeOf` and `Decode`, which decode a body and fail with an error matching it.
+
+### Changed
+
+- sdk: `Events.Dove` and `NewConsumer` drop an event whose type or data does not decode as permanent, as they did a body that is not JSON. It was delivered again up to `MaxAttempts`, which for some consumers is without end. A function's own error is still delivered again, unless it matches `event.ErrMalformed`. `Events.Handle` fails with an error matching `event.ErrMalformed`.
+
 ### Fixed
 
 - ward creates its NATS stream again when the stream is deleted while ward runs. Events stayed in the outbox until a restart.

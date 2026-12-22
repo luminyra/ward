@@ -15,7 +15,7 @@ The module imports nothing but the standard library, so any service can decode w
 | `session.push_tokens_changed` | `PushTokensData`: `appId`, `userId`, `sessionId`, `providers` |
 | `machine.created`, `machine.updated`, `machine.deleted` | `MachineData`: `appId` and the `machine` (`machineId`, `kind`, `displayName`, `ownerUserId`, `organizationId`, `disabled`) as it is after the change; disabling or enabling one is an update |
 
-`Message[D]` is the body: `type`, `timestamp` and `data`. Its `ID` is not in the body: it is the `Webhook-Id` header of a webhook and the dove message ID (`Dove-Id`) of a NATS message, the same for one event either way. ward may add types; acknowledge and ignore those you do not know.
+`Message[D]` is the body: `type`, `timestamp` and `data`. Its `ID` is not in the body: it is the `Webhook-Id` header of a webhook and the dove message ID (`Dove-Id`) of a NATS message, the same for one event either way. ward may add types; acknowledge and ignore those you do not know. `TypeOf(body)` and `Decode[D](id, body)` decode by hand; a body that is not an event fails with an error matching `ErrMalformed`, which a dove consumer should mark `dove.Permanent`.
 
 **NATS.** ward publishes each event on `Subject(prefix, type)`, `<prefix>.<type>`, with `DefaultSubjectPrefix` `ward.events`, such as `ward.events.session.ended`; subscribe to `ward.events.>` for all of them. The headers `HeaderType` (`Ward-Event-Type`) and `HeaderApp` (`Ward-App-Id`) carry the type and the app.
 

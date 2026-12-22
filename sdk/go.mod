@@ -6,6 +6,7 @@ require (
 	github.com/luminyra/disc v0.5.2
 	github.com/luminyra/dove v0.5.2
 	github.com/luminyra/hail v0.9.3
+	github.com/luminyra/resil v0.7.1
 	github.com/luminyra/seal v0.9.2
 	github.com/luminyra/trans/rpc v0.7.1
 	github.com/luminyra/ward/api v0.5.0
@@ -20,7 +21,6 @@ require (
 	github.com/luminyra/conc v0.5.1 // indirect
 	github.com/luminyra/errs v0.2.0 // indirect
 	github.com/luminyra/fp v0.3.0 // indirect
-	github.com/luminyra/resil v0.7.1 // indirect
 	github.com/luminyra/rx v0.3.2 // indirect
 	github.com/luminyra/trans v0.7.1 // indirect
 	github.com/luminyra/trans/proto v0.3.4 // indirect
