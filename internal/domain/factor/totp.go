@@ -5,33 +5,29 @@ package factor
 
 import (
 	"context"
-	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha1" //nolint:gosec // RFC 6238 with SHA-1 is what authenticator apps implement; HMAC-SHA-1 is not broken.
-	"crypto/subtle"
-	"encoding/base32"
-	"encoding/binary"
 	"errors"
-	"fmt"
-	"net/url"
 	"strings"
 	"time"
+	"unicode"
 	"uuid"
+
+	"github.com/luminyra/seal/otp"
 )
 
-const (
-	// period is how long each password of an authenticator stands.
-	period = 30 * time.Second
-	// skew is how many periods before and after the current one are
-	// accepted, for clocks that differ and hands that are slow.
-	skew = 1
-	// EnrollmentLifetime is how long a new authenticator waits to be
-	// confirmed.
-	EnrollmentLifetime = 10 * time.Minute
-	// secretBytes is the size of a shared secret, that of SHA-1's output, as
-	// RFC 4226 recommends.
-	secretBytes = 20
-)
+// EnrollmentLifetime is how long a new authenticator waits to be confirmed.
+const EnrollmentLifetime = 10 * time.Minute
+
+// passwords reads the passwords of authenticator apps: six digits of SHA-1
+// every 30 seconds, accepted one period early or late, for clocks that differ
+// and hands that are slow. Every enrolled app counts on these parameters.
+var passwords = func() *otp.TOTP {
+	t, err := otp.NewTOTP(otp.TOTPConfig{Algorithm: otp.SHA1, Digits: 6, Period: 30 * time.Second, Skew: 1})
+	if err != nil {
+		panic(err)
+	}
+	return t
+}()
 
 var (
 	// ErrNotEnrolled reports that the user has no authenticator.
@@ -44,9 +40,6 @@ var (
 	// secrets, having no key for them.
 	ErrUnavailable = errors.New("factor: authenticators are not available")
 )
-
-// secretText is how secrets are written for people and authenticator apps.
-var secretText = base32.StdEncoding.WithPadding(base32.NoPadding)
 
 // TOTP is a user's authenticator, as RFC 6238 describes. Until it is
 // confirmed it asks nothing of a sign-in.
@@ -62,7 +55,7 @@ type TOTP struct {
 
 // NewTOTP makes an unconfirmed authenticator with a secret of its own.
 func NewTOTP(userID uuid.UUID, now time.Time) *TOTP {
-	secret := make([]byte, secretBytes)
+	secret := make([]byte, otp.DefaultSecretSize)
 	rand.Read(secret)
 	return &TOTP{userID: userID, secret: secret, createdAt: now}
 }
@@ -80,34 +73,35 @@ func (t *TOTP) Verify(code string, now time.Time) error {
 	if t.confirmedAt == nil && now.Sub(t.createdAt) >= EnrollmentLifetime {
 		return ErrNotEnrolled
 	}
-	current := step(now)
-	for s := current - skew; s <= current+skew; s++ {
-		if s > t.lastStep && subtle.ConstantTimeCompare([]byte(password(t.secret, s)), []byte(code)) == 1 {
-			t.lastStep = s
-			if t.confirmedAt == nil {
-				t.confirmedAt = &now
-			}
-			return nil
-		}
+	step, err := passwords.VerifyAfter(t.secret, code, now, t.lastStep)
+	if err != nil {
+		return ErrInvalidCode
 	}
-	return ErrInvalidCode
+	t.lastStep = step
+	if t.confirmedAt == nil {
+		t.confirmedAt = &now
+	}
+	return nil
 }
 
 // Secret returns the shared secret.
 func (t *TOTP) Secret() []byte { return t.secret }
 
 // SecretText returns the secret as a person types it into an authenticator.
-func (t *TOTP) SecretText() string { return secretText.EncodeToString(t.secret) }
+func (t *TOTP) SecretText() string { return otp.EncodeSecret(t.secret) }
 
 // URI returns the otpauth URI that an authenticator app reads from a QR
-// code, listing the account under the issuer.
-func (t *TOTP) URI(issuer, account string) string {
-	// A colon ends the issuer in the label.
-	issuer = strings.TrimSpace(strings.ReplaceAll(issuer, ":", ""))
-	query := url.Values{"secret": {t.SecretText()}, "issuer": {issuer}}
-	// Authenticators read a + as itself, not as a space.
-	u := url.URL{Scheme: "otpauth", Host: "totp", Path: "/" + issuer + ":" + account, RawQuery: strings.ReplaceAll(query.Encode(), "+", "%20")}
-	return u.String()
+// code, listing the account under the issuer. The account must not be empty.
+func (t *TOTP) URI(issuer, account string) (string, error) {
+	// A colon ends the issuer in the label, and otp takes no control
+	// characters, which the name of an app may hold.
+	issuer = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if r == ':' || unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, issuer))
+	return passwords.URI(t.secret, issuer, account)
 }
 
 func (t *TOTP) UserID() uuid.UUID       { return t.userID }
@@ -115,22 +109,6 @@ func (t *TOTP) Confirmed() bool         { return t.confirmedAt != nil }
 func (t *TOTP) ConfirmedAt() *time.Time { return t.confirmedAt }
 func (t *TOTP) LastStep() int64         { return t.lastStep }
 func (t *TOTP) CreatedAt() time.Time    { return t.createdAt }
-
-// step numbers the period that holds now.
-func step(now time.Time) int64 { return now.Unix() / int64(period/time.Second) }
-
-// password is the six digits of the secret for a period, as RFC 4226
-// computes them.
-func password(secret []byte, s int64) string {
-	mac := hmac.New(sha1.New, secret)
-	var counter [8]byte
-	binary.BigEndian.PutUint64(counter[:], uint64(s)) //nolint:gosec // Periods since 1970 are positive.
-	mac.Write(counter[:])
-	sum := mac.Sum(nil)
-	offset := sum[len(sum)-1] & 0x0f
-	value := binary.BigEndian.Uint32(sum[offset:]) & 0x7fffffff
-	return fmt.Sprintf("%06d", value%1_000_000)
-}
 
 // Method is a kind of second factor.
 type Method string

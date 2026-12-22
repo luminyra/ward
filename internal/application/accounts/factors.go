@@ -1,6 +1,7 @@
 package accounts
 
 import (
+	"cmp"
 	"context"
 	"strings"
 
@@ -56,6 +57,11 @@ func (s *Service) EnrollTOTP(ctx context.Context, who session.Identity, password
 		return Enrollment{}, err
 	}
 	t := factor.NewTOTP(u.ID(), s.Clock.Now())
+	// A user who signs in at an identity provider alone has no handle.
+	uri, err := t.URI(a.Name(), cmp.Or(u.Handle().String(), u.ID().String()))
+	if err != nil {
+		return Enrollment{}, err
+	}
 	err = s.confirmed(ctx, who, u, func(ctx context.Context, current *user.User) error {
 		on, err := s.Factors.Enrolled(ctx, current.ID())
 		if err != nil {
@@ -69,7 +75,7 @@ func (s *Service) EnrollTOTP(ctx context.Context, who session.Identity, password
 	if err != nil {
 		return Enrollment{}, err
 	}
-	return Enrollment{Secret: t.SecretText(), URI: t.URI(a.Name(), u.Handle().String())}, nil
+	return Enrollment{Secret: t.SecretText(), URI: uri}, nil
 }
 
 // ConfirmTOTP turns the second factor on, once code shows that the user's

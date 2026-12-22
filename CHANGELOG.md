@@ -6,7 +6,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-ward and its modules use features of the libraries that are not released yet: release dove, dove/nats, dove/envelope, hail, trans/rpc and veto first. The next sdk needs the next event module: release event, which needs dove/envelope, then have sdk require both. Until the `go.mod` files require them, the modules build only with the workspace's `go.work`.
+ward and its modules use features of the libraries that are not released yet: release dove, dove/nats, dove/envelope, hail, seal, trans/rpc, veto and cask/casktest first. The next sdk needs the next event module: release event, which needs dove/envelope, then have sdk require both. Until the `go.mod` files require them, the modules build only with the workspace's `go.work`.
 
 ### Added
 
@@ -14,6 +14,7 @@ ward and its modules use features of the libraries that are not released yet: re
 
 ### Changed
 
+- Authenticator passwords are checked by `github.com/luminyra/seal/otp`, with the same parameters: every enrolled authenticator keeps working, and the enrolment URIs are the same. For a user without an address, number or username, as one who signs in at an identity provider alone, the URI names the user's ID as the account, which was empty, and control characters in the app's name are left out of it.
 - event: `Type`, `Message` and `ErrMalformed` are those of `github.com/luminyra/dove/envelope`, a new dependency that itself has none; the bodies on the wire are the same. The text of `ErrMalformed` is `malformed event body`. In the sdk, the error of a body that does not decode no longer starts with `ward: `.
 - sdk: `Events.Dove` and `NewConsumer` drop an event whose type or data does not decode as permanent, as they did a body that is not JSON. It was delivered again up to `MaxAttempts`, which for some consumers is without end. A function's own error is still delivered again, unless it matches `event.ErrMalformed`. `Events.Handle` fails with an error matching `event.ErrMalformed`.
 

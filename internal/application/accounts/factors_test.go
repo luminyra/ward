@@ -108,6 +108,19 @@ func TestTOTP(t *testing.T) {
 	}
 }
 
+// An account without an address, number or username, as of a user who signs in
+// at an identity provider, is listed by its ID.
+func TestTOTPWithoutAHandle(t *testing.T) {
+	w := newWorld(t)
+	who := w.signedInByName(t, "ada")
+	u := user.Restore(who.UserID, w.app.PoolID(), nil, "", "hashed:old password", user.Active, now)
+	w.users[u.ID()] = u
+	e, err := w.service().EnrollTOTP(t.Context(), who, "old password")
+	if err != nil || !strings.HasPrefix(e.URI, "otpauth://totp/Shop:"+u.ID().String()+"?") {
+		t.Fatalf("got %s, %v", e.URI, err)
+	}
+}
+
 // Every change to a factor is confirmed by the account's owner.
 func TestTOTPRefusals(t *testing.T) {
 	w := newWorld(t)

@@ -4,15 +4,12 @@ package factortest
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha1" //nolint:gosec // RFC 6238, as the code under test.
-	"encoding/binary"
-	"fmt"
 	"maps"
 	"slices"
 	"time"
 	"uuid"
 
+	"github.com/luminyra/seal/otp"
 	"github.com/luminyra/ward/internal/domain/factor"
 )
 
@@ -114,15 +111,17 @@ func (m *Memory) Remove(_ context.Context, userID uuid.UUID) error {
 	return nil
 }
 
-// Code is what an authenticator with the secret shows at the time, computed
-// as RFC 6238 says, apart from the code under test.
+// Code is what an authenticator with the secret shows at the time.
 func Code(secret []byte, at time.Time) string {
-	mac := hmac.New(sha1.New, secret)
-	mac.Write(binary.BigEndian.AppendUint64(nil, uint64(at.Unix()/30))) //nolint:gosec // Times since 1970 are positive.
-	sum := mac.Sum(nil)
-	value := binary.BigEndian.Uint32(sum[sum[len(sum)-1]&0x0f:]) & 0x7fffffff
-	return fmt.Sprintf("%06d", value%1_000_000)
+	code, err := shown.Code(secret, at)
+	if err != nil {
+		panic(err)
+	}
+	return code
 }
+
+// shown has the parameters of authenticator apps, seal/otp's defaults.
+var shown, _ = otp.NewTOTP(otp.TOTPConfig{})
 
 // Enroll gives the user a confirmed authenticator and the recovery codes,
 // which it returns with the authenticator's secret.
