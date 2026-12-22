@@ -86,12 +86,12 @@ func newEventRelay(c *ioc.Container) *outbox.Relay {
 
 // eventStream is the stream of the events: every subject under the prefix,
 // kept for MaxAge. An existing stream is left as its owner configured it.
-func (cfg NATSConfig) eventStream() jetstream.StreamConfig {
+func (c NATSConfig) eventStream() jetstream.StreamConfig {
 	return jetstream.StreamConfig{
-		Name:        cfg.Stream,
+		Name:        c.Stream,
 		Description: "ward's events, as its webhooks carry them",
-		Subjects:    []string{cfg.SubjectPrefix + ".>"},
-		MaxAge:      cfg.MaxAge,
+		Subjects:    []string{c.SubjectPrefix + ".>"},
+		MaxAge:      c.MaxAge,
 		Storage:     jetstream.FileStorage,
 		Duplicates:  2 * time.Minute,
 	}
