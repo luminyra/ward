@@ -1,14 +1,17 @@
 package ward
 
 import (
+	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 
 	"github.com/luminyra/hail"
+	"github.com/luminyra/resil"
+	"github.com/luminyra/ward/event"
 )
 
 // Webhook receives what ward posts to the webhooks of one or more apps.
@@ -31,12 +34,11 @@ type Webhook struct {
 	Logger *slog.Logger
 }
 
-// maxBody is the largest body accepted.
-const maxBody = 1 << 20
-
-// Handler returns the handler of the webhook URL. It answers 401 to a request
-// that ward did not sign, 413 to one too large, 500 when a function fails,
-// and 204 otherwise, types it does not know included.
+// Handler returns the handler of the webhook URL, a hail.Receiver. It answers
+// 401 to a request that ward did not sign, 413 to one too large, 500 when a
+// function fails, so that ward sends the event again, and 204 otherwise, types
+// it does not know included. An event that does not decode is logged and
+// answered 204, since no retry would help.
 func (w Webhook) Handler() (http.Handler, error) {
 	shared, err := parseSecrets(w.Secrets)
 	if err != nil {
@@ -53,46 +55,26 @@ func (w Webhook) Handler() (http.Handler, error) {
 	if count == 0 {
 		return nil, errors.New("ward: a webhook needs a secret")
 	}
-	logger := w.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
-	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			rw.Header().Set("Allow", http.MethodPost)
-			http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		body, err := io.ReadAll(http.MaxBytesReader(rw, r.Body, maxBody))
-		if err != nil {
-			status := http.StatusBadRequest
-			if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-				status = http.StatusRequestEntityTooLarge
+	return &hail.Receiver{
+		Verifier: hail.Verifier{Secrets: shared},
+		SecretsFor: func(body []byte) []hail.Secret {
+			var head struct {
+				Data struct {
+					AppID string `json:"appId"`
+				} `json:"data"`
 			}
-			http.Error(rw, http.StatusText(status), status)
-			return
-		}
-		// The app a body names picks the secrets that check it; it is
-		// believed only once one of them does.
-		var head struct {
-			Data struct {
-				AppID string `json:"appId"`
-			} `json:"data"`
-		}
-		_ = json.Unmarshal(body, &head)
-		secrets := append(append([]hail.Secret(nil), shared...), perApp[head.Data.AppID]...)
-		if len(secrets) == 0 || hail.Verify(r.Header, body, secrets...) != nil {
-			http.Error(rw, "unauthorized", http.StatusUnauthorized)
-			return
-		}
-		id := r.Header.Get(hail.HeaderID)
-		if err := w.Handle(r.Context(), id, body); err != nil {
-			logger.ErrorContext(r.Context(), "ward webhook failed", slog.String("id", id), slog.Any("error", err))
-			http.Error(rw, "failed", http.StatusInternalServerError)
-			return
-		}
-		rw.WriteHeader(http.StatusNoContent)
-	}), nil
+			_ = json.Unmarshal(body, &head)
+			return perApp[head.Data.AppID]
+		},
+		Handle: func(ctx context.Context, id string, body []byte) error {
+			err := w.Handle(ctx, id, body)
+			if errors.Is(err, event.ErrMalformed) {
+				return resil.Stop(err)
+			}
+			return err
+		},
+		Logger: cmp.Or(w.Logger, slog.Default()).With(slog.String("source", "ward")),
+	}, nil
 }
 
 func parseSecrets(secrets []string) ([]hail.Secret, error) {

@@ -1,6 +1,7 @@
 package ward_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -339,6 +340,7 @@ func post(t *testing.T, h http.Handler, body string, secrets ...hail.Secret) int
 func TestWebhook(t *testing.T) {
 	shared, old, shop, blog := hail.NewSecret(), hail.NewSecret(), hail.NewSecret(), hail.NewSecret()
 	var got []string
+	var logs bytes.Buffer
 	fail := false
 	handler, err := ward.Webhook{
 		User: func(_ context.Context, m event.Message[event.UserData]) error {
@@ -354,7 +356,7 @@ func TestWebhook(t *testing.T) {
 		},
 		Secrets:    []string{shared.Encode(), old.Encode()},
 		AppSecrets: map[string][]string{"shop": {shop.Encode()}, "blog": {blog.Encode()}},
-		Logger:     slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Logger:     slog.New(slog.NewTextHandler(&logs, nil)),
 	}.Handler()
 	if err != nil {
 		t.Fatal(err)
@@ -372,14 +374,18 @@ func TestWebhook(t *testing.T) {
 		"unknown":                 {created, []hail.Secret{hail.NewSecret()}, http.StatusUnauthorized},
 		"no function takes it":    {`{"type":"session.ended","data":{}}`, []hail.Secret{shared}, http.StatusNoContent},
 		"a type ward adds later":  {`{"type":"user.merged","data":7}`, []hail.Secret{shared}, http.StatusNoContent},
-		"not json":                {`not json`, []hail.Secret{shared}, http.StatusInternalServerError},
-		"data of the wrong shape": {`{"type":"user.updated","data":7}`, []hail.Secret{shared}, http.StatusInternalServerError},
+		"not json":                {`not json`, []hail.Secret{shared}, http.StatusNoContent},
+		"data of the wrong shape": {`{"type":"user.updated","data":7}`, []hail.Secret{shared}, http.StatusNoContent},
 		"too large":               {strings.Repeat("x", 2<<20), []hail.Secret{shared}, http.StatusRequestEntityTooLarge},
 	} {
 		got = nil
 		if status := post(t, handler, c.body, c.secrets...); status != c.want {
 			t.Errorf("%s: %d, want %d", name, status, c.want)
 		}
+	}
+	// What no retry would mend is logged and not asked for again.
+	if out := logs.String(); strings.Count(out, "level=ERROR") != 2 || strings.Count(out, "source=ward id=msg_1") != 2 {
+		t.Errorf("dropped events in the log:\n%s", out)
 	}
 	got = nil
 	pushed := `{"type":"session.push_tokens_changed","data":{"appId":"blog","sessionId":"s-1","providers":["apns","apns_voip"]}}`

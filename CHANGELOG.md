@@ -6,7 +6,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-ward and its modules use features of the libraries that are not released yet: release dove, dove/nats and dove/envelope first. The next sdk needs the next event module: release event, which needs dove/envelope, then have sdk require both. Until the `go.mod` files require them, the modules build only with the workspace's `go.work`.
+ward and its modules use features of the libraries that are not released yet: release dove, dove/nats, dove/envelope and hail first. The next sdk needs the next event module: release event, which needs dove/envelope, then have sdk require both. Until the `go.mod` files require them, the modules build only with the workspace's `go.work`.
 
 ### Added
 
@@ -16,6 +16,8 @@ ward and its modules use features of the libraries that are not released yet: re
 
 - event: `Type`, `Message` and `ErrMalformed` are those of `github.com/luminyra/dove/envelope`, a new dependency that itself has none; the bodies on the wire are the same. The text of `ErrMalformed` is `malformed event body`. In the sdk, the error of a body that does not decode no longer starts with `ward: `.
 - sdk: `Events.Dove` and `NewConsumer` drop an event whose type or data does not decode as permanent, as they did a body that is not JSON. It was delivered again up to `MaxAttempts`, which for some consumers is without end. A function's own error is still delivered again, unless it matches `event.ErrMalformed`. `Events.Handle` fails with an error matching `event.ErrMalformed`.
+
+- sdk: `Webhook.Handler` answers 204 to a signed event that does not decode, after logging it, instead of 500, for which ward sent it again for three days and held back the user's later events. The handler is now a `hail.Receiver`: its log messages are `webhook failed` and `webhook dropped` with `source=ward`, in place of `ward webhook failed`, and it logs refused signatures at the debug level.
 
 ### Fixed
 
