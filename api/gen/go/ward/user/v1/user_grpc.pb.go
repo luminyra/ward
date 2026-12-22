@@ -545,6 +545,7 @@ const (
 	UserAdminService_DisableUser_FullMethodName           = "/ward.user.v1.UserAdminService/DisableUser"
 	UserAdminService_EnableUser_FullMethodName            = "/ward.user.v1.UserAdminService/EnableUser"
 	UserAdminService_DeleteUser_FullMethodName            = "/ward.user.v1.UserAdminService/DeleteUser"
+	UserAdminService_SetPassword_FullMethodName           = "/ward.user.v1.UserAdminService/SetPassword"
 	UserAdminService_ResetFactors_FullMethodName          = "/ward.user.v1.UserAdminService/ResetFactors"
 	UserAdminService_ImportIdentity_FullMethodName        = "/ward.user.v1.UserAdminService/ImportIdentity"
 	UserAdminService_ListAppUserIdentities_FullMethodName = "/ward.user.v1.UserAdminService/ListAppUserIdentities"
@@ -570,6 +571,10 @@ type UserAdminServiceClient interface {
 	EnableUser(ctx context.Context, in *EnableUserRequest, opts ...grpc.CallOption) (*User, error)
 	// DeleteUser removes the user and their sessions for good.
 	DeleteUser(ctx context.Context, in *DeleteUserRequest, opts ...grpc.CallOption) (*DeleteUserResponse, error)
+	// SetPassword gives a user a new password, for one who cannot reset it by
+	// mail, ends their sessions, voids their mailed links and mails a notice.
+	// The password follows the rules of sign-up.
+	SetPassword(ctx context.Context, in *SetPasswordRequest, opts ...grpc.CallOption) (*User, error)
 	// ResetFactors turns a user's second factor off, removes their passkeys and
 	// disconnects their providers, for one who lost their devices or recovery
 	// codes or whose account another may have used; check who asks before
@@ -656,6 +661,16 @@ func (c *userAdminServiceClient) DeleteUser(ctx context.Context, in *DeleteUserR
 	return out, nil
 }
 
+func (c *userAdminServiceClient) SetPassword(ctx context.Context, in *SetPasswordRequest, opts ...grpc.CallOption) (*User, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(User)
+	err := c.cc.Invoke(ctx, UserAdminService_SetPassword_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *userAdminServiceClient) ResetFactors(ctx context.Context, in *ResetFactorsRequest, opts ...grpc.CallOption) (*User, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(User)
@@ -715,6 +730,10 @@ type UserAdminServiceServer interface {
 	EnableUser(context.Context, *EnableUserRequest) (*User, error)
 	// DeleteUser removes the user and their sessions for good.
 	DeleteUser(context.Context, *DeleteUserRequest) (*DeleteUserResponse, error)
+	// SetPassword gives a user a new password, for one who cannot reset it by
+	// mail, ends their sessions, voids their mailed links and mails a notice.
+	// The password follows the rules of sign-up.
+	SetPassword(context.Context, *SetPasswordRequest) (*User, error)
 	// ResetFactors turns a user's second factor off, removes their passkeys and
 	// disconnects their providers, for one who lost their devices or recovery
 	// codes or whose account another may have used; check who asks before
@@ -758,6 +777,9 @@ func (UnimplementedUserAdminServiceServer) EnableUser(context.Context, *EnableUs
 }
 func (UnimplementedUserAdminServiceServer) DeleteUser(context.Context, *DeleteUserRequest) (*DeleteUserResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteUser not implemented")
+}
+func (UnimplementedUserAdminServiceServer) SetPassword(context.Context, *SetPasswordRequest) (*User, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetPassword not implemented")
 }
 func (UnimplementedUserAdminServiceServer) ResetFactors(context.Context, *ResetFactorsRequest) (*User, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ResetFactors not implemented")
@@ -900,6 +922,24 @@ func _UserAdminService_DeleteUser_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _UserAdminService_SetPassword_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetPasswordRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserAdminServiceServer).SetPassword(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserAdminService_SetPassword_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserAdminServiceServer).SetPassword(ctx, req.(*SetPasswordRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _UserAdminService_ResetFactors_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ResetFactorsRequest)
 	if err := dec(in); err != nil {
@@ -1002,6 +1042,10 @@ var UserAdminService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteUser",
 			Handler:    _UserAdminService_DeleteUser_Handler,
+		},
+		{
+			MethodName: "SetPassword",
+			Handler:    _UserAdminService_SetPassword_Handler,
 		},
 		{
 			MethodName: "ResetFactors",

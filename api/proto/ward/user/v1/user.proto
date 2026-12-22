@@ -170,6 +170,17 @@ service UserAdminService {
     option (trans.v1.access) = {scopes: ["ward.admin"]};
   }
 
+  // SetPassword gives a user a new password, for one who cannot reset it by
+  // mail, ends their sessions, voids their mailed links and mails a notice.
+  // The password follows the rules of sign-up.
+  rpc SetPassword(SetPasswordRequest) returns (User) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}/users/{user_id}:setPassword"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
   // ResetFactors turns a user's second factor off, removes their passkeys and
   // disconnects their providers, for one who lost their devices or recovery
   // codes or whose account another may have used; check who asks before
@@ -349,8 +360,8 @@ message CreateUserRequest {
   // bcrypt hash of cost 4 to 14. It is replaced
   // by ward's own at the first sign-in. Empty for a user who is to sign in by
   // a code to their address or number, or set a password with
-  // RequestPasswordReset; required with a username alone, since such a user
-  // could do neither.
+  // RequestPasswordReset; with a username alone, this or password is
+  // required, since such a user could do neither.
   string password_hash = 5;
   // At least one of email, username and phone is required.
   string username = 6;
@@ -362,6 +373,9 @@ message CreateUserRequest {
   // with the account, as ImportIdentity does. A user with one needs no
   // password_hash with a username alone, since they sign in with it.
   repeated ImportedIdentity identities = 9;
+  // The user's password itself, by the rules of sign-up, instead of a
+  // password_hash.
+  string password = 10;
 }
 
 // ImportedIdentity is a provider's account that a user signed in with in
@@ -449,6 +463,12 @@ message DisableUserRequest {
 message EnableUserRequest {
   string app_id = 1;
   string user_id = 2;
+}
+
+message SetPasswordRequest {
+  string app_id = 1;
+  string user_id = 2;
+  string password = 3;
 }
 
 message ResetFactorsRequest {
