@@ -3,7 +3,6 @@
 package e2e
 
 import (
-	"github.com/luminyra/cask/casktest"
 	"maps"
 	"net/http"
 	"slices"
@@ -11,6 +10,7 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/luminyra/cask/casktest"
 	accountv1 "github.com/luminyra/ward/api/gen/go/ward/account/v1"
 	"github.com/luminyra/ward/internal/port/gateway"
 	"github.com/luminyra/ward/internal/port/rpc"
