@@ -40,7 +40,7 @@ On ward's side, `ward bootstrap` makes the app and its first operator, and print
 - the console's origin among its allowed origins;
 - a user with the role `ward.admin` in it.
 
-The console signs in as an OpenID Connect public client: the authorization code flow with PKCE (`S256`), `state` and `nonce` (`src/lib/oidc.ts`, `src/lib/ward.ts`). The tokens stay in the tab's sessionStorage, the access token is renewed a minute before it expires, and signing out goes through ward's logout. Requests about an app's roles, organizations and machines name it in `X-Ward-For-App`.
+The console has no sign-in form: without a session it goes straight to ward's login page, and comes back to the page that was asked for. A page of its own shows only when that failed. It is an OpenID Connect public client: the authorization code flow with PKCE (`S256`), `state` and `nonce` (`src/lib/oidc.ts`, `src/lib/ward.ts`). The tokens stay in the tab's sessionStorage, the access token is renewed a minute before it expires, and signing out goes through ward's logout. Requests about an app's roles, organizations and machines name it in `X-Ward-For-App`.
 
 ## Deploy
 

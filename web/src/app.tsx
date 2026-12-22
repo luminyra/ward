@@ -1,8 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { toast } from "sonner";
 
 import { ErrorAlert } from "@/components/error-alert";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -32,8 +31,10 @@ export function expireSession() {
 const returned = callback();
 
 // App reads config.json, finishes a sign-in at ward, asks ward who that is
-// and shows the console to an operator, or the sign-in page. Whoever may
-// list ward's apps is an operator: ward decides at each call.
+// and shows the console to an operator. Whoever may list ward's apps is an
+// operator: ward decides at each call. Whoever is not signed in goes to
+// ward's login page at once; a page of the console's own shows only when
+// that did not work, or would go round in circles.
 export function App() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -67,6 +68,8 @@ export function App() {
   });
   const login = useMutation({ mutationKey: ["me", "ward"], gcTime: 0, meta: { inline: true }, mutationFn: () => signIn(config.data!) });
 
+  // halted keeps the console from going to ward by itself.
+  const [halted, setHalted] = useState(false);
   const forget = () => {
     forgetWard();
     queryClient.removeQueries({ predicate: (q) => !outlivesSession(q.queryKey) });
@@ -76,13 +79,14 @@ export function App() {
   useEffect(() => {
     if (!ready) return;
     expire = () => {
+      // A session that ends right after ward gave it would end again.
+      if (returned && performance.now() < 60_000) setHalted(true);
       forget();
-      toast.error(t("login.expired"));
     };
     return () => {
       expire = null;
     };
-  }, [ready, queryClient, t]);
+  }, [ready, queryClient]);
 
   // Signing out goes through ward, or its sign-on would let the browser
   // straight back in.
@@ -90,14 +94,29 @@ export function App() {
     const elsewhere = await signOutURL();
     forgetWard();
     if (elsewhere) window.location.assign(elsewhere);
-    else forget();
+    else {
+      setHalted(true);
+      forget();
+    }
   };
+
+  // A session kept from before that ward refuses now has run out.
+  const ranOut = session === "kept" && me.error instanceof ApiError && me.error.status === 401;
+  const failure = login.error ?? (ranOut ? null : me.error) ?? back.error;
+  const leaving = config.isSuccess && !halted && !failure && !back.isLoading && (ranOut || (session === "" && !signedIn()));
+  const gone = useRef(false);
+  const { mutate: leave } = login;
+  useEffect(() => {
+    if (!leaving || gone.current) return;
+    gone.current = true;
+    leave();
+  }, [leaving, leave]);
 
   if (config.isPending || back.isLoading || (back.isSuccess && session === "" && signedIn())) return <Booting />;
   if (config.isError) return <ErrorAlert error={config.error} className="mx-auto mt-24 max-w-md" />;
   if (me.error instanceof ApiError && me.error.status === 403) return <NoAccess message={me.error.message} onSignOut={() => void signOut()} />;
+  if (leaving) return <div className="min-h-svh bg-field" role="status" aria-label={t("login.leaving")} />;
   if (session === "" || me.isError) {
-    const failure = login.error ?? me.error ?? back.error;
     return (
       <Login
         host={new URL(config.data.issuer).host}
@@ -121,22 +140,23 @@ export function App() {
 function Booting() {
   const { t } = useTranslation();
   return (
-    <div className="min-h-svh md:grid md:grid-cols-[16rem_1fr]" role="status" aria-label={t("common.loading")}>
-      <div className="hidden flex-col gap-3 border-r bg-sidebar px-4 py-5 md:flex">
-        <Skeleton className="mb-3 h-7 w-24" />
+    <div className="min-h-svh bg-sidebar md:grid md:grid-cols-[16rem_1fr]" role="status" aria-label={t("common.loading")}>
+      <div className="hidden flex-col gap-4 px-7 py-5 md:flex">
+        <Skeleton className="mb-4 h-7 w-24" />
         {Array.from({ length: 8 }, (_, i) => (
           <Skeleton key={i} className="h-5 w-36" />
         ))}
       </div>
-      <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-8">
-        <Skeleton className="h-7 w-48" />
-        <Skeleton className="mt-2 h-4 w-80 max-w-full" />
-        <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {Array.from({ length: 4 }, (_, i) => (
-            <Skeleton key={i} className="h-24" />
-          ))}
+      <div className="mt-16 bg-background md:rounded-tl-3xl">
+        <div className="mx-auto w-full max-w-6xl p-4 sm:p-6 lg:px-10 lg:pt-8">
+          <Skeleton className="h-8 w-48" />
+          <Skeleton className="mt-2 h-4 w-80 max-w-full" />
+          <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: 3 }, (_, i) => (
+              <Skeleton key={i} className="h-28 rounded-2xl" />
+            ))}
+          </div>
         </div>
-        <Skeleton className="mt-4 h-56" />
       </div>
     </div>
   );

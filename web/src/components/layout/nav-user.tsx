@@ -12,15 +12,14 @@ import { type Theme, useTheme } from "@/context/theme-provider";
 import { type Language, languages } from "@/i18n";
 import { nameOf } from "@/lib/api";
 
-// SchemeToggle flips between light and dark from the header, as
-// TailAdmin's does; the user menu still offers following the system.
+// SchemeToggle flips between light and dark from the header; the user menu still offers following the system.
 export function SchemeToggle() {
   const { t } = useTranslation();
   const { theme, setTheme } = useTheme();
   const dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
   return (
     <Button
-      variant="outline"
+      variant="ghost"
       size="icon"
       className="relative overflow-hidden rounded-full text-muted-foreground"
       aria-label={dark ? t("nav.light") : t("nav.dark")}
@@ -29,14 +28,14 @@ export function SchemeToggle() {
         setTheme(dark ? "light" : "dark", { x: box.left + box.width / 2, y: box.top + box.height / 2 });
       }}
     >
-      <AnimatePresence initial={false} mode="popLayout">
+      <AnimatePresence initial={false} mode="wait">
         <motion.span
           key={dark ? "sun" : "moon"}
           className="grid place-items-center"
           initial={{ rotate: -90, scale: 0.4, opacity: 0 }}
           animate={{ rotate: 0, scale: 1, opacity: 1 }}
           exit={{ rotate: 90, scale: 0.4, opacity: 0 }}
-          transition={{ duration: 0.35, ease: [0.4, 0, 0.2, 1] }}
+          transition={{ duration: 0.15 }}
         >
           {dark ? <Sun /> : <Moon />}
         </motion.span>

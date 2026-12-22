@@ -6,6 +6,25 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-23
+
+Released as `v0.23.0`. The schema is unchanged.
+
+### Added
+
+- An app can close sign-up: `POST /v1/apps/{app_id}:setSignUp` takes no identifiers, and ward's login page then says to ask an administrator for an account.
+- The login page names the host the user goes back to.
+
+### Changed
+
+- ward's login page has a new look: a pass on a blue field, with a picture on its stub that ward serves at `/oauth2/pass.webp`. A proxy that passes only some paths must pass that one too.
+- The console has the login page's look, shows its apps as passes, and lays settings out in rows that offer to save once something changed.
+- The console goes straight to ward's login page instead of showing a page with a button first, and creates apps closed to sign-ups unless told otherwise.
+
+### Fixed
+
+- Switching the console between light and dark no longer inserts a `<style>` that its Content-Security-Policy blocks.
+
 ## [0.22.0] - 2026-12-23
 
 Released as `v0.22.0`.

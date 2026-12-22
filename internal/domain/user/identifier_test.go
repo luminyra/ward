@@ -42,12 +42,12 @@ func TestParseIdentifierTellsTheKindByItsForm(t *testing.T) {
 }
 
 func TestValidateKinds(t *testing.T) {
-	for _, good := range [][]Kind{{EmailKind}, {UsernameKind}, {PhoneKind}, {UsernameKind, EmailKind, PhoneKind}} {
+	for _, good := range [][]Kind{nil, {EmailKind}, {UsernameKind}, {PhoneKind}, {UsernameKind, EmailKind, PhoneKind}} {
 		if err := ValidateKinds(good); err != nil {
 			t.Errorf("%v: %v", good, err)
 		}
 	}
-	for _, bad := range [][]Kind{nil, {"nickname"}, {EmailKind, EmailKind}} {
+	for _, bad := range [][]Kind{{"nickname"}, {EmailKind, EmailKind}} {
 		if ValidateKinds(bad) == nil {
 			t.Errorf("%v was accepted", bad)
 		}

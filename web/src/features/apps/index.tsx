@@ -5,6 +5,7 @@ import { Plus } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 import { z } from "zod";
 
 import { AppMark } from "@/components/app-mark";
@@ -19,11 +20,13 @@ import { SelectDropdown } from "@/components/select-dropdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { When } from "@/components/when";
 import { useSession } from "@/context/session";
 import { useResetOn } from "@/hooks/use-reset-on";
-import { api, type App } from "@/lib/api";
+import { api, type App, appPath } from "@/lib/api";
 import { appsQuery } from "@/lib/queries";
 import { required } from "@/lib/schemas";
 
@@ -60,6 +63,7 @@ export function Apps() {
       meta: { className: "max-lg:hidden" },
       cell: ({ row: { original: a } }) => <span className="text-muted-foreground">{list.data?.filter((b) => b.poolId === a.poolId && b.appId !== a.appId).map((b) => b.name).join(", ") || "—"}</span>,
     }),
+    col.display({ id: "signUp", header: t("signIn.signUpTitle"), meta: { className: "max-md:hidden" }, cell: ({ row: { original: a } }) => <span className="text-muted-foreground">{t(a.signUp.length > 0 ? "apps.signUpOpen" : "apps.signUpClosed")}</span> }),
     col.accessor("createTime", { header: ({ column }) => <DataTableColumnHeader column={column} title={t("common.created")} />, sortFn: "datetime", meta: { align: "right" }, cell: ({ getValue }) => <When value={getValue()} ago /> }),
   ]);
   return (
@@ -73,13 +77,13 @@ export function Apps() {
   );
 }
 
-const schema = z.object({ name: required, share: z.string() });
+const schema = z.object({ name: required, share: z.string(), open: z.boolean() });
 
 function CreateApp({ apps }: { apps: App[] }) {
   const { t } = useTranslation();
   const { create } = page.useSearch();
   const navigate = page.useNavigate();
-  const form = useForm({ resolver: zodResolver(schema), defaultValues: { name: "", share: "own" } });
+  const form = useForm({ resolver: zodResolver(schema), defaultValues: { name: "", share: "own", open: false } });
   // The dialog's being open lives in the URL, so other pages can open it.
   useResetOn(create, (open) => open && form.reset());
   // Once there is an app, its page opens instead of the list.
@@ -101,6 +105,8 @@ function CreateApp({ apps }: { apps: App[] }) {
       onSubmit={async (v) => {
         const app = await api.post<App>("/v1/apps", { name: v.name, shareUsersWith: v.share === "own" ? "" : v.share });
         created.current = true;
+        // The app is there whether or not this works; its page shows which.
+        if (!v.open) await api.post(appPath(app.appId, ":setSignUp"), { identifiers: [] }).catch((e: Error) => toast.error(e.message));
         void navigate({ to: "/apps/$app/sign-in", params: { app: app.appId } });
       }}
     >
@@ -112,6 +118,14 @@ function CreateApp({ apps }: { apps: App[] }) {
           {(field) => <SelectDropdown id={field.id} value={field.value} onChange={field.onChange} items={[{ value: "own", label: t("apps.ownUsers") }, ...apps.map((a) => ({ value: a.appId, label: t("apps.shareWith", { name: a.name }) }))]} />}
         </FormField>
       )}
+      <FormField control={form.control} name="open" description={t("apps.openHint")}>
+        {({ value, onChange, id }) => (
+          <Field orientation="horizontal">
+            <Switch id={id} checked={value} onCheckedChange={onChange} />
+            <FieldLabel htmlFor={id}>{t("apps.open")}</FieldLabel>
+          </Field>
+        )}
+      </FormField>
     </FormDialog>
   );
 }

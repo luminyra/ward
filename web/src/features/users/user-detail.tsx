@@ -19,7 +19,7 @@ import { FormSection } from "@/components/form-section";
 import { MemberAvatar } from "@/components/member-avatar";
 import { PageHeader } from "@/components/page-header";
 import { RowMenu } from "@/components/row-menu";
-import { Section } from "@/components/section";
+import { Section, Settings } from "@/components/section";
 import { Tags } from "@/components/tags";
 import { TagInput } from "@/components/tag-input";
 import { Button } from "@/components/ui/button";
@@ -81,7 +81,7 @@ export function UserDetail() {
           </>
         }
       />
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
         <Section title={t("users.profile")}>
           <Facts
             items={[
@@ -94,29 +94,31 @@ export function UserDetail() {
             ]}
           />
         </Section>
-        {access.data ? <Roles app={app} name={settings?.name ?? ""} user={user} roles={access.data.roles} console={app === config.client_id} /> : access.error ? <ErrorAlert error={access.error} /> : <Skeleton className="h-64 rounded-2xl" />}
+        <div className="flex min-w-0 flex-col gap-6">
+          <Section title={t("nav.pages.organizations")} description={t("users.organizationsHint")}>
+            {access.data?.organizations.length ? (
+              <ul className="flex flex-col gap-2">
+                {access.data.organizations.map(({ organization: o, roles }) => (
+                  <li key={o.organizationId} className="flex flex-wrap items-center gap-3 rounded-xl border p-3 text-sm">
+                    <Building2 className="size-4 text-muted-foreground" aria-hidden="true" />
+                    <Link to="/apps/$app/organizations/$organization" params={{ app, organization: o.organizationId }} className="text-link font-medium">
+                      {o.name}
+                    </Link>
+                    <span className="ml-auto"><Tags items={roles} /></span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">{t("users.noOrganizations")}</p>
+            )}
+          </Section>
+          <Identities app={app} user={user} />
+        </div>
       </div>
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Section title={t("nav.pages.organizations")} description={t("users.organizationsHint")}>
-          {access.data?.organizations.length ? (
-            <ul className="flex flex-col gap-2">
-              {access.data.organizations.map(({ organization: o, roles }) => (
-                <li key={o.organizationId} className="flex flex-wrap items-center gap-3 rounded-xl border p-3 text-sm">
-                  <Building2 className="size-4 text-muted-foreground" aria-hidden="true" />
-                  <Link to="/apps/$app/organizations/$organization" params={{ app, organization: o.organizationId }} className="text-link font-medium">
-                    {o.name}
-                  </Link>
-                  <span className="ml-auto"><Tags items={roles} /></span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">{t("users.noOrganizations")}</p>
-          )}
-        </Section>
-        <Identities app={app} user={user} />
-      </div>
-      <div className="mt-6">
+      <div className="mt-8">
+        <Settings>
+          {access.data ? <Roles app={app} name={settings?.name ?? ""} user={user} roles={access.data.roles} console={app === config.client_id} /> : access.error ? <ErrorAlert error={access.error} /> : <Skeleton className="my-8 h-32 rounded-2xl" />}
+        </Settings>
         <Events list={events} description={t("events.userHint")} />
       </div>
       <SetPassword app={app} user={who} open={setting} onOpenChange={setSetting} />
@@ -146,10 +148,17 @@ function Identities({ app, user }: { app: string; user: string }) {
     col.accessor("email", { header: t("users.account"), cell: ({ row: { original: i } }) => <span className="break-all text-muted-foreground">{i.email || i.subject}</span> }),
     col.accessor("createTime", { header: t("users.linked"), meta: { align: "right" }, cell: ({ getValue }) => <When value={getValue()} ago /> }),
   ]);
+  if (list.data?.length === 0) {
+    return (
+      <Section title={t("users.identities")} description={t("users.identitiesHint")}>
+        <p className="text-sm text-muted-foreground">{t("users.noIdentities")}</p>
+      </Section>
+    );
+  }
   return (
     <Section flush title={t("users.identities")} description={t("users.identitiesHint")}>
       <ErrorAlert error={list.error} className="mx-6 mb-4 w-auto" />
-      <DataTable columns={cols} rowId={(i) => i.identityId} data={list.data} loading={list.isLoading} empty={t("users.noIdentities")} />
+      <DataTable columns={cols} rowId={(i) => i.identityId} data={list.data} loading={list.isLoading} />
     </Section>
   );
 }

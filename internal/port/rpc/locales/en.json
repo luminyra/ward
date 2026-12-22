@@ -95,6 +95,8 @@
   "veto/WECHAT_ID": "a WeChat identity needs a union_id, open_ids or both",
   "veto/OPEN_ID": "must map a WeChat AppID to the user's openid in it",
   "page/title": "Sign in to {app}",
+  "page/returns_to": "Then you go back to {host}.",
+  "page/sign_up_closed": "No account? Ask an administrator for one.",
   "page/sign_in": "Sign in",
   "page/identifier": "Email, username or phone number",
   "page/password": "Password",

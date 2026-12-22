@@ -39,8 +39,8 @@ func TestSharingUsersAndSignUp(t *testing.T) {
 	if err != nil || got.SignsUp(user.EmailKind) || !got.SignsUp(user.UsernameKind) {
 		t.Fatalf("set sign up: %v", err)
 	}
-	if _, err := manager.SetSignUp(ctx, blog.ID(), nil); err == nil {
-		t.Fatal("an app nobody can sign up to was accepted")
+	if got, err = manager.SetSignUp(ctx, blog.ID(), nil); err != nil || got.SignsUp(user.EmailKind) || got.SignsUp(user.UsernameKind) {
+		t.Fatalf("close sign up: %v", err)
 	}
 	if _, err := manager.SetSignUp(ctx, uuid.NewV7(), []user.Kind{user.EmailKind}); !errors.Is(err, app.ErrNotFound) {
 		t.Fatalf("unknown app: %v", err)

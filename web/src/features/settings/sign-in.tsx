@@ -9,6 +9,7 @@ import { Copyable } from "@/components/facts";
 import { FormField } from "@/components/form-field";
 import { FormSection } from "@/components/form-section";
 import { PageHeader } from "@/components/page-header";
+import { Settings } from "@/components/section";
 import { SelectDropdown } from "@/components/select-dropdown";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -28,14 +29,14 @@ export function SignIn() {
   return (
     <div key={app.appId}>
       <PageHeader title={t("nav.pages.signIn")} description={t("signIn.description")} />
-      <div className="grid gap-6 lg:grid-cols-2">
+      <Settings>
         <Methods app={app} />
         <SignUp app={app} />
         <Redirects app={app} />
         <Origins app={app} />
         <Passkeys app={app} />
         <Policy app={app} />
-      </div>
+      </Settings>
     </div>
   );
 }
@@ -65,9 +66,9 @@ function Methods({ app }: { app: App }) {
 
 function SignUp({ app }: { app: App }) {
   const { t } = useTranslation();
-  const form = useForm({ resolver: zodResolver(z.object({ identifiers: some(t("signIn.pickOne")) })), values: { identifiers: app.signUp } });
+  const form = useForm({ values: { identifiers: app.signUp } });
   return (
-    <FormSection form={form} title={t("signIn.signUpTitle")} description={t("signIn.signUpHint")} onSubmit={(v) => api.post(appPath(app.appId, ":setSignUp"), v)}>
+    <FormSection form={form} title={t("signIn.signUpTitle")} description={t(app.signUp.length === 0 ? "signIn.signUpClosed" : "signIn.signUpHint")} onSubmit={(v) => api.post(appPath(app.appId, ":setSignUp"), v)}>
       <FormField control={form.control} name="identifiers">
         {(field) => (
           <CheckList

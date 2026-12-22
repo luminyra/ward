@@ -110,11 +110,11 @@ func (i Identifier) Key() string { return strings.ToLower(i.value) }
 // in with a code texted to it.
 var SignUpKinds = []Kind{EmailKind, UsernameKind, PhoneKind}
 
-// ValidateKinds checks the kinds an app signs accounts up with: it reports an
-// empty list, a kind not in SignUpKinds and a repeated one.
+// ValidateKinds checks the kinds an app signs accounts up with: it reports a
+// kind not in SignUpKinds and a repeated one. No kinds close sign-up.
 func ValidateKinds(kinds []Kind) error {
 	return veto.All(
-		veto.Field("identifiers", kinds, veto.MinItems[Kind](1), veto.MaxItems[Kind](len(SignUpKinds))),
+		veto.Field("identifiers", kinds, veto.MaxItems[Kind](len(SignUpKinds))),
 		veto.Each("identifiers", kinds, veto.OneOf(SignUpKinds...)),
 		veto.Field("identifiers", kinds, veto.NewRule("DUPLICATE_KIND", "must not repeat a kind", func(k []Kind) bool {
 			return len(slices.Compact(slices.Sorted(slices.Values(k)))) == len(k)

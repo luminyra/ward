@@ -77,8 +77,8 @@ type AppServiceClient interface {
 	// session.ended webhooks.
 	SetLoginPolicy(ctx context.Context, in *SetLoginPolicyRequest, opts ...grpc.CallOption) (*App, error)
 	// SetSignUp replaces the kinds of identifier a new account may be made
-	// with in the app, email by default. Accounts sign in with whatever they
-	// have.
+	// with in the app, email by default. None closes sign-up: only the operator
+	// makes accounts. Accounts sign in with whatever they have.
 	SetSignUp(ctx context.Context, in *SetSignUpRequest, opts ...grpc.CallOption) (*App, error)
 	// SetPasskeys lets users sign in to the app with passkeys of a domain, the
 	// one its web pages are on, or turns passkeys off with an empty rp_id. A
@@ -459,8 +459,8 @@ type AppServiceServer interface {
 	// session.ended webhooks.
 	SetLoginPolicy(context.Context, *SetLoginPolicyRequest) (*App, error)
 	// SetSignUp replaces the kinds of identifier a new account may be made
-	// with in the app, email by default. Accounts sign in with whatever they
-	// have.
+	// with in the app, email by default. None closes sign-up: only the operator
+	// makes accounts. Accounts sign in with whatever they have.
 	SetSignUp(context.Context, *SetSignUpRequest) (*App, error)
 	// SetPasskeys lets users sign in to the app with passkeys of a domain, the
 	// one its web pages are on, or turns passkeys off with an empty rp_id. A

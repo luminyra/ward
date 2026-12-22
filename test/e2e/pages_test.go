@@ -47,6 +47,32 @@ func signUpForm(identifier, password string) url.Values {
 	return form
 }
 
+// An app without kinds to sign up with makes no accounts: the login page says
+// so in place of the link, and neither its form nor the API makes one.
+func TestClosedSignUp(t *testing.T) {
+	h := start(t)
+	c := h.c
+	shop := newClient(t, h, "Shop", "")
+	b := newBrowser(h)
+	login := b.send(shop.authorize(), nil).location(t).String()
+	signUp := linkOn(t, b.send(login, nil), "/oauth2/signup")
+	if r := c.do("POST", "/v1/apps/"+shop.id+":setSignUp", admin(), `{"identifiers":[]}`); r.status != http.StatusOK {
+		t.Fatalf("closing sign-up: %d %v", r.status, r.body)
+	}
+	page := b.send(login, nil)
+	page.shows(t, http.StatusOK, "No account? Ask an administrator for one.", "Then you go back to ", `src="`+issuer+`/oauth2/pass.webp"`)
+	if strings.Contains(page.text, "/oauth2/signup") {
+		t.Error("the page offers to sign up")
+	}
+	b.send(signUp, signUpForm("ada@example.test", password)).shows(t, http.StatusBadRequest, "This link is not valid.")
+	if r := c.do("POST", "/v1/users:register", map[string]string{"X-Ward-App": shop.id}, `{"email":"ada@example.test","password":"`+password+`"}`); r.status != http.StatusBadRequest {
+		t.Errorf("registering: %d %v", r.status, r.body)
+	}
+	if r := b.send("/oauth2/pass.webp", nil); r.status != http.StatusOK || r.header.Get("Content-Type") != "image/webp" {
+		t.Errorf("the picture: %d %v", r.status, r.header)
+	}
+}
+
 // An app that signs its users in at ward needs no pages of its own to sign
 // them up, verify their addresses or reset their passwords: its emails link
 // to ward's.

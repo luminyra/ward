@@ -70,8 +70,8 @@ service AppService {
   }
 
   // SetSignUp replaces the kinds of identifier a new account may be made
-  // with in the app, email by default. Accounts sign in with whatever they
-  // have.
+  // with in the app, email by default. None closes sign-up: only the operator
+  // makes accounts. Accounts sign in with whatever they have.
   rpc SetSignUp(SetSignUpRequest) returns (App) {
     option (google.api.http) = {
       post: "/v1/apps/{app_id}:setSignUp"

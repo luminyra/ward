@@ -41,6 +41,7 @@ const (
 	logoutPath    = "/oauth2/logout"
 	loginPath     = "/oauth2/login"
 	signUpPath    = "/oauth2/signup"
+	picturePath   = "/oauth2/pass.webp"
 	forgotPath    = "/oauth2/forgot-password"
 	resetPath     = "/oauth2/reset-password"
 	verifyPath    = "/oauth2/verify-email"
@@ -213,6 +214,8 @@ func (p *Provider) Handlers() map[string]http.Handler {
 	for pattern, serve := range browsers {
 		handlers[pattern] = p.withClient(p.limited(serve))
 	}
+	// Not counted: a page and its picture would take two of an address's calls.
+	handlers["GET "+picturePath] = http.HandlerFunc(p.picturePage)
 	for pattern, serve := range apps {
 		handlers[pattern] = p.withClient(serve)
 	}

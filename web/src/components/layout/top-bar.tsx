@@ -21,13 +21,13 @@ const CommandMenu = lazy(() => import("@/components/layout/command-menu"));
 // anywhere, the color scheme and who is signed in.
 export function TopBar() {
   return (
-    <header className="sticky top-0 z-30 flex h-[4.5rem] shrink-0 items-center gap-3 border-b bg-card px-3 sm:px-6">
-      <SidebarTrigger variant="outline" className="size-10 rounded-lg text-muted-foreground" />
+    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 bg-sidebar px-3 sm:px-6">
+      <SidebarTrigger variant="ghost" className="-ml-2 size-9 rounded-lg text-muted-foreground" />
       <div className="md:hidden">
         <Brand compact />
       </div>
       <Finder />
-      <div className="ml-auto flex items-center gap-2 sm:gap-3">
+      <div className="flex items-center gap-2 sm:ml-auto sm:gap-3">
         <SchemeToggle />
         <NavUser />
       </div>
@@ -117,7 +117,7 @@ function Finder() {
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
   return (
     <>
-      <Button variant="outline" className="h-10 gap-2.5 rounded-lg bg-muted/40 font-normal text-muted-foreground max-sm:size-10 max-sm:px-0 sm:w-64 sm:justify-start xl:w-[26rem]" onClick={() => show(true)} aria-label={t("finder.open")}>
+      <Button variant="outline" className="h-9 gap-2.5 rounded-lg border-transparent bg-card font-normal text-muted-foreground max-sm:ml-auto max-sm:size-9 max-sm:bg-transparent max-sm:px-0 max-sm:shadow-none sm:w-64 sm:justify-start xl:w-[26rem]" onClick={() => show(true)} aria-label={t("finder.open")}>
         <Search data-icon="inline-start" />
         <span className="hidden sm:inline">{t("finder.button")}</span>
         <Kbd className="ml-auto hidden lg:inline-flex">{mac ? "⌘K" : "Ctrl K"}</Kbd>

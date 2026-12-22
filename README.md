@@ -7,7 +7,7 @@ ward signs users in for your apps. Each app gets its own pool of end users, or s
 An app builds its own screens and calls ward over gRPC or HTTP/JSON, from the browser or from its own backend, or sends its users to [ward's login page](#signing-in-at-ward) as an OpenID Connect client, where one sign-in serves every app that shares their pool.
 
 - **User pools.** Each app has its own users unless you say it shares another's. An account of one pool is unknown to the others, and a token issued for one app is rejected by the rest.
-- **Email, username or phone.** An account can have one of each and signs in with any of them. Each app chooses which of them new users sign up with.
+- **Email, username or phone.** An account can have one of each and signs in with any of them. Each app chooses which of them new users sign up with, or closes sign-up.
 - **Passwords or one-time codes.** An app signs users in with a password, with a six-digit code mailed or texted to them, or either. Codes need no password at all.
 - **Two-factor authentication.** Users turn on an authenticator app, and sign-ins then ask for its code, or one of the recovery codes that stand in for it.
 - **Passkeys.** Users sign in with their device's fingerprint, face or PIN, with no password to type or to steal.
@@ -133,6 +133,8 @@ An account is named by its **identifiers**, at most one of each kind. They are u
 curl -s "${admin[@]}" -d '{"identifiers":["username","email"]}' "$base/v1/apps/${app}:setSignUp"
 curl -s "${user[@]}" "$base/v1/users:register" -d '{"username":"countess","password":"correct horse battery"}'
 ```
+
+No identifiers (`{"identifiers":[]}`) close sign-up: nobody can make an account by registering, with a code or, as with any kind an app leaves out, at the login page, which says to ask an administrator instead of linking to a sign-up form. The operator [creates accounts](#managing-users-and-apps). A [provider](#google-apple-and-other-providers) signs in only who has an account then, except WeChat with its `signUp`.
 
 Registering with a password gives an address or a username, not both; a phone number is signed up with by [entering a code](#signing-in-with-codes) texted to it, as an address can be too. A taken username is refused with `USERNAME_TAKEN`, since usernames are chosen to be seen, while a taken address is answered like a new one. The setting limits sign-up only: every account signs in with whatever identifiers it has, and can add an address by [changing email](#signed-in-users). An account without an address gets no mail, so it cannot reset a forgotten password until it has one.
 
@@ -299,7 +301,7 @@ Then give any OpenID Connect library the `issuer`, the `client_id` and one of th
 | `POST /oauth2/revoke` | Sign out the app's session of a refresh token. |
 | `GET /oauth2/logout` | Sign the browser out of ward, with `id_token_hint` or `client_id`, and optionally `post_logout_redirect_uri` and `state`. |
 
-- **The page** offers what the app takes: a password, a [code](#signing-in-with-codes), which also signs up a new address or number that the app signs up, and a [passkey](#passkeys) when ward's own domain is the app's `rp_id` or below it. It asks for the second factor of accounts that have one. It is in the browser's language.
+- **The page** offers what the app takes: a password, a [code](#signing-in-with-codes), which also signs up a new address or number that the app signs up, and a [passkey](#passkeys) when ward's own domain is the app's `rp_id` or below it. It asks for the second factor of accounts that have one. It names the host the user goes back to, and is in the browser's language, light or dark.
 - **Accounts.** For an app that takes passwords, the page links to one that asks for a reset link and, when the app signs up email addresses or usernames, to one that signs up. A new username signs straight in; a new address is told to read its mail, which says the same whether or not the address had an account. Where the app has set no [email link](#how-it-works) of its own, the verification, reset and new-address emails open ward's pages, whose work waits for a button, so that a mail scanner opening the link uses nothing up.
 - **Single sign-on.** Signing in leaves a cookie on ward for the pool. While it lasts, every app of the pool that asks gets its code at once, without the page. It lasts as a session does: `tokens.refresh_ttl` after its last use, up to `tokens.session_ttl`; the apps' own sessions may go on after it. `prompt=login` or `max_age` ask for the sign-in again, and `prompt=none` for none, answering `login_required` if there is no sign-on.
 - **Sessions.** Each code gives the app a session of its own, like any other: listed, revocable, and told of by `session.ended`. Its access token is the same as from the API, and works at `/v1/me`. No device is named, so of the app's [login policy](#devices-and-push) only `max_sessions` applies.
@@ -798,7 +800,7 @@ A function's error has dove deliver the event again; a body that is not an event
 
 ## The web console
 
-The console in [`web/`](web/README.md) manages every app from the browser: its users, organizations, machines, sign-in, providers, emails, webhooks, secret keys and settings. It is a static site, built and deployed apart from ward, in English and Chinese. Operators sign in to it at [ward's login page](#signing-in-at-ward), with their two-factor code if they turned that on, so the admin token never reaches a browser.
+The console in [`web/`](web/README.md) manages every app from the browser: its users, organizations, machines, sign-in, providers, emails, webhooks, secret keys and settings. It is a static site, built and deployed apart from ward, in English and Chinese. It opens at [ward's login page](#signing-in-at-ward), where operators sign in, with their two-factor code if they turned that on, so the admin token never reaches a browser.
 
 The console signs in to an app of its own, and the users who hold the role `ward.admin` in it are operators. [`ward bootstrap`](#the-first-administrator) makes that app and its first operator, with the console at `https://console.example.com`:
 

@@ -12,7 +12,7 @@ import { FormDialog } from "@/components/form-dialog";
 import { FormField } from "@/components/form-field";
 import { FormSection } from "@/components/form-section";
 import { PageHeader } from "@/components/page-header";
-import { Section } from "@/components/section";
+import { Row, Settings } from "@/components/section";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useSession } from "@/context/session";
@@ -35,9 +35,9 @@ export function General() {
   return (
     <div key={app.appId}>
       <PageHeader title={t("nav.pages.settings")} description={app.name} />
-      <div className="grid gap-6 lg:grid-cols-2">
+      <Settings>
         <Name app={app} />
-        <Section title={t("settings.about")}>
+        <Row title={t("settings.about")}>
           <Facts
             items={[
               [t("settings.appId"), <Copyable key="id" value={app.appId} />],
@@ -45,11 +45,11 @@ export function General() {
               [t("common.created"), time(app.createTime)],
             ]}
           />
-        </Section>
-      </div>
-      <Section className="mt-6 border-destructive/40" title={t("settings.delete")} description={t(isConsole ? "settings.deleteConsole" : sharing.length > 0 ? "settings.deleteShared" : "settings.deleteHint")} action={<Delete app={app} disabled={isConsole} />}>
-        {null}
-      </Section>
+        </Row>
+        <Row title={t("settings.delete")} description={t(isConsole ? "settings.deleteConsole" : sharing.length > 0 ? "settings.deleteShared" : "settings.deleteHint")}>
+          <Delete app={app} disabled={isConsole} />
+        </Row>
+      </Settings>
     </div>
   );
 }

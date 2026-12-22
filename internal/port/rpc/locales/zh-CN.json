@@ -131,6 +131,8 @@
   "veto/WECHAT_ID": "微信身份需要 union_id、open_ids 或两者",
   "veto/OPEN_ID": "必须是微信 AppID 到用户在该应用中 openid 的对应",
   "page/title": "登录 {app}",
+  "page/returns_to": "登录后回到 {host}",
+  "page/sign_up_closed": "没有账号？请联系管理员开通。",
   "page/sign_in": "登录",
   "page/identifier": "邮箱、用户名或手机号",
   "page/password": "密码",

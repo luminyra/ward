@@ -3,6 +3,7 @@ package oidc
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"uuid"
@@ -49,6 +50,8 @@ func (p *Provider) newView(r *http.Request, req *request) view {
 		// The browser uses passkeys only of the page's own domain.
 		Passkey: slices.Contains(req.app.PasskeyOriginsWith(p.origin), p.origin),
 	}
+	v.ReturnsTo = returnsTo(req.query.Get("redirect_uri"))
+	v.Closed = !req.query.Has("link") && signUpClosed(req.app)
 	p.offer(r, req, &v)
 	if v.Password {
 		v.ForgotURL = p.issuer + forgotPath + "?" + req.query.Encode()
@@ -57,6 +60,15 @@ func (p *Provider) newView(r *http.Request, req *request) view {
 		}
 	}
 	return v
+}
+
+// returnsTo names the host of a redirect URI, or "" for a native app's.
+func returnsTo(uri string) string {
+	u, err := url.Parse(uri)
+	if err != nil || u.Scheme != "https" && u.Scheme != "http" {
+		return ""
+	}
+	return u.Host
 }
 
 func (p *Provider) loginPage(w http.ResponseWriter, r *http.Request) {

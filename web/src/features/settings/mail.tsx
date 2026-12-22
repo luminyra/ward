@@ -2,7 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { RotateCcw } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
@@ -13,7 +13,8 @@ import { ErrorAlert } from "@/components/error-alert";
 import { FormField } from "@/components/form-field";
 import { FormSection } from "@/components/form-section";
 import { PageHeader } from "@/components/page-header";
-import { Section } from "@/components/section";
+import { Settings } from "@/components/section";
+import { SelectDropdown } from "@/components/select-dropdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,32 +51,41 @@ export function MailTemplates() {
     <div key={id}>
       <PageHeader title={t("nav.pages.mail")} description={t("mail.description")} />
       <ErrorAlert error={list.error} className="mb-4" />
-      <div className="mb-6 grid gap-6 lg:grid-cols-12">
-        <Section className="self-start lg:col-span-4" title={t("mail.templates")}>
-          <ul className="-mx-3 flex flex-col gap-0.5">
-            {list.data?.map((m) => (
-              <li key={m.name}>
-                <button type="button" aria-current={m.name === template?.name} onClick={() => setPicked(m.name)} className={cn("flex min-h-10 w-full items-center justify-between gap-2 rounded-lg px-3 text-left text-sm outline-ring transition-colors hover:bg-muted focus-visible:outline-2", m.name === template?.name && "bg-brand-wash font-medium text-brand-ink hover:bg-brand-wash")}>
-                  {t(`mail.names.${m.name as "verify_email"}`)}
-                  {m.custom && <Badge variant="outline">{t("mail.custom")}</Badge>}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Section>
-        <div className="lg:col-span-8">{template ? <Edit key={template.name} app={id} template={template} /> : <Skeleton className="h-96 rounded-2xl" />}</div>
-      </div>
-      <Links app={app} />
+      <Settings>
+        {template ? <Edit key={template.name} app={id} template={template} aside={<Templates items={list.data ?? []} picked={template.name} onPick={setPicked} />} /> : <Skeleton className="my-8 h-96 rounded-2xl" />}
+        <Links app={app} />
+      </Settings>
     </div>
   );
 }
 
-function Edit({ app, template: m }: { app: string; template: MailTemplate }) {
+// Templates picks the email to edit.
+function Templates({ items, picked, onPick }: { items: MailTemplate[]; picked: string; onPick: (name: string) => void }) {
+  const { t } = useTranslation();
+  const name = (m: MailTemplate) => t(`mail.names.${m.name as "verify_email"}`);
+  return (
+    <>
+      <SelectDropdown className="mt-4 w-full lg:hidden" aria-label={t("mail.templates")} value={picked} onChange={onPick} items={items.map((m) => ({ value: m.name, label: name(m), detail: m.custom ? t("mail.custom") : undefined }))} />
+      <ul className="mt-4 -ml-3 hidden flex-col gap-0.5 lg:flex">
+        {items.map((m) => (
+          <li key={m.name}>
+            <button type="button" aria-current={m.name === picked} onClick={() => onPick(m.name)} className={cn("flex min-h-9 w-full items-center justify-between gap-2 rounded-lg px-3 text-left text-sm outline-ring transition-colors hover:bg-muted focus-visible:outline-2", m.name === picked && "bg-brand-wash font-medium text-brand-ink hover:bg-brand-wash")}>
+              {name(m)}
+              {m.custom && <Badge variant="outline">{t("mail.custom")}</Badge>}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function Edit({ app, template: m, aside }: { app: string; template: MailTemplate; aside: ReactNode }) {
   const { t } = useTranslation();
   const form = useForm({ resolver: zodResolver(z.object({ subject: required.max(200), text: z.string().trim().min(1).max(10000) })), values: { subject: m.subject, text: m.text } });
   const path = appPath(app, `/mailTemplates/${m.name}`);
   return (
-    <FormSection form={form} title={t(`mail.names.${m.name as "verify_email"}`)} description={t(m.custom ? "mail.customHint" : "mail.defaultHint")} onSubmit={(v) => api.post(`${path}:set`, v)}>
+    <FormSection form={form} aside={aside} title={t(`mail.names.${m.name as "verify_email"}`)} description={t(m.custom ? "mail.customHint" : "mail.defaultHint")} onSubmit={(v) => api.post(`${path}:set`, v)}>
       <FormField control={form.control} name="subject" label={t("mail.subject")}>
         {(field) => <Input {...field} />}
       </FormField>
@@ -106,13 +116,11 @@ function Links({ app }: { app: App }) {
   const form = useForm({ resolver: zodResolver(z.object({ verifyEmailUrl: url, resetPasswordUrl: url, changeEmailUrl: url })), values: { verifyEmailUrl: app.verifyEmailUrl, resetPasswordUrl: app.resetPasswordUrl, changeEmailUrl: app.changeEmailUrl } });
   return (
     <FormSection form={form} title={t("mail.links")} description={t("mail.linksHint")} onSubmit={(v) => api.post(appPath(app.appId, ":setEmailLinks"), v)}>
-      <div className="grid gap-5 lg:grid-cols-3">
         {(["verifyEmailUrl", "resetPasswordUrl", "changeEmailUrl"] as const).map((name) => (
           <FormField key={name} control={form.control} name={name} label={t(`mail.${name}`)}>
             {(field) => <Input {...field} type="url" placeholder={t("mail.wardPage")} />}
           </FormField>
         ))}
-      </div>
     </FormSection>
   );
 }

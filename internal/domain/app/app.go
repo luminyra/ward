@@ -73,12 +73,13 @@ func Restore(id uuid.UUID, name string, allowedOrigins []Origin, emailLinks Emai
 // in repositories when restoring: an app does not move once it has users.
 func (a *App) JoinPool(poolID uuid.UUID) { a.poolID = poolID }
 
-// SetSignUp replaces the kinds of identifier a new account may be made with.
+// SetSignUp replaces the kinds of identifier a new account may be made with;
+// none closes sign-up, leaving accounts to the operator.
 // It does not stop anyone signing in with what they have. Each kind needs a
 // sign-in method that can sign it up: a phone number the code method, and a
 // username the password method. The console takes none.
 func (a *App) SetSignUp(kinds []user.Kind) error {
-	if a.id == ConsoleID {
+	if a.id == ConsoleID && len(kinds) > 0 {
 		return veto.Field("identifiers", kinds, func([]user.Kind) error {
 			return veto.Fail("CONSOLE_SIGN_UP", "must stay empty: the console's administrators create its accounts")
 		})

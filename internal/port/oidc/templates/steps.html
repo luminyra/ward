@@ -73,6 +73,7 @@
   {{if .ForgotURL}}<a href="{{.ForgotURL}}">{{.L.T "page/forgot"}}</a>{{end}}
 </nav>
 {{end}}
+{{if .Closed}}<p class="closed">{{.L.T "page/sign_up_closed"}}</p>{{end}}
 {{end}}
 
 {{define "linking"}}
