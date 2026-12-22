@@ -17,6 +17,12 @@ type disableUser struct{ o *Operator }
 
 func (h disableUser) Handle(ctx context.Context, c DisableUser) (*user.User, error) {
 	o := h.o
+	if _, err := o.Get(ctx, c.AppID, c.UserID); err != nil {
+		return nil, err
+	}
+	if err := keepAdmin(ctx, o.Admins, c.UserID); err != nil {
+		return nil, err
+	}
 	return o.change(ctx, c.AppID, c.UserID, func(ctx context.Context, u *user.User) error {
 		u.Disable()
 		if err := o.record(ctx, c.UserID, activity.Disabled); err != nil {

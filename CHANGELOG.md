@@ -6,6 +6,21 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-23
+
+Released as `v0.22.0`.
+
+### Added
+
+- `ward bootstrap -console URL -admin NAME` gives ward its first administrator: it creates the web console's app, under the same ID in every ward, and a user with the role `ward.admin` and a temporary password, which the first sign-in replaces. `-recover` lets an administrator who is locked out back in.
+- Temporary passwords: a sign-in with one on ward's login page asks for a password of the user's own, and over the API fails with `PASSWORD_CHANGE_REQUIRED`.
+
+### Changed
+
+- An empty `console.app` is the app that `ward bootstrap` creates, instead of none.
+- The console's app cannot be deleted (`CONSOLE_APP`), and ward's last administrator cannot be disabled, deleted or lose the role (`LAST_ADMINISTRATOR`).
+- `0001_init.sql` gains `users.password_temporary`. A database that ward migrated before needs `ALTER TABLE users ADD COLUMN password_temporary boolean NOT NULL DEFAULT false;` before this version starts.
+
 ## [0.21.0] - 2026-12-23
 
 Released as `v0.21.0`, with `api/v0.6.0`. The schema is unchanged.

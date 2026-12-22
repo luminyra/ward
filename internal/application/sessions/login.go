@@ -40,7 +40,9 @@ const failureFloor = 250 * time.Millisecond
 // fails with session.ErrInvalidCredentials for an unknown identifier, a wrong
 // password and a disabled account alike, after the same time, and with
 // session.ErrSignInRejected, once the password matched, when the policy
-// refuses the sign-in. A malformed identifier or device is a validation error,
+// refuses the sign-in. A temporary password that matched starts no session:
+// for a sign-on the Tokens hold what NewPassword says, and otherwise Login
+// fails with user.ErrPasswordTemporary. A malformed identifier or device is a validation error,
 // which reveals nothing about accounts.
 func (s *Service) Login(ctx context.Context, c Credentials) (Tokens, error) {
 	id, idErr := user.ParseIdentifier(c.Identifier)
@@ -135,19 +137,32 @@ func (s *Service) signIn(ctx context.Context, c Credentials, a *app.App, id user
 			return Tokens{}, err
 		}
 	}
-	return s.open(ctx, a, uuid.NewV7(), u.ID(), c.Device, firstFactor, func(ctx context.Context, current *user.User) (*user.User, error) {
+	var newPassword string
+	t, err := s.open(ctx, a, uuid.NewV7(), u.ID(), c.Device, firstFactor, func(ctx context.Context, current *user.User) (*user.User, error) {
 		if current.PasswordHash() != u.PasswordHash() {
 			return nil, errPasswordChanged
+		}
+		if current.PasswordTemporary() {
+			if !isForSignOn(ctx) {
+				return nil, user.ErrPasswordTemporary
+			}
+			var token *user.LinkToken
+			token, newPassword = user.IssueLinkToken(current.ID(), user.ResetPassword, s.Clock.Now())
+			return nil, s.Links.Replace(ctx, token)
 		}
 		if upgraded == "" {
 			return current, nil
 		}
 		err := s.Users.Update(ctx, current.ID(), func(u *user.User) error {
 			current = u
-			return u.ChangePassword(upgraded)
+			return u.Rehash(upgraded)
 		})
 		return current, err
 	})
+	if err != nil || newPassword == "" {
+		return t, err
+	}
+	return Tokens{NewPassword: newPassword}, nil
 }
 
 // factors tells open how much of the sign-in is done.

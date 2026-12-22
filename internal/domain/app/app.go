@@ -43,7 +43,7 @@ func ParseID(s string) (uuid.UUID, error) {
 // and sign-up by email address. Clients use the ID as the public app ID, so
 // the caller passes a fresh random one.
 func New(id uuid.UUID, name string, now time.Time) (*App, error) {
-	a := &App{id: id, poolID: id, signUp: []user.Kind{user.EmailKind}, signIn: []Method{Password}, createdAt: now}
+	a := &App{id: id, poolID: id, signUp: signUpOf(id), signIn: []Method{Password}, createdAt: now}
 	if err := a.Rename(name); err != nil {
 		return nil, err
 	}
@@ -64,7 +64,7 @@ func (a *App) Rename(name string) error {
 // call it.
 func Restore(id uuid.UUID, name string, allowedOrigins []Origin, emailLinks EmailLinks, createdAt time.Time) *App {
 	return &App{
-		id: id, poolID: id, signUp: []user.Kind{user.EmailKind}, signIn: []Method{Password}, name: name, allowedOrigins: allowedOrigins,
+		id: id, poolID: id, signUp: signUpOf(id), signIn: []Method{Password}, name: name, allowedOrigins: allowedOrigins,
 		emailLinks: emailLinks, createdAt: createdAt,
 	}
 }
@@ -76,8 +76,13 @@ func (a *App) JoinPool(poolID uuid.UUID) { a.poolID = poolID }
 // SetSignUp replaces the kinds of identifier a new account may be made with.
 // It does not stop anyone signing in with what they have. Each kind needs a
 // sign-in method that can sign it up: a phone number the code method, and a
-// username the password method.
+// username the password method. The console takes none.
 func (a *App) SetSignUp(kinds []user.Kind) error {
+	if a.id == ConsoleID {
+		return veto.Field("identifiers", kinds, func([]user.Kind) error {
+			return veto.Fail("CONSOLE_SIGN_UP", "must stay empty: the console's administrators create its accounts")
+		})
+	}
 	if err := user.ValidateKinds(kinds); err != nil {
 		return err
 	}

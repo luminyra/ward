@@ -14,6 +14,8 @@ import (
 type SetPassword struct {
 	AppID, UserID uuid.UUID
 	Hash          string
+	// Temporary has the user choose their own at the next sign-in with it.
+	Temporary bool
 }
 
 type setPassword struct{ o *Operator }
@@ -27,6 +29,9 @@ func (h setPassword) Handle(ctx context.Context, c SetPassword) (*user.User, err
 	return o.change(ctx, c.AppID, c.UserID, func(ctx context.Context, u *user.User) error {
 		if err := u.ChangePassword(c.Hash); err != nil {
 			return err
+		}
+		if c.Temporary {
+			u.MakePasswordTemporary()
 		}
 		if err := revoke(ctx, o.Sessions, o.Tokens, o.Pending, c.UserID, uuid.UUID{}, o.Clock.Now(), session.PasswordReset); err != nil {
 			return err

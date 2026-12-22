@@ -22,8 +22,8 @@ import (
 	"github.com/luminyra/ward/pkg/clock"
 )
 
-// Service is what an app's end users do with their accounts. All fields are
-// required.
+// Service is what an app's end users do with their accounts. All fields but
+// Admins are required.
 //
 // Whatever changes a user's one-time tokens locks the user first, so that
 // such changes apply one after another.
@@ -56,6 +56,8 @@ type Service struct {
 	Guesses  Throttle
 	Tx       Transactor
 	Clock    clock.Clock
+	// Admins refuses to take ward's last administrator away; nil lets it.
+	Admins Administrators
 }
 
 // PasswordHasher turns a password that meets the policy into a stored hash.

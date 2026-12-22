@@ -377,7 +377,12 @@ func TestSignedInOperators(t *testing.T) {
 		t.Errorf("preflight: %d %v", preflight.status, preflight.header)
 	}
 
-	// Taking the role away takes effect at once.
+	// Taking the role away takes effect at once, with another administrator
+	// left.
+	second, _ := c.do("POST", app+"/users", admin(), `{"username":"second","password":"`+password+`"}`).body["userId"].(string)
+	if r := c.do("POST", "/v1/users/"+second+":setRoles", with(admin(), "X-Ward-For-App", consoleID), `{"roles":["ward.admin"]}`); r.status != http.StatusOK {
+		t.Fatalf("a second administrator: %d %v", r.status, r.body)
+	}
 	if r := c.do("POST", "/v1/users/"+rootID+":setRoles", with(root, "X-Ward-For-App", consoleID), `{"roles":[]}`); r.status != http.StatusOK {
 		t.Fatalf("give up the role: %d %v", r.status, r.body)
 	}

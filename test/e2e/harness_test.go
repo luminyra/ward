@@ -124,6 +124,44 @@ func startAs(t *testing.T, issuerURL string, settings ...string) *harness {
 func startReplica(t *testing.T, issuerURL, dsn string, settings ...string) *harness {
 	t.Helper()
 	h := &harness{mail: smtptest.Start(t), logs: &syncBuffer{}}
+	cfg := loadConfig(t, issuerURL, dsn, h.mail.Addr, settings...)
+	logger := ward.NewLogger(cfg.Log, h.logs)
+	container := ioc.New()
+	ward.Register(container, cfg, logger)
+	svc, err := container.Resolve[*ward.Service]()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.svc = svc
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- svc.Run(ctx) }()
+	t.Cleanup(func() {
+		stop()
+		if err := <-done; err != nil {
+			t.Errorf("shutdown: %v", err)
+		}
+		if err := container.Close(context.Background()); err != nil {
+			t.Errorf("close: %v", err)
+		}
+	})
+	h.c = client{t: t, base: waitReady(t, svc, done), next: &atomic.Uint32{}}
+	h.conn, err = grpc.NewClient(svc.GRPCAddr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := h.conn.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return h
+}
+
+// loadConfig reads the configuration of a ward known at issuerURL, with any
+// further settings added to its file.
+func loadConfig(t *testing.T, issuerURL, dsn, smtpAddr string, settings ...string) ward.Config {
+	t.Helper()
 	// The configuration file ward would read, with the defaults for
 	// everything else.
 	config := filepath.Join(t.TempDir(), "ward.toml")
@@ -169,7 +207,7 @@ from = "Shop <no-reply@example.test>"
 
 [log]
 level = "debug"
-`, issuerURL, testAdminToken, dsn, strings.TrimSpace(signingKey(t)), h.mail.Addr) + tables.String()
+`, issuerURL, testAdminToken, dsn, strings.TrimSpace(signingKey(t)), smtpAddr) + tables.String()
 	if err := os.WriteFile(config, []byte(doc), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -177,37 +215,7 @@ level = "debug"
 	if err != nil {
 		t.Fatal(err)
 	}
-	logger := ward.NewLogger(cfg.Log, h.logs)
-	container := ioc.New()
-	ward.Register(container, cfg, logger)
-	svc, err := container.Resolve[*ward.Service]()
-	if err != nil {
-		t.Fatal(err)
-	}
-	h.svc = svc
-	ctx, stop := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() { done <- svc.Run(ctx) }()
-	t.Cleanup(func() {
-		stop()
-		if err := <-done; err != nil {
-			t.Errorf("shutdown: %v", err)
-		}
-		if err := container.Close(context.Background()); err != nil {
-			t.Errorf("close: %v", err)
-		}
-	})
-	h.c = client{t: t, base: waitReady(t, svc, done), next: &atomic.Uint32{}}
-	h.conn, err = grpc.NewClient(svc.GRPCAddr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := h.conn.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	return h
+	return cfg
 }
 
 // signingKey returns a fresh PEM P-256 key.

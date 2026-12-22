@@ -10,7 +10,7 @@ import (
 
 // DeleteApp removes the app ID with its sessions and keys, and its users
 // unless another app shares them, for good. ConfirmName must be the app's
-// name.
+// name. The console's app stays, failing with app.ErrConsole.
 type DeleteApp struct {
 	ID          uuid.UUID
 	ConfirmName string
@@ -20,6 +20,9 @@ type deleteApp struct{ m *Manager }
 
 func (h deleteApp) Handle(ctx context.Context, c DeleteApp) (struct{}, error) {
 	m := h.m
+	if c.ID == m.Console {
+		return struct{}{}, app.ErrConsole
+	}
 	keys, err := m.Reads.SecretKeysOfApp(ctx, c.ID)
 	if err != nil {
 		return struct{}{}, err

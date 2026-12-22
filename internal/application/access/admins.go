@@ -2,7 +2,6 @@ package access
 
 import (
 	"context"
-	"slices"
 	"uuid"
 
 	"github.com/luminyra/ward/internal/domain/session"
@@ -15,6 +14,8 @@ type Admins struct {
 	Roles interface {
 		AppRoles(ctx context.Context, appID, userID uuid.UUID) ([]string, error)
 	}
+	// Holders is what Keep needs besides.
+	Holders Holders
 	AppID   uuid.UUID
 	Holding []string
 }
@@ -28,5 +29,5 @@ func (a Admins) IsAdmin(ctx context.Context, who session.Identity) (bool, error)
 	if err != nil {
 		return false, err
 	}
-	return slices.ContainsFunc(held, func(role string) bool { return slices.Contains(a.Holding, role) }), nil
+	return a.administer(held), nil
 }

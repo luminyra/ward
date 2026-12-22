@@ -176,5 +176,13 @@
   "veto/NO_ORGANIZATION": "need an organization_id",
   "veto/SCOPE": "must be OAuth scopes of at most 128 printable characters without spaces, quotes or backslashes",
   "veto/PUBLIC_KEY": "must be a PEM PUBLIC KEY or a JWK of a P-256, Ed25519 or RSA key of 2048 to 4096 bits",
-  "veto/PAST": "must be in the future"
+  "veto/PAST": "must be in the future",
+  "ward.luminyra.dev/PASSWORD_CHANGE_REQUIRED": "The password is temporary. Sign in on ward's login page to choose your own.",
+  "ward.luminyra.dev/LAST_ADMINISTRATOR": "ward needs an administrator. Give someone else the role first.",
+  "ward.luminyra.dev/CONSOLE_APP": "Administrators sign in to this app, so it cannot be deleted.",
+  "veto/SAME_PASSWORD": "must differ from the temporary password",
+  "veto/CONSOLE_SIGN_UP": "must stay empty: the console's administrators create its accounts",
+  "page/own_password": "This password was given to you. Choose your own to go on.",
+  "page/own_password_set": "Your password is set. Sign in with it.",
+  "veto/CONSOLE_URL": "must be the https URL of the console, or an http one on a loopback address, without a query"
 }

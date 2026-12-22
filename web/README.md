@@ -27,14 +27,14 @@ The console shares its look and its parts with [weir's](https://github.com/lumin
 `config.json`, beside `index.html`, names ward and the console's app:
 
 ```json
-{ "issuer": "https://auth.example.com", "client_id": "<the console app's ID>" }
+{ "issuer": "https://auth.example.com", "client_id": "77617264-0000-8000-8000-636f6e736f6c" }
 ```
 
 - `issuer` is ward's `issuer`, where operators sign in.
-- `client_id` is ward's `console.app`.
+- `client_id` is the ID of the console's app: the one above, the same in every ward, unless ward's `console.app` names another.
 - `server`, optional, is where ward's API is when that is not the issuer: another address, or `/` for the console's own origin behind one reverse proxy, such as when the issuer's public address does not serve the admin API.
 
-ward's side, with commands to copy, is in [The web console](../README.md#the-web-console). The app needs:
+On ward's side, `ward bootstrap` makes the app and its first operator, and prints this file: see [The first administrator](../README.md#the-first-administrator). An app of your own needs:
 
 - the console's address, such as `https://console.example.com/`, as a redirect URI and a post-logout redirect URI;
 - the console's origin among its allowed origins;
@@ -48,10 +48,10 @@ Upload `dist/` and a `config.json` to any static host or CDN, or run the nginx i
 
 ```sh
 docker build -t ward-console .
-docker run -p 8083:80 -e WARD_ISSUER=https://auth.example.com -e WARD_CONSOLE_APP=<app ID> ward-console
+docker run -p 8083:80 -e WARD_ISSUER=https://auth.example.com ward-console
 ```
 
-The image writes `config.json` from `WARD_ISSUER`, `WARD_CONSOLE_APP` and the optional `WARD_SERVER` at start and serves the console with the headers below. On another host, set them yourself:
+The image writes `config.json` from `WARD_ISSUER` and the optional `WARD_CONSOLE_APP` and `WARD_SERVER` at start and serves the console with the headers below. On another host, set them yourself:
 
 - `Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' https://auth.example.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, with ward's origin, and the server's if it is another, in `connect-src`;
 - `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff` and `X-Frame-Options: DENY`;

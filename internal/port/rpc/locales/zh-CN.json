@@ -210,5 +210,13 @@
   "veto/NO_ORGANIZATION": "需要 organization_id",
   "veto/SCOPE": "必须是 OAuth 作用域，每个至多 128 个可打印字符，不含空格、引号或反斜杠",
   "veto/PUBLIC_KEY": "必须是 PEM PUBLIC KEY 或 JWK 格式的 P-256、Ed25519 或 2048 到 4096 位 RSA 公钥",
-  "veto/PAST": "必须是将来的时间"
+  "veto/PAST": "必须是将来的时间",
+  "ward.luminyra.dev/PASSWORD_CHANGE_REQUIRED": "这是临时密码。请在 ward 的登录页登录并设置自己的密码。",
+  "ward.luminyra.dev/LAST_ADMINISTRATOR": "ward 至少需要一名管理员。请先把管理员角色授予其他人。",
+  "ward.luminyra.dev/CONSOLE_APP": "管理员通过此应用登录，不能删除。",
+  "veto/SAME_PASSWORD": "不能与临时密码相同",
+  "veto/CONSOLE_SIGN_UP": "必须为空：控制台的账号由管理员创建",
+  "page/own_password": "这是别人给你的临时密码。请设置自己的密码后继续。",
+  "page/own_password_set": "密码已设置，请用新密码登录。",
+  "veto/CONSOLE_URL": "必须是控制台的 https 地址，或回环地址上的 http 地址，且不带查询参数"
 }

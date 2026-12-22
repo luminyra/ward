@@ -3,7 +3,8 @@
 # config.json, and has the Content-Security-Policy admit ward.
 set -eu
 : "${WARD_ISSUER:?name the issuer of ward, such as https://auth.example.com}"
-: "${WARD_CONSOLE_APP:?name the ID of the console app, console.app in the configuration of ward}"
+# The app that `ward bootstrap` creates, unless console.app names another.
+: "${WARD_CONSOLE_APP:=77617264-0000-8000-8000-636f6e736f6c}"
 
 # origin prints the origin of an absolute URL, and nothing for a path.
 origin() { printf '%s' "$1" | sed -nE 's#^(https?://[^/]+).*#\1#p'; }

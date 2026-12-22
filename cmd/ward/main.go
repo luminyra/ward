@@ -1,6 +1,10 @@
 // Command ward serves the ward API over gRPC and HTTP/JSON.
 //
 //	ward -config /etc/ward/ward.toml
+//	ward bootstrap -config /etc/ward/ward.toml -console https://ward.example.com -admin root
+//
+// The second gives ward its first administrator, who signs in to the web
+// console, and with -recover lets one back in who is locked out.
 //
 // ward reads its configuration from a Consul key when WARD_CONSUL_KEY is
 // set, then the TOML file that -config or WARD_CONFIG names, then WARD_
@@ -27,6 +31,9 @@ func main() { srv.Main(run) }
 // run serves until ctx ends. An invalid configuration is reported on
 // standard error, every problem on its own line and no secret's value.
 func run(ctx context.Context) (err error) {
+	if len(os.Args) > 1 && os.Args[1] == "bootstrap" {
+		return runBootstrap(ctx, os.Args[2:], os.Stdout, os.Stderr)
+	}
 	live, err := ward.WatchConfig(os.Args[1:], nil)
 	if errors.Is(err, flag.ErrHelp) {
 		return err

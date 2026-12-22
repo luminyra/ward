@@ -86,8 +86,10 @@ type Codes interface {
 	Check(ctx context.Context, a *app.App, id string, purpose challenge.Purpose, code string) (*challenge.Challenge, error)
 }
 
-// LinkTokens voids the links mailed to a user.
+// LinkTokens voids the links mailed to a user, and keeps the token that
+// replaces a temporary password.
 type LinkTokens interface {
+	Replace(ctx context.Context, t *user.LinkToken) error
 	DeleteAllOfUser(ctx context.Context, userID uuid.UUID) error
 }
 

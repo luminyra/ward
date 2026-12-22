@@ -4,6 +4,7 @@ import (
 	"context"
 	"uuid"
 
+	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -20,7 +21,8 @@ type PasswordReset struct {
 // token, or one from another app, and with a validation error for a weak
 // password, which leaves the token usable. Success verifies the address,
 // since the link reached its inbox, ends the user's sessions, voids their
-// other links and mails a notice.
+// other links and mails a notice. A token given for a temporary password came
+// with no mail, so it verifies nothing, and the new password must differ.
 //
 // The password is checked and hashed before the transaction, so the slow
 // hash holds no database connection or lock; the transaction then takes
@@ -38,6 +40,16 @@ func (s *Service) ResetPassword(ctx context.Context, r PasswordReset) error {
 	if err != nil {
 		return err
 	}
+	if found.PasswordTemporary() {
+		same, _, err := s.Hasher.Verify(ctx, password.Plain(), found.PasswordHash())
+		if err != nil {
+			return err
+		}
+		if err := veto.Field("password", password.Plain(), veto.NewRule("SAME_PASSWORD", "must differ from the temporary password",
+			func(string) bool { return !same })); err != nil {
+			return err
+		}
+	}
 	hash, err := s.Hasher.Hash(ctx, password.Plain())
 	if err != nil {
 		return err
@@ -49,10 +61,13 @@ func (s *Service) ResetPassword(ctx context.Context, r PasswordReset) error {
 		}
 		id := found.ID()
 		err = s.Users.Update(ctx, id, func(u *user.User) error {
+			given := u.PasswordTemporary()
 			if err := u.ChangePassword(hash); err != nil {
 				return err
 			}
-			u.VerifyEmail(s.Clock.Now())
+			if !given {
+				u.VerifyEmail(s.Clock.Now())
+			}
 			return nil
 		})
 		if err != nil {

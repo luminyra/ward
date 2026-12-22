@@ -187,3 +187,28 @@ func (r *OrgRepository) AppRoles(ctx context.Context, appID, userID uuid.UUID) (
 	}
 	return strings.Fields(po.Roles), nil
 }
+
+type userRolesPO struct {
+	UserID uuid.UUID `db:"user_id"`
+	Roles  string    `db:"roles"`
+}
+
+// LockAppRoles locks the app's row, but leaves rows that refer to the app,
+// such as sessions, free to be added.
+func (r *OrgRepository) LockAppRoles(ctx context.Context, appID uuid.UUID) (map[uuid.UUID][]string, error) {
+	args := cask.Args{"app": appID}
+	if _, err := r.db.Exec(ctx, `SELECT 1 FROM apps WHERE id = @app FOR NO KEY UPDATE`, args); err != nil {
+		return nil, err
+	}
+	pos, err := r.db.List[userRolesPO](ctx, `
+		SELECT r.user_id, r.roles FROM app_roles r JOIN users u ON u.id = r.user_id
+		WHERE r.app_id = @app AND u.status = 'active'`, args)
+	if err != nil {
+		return nil, err
+	}
+	roles := make(map[uuid.UUID][]string, len(pos))
+	for _, po := range pos {
+		roles[po.UserID] = strings.Fields(po.Roles)
+	}
+	return roles, nil
+}

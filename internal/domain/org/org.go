@@ -131,6 +131,9 @@ type Repository interface {
 
 	// SetAppRoles gives the user the roles in the app in place of theirs.
 	SetAppRoles(ctx context.Context, appID, userID uuid.UUID, roles []string) error
+	// LockAppRoles returns the roles in the app of each of its users who may
+	// sign in, and holds off other callers until the transaction ends.
+	LockAppRoles(ctx context.Context, appID uuid.UUID) (map[uuid.UUID][]string, error)
 	// AppRoles returns the user's roles in the app, which may be none.
 	AppRoles(ctx context.Context, appID, userID uuid.UUID) ([]string, error)
 }

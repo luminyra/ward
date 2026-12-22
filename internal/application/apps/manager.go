@@ -40,9 +40,12 @@ type Manager struct {
 	Keys app.SecretKeyRepository
 	// Reads answers the operator, who must see the current state, so it is
 	// not cached.
-	Reads     ReadModel
-	Cache     Cache
-	Clock     clock.Clock
+	Reads ReadModel
+	Cache Cache
+	Clock clock.Clock
+	// Console is the ID of the app administrators sign in to, which cannot
+	// be deleted.
+	Console   uuid.UUID
 	Templates app.MailTemplateRepository
 	Layouts   Layouts
 	// Webhooks keeps the apps' webhooks, and drops what was queued for one
@@ -57,6 +60,7 @@ type Manager struct {
 }
 
 type commands struct {
+	ensureConsole       writ.Command[EnsureConsole, *app.App]
 	create              writ.Command[CreateApp, *app.App]
 	setSignUp           writ.Command[SetSignUp, *app.App]
 	setSignIn           writ.Command[SetSignIn, *app.App]
@@ -84,6 +88,7 @@ func (m *Manager) commands() *commands {
 	m.once.Do(func() {
 		layers := usecase.Chain(m.Layers, nil)
 		m.cmd = commands{
+			ensureConsole:       writ.NewCommand("apps.EnsureConsole", ensureConsole{m}, layers...),
 			create:              writ.NewCommand("apps.CreateApp", createApp{m}, layers...),
 			setSignUp:           writ.NewCommand("apps.SetSignUp", updateApp[SetSignUp]{m}, layers...),
 			setSignIn:           writ.NewCommand("apps.SetSignIn", updateApp[SetSignIn]{m}, layers...),

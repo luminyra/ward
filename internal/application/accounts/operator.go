@@ -47,6 +47,8 @@ type Operator struct {
 	Breaches Breaches
 	Tx       Transactor
 	Clock    clock.Clock
+	// Admins refuses to take ward's last administrator away; nil lets it.
+	Admins Administrators
 	// Layers are the outermost layers of every command, such as otelwrit's
 	// middleware and writ.Log; nil adds none.
 	Layers []writ.Layer
@@ -102,6 +104,9 @@ type NewUser struct {
 	PasswordHash string
 	// Password, unless empty, is the password itself, instead of a hash.
 	Password string
+	// Temporary has the user choose a password of their own at the first
+	// sign-in with this one.
+	Temporary bool
 	// Identities are providers' accounts the user signed in with, which
 	// sign in to the new account; see Operator.ImportIdentity.
 	Identities []ImportedIdentity
@@ -230,6 +235,16 @@ func (o *Operator) Disable(ctx context.Context, appID, userID uuid.UUID) (*user.
 // SetPassword gives the user a new password, by the rules of sign-up, ends
 // their sessions, voids their mailed links and mails a notice.
 func (o *Operator) SetPassword(ctx context.Context, appID, userID uuid.UUID, plain string) (*user.User, error) {
+	return o.setPassword(ctx, appID, userID, plain, false)
+}
+
+// SetTemporaryPassword does as SetPassword with a password that signs the
+// user in only to choose their own.
+func (o *Operator) SetTemporaryPassword(ctx context.Context, appID, userID uuid.UUID, plain string) (*user.User, error) {
+	return o.setPassword(ctx, appID, userID, plain, true)
+}
+
+func (o *Operator) setPassword(ctx context.Context, appID, userID uuid.UUID, plain string, temporary bool) (*user.User, error) {
 	u, err := o.Get(ctx, appID, userID)
 	if err != nil {
 		return nil, err
@@ -238,7 +253,7 @@ func (o *Operator) SetPassword(ctx context.Context, appID, userID uuid.UUID, pla
 	if err != nil {
 		return nil, err
 	}
-	return o.commands().setPassword.Handle(ctx, SetPassword{AppID: appID, UserID: userID, Hash: hash})
+	return o.commands().setPassword.Handle(ctx, SetPassword{AppID: appID, UserID: userID, Hash: hash, Temporary: temporary})
 }
 
 // hash checks a password of a user with the identifiers and hashes it,

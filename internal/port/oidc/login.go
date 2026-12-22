@@ -8,6 +8,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/trans"
+	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/port/rpc"
@@ -18,6 +19,8 @@ const (
 	stepIdentify = "identify"
 	stepCode     = "code"
 	stepFactor   = "factor"
+	// stepOwnPassword replaces a temporary password with the user's own.
+	stepOwnPassword = "own_password"
 )
 
 // loginRequest reads the authorization request that the login page's URL
@@ -110,6 +113,9 @@ func (p *Provider) login(w http.ResponseWriter, r *http.Request) {
 		tokens, err = p.SignIns.VerifyFactor(ctx, sessions.FactorCredentials{
 			AppID: req.app.ID(), ChallengeID: v.ChallengeID, Code: form.Get("code"),
 		})
+	case "own_password":
+		p.ownPassword(w, r, req, v)
+		return
 	case "passkey_begin":
 		p.beginPasskey(w, r, req.app.ID())
 		return
@@ -148,9 +154,34 @@ func (p *Provider) finish(w http.ResponseWriter, r *http.Request, req *request, 
 	case tokens.SecondFactor != nil:
 		v.Step, v.ChallengeID = stepFactor, tokens.SecondFactor.ChallengeID.String()
 		p.render(w, r, http.StatusOK, v)
+	case tokens.NewPassword != "":
+		v.Step, v.Token = stepOwnPassword, tokens.NewPassword
+		p.render(w, r, http.StatusOK, v)
 	default:
 		p.signedOn(w, r, req, tokens)
 	}
+}
+
+// ownPassword sets the password that a user chose in place of a temporary one,
+// and has them sign in with it.
+func (p *Provider) ownPassword(w http.ResponseWriter, r *http.Request, req *request, v view) {
+	v.Step, v.Token = stepOwnPassword, r.PostForm.Get("token")
+	password := r.PostForm.Get("password")
+	if password != r.PostForm.Get("repeat_password") {
+		p.reject(w, r, v, "page/password_mismatch")
+		return
+	}
+	err := p.Accounts.ResetPassword(r.Context(), accounts.PasswordReset{AppID: req.app.ID(), Token: v.Token, Password: password})
+	if err != nil {
+		if problem, _ := p.problem(r, err); problem.Reason == invalidLink {
+			v.Step = stepIdentify
+		}
+		p.renderError(w, r, v, err)
+		return
+	}
+	v.Step = stepIdentify
+	v.Message = p.Messages.For(r.Header.Get("Accept-Language")).T("page/own_password_set")
+	p.render(w, r, http.StatusOK, v)
 }
 
 // signedOn gives the browser the sign-on of a sign-in that succeeded, and

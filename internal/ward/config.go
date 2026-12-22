@@ -523,17 +523,22 @@ func (cfg Config) Validate() error {
 // ConsoleConfig says which users are operators besides the holder of the
 // admin token: those signed in to App who hold one of Roles in it.
 type ConsoleConfig struct {
-	App   string   `toml:"app" env:"APP" usage:"app ID whose users with one of console.roles administer ward, in its web console; empty is none"`
+	App   string   `toml:"app" env:"APP" usage:"app ID whose users with one of console.roles administer ward, in its web console; empty is the console app that ward bootstrap creates"`
 	Roles []string `toml:"roles" env:"ROLES" default:"ward.admin" usage:"roles in console.app that make a user an operator"`
 }
 
-func (c ConsoleConfig) check() error {
+// appID is App, or that of the app that ward bootstrap creates.
+func (c ConsoleConfig) appID() (uuid.UUID, error) {
 	if c.App == "" {
-		return nil
+		return app.ConsoleID, nil
 	}
+	return app.ParseID(c.App)
+}
+
+func (c ConsoleConfig) check() error {
 	return veto.All(
-		veto.Field("console.app", c.App, func(s string) error {
-			if _, err := app.ParseID(s); err != nil {
+		veto.Field("console.app", c.App, func(string) error {
+			if _, err := c.appID(); err != nil {
 				return veto.Fail("INVALID_APP_ID", "must be an app ID")
 			}
 			return nil

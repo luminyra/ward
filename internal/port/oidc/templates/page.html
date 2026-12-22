@@ -39,6 +39,7 @@
 {{- if eq .Step "identify"}}{{template "identify" .}}
 {{- else if eq .Step "code"}}{{template "code" .}}
 {{- else if eq .Step "factor"}}{{template "factor" .}}
+{{- else if eq .Step "own_password"}}{{template "own_password" .}}
 {{- else if eq .Step "logout"}}{{template "logout" .}}
 {{- else if eq .Step "signup"}}{{template "signup" .}}
 {{- else if eq .Step "forgot"}}{{template "forgot" .}}

@@ -16,6 +16,9 @@ func (h deleteUser) Handle(ctx context.Context, c DeleteUser) (struct{}, error) 
 	if _, err := o.Get(ctx, c.AppID, c.UserID); err != nil {
 		return struct{}{}, err
 	}
+	if err := keepAdmin(ctx, o.Admins, c.UserID); err != nil {
+		return struct{}{}, err
+	}
 	// The lock keeps a sign-in from adding a session that would go with the
 	// user untold.
 	if _, err := o.Users.Lock(ctx, c.UserID); err != nil {

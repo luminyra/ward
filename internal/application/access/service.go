@@ -41,6 +41,8 @@ type Service struct {
 	Users Users
 	Orgs  org.Repository
 	Clock clock.Clock
+	// Admins keeps the last administrator's role; nil keeps none.
+	Admins *Admins
 	// Tx runs each command in a transaction, or nil leaves the command to
 	// the repositories' own.
 	Tx usecase.Transactor

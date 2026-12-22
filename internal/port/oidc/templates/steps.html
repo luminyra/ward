@@ -171,6 +171,16 @@
 </form>
 {{end}}
 
+{{define "own_password"}}
+<p>{{.L.T "page/own_password"}}</p>
+<form method="post" action="{{.Action}}">
+  <input type="hidden" name="identifier" value="{{.Identifier}}">
+  <input type="hidden" name="token" value="{{.Token}}">
+  {{template "new_password" .}}
+  <button name="action" value="own_password">{{.L.T "page/set_password"}}</button>
+</form>
+{{end}}
+
 {{define "verify"}}
 <form method="post" action="{{.Action}}">
   <input type="hidden" name="token" value="{{.Token}}">

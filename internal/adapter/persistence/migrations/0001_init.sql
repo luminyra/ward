@@ -94,6 +94,9 @@ CREATE TABLE users (
     pool_id       uuid        NOT NULL REFERENCES pools (id),
     display_name  text        NOT NULL,
     password_hash text        NOT NULL,
+    -- Whether the password was given to the user, who must choose their own
+    -- at the first sign-in with it.
+    password_temporary boolean NOT NULL DEFAULT false,
     status        text        NOT NULL CHECK (status IN ('active', 'disabled')),
     created_at    timestamptz NOT NULL,
     updated_at    timestamptz NOT NULL,

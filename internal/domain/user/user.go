@@ -27,8 +27,10 @@ type User struct {
 	claims       []Claim
 	displayName  string
 	passwordHash string
-	status       Status
-	createdAt    time.Time
+	// passwordTemporary marks a password that someone gave the user.
+	passwordTemporary bool
+	status            Status
+	createdAt         time.Time
 }
 
 // Claim is an identifier a user holds.
@@ -138,12 +140,29 @@ func (u *User) VerifyEmail(now time.Time) {
 // ChangePassword replaces the password. passwordHash is the hasher's
 // encoding of a valid Password.
 func (u *User) ChangePassword(passwordHash string) error {
+	if err := u.Rehash(passwordHash); err != nil {
+		return err
+	}
+	u.passwordTemporary = false
+	return nil
+}
+
+// Rehash replaces the hash of the password the user has with a stronger one.
+func (u *User) Rehash(passwordHash string) error {
 	if passwordHash == "" {
 		return errors.New("user: missing password hash")
 	}
 	u.passwordHash = passwordHash
 	return nil
 }
+
+// MakePasswordTemporary marks the password as one that was given to the user:
+// it signs them in only to choose their own, until ChangePassword.
+func (u *User) MakePasswordTemporary() { u.passwordTemporary = u.passwordHash != "" }
+
+// PasswordTemporary reports a password that the user has yet to replace with
+// one of their own.
+func (u *User) PasswordTemporary() bool { return u.passwordTemporary }
 
 // Rename sets the name the user goes by, which may be empty.
 func (u *User) Rename(displayName string) error {
@@ -167,7 +186,7 @@ func (u *User) Prove(id Identifier, now time.Time) (removed bool) {
 	c.VerifiedAt = &now
 	u.claim(c)
 	removed = u.passwordHash != ""
-	u.passwordHash = ""
+	u.passwordHash, u.passwordTemporary = "", false
 	return removed
 }
 

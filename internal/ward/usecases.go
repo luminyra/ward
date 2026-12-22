@@ -79,6 +79,7 @@ func registerUseCases(c *ioc.Container) {
 			Guesses: c.Need[limits]().login,
 			Tx:      c.Need[*usecase.Unit](),
 			Clock:   c.Need[clock.Clock](),
+			Admins:  c.Need[*access.Admins](),
 		}, nil
 	})
 	c.Provide(func(c *ioc.Container) (*accounts.Operator, error) {
@@ -98,6 +99,7 @@ func registerUseCases(c *ioc.Container) {
 			Breaches:   breaches(c.Need[Config]().Passwords, c.Need[*slog.Logger]()),
 			Tx:         c.Need[*usecase.Unit](),
 			Clock:      c.Need[clock.Clock](),
+			Admins:     c.Need[*access.Admins](),
 			Layers:     c.Need[commandLayers](),
 		}, nil
 	})
@@ -158,6 +160,7 @@ func registerUseCases(c *ioc.Container) {
 			Users:  c.Need[*changes.Users](),
 			Orgs:   c.Need[*persistence.OrgRepository](),
 			Clock:  c.Need[clock.Clock](),
+			Admins: c.Need[*access.Admins](),
 			Tx:     c.Need[*usecase.Unit](),
 			Layers: c.Need[commandLayers](),
 		}, nil
@@ -188,6 +191,7 @@ func registerUseCases(c *ioc.Container) {
 		return &apps.Manager{
 			Templates: c.Need[*persistence.MailTemplateRepository](),
 			Layouts:   mail.Layouts{},
+			Console:   c.Need[*access.Admins]().AppID,
 			// An app or a webhook deleted goes with the webhooks it has yet
 			// to be sent.
 			Apps:     webhook.NewApps(c.Need[*persistence.AppRepository](), hooks, queue),

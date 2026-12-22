@@ -114,7 +114,16 @@ func (s *Service) checkPassword(ctx context.Context, u *user.User, password stri
 // session is open. Any of them may have changed while the password was
 // checked.
 func (s *Service) confirmed(ctx context.Context, who session.Identity, u *user.User, fn func(context.Context, *user.User) error) error {
+	return s.confirmedAfter(ctx, who, u, func(context.Context) error { return nil }, fn)
+}
+
+// confirmedAfter is confirmed with first run in the transaction before the
+// user is locked.
+func (s *Service) confirmedAfter(ctx context.Context, who session.Identity, u *user.User, first func(context.Context) error, fn func(context.Context, *user.User) error) error {
 	return s.Tx.Tx(ctx, func(ctx context.Context) error {
+		if err := first(ctx); err != nil {
+			return err
+		}
 		current, err := s.Users.Lock(ctx, u.ID())
 		if err != nil {
 			return err
@@ -171,7 +180,7 @@ func (s *Service) Delete(ctx context.Context, who session.Identity, password str
 	if err != nil {
 		return err
 	}
-	return s.confirmed(ctx, who, u, func(ctx context.Context, current *user.User) error {
+	return s.confirmedAfter(ctx, who, u, func(ctx context.Context) error { return keepAdmin(ctx, s.Admins, u.ID()) }, func(ctx context.Context, current *user.User) error {
 		// The sessions go with the user; ending them first tells of it.
 		if _, err := s.Sessions.EndAllOfDeleted(ctx, current.ID(), s.Clock.Now()); err != nil {
 			return err

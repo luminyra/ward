@@ -24,6 +24,7 @@ import (
 	"github.com/luminyra/resil"
 	"github.com/luminyra/sl"
 	"github.com/luminyra/veto"
+	"github.com/luminyra/ward/internal/domain/app"
 )
 
 // testKey returns a PEM Ed25519 signing key.
@@ -555,6 +556,9 @@ func TestConsoleConfig(t *testing.T) {
 	cfg, err := load(t, testTOML(t, "", "\n[console]\napp = \""+id+"\"\n"))
 	if err != nil || cfg.Console.App != id || !slices.Equal(cfg.Console.Roles, []string{"ward.admin"}) {
 		t.Fatalf("got %+v, %v", cfg.Console, err)
+	}
+	if got, err := (ConsoleConfig{}).appID(); err != nil || got != app.ConsoleID {
+		t.Fatalf("no app: %v, %v", got, err)
 	}
 	for settings, want := range map[string]string{
 		`app = "console"`:                         "conf: console.app (validate): must be an app ID",

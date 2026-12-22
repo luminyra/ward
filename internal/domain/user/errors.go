@@ -19,6 +19,12 @@ var (
 	// ErrWrongPassword reports that a signed-in user did not confirm an
 	// action with their password.
 	ErrWrongPassword = errors.New("user: wrong password")
+	// ErrPasswordTemporary reports a sign-in with a password that the user
+	// must first replace with their own, on ward's login page.
+	ErrPasswordTemporary = errors.New("user: the password is temporary")
+	// ErrLastAdmin reports a change that would leave nobody to administer
+	// ward.
+	ErrLastAdmin = errors.New("user: the last administrator")
 	// ErrEmailUnverified reports an account that must prove its address
 	// before it gains another way to sign in.
 	ErrEmailUnverified = errors.New("user: email address not verified")

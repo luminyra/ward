@@ -78,6 +78,23 @@ curl -si "${user[@]}" "$base/v1/sessions:login" -d '{"identifier":"ada@example.t
 
 The login response carries the access token in its body and the refresh token in a `Set-Cookie` header. Stop everything with `docker compose --file deploy/compose.yaml --profile dev down -v`.
 
+### The first administrator
+
+ward's web console signs administrators in at ward itself: it is an app of ward's, and they are users of that app with the role `ward.admin`. `ward bootstrap` makes both, with ward running or before it ever did:
+
+```sh
+docker compose --file deploy/compose.yaml exec ward \
+  /ward bootstrap -config /etc/ward/ward.toml -console http://localhost:8083 -admin root
+```
+
+It prints a temporary password, once, and the console's `config.json`. The first sign-in asks for a password of the administrator's own. Run it again with another `-console` to serve the console there too; an account that exists keeps its password.
+
+- **The app** has the ID `77617264-0000-8000-8000-636f6e736f6c` in every ward, signs nobody up, and cannot be deleted. Administrators create one another's accounts in the console. To use an app of your own instead, name it in [`console.app`](#configuration).
+- **The last administrator** cannot be disabled, deleted or lose the role.
+- **Locked out?** `ward bootstrap` with `-recover` gives the account a new temporary password, enables it, and removes its second factor, passkeys and connected providers. Whoever can read ward's configuration can do this, so guard it as you do the database.
+
+A ward that is running may take up to `auth_cache.ttl` to notice a change to the app.
+
 ## How it works
 
 <p align="center"><a href="https://images.luminyra.dev/luminyra/github/ward/demo-v4.webp"><img src="https://images.luminyra.dev/luminyra/github/ward/demo-v4.webp" alt="After sign-in, ward issues an access token for the notes app. The notes API accepts it and the photos API rejects the audience." width="760"></a></p>
@@ -783,22 +800,13 @@ A function's error has dove deliver the event again; a body that is not an event
 
 The console in [`web/`](web/README.md) manages every app from the browser: its users, organizations, machines, sign-in, providers, emails, webhooks, secret keys and settings. It is a static site, built and deployed apart from ward, in English and Chinese. Operators sign in to it at [ward's login page](#signing-in-at-ward), with their two-factor code if they turned that on, so the admin token never reaches a browser.
 
-The console signs in to an app of its own, whose users may be those of another app. The users who hold the role `ward.admin` in it are operators. With the console at `https://console.example.com`:
+The console signs in to an app of its own, and the users who hold the role `ward.admin` in it are operators. [`ward bootstrap`](#the-first-administrator) makes that app and its first operator, with the console at `https://console.example.com`:
 
 ```sh
-console=$(curl -s "${admin[@]}" "$base/v1/apps" -d "{\"name\":\"ward console\",\"shareUsersWith\":\"$app\"}" | jq -r .appId)
-curl -s "${admin[@]}" "$base/v1/apps/${console}:setRedirectURIs" \
-  -d '{"redirectUris":["https://console.example.com/"],"postLogoutRedirectUris":["https://console.example.com/"]}'
-curl -s "${admin[@]}" "$base/v1/apps/${console}:setAllowedOrigins" -d '{"allowedOrigins":["https://console.example.com"]}'
-curl -s "${admin[@]}" -H "X-Ward-For-App: $console" "$base/v1/users/${user_id}:setRoles" -d '{"roles":["ward.admin"]}'
+ward bootstrap -config ward.toml -console https://console.example.com -admin root
 ```
 
-Leave `shareUsersWith` out to keep operators in a pool of their own, which no other app's sign-up adds to. Then name the app in ward's configuration, restart ward, and [deploy the console](web/README.md#deploy) with the same ID:
-
-```toml
-[console]
-app = "<the console app's ID>"
-```
+Then [deploy the console](web/README.md#deploy). ward knows the app by its ID, so its configuration needs nothing. To let users of an app you have be operators, create the console's app yourself with `shareUsersWith`, give it the console's address, with the trailing `/`, as redirect URI and its origin as allowed origin, give a user the role `ward.admin` in it, and name it in [`console.app`](#configuration) and in the console's `config.json`.
 
 - **What an operator may do.** With an access token of the console app, everything the admin token may, for as long as they hold a role of `console.roles`: roles are read at each call, so taking one away works at once. Operators are not held to `rate_limits.client_ip` once ward knows them. Their calls stay in the access log, with the user's ID.
 - **Acting for an app.** Roles, organizations and machines belong to an app's backend, which calls with the app's secret key. An operator, by either credential, reaches the same methods by naming the app in the `X-Ward-For-App` header, as the last command does.
@@ -983,6 +991,9 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 400 | `IDENTITY_REFUSED` | A provider did not confirm who signed in; ward's log says why. |
 | 400 | `TEXTS_UNAVAILABLE` | ward has no SMS endpoint to text a code with. |
 | 400 | `REAUTHENTICATION_REQUIRED` | An account without a password must have signed in within 10 minutes to make this change. |
+| 400 | `PASSWORD_CHANGE_REQUIRED` | The password is [temporary](#the-first-administrator): the user chooses their own on ward's login page first. |
+| 400 | `LAST_ADMINISTRATOR` | The change would leave ward without an [administrator](#the-first-administrator). |
+| 400 | `CONSOLE_APP` | Administrators sign in to this app, so it cannot be deleted. |
 | 401 | `INVALID_LOGIN` | Wrong identifier or password, or a disabled account. |
 | 401 | `SIGN_IN_EXPIRED` | A sign-in waited too long for its second factor, took too many codes, or the password changed. Sign in again. |
 | 401 | `CLIENT_AUTHENTICATION_REQUIRED` | The session was got with a secret key, which refreshing it takes too. |
@@ -1041,7 +1052,7 @@ The file may hold ward's secrets, as before, so make it readable by ward's user 
 |---|---|---|
 | `issuer` | Required | ward's public URL, such as `https://auth.example.com`. Tokens carry it as `iss`, and the [login page](#signing-in-at-ward) takes forms from its origin alone. |
 | `admin_token` | Empty | The operator's bearer token, at least 32 characters. Empty turns the admin API off. Secret. |
-| `console.app` | Empty | The ID of the app whose users may be operators, for the [web console](#the-web-console). Empty lets no one in but the admin token. |
+| `console.app` | Empty | The ID of the app whose users may be operators, for the [web console](#the-web-console). Empty is the app that [`ward bootstrap`](#the-first-administrator) creates; until it exists, only the admin token gets in. |
 | `console.roles` | `ward.admin` | The roles of that app that make a user an operator. |
 | `database.url` | Required | PostgreSQL connection URL, such as `postgres://ward@db:5432/ward`. Secret. |
 | `database.password` | Empty | The database password, added to the URL. Secret. |

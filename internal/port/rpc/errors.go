@@ -38,6 +38,9 @@ var (
 	errLinkToken      = ErrorDomain.Error(trans.InvalidArgument, "INVALID_TOKEN", "Invalid or expired link.")
 	errAccessToken    = ErrorDomain.Error(trans.Unauthenticated, "INVALID_ACCESS_TOKEN", "Invalid or expired access token.")
 	errPassword       = ErrorDomain.Error(trans.InvalidArgument, "INVALID_PASSWORD", "Wrong password.")
+	errTemporary      = ErrorDomain.Error(trans.FailedPrecondition, "PASSWORD_CHANGE_REQUIRED", "The password is temporary. Sign in on ward's login page to choose your own.")
+	errLastAdmin      = ErrorDomain.Error(trans.FailedPrecondition, "LAST_ADMINISTRATOR", "ward needs an administrator. Give someone else the role first.")
+	errConsole        = ErrorDomain.Error(trans.FailedPrecondition, "CONSOLE_APP", "Administrators sign in to this app, so it cannot be deleted.")
 	errUserNotFound   = ErrorDomain.Error(trans.NotFound, "USER_NOT_FOUND", "User not found.")
 	errEmailTaken     = ErrorDomain.Error(trans.AlreadyExists, "EMAIL_TAKEN", "The address already has an account.")
 	errUsernameTaken  = ErrorDomain.Error(trans.AlreadyExists, "USERNAME_TAKEN", "The username is taken.")
@@ -102,6 +105,12 @@ func toPublic(err error) error {
 		return errLinkToken
 	case errors.Is(err, user.ErrWrongPassword):
 		return errPassword
+	case errors.Is(err, user.ErrPasswordTemporary):
+		return errTemporary
+	case errors.Is(err, user.ErrLastAdmin):
+		return errLastAdmin
+	case errors.Is(err, app.ErrConsole):
+		return errConsole
 	case errors.Is(err, user.ErrEmailTaken):
 		return errEmailTaken
 	case errors.Is(err, user.ErrUsernameTaken):

@@ -34,5 +34,10 @@ func (h setRoles) Handle(ctx context.Context, c SetRoles) ([]string, error) {
 	if err := h.s.inPool(ctx, a.PoolID(), c.UserID); err != nil {
 		return nil, err
 	}
+	if admins := h.s.Admins; admins != nil && c.AppID == admins.AppID && !admins.administer(roles) {
+		if err := admins.Keep(ctx, c.UserID); err != nil {
+			return nil, err
+		}
+	}
 	return roles, h.s.Orgs.SetAppRoles(ctx, c.AppID, c.UserID, roles)
 }

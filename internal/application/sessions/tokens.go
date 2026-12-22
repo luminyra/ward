@@ -58,6 +58,10 @@ type Tokens struct {
 	// SecondFactor, when set, is all there is: the sign-in waits for it, and
 	// there are no tokens yet.
 	SecondFactor *SecondFactor
+	// NewPassword, when set, is likewise all there is: the password was
+	// right but temporary, and this token sets the user's own with
+	// accounts.Service.ResetPassword. Only ward's login page gets one.
+	NewPassword string
 }
 
 // tokens signs an access token for the session's user and pairs it with

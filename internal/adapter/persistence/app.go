@@ -155,8 +155,11 @@ func (po appPO) toDomain(origins []appOriginPO) (*app.App, error) {
 	if err := a.SetSignIn(split[app.Method](po.SignIn)); err != nil {
 		return nil, err
 	}
-	if err := a.SetSignUp(split[user.Kind](po.SignUp)); err != nil {
-		return nil, err
+	// The console signs no one up.
+	if po.SignUp != "" {
+		if err := a.SetSignUp(split[user.Kind](po.SignUp)); err != nil {
+			return nil, err
+		}
 	}
 	var rules map[session.Platform]session.Conflict
 	if err := json.Unmarshal([]byte(po.PlatformRules), &rules); err != nil {

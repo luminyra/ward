@@ -39,6 +39,9 @@ func (h createUser) Handle(ctx context.Context, c CreateUser) (*user.User, error
 	if err != nil {
 		return nil, err
 	}
+	if n.Temporary {
+		u.MakePasswordTemporary()
+	}
 	linked, err := n.identities(a, u.ID())
 	if err != nil {
 		return nil, err

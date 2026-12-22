@@ -42,6 +42,7 @@ func Register(c *ioc.Container, cfg Config, logger *slog.Logger) {
 	registerAdapters(c)
 	registerEvents(c)
 	registerUseCases(c)
+	registerBootstrap(c)
 	registerService(c)
 }
 

@@ -86,6 +86,11 @@ func (l *links) DeleteAllOfUser(_ context.Context, userID uuid.UUID) error {
 	return nil
 }
 
+func (l *links) Replace(_ context.Context, t *user.LinkToken) error {
+	*l = append(*l, t.UserID())
+	return nil
+}
+
 type codeFixture struct {
 	*fixture
 	apps       *signInApps
