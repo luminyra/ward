@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.23.1] - 2026-12-23
+
+Released as `v0.23.1`. Only the console changes.
+
+### Fixed
+
+- On a phone, the console's page after a failed sign-in no longer has two stray notches.
+
 ## [0.23.0] - 2026-12-23
 
 Released as `v0.23.0`. The schema is unchanged.

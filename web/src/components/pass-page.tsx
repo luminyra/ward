@@ -9,7 +9,7 @@ export function PassPage({ title, children }: { title: string; children: ReactNo
   return (
     <div className="grid min-h-svh place-items-center bg-field p-4 sm:p-6">
       <title>{`${title} · ward`}</title>
-      <main className="pass grid w-full max-w-3xl overflow-hidden rounded-2xl bg-card [--notch:13px] [--stub:calc(100%-18rem)] max-md:max-w-md max-md:[mask:none] md:min-h-96 md:grid-cols-[1fr_18rem]">
+      <main className="pass grid w-full max-w-3xl overflow-hidden rounded-2xl bg-card [--notch:13px] [--stub:calc(100%-18rem)] max-md:max-w-md max-md:[mask:none]! md:min-h-96 md:grid-cols-[1fr_18rem]">
         <div className="flex flex-col items-start justify-center gap-5 p-8 sm:p-10">
           <Logo className="size-10" />
           {children}
