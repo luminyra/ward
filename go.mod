@@ -12,12 +12,12 @@ require (
 	github.com/luminyra/disc v0.5.2
 	github.com/luminyra/disc/consul v0.5.2
 	github.com/luminyra/dove v0.5.2
-	github.com/luminyra/dove/nats v0.7.2
+	github.com/luminyra/dove/nats v0.7.3
 	github.com/luminyra/dove/outbox v0.5.1
 	github.com/luminyra/dove/smtp v0.3.2
 	github.com/luminyra/errs v0.2.0
 	github.com/luminyra/glot v0.1.1
-	github.com/luminyra/hail v0.9.2
+	github.com/luminyra/hail v0.9.3
 	github.com/luminyra/ioc v0.4.0
 	github.com/luminyra/memo v0.9.2
 	github.com/luminyra/memo/nats v0.3.1
@@ -29,10 +29,10 @@ require (
 	github.com/luminyra/obs/otelresil v0.3.1
 	github.com/luminyra/obs/oteltick v0.1.1
 	github.com/luminyra/obs/oteltrans v0.5.0
-	github.com/luminyra/obs/telemetry v0.8.1
-	github.com/luminyra/resil v0.7.1
+	github.com/luminyra/obs/telemetry v0.9.0
+	github.com/luminyra/resil v0.7.2
 	github.com/luminyra/resil/redis v0.2.1
-	github.com/luminyra/seal v0.9.1
+	github.com/luminyra/seal v0.9.2
 	github.com/luminyra/sl v0.7.1
 	github.com/luminyra/srv v0.8.2
 	github.com/luminyra/tick v0.3.1
@@ -42,16 +42,16 @@ require (
 	github.com/luminyra/veto v0.3.3
 	github.com/luminyra/ward/api v0.5.0
 	github.com/luminyra/ward/event v0.2.0
-	github.com/luminyra/ward/sdk v0.8.2
+	github.com/luminyra/ward/sdk v0.8.3
 	github.com/luminyra/writ v0.5.0
 	github.com/luminyra/writ/otelwrit v0.3.0
-	github.com/luminyra/writ/writsql v0.4.1
+	github.com/luminyra/writ/writsql v0.5.0
 	github.com/nats-io/nats.go v1.56.0
 	github.com/redis/go-redis/v9 v9.24.1
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/sdk/metric v1.48.0
-	golang.org/x/crypto v0.61.0
-	google.golang.org/genproto/googleapis/api v0.0.0-20261214173527-5f09e1c32006
+	golang.org/x/crypto v0.62.0
+	google.golang.org/genproto/googleapis/api v0.0.0-20261221170044-6871568f69e5
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 )
@@ -97,7 +97,7 @@ require (
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/tools v0.54.0 // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20261214173527-5f09e1c32006 // indirect
 )
 
 tool github.com/luminyra/cask/caskvet/cmd/caskvet
