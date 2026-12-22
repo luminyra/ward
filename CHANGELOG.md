@@ -19,7 +19,7 @@ Released as `v0.22.0`.
 
 - An empty `console.app` is the app that `ward bootstrap` creates, instead of none.
 - The console's app cannot be deleted (`CONSOLE_APP`), and ward's last administrator cannot be disabled, deleted or lose the role (`LAST_ADMINISTRATOR`).
-- `0001_init.sql` gains `users.password_temporary`. A database that ward migrated before needs `ALTER TABLE users ADD COLUMN password_temporary boolean NOT NULL DEFAULT false;` before this version starts.
+- **Breaking:** `0001_init` changes in place: `users` gains `password_temporary`. A database made by an earlier version fails cask's checksum check. Drop and recreate it, or keep its data: stop ward, dump it with `pg_dump --data-only --exclude-table=cask_migrations`, start this version once on a fresh database so that it creates the schema, stop it, and restore the dump with `psql --single-transaction`.
 
 ## [0.21.0] - 2026-12-23
 
