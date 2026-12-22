@@ -21,6 +21,7 @@ The next sdk needs the next event module: release event first, then have sdk req
 - ward creates its NATS stream again when the stream is deleted while ward runs. Events stayed in the outbox until a restart.
 - sdk: a second `ForEndUser` on a context replaces the address and User-Agent of the first. It sent both, and ward then ignored the address and kept the first User-Agent.
 - The console writes dates and times in its own language. They followed the browser's, so a Chinese console in an English browser said "2 minutes ago".
+- The rail that collapses the console's sidebar stays inside the sidebar's edge. It reached 8px past it, which could show as a step in the edge.
 
 ## [0.23.1] - 2026-12-23
 
