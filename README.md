@@ -280,7 +280,7 @@ A backend in Go uses [`sdk`](https://pkg.go.dev/github.com/luminyra/ward/sdk), a
 go get github.com/luminyra/ward/sdk
 ```
 
-Its package is `ward`: `import ward "github.com/luminyra/ward/sdk"`. It verifies the tokens of one app or several (`ward.NewVerifier`) and the identity headers of a gateway, checks [roles](#organizations-and-roles), receives events by webhook (`ward.Webhook`) or from NATS (`ward.NewConsumer`), and calls the API over gRPC for each app it holds a key of (`ward.Dial`). The event types alone are in `github.com/luminyra/ward/event`, a module without dependencies. Other languages generate their clients from [`api/proto`](api/proto).
+Its package is `ward`: `import ward "github.com/luminyra/ward/sdk"`. It verifies the tokens of one app or several (`ward.NewVerifier`) and the identity headers of a gateway, checks [roles](#organizations-and-roles), receives events by webhook (`ward.Webhook`) or from NATS (`ward.NewConsumer`), and calls the API over gRPC for each app it holds a key of (`ward.Dial`). The event types alone are in `github.com/luminyra/ward/event`, a module that depends on dove/envelope alone. Other languages generate their clients from [`api/proto`](api/proto).
 
 ## Signing in at ward
 
@@ -737,7 +737,7 @@ Every webhook that takes an event gets a copy of it, with the same `Webhook-Id`,
 
 The other ends are told within a second or so of the change, with the retries below should the receiver fail.
 
-Requests are signed as [Standard Webhooks](https://www.standardwebhooks.com) describes, so its libraries verify them. In Go, `ward.Webhook` verifies and decodes them, with the types of [`github.com/luminyra/ward/event`](https://pkg.go.dev/github.com/luminyra/ward/event), a module without dependencies; `github.com/luminyra/ward/api/event` still names them, as aliases:
+Requests are signed as [Standard Webhooks](https://www.standardwebhooks.com) describes, so its libraries verify them. In Go, `ward.Webhook` verifies and decodes them, with the types of [`github.com/luminyra/ward/event`](https://pkg.go.dev/github.com/luminyra/ward/event), a module that depends on dove/envelope alone; `github.com/luminyra/ward/api/event` still names them, as aliases:
 
 ```go
 events := ward.Events{
@@ -1172,7 +1172,7 @@ The code is organized by layer, with each layer split by what it serves: apps, e
 
 ```text
 api                        the contract, a module of its own: gRPC services with their HTTP bindings and access rules, and the generated Go
-event                      the events of webhooks and NATS, a module of its own without dependencies
+event                      the events of webhooks and NATS, a module of its own that depends on dove/envelope alone
 sdk                        what a Go backend uses ward with, a module of its own
 cmd/ward                   the program
 cmd/wechat-fake            a fake of WeChat's sign-in, for development and tests

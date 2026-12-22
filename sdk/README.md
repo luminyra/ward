@@ -26,7 +26,7 @@ import ward "github.com/luminyra/ward/sdk"
 | Send push notifications | `Client.PushTargets`, `Client.UnregisterPushToken`, or the same on `App` |
 | Charge a WeChat user with WeChat Pay | `App.WeChatOpenID`, their openid in a WeChat app, from the WeChat identities ward keeps |
 
-The event types are in [`github.com/luminyra/ward/event`](../event), a module that needs nothing but the standard library.
+The event types are in [`github.com/luminyra/ward/event`](../event), a module that needs the standard library and dove/envelope alone.
 
 Signing users in needs none of it: ward is an OpenID Provider. See [using ward from an app](https://github.com/luminyra/ward#using-ward-from-an-app).
 

@@ -3,41 +3,24 @@
 // users changes, a session ends, the push tokens of a session change or one
 // of its machines changes.
 //
-// It imports nothing but the standard library, so that any service can
-// decode ward's events. The sdk module receives them.
+// It depends on the standard library and github.com/luminyra/dove/envelope
+// alone, which itself needs no other module, so that any service can decode
+// ward's events. The sdk module receives them.
 package event
 
 import (
-	"encoding/json"
-	"errors"
-	"fmt"
-	"slices"
+	"cmp"
 	"strings"
 	"time"
+
+	"github.com/luminyra/dove/envelope"
 )
 
 // Type says what an event tells of. ward may add types, which a receiver
-// acknowledges and ignores.
-type Type string
-
-// Matches reports whether t is one that pattern names: the type itself, a
-// prefix ending in "*", such as "session.*", or "*" for every type. These
-// are the patterns of a webhook subscription's event types.
-func (t Type) Matches(pattern string) bool {
-	if prefix, ok := strings.CutSuffix(pattern, "*"); ok {
-		return strings.HasPrefix(string(t), prefix)
-	}
-	return string(t) == pattern
-}
-
-// MatchesAny reports whether t matches one of patterns, or patterns is
-// empty, which takes every type.
-func (t Type) MatchesAny(patterns []string) bool {
-	if len(patterns) == 0 {
-		return true
-	}
-	return slices.ContainsFunc(patterns, t.Matches)
-}
+// acknowledges and ignores. Its Matches and MatchesAny read the patterns of a
+// webhook subscription's event types: a type itself, a prefix ending in "*",
+// such as "session.*", or "*" for every type.
+type Type = envelope.Type
 
 // Types lists every type ward sends, in no particular order of importance.
 var Types = []Type{UserCreated, UserUpdated, UserDeleted, SessionEnded, SessionPushTokensChanged, MachineCreated, MachineUpdated, MachineDeleted}
@@ -51,10 +34,7 @@ const DefaultSubjectPrefix = "ward.events"
 // prefix means DefaultSubjectPrefix. Subscribe to prefix + ".>" for every
 // type, or to a pattern such as ward.events.session.> for some.
 func Subject(prefix string, t Type) string {
-	if prefix == "" {
-		prefix = DefaultSubjectPrefix
-	}
-	return prefix + "." + string(t)
+	return cmp.Or(prefix, DefaultSubjectPrefix) + "." + string(t)
 }
 
 // The headers of an event published to NATS, besides dove's envelope
@@ -88,16 +68,12 @@ const (
 // Message is the body of an event, whose Data is that of its Type: UserData
 // of the user events, SessionData of session.ended, PushTokensData of
 // session.push_tokens_changed and MachineData of the machine events.
-type Message[D any] struct {
-	// ID identifies the event: the Webhook-Id header of a webhook, and the
-	// Dove-Id header of a NATS message. A retry repeats it, and an event
-	// sent both ways has the same ID on each, so use it to drop an event
-	// already handled. It is not part of the body.
-	ID        string    `json:"-"`
-	Type      Type      `json:"type"`
-	Timestamp time.Time `json:"timestamp"`
-	Data      D         `json:"data"`
-}
+//
+// Its ID is the Webhook-Id header of a webhook, and the Dove-Id header of a
+// NATS message. A retry repeats it, and an event sent both ways has the same
+// ID on each, so use it to drop an event already handled. It is not part of
+// the body.
+type Message[D any] = envelope.Message[D]
 
 // UserData is the data of the user events.
 type UserData struct {
@@ -218,28 +194,15 @@ const (
 	ReasonExpired Reason = "expired"
 )
 
-// ErrMalformed marks a body that is not an event, which no retry can handle:
-// a consumer should drop it.
-var ErrMalformed = errors.New("ward/event: malformed event body")
+// ErrMalformed marks a body that is not an event, or whose data does not have
+// the form of its type, which no retry can handle: a consumer should drop it.
+var ErrMalformed = envelope.ErrMalformed
 
 // TypeOf returns the type of the event in body.
-func TypeOf(body []byte) (Type, error) {
-	var head struct {
-		Type Type `json:"type"`
-	}
-	if err := json.Unmarshal(body, &head); err != nil {
-		return "", fmt.Errorf("%w: %w", ErrMalformed, err)
-	}
-	return head.Type, nil
-}
+func TypeOf(body []byte) (Type, error) { return envelope.TypeOf(body) }
 
 // Decode decodes body, the event whose ID is id, as a Message of D, the data
 // of its type.
 func Decode[D any](id string, body []byte) (Message[D], error) {
-	var m Message[D]
-	if err := json.Unmarshal(body, &m); err != nil {
-		return Message[D]{}, fmt.Errorf("%w: %w", ErrMalformed, err)
-	}
-	m.ID = id
-	return m, nil
+	return envelope.Decode[D](id, body)
 }

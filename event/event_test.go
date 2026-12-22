@@ -9,33 +9,6 @@ import (
 	"github.com/luminyra/ward/event"
 )
 
-func TestMatches(t *testing.T) {
-	for _, c := range []struct {
-		t       event.Type
-		pattern string
-		want    bool
-	}{
-		{event.SessionEnded, "session.ended", true},
-		{event.SessionEnded, "session.*", true},
-		{event.SessionPushTokensChanged, "session.*", true},
-		{event.SessionEnded, "*", true},
-		{event.SessionEnded, "user.*", false},
-		{event.SessionEnded, "session", false},
-		{event.SessionEnded, "session.ende", false},
-		{event.UserCreated, "", false},
-	} {
-		if got := c.t.Matches(c.pattern); got != c.want {
-			t.Errorf("%s matches %q: %v", c.t, c.pattern, got)
-		}
-	}
-	if !event.UserDeleted.MatchesAny(nil) {
-		t.Error("no pattern takes no type")
-	}
-	if !event.UserDeleted.MatchesAny([]string{"session.*", "user.deleted"}) || event.UserDeleted.MatchesAny([]string{"session.*"}) {
-		t.Error("MatchesAny")
-	}
-}
-
 func TestSubject(t *testing.T) {
 	if got := event.Subject("", event.SessionEnded); got != "ward.events.session.ended" {
 		t.Errorf("default prefix: %s", got)

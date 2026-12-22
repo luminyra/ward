@@ -1,11 +1,11 @@
 package ward
 
 import (
+	"cmp"
 	"context"
-	"errors"
-	"fmt"
 
 	"github.com/luminyra/dove"
+	"github.com/luminyra/dove/envelope"
 	"github.com/luminyra/ward/event"
 )
 
@@ -38,44 +38,25 @@ type Events struct {
 func (e Events) Handle(ctx context.Context, id string, body []byte) error {
 	t, err := event.TypeOf(body)
 	if err != nil {
-		return fmt.Errorf("ward: %w", err)
+		return err
 	}
 	switch t {
 	case event.UserCreated, event.UserUpdated, event.UserDeleted:
-		return deliver(ctx, id, body, e.User)
+		return envelope.Deliver(ctx, id, body, e.User)
 	case event.SessionEnded:
-		return deliver(ctx, id, body, e.SessionEnded)
+		return envelope.Deliver(ctx, id, body, e.SessionEnded)
 	case event.SessionPushTokensChanged:
-		return deliver(ctx, id, body, e.PushTokensChanged)
+		return envelope.Deliver(ctx, id, body, e.PushTokensChanged)
 	case event.MachineCreated, event.MachineUpdated, event.MachineDeleted:
-		return deliver(ctx, id, body, e.Machine)
+		return envelope.Deliver(ctx, id, body, e.Machine)
 	}
 	return nil
-}
-
-func deliver[D any](ctx context.Context, id string, body []byte, fn func(context.Context, event.Message[D]) error) error {
-	if fn == nil {
-		return nil
-	}
-	m, err := event.Decode[D](id, body)
-	if err != nil {
-		return fmt.Errorf("ward: %w", err)
-	}
-	return fn(ctx, m)
 }
 
 // Dove returns a dove handler of the events ward publishes to NATS, whose
 // message ID is the event's ID. A body that is not an event can never be
 // handled, so its error is marked dove.Permanent.
-func (e Events) Dove() dove.Handler {
-	return func(ctx context.Context, m dove.Message) error {
-		err := e.Handle(ctx, m.ID, m.Payload)
-		if errors.Is(err, event.ErrMalformed) {
-			return dove.Permanent(err)
-		}
-		return err
-	}
-}
+func (e Events) Dove() dove.Handler { return dove.EventHandler(e.Handle, event.ErrMalformed) }
 
 // NewConsumer returns a consumer that gives the events of src to e, such as
 // a subscription of dove/nats to Subjects(""). Start it, or run it with srv.
@@ -88,8 +69,5 @@ func NewConsumer(src dove.Source, e Events, cfg dove.ConsumerConfig) *dove.Consu
 // prefix means event.DefaultSubjectPrefix, ward.events. Subscribe to
 // event.Subject(prefix, t) for one type alone.
 func Subjects(prefix string) string {
-	if prefix == "" {
-		prefix = event.DefaultSubjectPrefix
-	}
-	return prefix + ".>"
+	return envelope.Subjects(cmp.Or(prefix, event.DefaultSubjectPrefix), "")
 }

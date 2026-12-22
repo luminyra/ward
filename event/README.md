@@ -6,7 +6,7 @@ What [ward](https://github.com/luminyra/ward) tells apps' backends of: the types
 go get github.com/luminyra/ward/event
 ```
 
-The module imports nothing but the standard library, so any service can decode ward's events without ward's gRPC contract. A Go backend usually receives them through [`sdk`](../sdk).
+The module depends on the standard library and [dove/envelope](https://github.com/luminyra/dove), which itself needs no other module, so any service can decode ward's events without ward's gRPC contract. A Go backend usually receives them through [`sdk`](../sdk).
 
 | Type | Data |
 |---|---|
