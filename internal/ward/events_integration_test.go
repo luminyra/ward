@@ -75,9 +75,7 @@ func TestEventsReachNATS(t *testing.T) {
 		}
 	}
 
-	relay := box.Relay(&streamPublisher{next: nats.NewPublisher(link.js), ensure: func(ctx context.Context) error {
-		return ensureStream(ctx, link.js, cfg)
-	}}, outbox.RelayConfig{Interval: 50 * time.Millisecond, Logger: slog.New(slog.DiscardHandler)})
+	relay := box.Relay(nats.NewStreamPublisher(link.js, cfg.eventStream()), outbox.RelayConfig{Interval: 50 * time.Millisecond, Logger: slog.New(slog.DiscardHandler)})
 	if err := relay.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -124,11 +122,6 @@ func TestEventsReachNATS(t *testing.T) {
 	if msg.Header.Get(event.HeaderType) != string(event.SessionEnded) || msg.Header.Get(event.HeaderApp) != appID.String() {
 		t.Fatalf("headers %v", msg.Header)
 	}
-	// Ensuring the stream again leaves it as it is.
-	if err := ensureStream(ctx, link.js, cfg); err != nil {
-		t.Fatal(err)
-	}
-
 	// A stream deleted while ward runs comes back with the next event.
 	if err := link.js.DeleteStream(ctx, cfg.Stream); err != nil {
 		t.Fatal(err)

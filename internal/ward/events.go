@@ -1,14 +1,10 @@
 package ward
 
 import (
-	"context"
-	"errors"
 	"log/slog"
-	"sync/atomic"
 	"time"
 
 	"github.com/luminyra/cask"
-	"github.com/luminyra/dove"
 	"github.com/luminyra/dove/nats"
 	"github.com/luminyra/dove/outbox"
 	"github.com/luminyra/ioc"
@@ -83,62 +79,20 @@ func newEventRelay(c *ioc.Container) *outbox.Relay {
 		return nil
 	}
 	link := c.Need[natsLink]()
-	pub := &streamPublisher{next: nats.NewPublisher(link.js), ensure: func(ctx context.Context) error {
-		return ensureStream(ctx, link.js, cfg)
-	}}
+	pub := nats.NewStreamPublisher(link.js, cfg.eventStream())
 	box := c.Need[eventOutbox]().Outbox
 	return box.Relay(pub, outbox.RelayConfig{Interval: time.Second, Claimer: box.Claimer(), Logger: c.Need[baseLogger]().Logger})
 }
 
-// streamPublisher makes sure that the stream exists before it publishes the
-// first message, and tries again on the next publication when it could not. A
-// publication that finds no stream, as when it was deleted, makes the next one
-// make sure again; other failures, such as a lost connection, do not.
-type streamPublisher struct {
-	next   dove.Publisher
-	ensure func(context.Context) error
-
-	ready atomic.Bool
-}
-
-// Publish publishes msgs once the stream exists. ensure runs without a lock:
-// publications that find the stream unchecked at once each check it, which is
-// harmless.
-func (p *streamPublisher) Publish(ctx context.Context, msgs ...dove.Message) error {
-	if !p.ready.Load() {
-		if err := p.ensure(ctx); err != nil {
-			return err
-		}
-		p.ready.Store(true)
-	}
-	err := p.next.Publish(ctx, msgs...)
-	if errors.Is(err, jetstream.ErrNoStreamResponse) || errors.Is(err, natsgo.ErrNoResponders) {
-		p.ready.Store(false)
-	}
-	return err
-}
-
-// System returns "nats", for the telemetry of the relay.
-func (p *streamPublisher) System() string { return "nats" }
-
-// ensureStream creates the stream of the events when there is none, over
-// every subject under the prefix, kept for MaxAge. An existing stream is
-// left as its owner configured it.
-func ensureStream(ctx context.Context, js jetstream.JetStream, cfg NATSConfig) error {
-	_, err := js.Stream(ctx, cfg.Stream)
-	if !errors.Is(err, jetstream.ErrStreamNotFound) {
-		return err
-	}
-	_, err = js.CreateStream(ctx, jetstream.StreamConfig{
+// eventStream is the stream of the events: every subject under the prefix,
+// kept for MaxAge. An existing stream is left as its owner configured it.
+func (cfg NATSConfig) eventStream() jetstream.StreamConfig {
+	return jetstream.StreamConfig{
 		Name:        cfg.Stream,
 		Description: "ward's events, as its webhooks carry them",
 		Subjects:    []string{cfg.SubjectPrefix + ".>"},
 		MaxAge:      cfg.MaxAge,
 		Storage:     jetstream.FileStorage,
 		Duplicates:  2 * time.Minute,
-	})
-	if errors.Is(err, jetstream.ErrStreamNameAlreadyInUse) {
-		return nil
 	}
-	return err
 }

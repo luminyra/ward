@@ -6,7 +6,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-The next sdk needs the next event module: release event first, then have sdk require it.
+ward and its modules use features of the libraries that are not released yet: release dove/nats before ward. The next sdk needs the next event module: release event first, then have sdk require it.
 
 ### Added
 
