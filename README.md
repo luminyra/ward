@@ -1172,6 +1172,7 @@ The code is organized by layer, with each layer split by what it serves: apps, e
 
 ```text
 api                        the contract, a module of its own: gRPC services with their HTTP bindings and access rules, and the generated Go
+authz                      the delegation protocol, its client and its server, a module of its own that depends on seal alone
 event                      the events of webhooks and NATS, a module of its own that depends on dove/envelope alone
 sdk                        what a Go backend uses ward with, a module of its own
 cmd/ward                   the program
