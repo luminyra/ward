@@ -165,16 +165,19 @@ func AsUser(ctx context.Context, accessToken string) context.Context {
 
 // ForEndUser tells ward whose request the calls of the context serve, by the
 // user's address and User-Agent, so that it limits each user rather than the
-// backend as a whole, and names their device in their sessions. Either may be
+// backend as a whole, and names their device in their sessions. Each replaces
+// what the context already carries, as from an earlier ForEndUser, unless it is
 // empty.
 func ForEndUser(ctx context.Context, ip, userAgent string) context.Context {
+	md, _ := metadata.FromOutgoingContext(ctx)
+	md = md.Copy()
 	if ip != "" {
-		ctx = metadata.AppendToOutgoingContext(ctx, clientIPKey, ip)
+		md.Set(clientIPKey, ip)
 	}
 	if userAgent != "" {
-		ctx = metadata.AppendToOutgoingContext(ctx, clientUserAgentKey, userAgent)
+		md.Set(clientUserAgentKey, userAgent)
 	}
-	return ctx
+	return metadata.NewOutgoingContext(ctx, md)
 }
 
 // PushTarget is where push notifications of one provider reach the device of

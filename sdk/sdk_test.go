@@ -567,6 +567,8 @@ func TestClient(t *testing.T) {
 		"the backend":   {"shop", t.Context(), "Bearer sk_shop", "", ""},
 		"another app":   {"blog", t.Context(), "Bearer sk_blog", "", ""},
 		"for a user":    {"shop", ward.ForEndUser(t.Context(), "203.0.113.7", "browser"), "Bearer sk_shop", "203.0.113.7", "browser"},
+		"for another":   {"shop", ward.ForEndUser(ward.ForEndUser(t.Context(), "203.0.113.7", "browser"), "203.0.113.8", "phone"), "Bearer sk_shop", "203.0.113.8", "phone"},
+		"in two steps":  {"shop", ward.ForEndUser(ward.ForEndUser(t.Context(), "203.0.113.7", ""), "", "browser"), "Bearer sk_shop", "203.0.113.7", "browser"},
 		"nothing known": {"shop", ward.ForEndUser(t.Context(), "", ""), "Bearer sk_shop", "", ""},
 		"as a user":     {"blog", ward.AsUser(t.Context(), "token"), "Bearer token", "", ""},
 		"as another":    {"blog", ward.AsUser(ward.AsUser(t.Context(), "token"), "other"), "Bearer other", "", ""},

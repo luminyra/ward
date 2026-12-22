@@ -19,6 +19,7 @@ The next sdk needs the next event module: release event first, then have sdk req
 ### Fixed
 
 - ward creates its NATS stream again when the stream is deleted while ward runs. Events stayed in the outbox until a restart.
+- sdk: a second `ForEndUser` on a context replaces the address and User-Agent of the first. It sent both, and ward then ignored the address and kept the first User-Agent.
 
 ## [0.23.1] - 2026-12-23
 
