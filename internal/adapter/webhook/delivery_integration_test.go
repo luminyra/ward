@@ -14,9 +14,10 @@ import (
 	"uuid"
 
 	"github.com/luminyra/cask"
+	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/hail"
 	"github.com/luminyra/ward/internal/adapter/persistence"
-	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 	"github.com/luminyra/ward/internal/adapter/webhook"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/pkg/clock"
@@ -35,7 +36,7 @@ func queued(t *testing.T, db *cask.DB) int {
 // the app's webhooks that takes it, and sent to each; deleting a webhook, or
 // its app, drops what it has left.
 func TestQueueAndDispatcherAsWardRunsThem(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	got := make(chan string, 10)
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

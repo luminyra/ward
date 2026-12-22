@@ -11,9 +11,10 @@ import (
 	"uuid"
 
 	"github.com/luminyra/cask"
+	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/adapter/persistence"
-	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
@@ -21,7 +22,7 @@ import (
 )
 
 func TestUsersListChangeAddressAndDelete(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	shop, blog := newApp(t, db), newApp(t, db)
 	ada := newUser(t, db, shop.ID(), "ada@example.test")
@@ -102,7 +103,7 @@ func TestUsersListChangeAddressAndDelete(t *testing.T) {
 }
 
 func TestEmailChangeTokens(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	ada := newUser(t, db, newApp(t, db).ID(), "ada@example.test")
 	repo := persistence.NewLinkTokenRepository(db)
@@ -131,7 +132,7 @@ func TestEmailChangeTokens(t *testing.T) {
 }
 
 func TestOwnSessionQueries(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	shop := newApp(t, db)
 	ada := newUser(t, db, shop.ID(), "ada@example.test")
@@ -192,7 +193,7 @@ func TestOwnSessionQueries(t *testing.T) {
 
 // Deleting an app removes everything it owns, and only when confirmed.
 func TestAppDelete(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	shop, blog := newApp(t, db, "https://shop.example.com"), newApp(t, db)
 	ada := newUser(t, db, shop.ID(), "ada@example.test")
@@ -232,7 +233,7 @@ func TestAppDelete(t *testing.T) {
 // A sign-in holds its user while it stores a session, which needs the app. A
 // delete that took the app first would deadlock with it.
 func TestAppDeleteWaitsForASignIn(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	shop := newApp(t, db)
 	ada := newUser(t, db, shop.ID(), "ada@example.test")
@@ -274,7 +275,7 @@ func TestAppDeleteWaitsForASignIn(t *testing.T) {
 }
 
 func TestEventsAndSessionClients(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	shop := newApp(t, db)
 	ada := newUser(t, db, shop.ID(), "ada@example.test")

@@ -9,16 +9,17 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/adapter/persistence"
-	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/oauth"
 	"github.com/luminyra/ward/internal/domain/session"
 )
 
 func TestSignOnAndCodes(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	a, ada := enrollee(t, db)
 	apps := persistence.NewAppRepository(db)

@@ -9,14 +9,15 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/adapter/persistence"
-	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 	"github.com/luminyra/ward/internal/domain/session"
 )
 
 func TestSessionRepository(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	shop := newApp(t, db)
 	ada := newUser(t, db, shop.ID(), "ada@example.test")
@@ -94,7 +95,7 @@ func TestSessionRepository(t *testing.T) {
 // fn reads through the context it is given in the session's transaction,
 // so an update needs one connection even when the pool has no other.
 func TestSessionRepositoryUpdateByTokenSharesItsConnection(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	shop := newApp(t, db)
 	ada := newUser(t, db, shop.ID(), "ada@example.test")
 	users := persistence.NewUserRepository(db)
@@ -117,7 +118,7 @@ func TestSessionRepositoryUpdateByTokenSharesItsConnection(t *testing.T) {
 // The repository records when tokens are replaced: a rotation replaces
 // every current token, and a refresh in the reuse grace replaces none.
 func TestSessionRepositoryRecordsReplacedTokens(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	shop := newApp(t, db)
 	ada := newUser(t, db, shop.ID(), "ada@example.test")
@@ -162,7 +163,7 @@ func TestSessionRepositoryRecordsReplacedTokens(t *testing.T) {
 
 // Sessions keep their device and why they ended.
 func TestSessionRepositoryDevicesAndEnding(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	shop := newApp(t, db)
 	ada := newUser(t, db, shop.ID(), "ada@example.test")

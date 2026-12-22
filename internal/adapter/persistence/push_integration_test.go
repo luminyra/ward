@@ -11,15 +11,16 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/ward/internal/adapter/persistence"
-	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 	"github.com/luminyra/ward/internal/domain/session"
 )
 
 // A session holds one token of a provider, a token belongs to one session of
 // an app, and only open sessions' tokens are read.
 func TestPushRepository(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	shop, blog := newApp(t, db), newApp(t, db)
 	ada := newUser(t, db, shop.ID(), "ada@example.test")
@@ -171,7 +172,7 @@ func TestPushRepository(t *testing.T) {
 // Deleting a user ends the sessions nobody has, so that each can be told of,
 // and cleanup removes none that have not ended.
 func TestSessionRepositoryEndingForDeletion(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	shop := newApp(t, db)
 	ada := newUser(t, db, shop.ID(), "ada@example.test")

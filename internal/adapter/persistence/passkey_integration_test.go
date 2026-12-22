@@ -9,13 +9,14 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/ward/internal/adapter/persistence"
-	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 	"github.com/luminyra/ward/internal/domain/passkey"
 )
 
 func TestPasskeyRepository(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	_, ada := enrollee(t, db)
 	r := persistence.NewPasskeyRepository(db)
@@ -62,7 +63,7 @@ func TestPasskeyRepository(t *testing.T) {
 }
 
 func TestPasskeyChallengeRepository(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	a, ada := enrollee(t, db)
 	r := persistence.NewPasskeyChallengeRepository(db)

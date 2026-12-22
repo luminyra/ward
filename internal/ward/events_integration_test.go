@@ -13,12 +13,13 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/dove"
 	"github.com/luminyra/dove/nats"
 	"github.com/luminyra/dove/outbox"
 	"github.com/luminyra/ward/event"
 	"github.com/luminyra/ward/internal/adapter/persistence"
-	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 	"github.com/luminyra/ward/internal/adapter/webhook"
 	"github.com/luminyra/ward/pkg/clock"
 	wardsdk "github.com/luminyra/ward/sdk"
@@ -48,7 +49,7 @@ func TestEventsReachNATS(t *testing.T) {
 	cfg := NATSConfig{URL: url, Stream: "WARD_TEST_" + suffix, SubjectPrefix: "test" + suffix + ".events", MaxAge: time.Hour}
 	t.Cleanup(func() { _ = link.js.DeleteStream(context.Background(), cfg.Stream) })
 
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	queue, err := webhook.NewQueue(db)
 	if err != nil {
 		t.Fatal(err)

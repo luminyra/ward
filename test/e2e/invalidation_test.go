@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/cask/casktest"
 )
 
 func TestReplicaRotation(t *testing.T) {
@@ -24,7 +24,7 @@ func TestReplicaRotation(t *testing.T) {
 			} else {
 				cfg += "\n[nats]\nurl = \"" + url + "\"\n"
 			}
-			dsn := dbtest.URL(t)
+			dsn := casktest.URL(t, "WARD_TEST_DATABASE_URL")
 			a := startReplica(t, issuer, dsn, cfg).c
 			b := startReplica(t, issuer, dsn, cfg).c
 			post := func(path, body string) map[string]any {

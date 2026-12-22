@@ -12,9 +12,10 @@ import (
 	"uuid"
 
 	"github.com/luminyra/cask"
+	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/seal/safe"
 	"github.com/luminyra/ward/internal/adapter/persistence"
-	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/factor"
 	"github.com/luminyra/ward/internal/domain/factor/factortest"
@@ -47,7 +48,7 @@ func newBox(t *testing.T) *safe.Keyring {
 }
 
 func TestFactorRepository(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	_, ada := enrollee(t, db)
 	r := persistence.NewFactorRepository(db, newBox(t))
@@ -154,7 +155,7 @@ func TestFactorRepository(t *testing.T) {
 }
 
 func TestPendingRepository(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	a, ada := enrollee(t, db)
 	r := persistence.NewPendingRepository(db)

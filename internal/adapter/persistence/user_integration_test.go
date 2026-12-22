@@ -12,15 +12,16 @@ import (
 	"uuid"
 
 	"github.com/luminyra/cask"
+	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/adapter/persistence"
-	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/user"
 )
 
 func TestUserRepository(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	apps := persistence.NewAppRepository(db)
 	newApp := func() uuid.UUID {
 		a, _ := app.New(uuid.NewV7(), "Shop", time.Now())
@@ -71,7 +72,7 @@ func newUser(t *testing.T, db *cask.DB, appID uuid.UUID, address string) *user.U
 }
 
 func TestUserLookupsAndUpdates(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	shop := newApp(t, db)
 	ada := newUser(t, db, shop.ID(), "Ada@example.test")
@@ -127,7 +128,7 @@ func TestUserLookupsAndUpdates(t *testing.T) {
 }
 
 func TestLinkTokenRepository(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	ada := newUser(t, db, newApp(t, db).ID(), "ada@example.test")
 	repo := persistence.NewLinkTokenRepository(db)
@@ -172,7 +173,7 @@ func TestLinkTokenRepository(t *testing.T) {
 }
 
 func TestUserLockHoldsOffUpdates(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	a, _ := app.New(uuid.NewV7(), "Shop", time.Now())
 	if err := persistence.NewAppRepository(db).Add(ctx, a); err != nil {

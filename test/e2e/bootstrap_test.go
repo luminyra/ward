@@ -12,8 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/ioc"
-	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
 	"github.com/luminyra/ward/internal/application/bootstrap"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/ward"
@@ -75,7 +75,7 @@ func chooseOwn(t *testing.T, h *harness, console oidcClient, given, own string) 
 // ward bootstrap makes an empty database a ward that its administrator signs
 // in to, and lets nobody lock it.
 func TestBootstrap(t *testing.T) {
-	dsn := dbtest.URL(t)
+	dsn := casktest.URL(t, "WARD_TEST_DATABASE_URL")
 	request := bootstrap.Request{ConsoleURL: consoleURL, Username: "root"}
 	first, err := bootstrapWard(t, dsn, request)
 	if err != nil || first.Password == "" || first.Username != "root" {
@@ -146,7 +146,7 @@ func TestBootstrap(t *testing.T) {
 
 // Two administrators who disable each other at once leave one of them.
 func TestAdministratorsCannotRemoveEachOther(t *testing.T) {
-	dsn := dbtest.URL(t)
+	dsn := casktest.URL(t, "WARD_TEST_DATABASE_URL")
 	for _, name := range []string{"root", "ada"} {
 		if _, err := bootstrapWard(t, dsn, bootstrap.Request{ConsoleURL: consoleURL, Username: name}); err != nil {
 			t.Fatal(err)

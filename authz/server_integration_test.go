@@ -12,13 +12,14 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/ward/authz"
-	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 )
 
 func TestDelegation(t *testing.T) {
 	ctx := t.Context()
-	db := dbtest.DB(t).Pool()
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS).Pool()
 	exec := func(query string, args ...any) {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, query, args...); err != nil {

@@ -8,13 +8,14 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/ward/internal/adapter/persistence"
-	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 	"github.com/luminyra/ward/internal/domain/app"
 )
 
 func TestSecretKeys(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	keys, rm := persistence.NewSecretKeyRepository(db), persistence.NewAppReadModel(db)
 	ctx := t.Context()
 	shop, blog := newApp(t, db), newApp(t, db)

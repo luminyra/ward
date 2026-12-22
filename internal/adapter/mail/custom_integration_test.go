@@ -10,17 +10,18 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/dove"
 	"github.com/luminyra/ward/internal/adapter/mail"
 	"github.com/luminyra/ward/internal/adapter/persistence"
-	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/domain/app"
 )
 
 // An app's template replaces ward's for that email alone.
 func TestOutboxUsesTheAppsTemplate(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	shop, _ := app.New(uuid.NewV7(), "Shop", time.Now())
 	if err := persistence.NewAppRepository(db).Add(ctx, shop); err != nil {

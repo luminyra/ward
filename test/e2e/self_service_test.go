@@ -3,7 +3,7 @@
 package e2e
 
 import (
-	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/cask/casktest"
 	"maps"
 	"net/http"
 	"slices"
@@ -316,7 +316,7 @@ func TestOperatorManagesUsersAndApps(t *testing.T) {
 // Users with a role in the console's app administer ward with their access
 // tokens, from a browser too, and act for any app.
 func TestSignedInOperators(t *testing.T) {
-	dsn := dbtest.URL(t)
+	dsn := casktest.URL(t, "WARD_TEST_DATABASE_URL")
 	first := startReplica(t, issuer, dsn)
 	created := first.c.do("POST", "/v1/apps", admin(), `{"name":"Console"}`)
 	consoleID, _ := created.body["appId"].(string)

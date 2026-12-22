@@ -14,8 +14,9 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/ward/internal/adapter/persistence"
-	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/machine"
 	"github.com/luminyra/ward/internal/domain/org"
@@ -32,7 +33,7 @@ func publicKeyPEM(t *testing.T) string {
 }
 
 func TestMachines(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	repo := persistence.NewMachineRepository(db)
 	orgs := persistence.NewOrgRepository(db)
 	ctx := t.Context()

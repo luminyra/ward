@@ -14,12 +14,13 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/dove"
 	"github.com/luminyra/dove/outbox"
 	"github.com/luminyra/ward/event"
 	"github.com/luminyra/ward/internal/adapter/changes"
 	"github.com/luminyra/ward/internal/adapter/persistence"
-	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 	"github.com/luminyra/ward/internal/adapter/webhook"
 	"github.com/luminyra/ward/internal/application/machines"
 	"github.com/luminyra/ward/internal/application/usecase"
@@ -61,7 +62,7 @@ func (r *relayed) wait(t *testing.T, n int) []dove.Message {
 // NATS messages with the same ID, the subject, headers and body they had
 // before commands ran on writ; a command that fails stages nothing.
 func TestCommandsStageTheirEventsWithTheChange(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	queue, err := webhook.NewQueue(db)
 	if err != nil {

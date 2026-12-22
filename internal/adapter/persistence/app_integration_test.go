@@ -11,9 +11,10 @@ import (
 	"uuid"
 
 	"github.com/luminyra/cask"
+	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/adapter/persistence"
-	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -35,7 +36,7 @@ func newApp(t *testing.T, db *cask.DB, origins ...string) *app.App {
 }
 
 func TestAppRepository(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	repo := persistence.NewAppRepository(db)
 	ctx := t.Context()
 	shop := newApp(t, db, "https://shop.example.com", "https://admin.shop.example.com")
@@ -125,7 +126,7 @@ func TestAppRepository(t *testing.T) {
 }
 
 func TestAppReadModel(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	rm := persistence.NewAppReadModel(db)
 	ctx := t.Context()
 	shop := newApp(t, db, "https://shop.example.com")
@@ -157,7 +158,7 @@ func TestAppReadModel(t *testing.T) {
 }
 
 func TestReadsFailWithTheDatabase(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	rm := persistence.NewAppReadModel(db)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -215,7 +216,7 @@ func TestReadsFailWithTheDatabase(t *testing.T) {
 func second[T any](_ T, err error) error { return err }
 
 func TestEmailLinksPersist(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	a := newApp(t, db)
 	repo := persistence.NewAppRepository(db)
 	if err := repo.Update(t.Context(), a.ID(), func(a *app.App) error {

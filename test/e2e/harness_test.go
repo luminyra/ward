@@ -25,9 +25,9 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/dove/smtp/smtptest"
 	"github.com/luminyra/ioc"
-	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
 	"github.com/luminyra/ward/internal/ward"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -118,7 +118,7 @@ func start(t *testing.T, settings ...string) *harness {
 // startAs runs ward as start does, known at issuerURL.
 func startAs(t *testing.T, issuerURL string, settings ...string) *harness {
 	t.Helper()
-	return startReplica(t, issuerURL, dbtest.URL(t), settings...)
+	return startReplica(t, issuerURL, casktest.URL(t, "WARD_TEST_DATABASE_URL"), settings...)
 }
 
 func startReplica(t *testing.T, issuerURL, dsn string, settings ...string) *harness {

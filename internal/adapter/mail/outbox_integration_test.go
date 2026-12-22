@@ -12,19 +12,20 @@ import (
 	"testing"
 	"time"
 
+	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/dove/outbox"
 	"github.com/luminyra/dove/smtp"
 	"github.com/luminyra/dove/smtp/smtptest"
 	"github.com/luminyra/ward/internal/adapter/mail"
 	"github.com/luminyra/ward/internal/adapter/persistence"
-	"github.com/luminyra/ward/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 	"github.com/luminyra/ward/internal/application/accounts"
 )
 
 // Mail staged in a transaction leaves only if it commits, and the relay
 // delivers it over SMTP.
 func TestOutboxDeliversCommittedMail(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	box, err := outbox.New(db.Pool(), outbox.Config{Dialect: outbox.Postgres})
 	if err != nil {
 		t.Fatal(err)
