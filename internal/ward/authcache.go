@@ -10,6 +10,7 @@ import (
 	"github.com/luminyra/memo"
 	memonats "github.com/luminyra/memo/nats"
 	memoredis "github.com/luminyra/memo/redis"
+	"github.com/luminyra/resil"
 	"github.com/luminyra/ward/internal/adapter/appcache"
 	"github.com/redis/go-redis/v9"
 )
@@ -75,10 +76,7 @@ func (b retryBus) Subscribe(fn func([]string), reset func()) (func() error, erro
 			if attempt%60 == 0 {
 				b.logger.Warn("auth cache subscription deferred", "error", err)
 			}
-			select {
-			case <-ctx.Done():
-			case <-time.After(time.Second):
-			}
+			resil.Sleep(ctx, time.Second)
 		}
 		done <- nil
 	}()
