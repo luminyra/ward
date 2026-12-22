@@ -12,6 +12,10 @@ ward and its modules use features of the libraries that are not released yet: re
 
 - event: `ErrMalformed`, and `TypeOf` and `Decode`, which decode a body and fail with an error matching it.
 
+### Removed
+
+- **Breaking:** api: the package `github.com/luminyra/ward/api/event`, deprecated aliases of `github.com/luminyra/ward/event`. Import that module instead; the names are the same. The api module no longer depends on it.
+
 ### Changed
 
 - Authenticator passwords are checked by `github.com/luminyra/seal/otp`, with the same parameters: every enrolled authenticator keeps working, and the enrolment URIs are the same. For a user without an address, number or username, as one who signs in at an identity provider alone, the URI names the user's ID as the account, which was empty, and control characters in the app's name are left out of it.

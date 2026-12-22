@@ -28,8 +28,6 @@ github.com/luminyra/trans/sse v0.3.1 h1:PpPPvnmBT8p3874O/H4OFplDxLDo4Oqbm2UXL4z2
 github.com/luminyra/trans/sse v0.3.1/go.mod h1:IQQBFwSmUteuf+BwFIvBDNqSixcO4XF8f+KOMKZs0kg=
 github.com/luminyra/veto v0.3.3 h1:Vfxh823TaS4UMR6Ylz1dMunhaSluj3MPHyDKJW5n2E8=
 github.com/luminyra/veto v0.3.3/go.mod h1:UxgxH91I5RA71iS5gjl9pBDPM7uspnmg0RaMX8IUkqk=
-github.com/luminyra/ward/event v0.2.0 h1:+8A5WA4a9Mbpxm5kQuom9u/ZhC5uehh5zH8/cMl94bs=
-github.com/luminyra/ward/event v0.2.0/go.mod h1:VIxsumWhkGgcmyZTZ7L6baK+K889UccvzRZJecsSIKA=
 golang.org/x/net v0.64.0 h1:53ifrhEzp+ONK30skBCpjs0ucZyn/eIpWUhqQQjrFNM=
 golang.org/x/net v0.64.0/go.mod h1:gOcQcV4PHo2QhD63hJ2d6hB5KrznRWNqYXmFsfIVSWc=
 golang.org/x/sys v0.51.0 h1:GiQbI5SIsPK6ijvHbEJTccHfVpu1NeUOzk2I0ojkU/s=

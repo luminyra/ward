@@ -737,7 +737,7 @@ Every webhook that takes an event gets a copy of it, with the same `Webhook-Id`,
 
 The other ends are told within a second or so of the change, with the retries below should the receiver fail.
 
-Requests are signed as [Standard Webhooks](https://www.standardwebhooks.com) describes, so its libraries verify them. In Go, `ward.Webhook` verifies and decodes them, with the types of [`github.com/luminyra/ward/event`](https://pkg.go.dev/github.com/luminyra/ward/event), a module that depends on dove/envelope alone; `github.com/luminyra/ward/api/event` still names them, as aliases:
+Requests are signed as [Standard Webhooks](https://www.standardwebhooks.com) describes, so its libraries verify them. In Go, `ward.Webhook` verifies and decodes them, with the types of [`github.com/luminyra/ward/event`](https://pkg.go.dev/github.com/luminyra/ward/event), a module that depends on dove/envelope alone:
 
 ```go
 events := ward.Events{
