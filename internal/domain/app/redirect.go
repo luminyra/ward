@@ -82,7 +82,7 @@ func isRedirectURI(s string) bool {
 	case "https":
 		return u.Hostname() != ""
 	case "http":
-		return isLoopback(u.Hostname())
+		return veto.Loopback(u.Hostname())
 	}
 	return strings.Contains(u.Scheme, ".")
 }

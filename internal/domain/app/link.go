@@ -36,7 +36,7 @@ func ParseLink(s string) (Link, error) {
 	}
 	switch scheme := strings.ToLower(u.Scheme); {
 	case scheme == "https":
-	case scheme == "http" && isLoopback(strings.ToLower(u.Hostname())):
+	case scheme == "http" && veto.Loopback(strings.ToLower(u.Hostname())):
 	default:
 		return "", invalid
 	}

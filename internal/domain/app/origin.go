@@ -33,7 +33,7 @@ func ParseOrigin(s string) (Origin, error) {
 	}
 	switch {
 	case scheme == "https":
-	case scheme == "http" && isLoopback(host):
+	case scheme == "http" && veto.Loopback(host):
 	default:
 		return "", invalid
 	}
@@ -46,12 +46,4 @@ func ParseOrigin(s string) (Origin, error) {
 		host = "[" + host + "]"
 	}
 	return Origin(scheme + "://" + host), nil
-}
-
-func isLoopback(host string) bool {
-	if host == "localhost" {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
 }

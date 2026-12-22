@@ -6,7 +6,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-ward and its modules use features of the libraries that are not released yet: release dove, dove/nats, dove/envelope, hail and trans/rpc first. The next sdk needs the next event module: release event, which needs dove/envelope, then have sdk require both. Until the `go.mod` files require them, the modules build only with the workspace's `go.work`.
+ward and its modules use features of the libraries that are not released yet: release dove, dove/nats, dove/envelope, hail, trans/rpc and veto first. The next sdk needs the next event module: release event, which needs dove/envelope, then have sdk require both. Until the `go.mod` files require them, the modules build only with the workspace's `go.work`.
 
 ### Added
 
