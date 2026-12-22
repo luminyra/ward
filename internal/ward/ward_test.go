@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,8 @@ import (
 	"github.com/luminyra/sl"
 	"github.com/luminyra/ward/internal/adapter/appcache"
 	"github.com/luminyra/ward/internal/adapter/webhook"
+	natsgo "github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
 )
 
 // Every secret setting is masked wherever it is logged, by its name.
@@ -194,11 +197,12 @@ func TestServiceAppliesReloads(t *testing.T) {
 }
 
 // The stream is made sure of before the first message, again after a
-// failure, and once only after it succeeds.
-func TestStreamPublisherEnsuresTheStreamOnce(t *testing.T) {
+// failure, and after that only once a publication finds no stream.
+func TestStreamPublisher(t *testing.T) {
 	var ensured, published int
 	fail := errors.New("no NATS")
-	next := publishFunc(func() { published++ })
+	var refusal error
+	next := publishFunc(func() error { published++; return refusal })
 	p := &streamPublisher{next: next, ensure: func(context.Context) error {
 		ensured++
 		if ensured == 1 {
@@ -217,9 +221,26 @@ func TestStreamPublisherEnsuresTheStreamOnce(t *testing.T) {
 	if ensured != 2 || published != 2 || p.System() != "nats" {
 		t.Fatalf("ensured %d times, published %d", ensured, published)
 	}
+	for _, c := range []struct {
+		err     error
+		ensures int
+	}{
+		{context.DeadlineExceeded, 0}, {natsgo.ErrConnectionClosed, 0}, {natsgo.ErrTimeout, 0},
+		{jetstream.ErrNoStreamResponse, 1}, {natsgo.ErrNoResponders, 1},
+	} {
+		before := ensured
+		refusal = fmt.Errorf("publish: %w", c.err)
+		if err := p.Publish(t.Context(), dove.Message{}); !errors.Is(err, c.err) {
+			t.Fatalf("got %v, want %v", err, c.err)
+		}
+		refusal = nil
+		if err := p.Publish(t.Context(), dove.Message{}); err != nil || ensured != before+c.ensures {
+			t.Errorf("after %v: ensured %d times, want %d: %v", c.err, ensured-before, c.ensures, err)
+		}
+	}
 }
 
 // publishFunc is a publisher that calls itself for each publication.
-type publishFunc func()
+type publishFunc func() error
 
-func (f publishFunc) Publish(context.Context, ...dove.Message) error { f(); return nil }
+func (f publishFunc) Publish(context.Context, ...dove.Message) error { return f() }

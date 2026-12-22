@@ -128,6 +128,27 @@ func TestEventsReachNATS(t *testing.T) {
 	if err := ensureStream(ctx, link.js, cfg); err != nil {
 		t.Fatal(err)
 	}
+
+	// A stream deleted while ward runs comes back with the next event.
+	if err := link.js.DeleteStream(ctx, cfg.Stream); err != nil {
+		t.Fatal(err)
+	}
+	staged.ID = uuid.NewV7().String()
+	if err := db.Tx(ctx, func(ctx context.Context) error { return pub.Publish(ctx, staged) }); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		stream, err := link.js.Stream(ctx, cfg.Stream)
+		if err == nil {
+			msg, err = stream.GetLastMsgForSubject(ctx, event.Subject(cfg.SubjectPrefix, event.SessionEnded))
+		}
+		if err == nil && msg.Header.Get("Dove-Id") == staged.ID {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the event did not reach a new stream: %v", err)
+		}
+	}
 }
 
 // waitForSubscription subscribes to every event once the relay has created

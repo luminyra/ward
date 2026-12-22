@@ -780,7 +780,7 @@ With `nats.url` set, ward also publishes every event to NATS JetStream, whatever
 | | |
 |---|---|
 | Subject | `<nats.subject_prefix>.<type>`, such as `ward.events.session.ended`; subscribe to `ward.events.>` for all, or `ward.events.user.*` |
-| Stream | `nats.stream`, `WARD_EVENTS`, which ward creates over `<prefix>.>` when it is missing, keeping events `nats.max_age`, 7 days; an existing stream is left as it is |
+| Stream | `nats.stream`, `WARD_EVENTS`, which ward creates over `<prefix>.>` when it is missing, also when it is deleted while ward runs, keeping events `nats.max_age`, 7 days; an existing stream is left as it is |
 | Headers | `Ward-Event-Type`, the type; `Ward-App-Id`, the app; `Dove-Id`, the event's ID; `Dove-Key`, the user ID, which orders a user's events |
 | Body | Exactly a webhook's body: `type`, `timestamp` and `data` |
 

@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- ward creates its NATS stream again when the stream is deleted while ward runs. Events stayed in the outbox until a restart.
+
 ## [0.23.1] - 2026-12-23
 
 Released as `v0.23.1`. Only the console changes.
