@@ -2,7 +2,6 @@ package ward
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"github.com/luminyra/seal"
+	"github.com/luminyra/seal/box"
 	"github.com/luminyra/seal/pass"
 	"google.golang.org/grpc/metadata"
 )
@@ -83,7 +83,7 @@ func NewVerifier(cfg VerifierConfig) (*Verifier, error) {
 	if len(cfg.GatewaySecrets) > 0 {
 		secrets := make([][]byte, len(cfg.GatewaySecrets))
 		for i, s := range cfg.GatewaySecrets {
-			if secrets[i], err = decodeSecret(s); err != nil {
+			if secrets[i], err = box.DecodeBase64(s); err != nil {
 				return nil, fmt.Errorf("ward: gateway secret %d: %w", i+1, err)
 			}
 		}
@@ -92,17 +92,6 @@ func NewVerifier(cfg VerifierConfig) (*Verifier, error) {
 		}
 	}
 	return v, nil
-}
-
-// decodeSecret decodes base64, standard or URL-safe, padded or not.
-func decodeSecret(s string) ([]byte, error) {
-	s = strings.TrimSpace(s)
-	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
-		if b, err := enc.DecodeString(s); err == nil {
-			return b, nil
-		}
-	}
-	return nil, errors.New("not base64")
 }
 
 // Verify returns who an access token is of. Errors match

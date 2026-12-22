@@ -2,7 +2,6 @@ package ward
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"strings"
@@ -23,7 +22,6 @@ import (
 
 // The metadata ward reads from a backend's calls.
 const (
-	authorizationKey   = "authorization"
 	clientIPKey        = "x-ward-client-ip"
 	clientUserAgentKey = "x-ward-client-user-agent"
 )
@@ -94,18 +92,13 @@ func Connect(cfg ClientConfig, opts rpc.ClientOptions) (*Client, error) {
 			return nil, fmt.Errorf("ward: the secret key of app %q must be one that ward issued, starting with sk_", id)
 		}
 	}
-	if cfg.Insecure {
-		opts.TLS = nil
-	} else if opts.TLS == nil {
-		opts.TLS = &tls.Config{MinVersion: tls.VersionTLS12}
-	}
-	conn, err := rpc.Dial(cfg.Address, opts)
+	conn, err := rpc.DialTLS(cfg.Address, cfg.Insecure, opts)
 	if err != nil {
 		return nil, err
 	}
 	c := &Client{conn: conn, apps: make(map[string]*App, len(cfg.SecretKeys))}
 	for id, key := range cfg.SecretKeys {
-		cc := keyed{conn, "Bearer " + key}
+		cc := rpc.WithDefaultKey(conn, key)
 		c.apps[id] = &App{
 			ID:       id,
 			Sessions: sessionv1.NewSessionServiceClient(cc),
@@ -130,37 +123,12 @@ func (c *Client) App(appID string) (*App, error) {
 // Close closes the connection.
 func (c *Client) Close() error { return c.conn.Close() }
 
-// keyed sends an app's secret key with every call that says of no one else
-// who makes it.
-type keyed struct {
-	cc            *grpc.ClientConn
-	authorization string
-}
-
-func (k keyed) authorize(ctx context.Context) context.Context {
-	if md, _ := metadata.FromOutgoingContext(ctx); len(md.Get(authorizationKey)) == 0 {
-		ctx = metadata.AppendToOutgoingContext(ctx, authorizationKey, k.authorization)
-	}
-	return ctx
-}
-
-func (k keyed) Invoke(ctx context.Context, method string, args, reply any, opts ...grpc.CallOption) error {
-	return k.cc.Invoke(k.authorize(ctx), method, args, reply, opts...)
-}
-
-func (k keyed) NewStream(ctx context.Context, desc *grpc.StreamDesc, method string, opts ...grpc.CallOption) (grpc.ClientStream, error) {
-	return k.cc.NewStream(k.authorize(ctx), desc, method, opts...)
-}
-
 // AsUser makes the calls of the context as the user of an access token, in
 // place of the app's backend. It replaces an authorization the context
 // already carries, such as an earlier AsUser: ward refuses a call with more
 // than one.
 func AsUser(ctx context.Context, accessToken string) context.Context {
-	md, _ := metadata.FromOutgoingContext(ctx)
-	md = md.Copy()
-	md.Set(authorizationKey, "Bearer "+accessToken)
-	return metadata.NewOutgoingContext(ctx, md)
+	return rpc.WithBearer(ctx, accessToken)
 }
 
 // ForEndUser tells ward whose request the calls of the context serve, by the
