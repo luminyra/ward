@@ -2,7 +2,7 @@ module github.com/luminyra/ward/authz
 
 go 1.27
 
-require github.com/luminyra/seal v0.9.2
+require github.com/luminyra/seal v0.10.0
 
 require (
 	github.com/luminyra/coll v0.1.2 // indirect

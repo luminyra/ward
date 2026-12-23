@@ -6,5 +6,5 @@ github.com/luminyra/fp v0.3.0 h1:1pTdDi2gYOiZmXLiSzztl6QW+Ug6bxKJWpCMPjlMT+E=
 github.com/luminyra/fp v0.3.0/go.mod h1:PGgq34zIDXOg9MEN59SwlUvdlk0i7164DnqtDK+xYXA=
 github.com/luminyra/mint v0.2.0 h1:IQs5fvdqrcqT0Z6XQuWQI8i1TuVtihFuLTCy5ipECNw=
 github.com/luminyra/mint v0.2.0/go.mod h1:RfZFZSbY0NWMPAsbXSZhMaM3yS5IH9+vhm44ZDlNPFQ=
-github.com/luminyra/seal v0.9.2 h1:swUTWsyf7RwufktsLkjmrIAJnTJgFdMcFyGMh4hODz0=
-github.com/luminyra/seal v0.9.2/go.mod h1:lxwtIUu9KauBadmoXj8m/2TIZAcr3lof+LmWuHfJq5c=
+github.com/luminyra/seal v0.10.0 h1:4aTKWSEFFSO/j5VZLt1mSCRgTlUhbF6TvRJWSqtA/qI=
+github.com/luminyra/seal v0.10.0/go.mod h1:lxwtIUu9KauBadmoXj8m/2TIZAcr3lof+LmWuHfJq5c=

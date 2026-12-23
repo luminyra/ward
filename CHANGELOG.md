@@ -6,7 +6,22 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-ward and its modules use features of the libraries that are not released yet: release dove, dove/nats, dove/envelope, hail, seal, trans/rpc, veto and cask/casktest first. The next sdk needs the next event module: release event, which needs dove/envelope, then have sdk require both. ward itself needs the first release of authz. Until the `go.mod` files require them, the modules build only with the workspace's `go.work`.
+### Changed
+
+- Authenticator passwords are checked by `github.com/luminyra/seal/otp`, with the same parameters: every enrolled authenticator keeps working, and the enrolment URIs are the same. For a user without an address, number or username, as one who signs in at an identity provider alone, the URI names the user's ID as the account, which was empty, and control characters in the app's name are left out of it.
+- sdk: `Events.Dove` and `NewConsumer` drop an event whose type or data does not decode as permanent, as they did a body that is not JSON. It was delivered again up to `MaxAttempts`, which for some consumers is without end. A function's own error is still delivered again, unless it matches `event.ErrMalformed`. `Events.Handle` fails with an error matching `event.ErrMalformed`.
+- sdk: `Webhook.Handler` answers 204 to a signed event that does not decode, after logging it, instead of 500, for which ward sent it again for three days and held back the user's later events. The handler is now a `hail.Receiver`: its log messages are `webhook failed` and `webhook dropped` with `source=ward`, in place of `ward webhook failed`, and it logs refused signatures at the debug level.
+
+### Fixed
+
+- ward creates its NATS stream again when the stream is deleted while ward runs. Events stayed in the outbox until a restart.
+- sdk: a second `ForEndUser` on a context replaces the address and User-Agent of the first. It sent both, and ward then ignored the address and kept the first User-Agent.
+- The console writes dates and times in its own language. They followed the browser's, so a Chinese console in an English browser said "2 minutes ago".
+- The rail that collapses the console's sidebar stays inside the sidebar's edge. It reached 8px past it, which could show as a step in the edge.
+
+## [event 0.3.0, authz 0.1.0, api 0.7.0] - 2026-12-23
+
+Released as `event/v0.3.0`, `authz/v0.1.0`, `api/v0.7.0`.
 
 ### Added
 
@@ -18,18 +33,8 @@ ward and its modules use features of the libraries that are not released yet: re
 
 ### Changed
 
-- Authenticator passwords are checked by `github.com/luminyra/seal/otp`, with the same parameters: every enrolled authenticator keeps working, and the enrolment URIs are the same. For a user without an address, number or username, as one who signs in at an identity provider alone, the URI names the user's ID as the account, which was empty, and control characters in the app's name are left out of it.
 - **`github.com/luminyra/ward/authz` is a module of its own**, which depends on seal alone. Its import path and API are the same; add the module to `go.mod`. It cannot be used together with ward v0.23.1 or earlier, whose module holds a package of the same path: drop the requirement of `github.com/luminyra/ward`.
 - event: `Type`, `Message` and `ErrMalformed` are those of `github.com/luminyra/dove/envelope`, a new dependency that itself has none; the bodies on the wire are the same. The text of `ErrMalformed` is `malformed event body`. In the sdk, the error of a body that does not decode no longer starts with `ward: `.
-- sdk: `Events.Dove` and `NewConsumer` drop an event whose type or data does not decode as permanent, as they did a body that is not JSON. It was delivered again up to `MaxAttempts`, which for some consumers is without end. A function's own error is still delivered again, unless it matches `event.ErrMalformed`. `Events.Handle` fails with an error matching `event.ErrMalformed`.
-- sdk: `Webhook.Handler` answers 204 to a signed event that does not decode, after logging it, instead of 500, for which ward sent it again for three days and held back the user's later events. The handler is now a `hail.Receiver`: its log messages are `webhook failed` and `webhook dropped` with `source=ward`, in place of `ward webhook failed`, and it logs refused signatures at the debug level.
-
-### Fixed
-
-- ward creates its NATS stream again when the stream is deleted while ward runs. Events stayed in the outbox until a restart.
-- sdk: a second `ForEndUser` on a context replaces the address and User-Agent of the first. It sent both, and ward then ignored the address and kept the first User-Agent.
-- The console writes dates and times in its own language. They followed the browser's, so a Chinese console in an English browser said "2 minutes ago".
-- The rail that collapses the console's sidebar stays inside the sidebar's edge. It reached 8px past it, which could show as a step in the edge.
 
 ## [0.23.1] - 2026-12-23
 
