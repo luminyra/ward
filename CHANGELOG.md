@@ -21,12 +21,13 @@ The schema is unchanged.
 - The edges of fields and buttons in the web console are lighter and alike, and darken when pointed at or when the system asks for more contrast; a field, its label and the button beside it line up, and the login pages match. The last day of a machine's key is picked from a calendar in the console's language, not the browser's own date field.
 - The language, the theme color and the scheme are three buttons in the console's top bar. The user menu no longer has them, and on a phone it shows the picture alone.
 - On ward's login page the language is an icon, as the scheme beside it.
-- The picture of the login pages and of the console is a lock and its key.
+- The lock and key on the login pages and console load from the Luminyra image CDN. The earlier login image URL redirects to the same picture.
 
 ### Fixed
 
 - The console takes over a language and a scheme from its address only when they come with the answer to its own sign-in.
 - What the console says about a sign-in that failed is in the language of the page.
+- The login pages show a new picture as soon as ward has one. Its address now ends in a digest of it, `/oauth2/picture.webp?v=<digest>`, and may be cached for a year; caches kept the picture of `/oauth2/picture.webp` for a day. That address still works, and is cached for 5 minutes.
 
 ## [0.26.0] - 2026-12-23
 

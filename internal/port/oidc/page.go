@@ -13,10 +13,12 @@ import (
 //go:embed templates
 var templates embed.FS
 
-// picture is the drawing on every page.
-//
-//go:embed templates/picture.webp
-var picture []byte
+// The lock and key on the sign-in pages. The URL names the published bytes.
+const (
+	pictureOrigin = "https://images.luminyra.dev"
+	pictureDigest = "129ead6d5c50c3b2c0938a62732306be215399e9fe63d118c26bfa4c82621dbd"
+	pictureURL    = pictureOrigin + "/luminyra/assets/sha256/" + pictureDigest + ".webp?v=1"
+)
 
 var page = template.Must(template.ParseFS(templates, "templates/*.html"))
 
@@ -104,7 +106,7 @@ const (
 // post to.
 func (p *Provider) render(w http.ResponseWriter, r *http.Request, status int, v view) {
 	v.L = p.Messages.For(r.Header.Get("Accept-Language"))
-	v.Nonce, v.Picture = rand.Text(), p.issuer+picturePath
+	v.Nonce, v.Picture = rand.Text(), pictureURL
 	menus, err := p.menus(r, v)
 	if err != nil {
 		p.fail(w, r, err)
@@ -121,7 +123,7 @@ func (p *Provider) render(w http.ResponseWriter, r *http.Request, status int, v 
 	header.Set("Content-Language", v.L.Language())
 	// No form-action: it would also bar the redirect back to the app after a
 	// post.
-	header.Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'nonce-"+v.Nonce+"'; script-src 'nonce-"+v.Nonce+
+	header.Set("Content-Security-Policy", "default-src 'none'; img-src 'self' "+pictureOrigin+"; style-src 'nonce-"+v.Nonce+"'; script-src 'nonce-"+v.Nonce+
 		"'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'")
 	// Not no-referrer, under which a browser posts with "Origin: null".
 	header.Set("Referrer-Policy", "same-origin")
@@ -130,13 +132,15 @@ func (p *Provider) render(w http.ResponseWriter, r *http.Request, status int, v 
 	_, _ = w.Write(body.Bytes())
 }
 
-// picturePage serves the drawing of the pages.
-func (p *Provider) picturePage(w http.ResponseWriter, _ *http.Request) {
-	header := w.Header()
-	header.Set("Content-Type", "image/webp")
-	header.Set("Cache-Control", "public, max-age=86400")
-	header.Set("X-Content-Type-Options", "nosniff")
-	_, _ = w.Write(picture)
+// picturePage keeps URLs issued by earlier Ward versions working.
+func (p *Provider) picturePage(w http.ResponseWriter, r *http.Request) {
+	cache := "public, max-age=300"
+	if r.URL.Query().Get("v") == pictureDigest[:12] {
+		cache = "public, max-age=31536000, immutable"
+	}
+	w.Header().Set("Cache-Control", cache)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.Redirect(w, r, pictureURL, http.StatusTemporaryRedirect)
 }
 
 // errorPage says, by the key of its message, why ward cannot go on.
