@@ -153,7 +153,8 @@ export function DataTable<T extends RowData>({ columns, rowId, data, cursor, loa
             <AnimatePresence initial={false}>
               {shown.map((row, i) => {
                 const cells = row.getAllCells().filter((c) => !/max-(sm|md):hidden/.test(c.column.columnDef.meta?.className ?? ""));
-                const [lead, ...rest] = cells.filter((c) => c.column.id !== "actions");
+                const aside = cells.filter((c) => c.column.columnDef.meta?.aside);
+                const [lead, ...rest] = cells.filter((c) => c.column.id !== "actions" && !c.column.columnDef.meta?.aside);
                 const actions = cells.find((c) => c.column.id === "actions");
                 return (
                   <motion.li
@@ -168,6 +169,11 @@ export function DataTable<T extends RowData>({ columns, rowId, data, cursor, loa
                     <div className="flex min-w-0 items-center gap-3">
                       {selecting && (!selectable || selectable(row.original)) && <Checkbox aria-label={t("table.selectRow")} checked={picked.has(row.id)} onCheckedChange={(on) => toggle([row.id], !!on)} />}
                       <div className="min-w-0 flex-1 font-medium">{lead && <table.FlexRender cell={lead} />}</div>
+                      {aside.map((c) => (
+                        <div key={c.id} className="shrink-0">
+                          <table.FlexRender cell={c} />
+                        </div>
+                      ))}
                       {actions && (
                         <div className="shrink-0">
                           <table.FlexRender cell={actions} />

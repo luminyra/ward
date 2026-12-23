@@ -38,22 +38,10 @@ export function Users() {
   const list = usePages(usersQuery(app, q));
   const col = columns<User>();
   const cols = col.columns([
-    col.display({
-      id: "name",
-      header: t("users.user"),
-      cell: ({ row: { original: u } }) => (
-        <span className="flex min-w-0 items-center gap-3">
-          <MemberAvatar name={nameOf(u)} size="sm" />
-          <Link to="/apps/$app/users/$user" params={{ app, user: u.userId }} className="text-link truncate font-medium">
-            {nameOf(u)}
-          </Link>
-        </span>
-      ),
-    }),
-    col.accessor("email", { header: t("users.email"), cell: ({ row: { original: u } }) => <Known value={u.email} verified={u.emailVerified} /> }),
-    col.accessor("username", { header: t("users.username"), meta: { className: "max-lg:hidden" }, cell: ({ getValue }) => <span className="text-muted-foreground">{getValue() || "—"}</span> }),
-    col.accessor("phone", { header: t("users.phone"), meta: { className: "max-lg:hidden" }, cell: ({ row: { original: u } }) => <Known value={u.phone} verified={u.phoneVerified} /> }),
-    col.accessor("disabled", { header: t("common.state"), cell: ({ getValue }) => <UserState disabled={getValue()} /> }),
+    col.display({ id: "name", header: t("users.user"), cell: ({ row: { original: u } }) => <Who app={app} user={u} /> }),
+    col.accessor("email", { header: t("users.email"), meta: { className: "max-sm:hidden" }, cell: ({ row: { original: u } }) => <Known value={u.email} verified={u.emailVerified} /> }),
+    col.accessor("phone", { header: t("users.phone"), meta: { className: "max-lg:hidden max-sm:hidden" }, cell: ({ row: { original: u } }) => <Known value={u.phone} verified={u.phoneVerified} /> }),
+    col.accessor("disabled", { header: t("common.state"), meta: { aside: true }, cell: ({ getValue }) => <UserState disabled={getValue()} /> }),
     col.accessor("createTime", { header: t("common.created"), meta: { align: "right", className: "max-md:hidden" }, cell: ({ getValue }) => <When value={getValue()} ago /> }),
   ]);
   return (
@@ -72,6 +60,26 @@ export function Users() {
         />}
       </Card>
     </>
+  );
+}
+
+// Who is a user in a row: their name over their username, or over their
+// email address on a phone, where the other columns are left out.
+function Who({ app, user: u }: { app: string; user: User }) {
+  const name = nameOf(u);
+  const sub = u.username !== name ? u.username : "";
+  const phoneSub = u.email !== name && u.email ? u.email : sub || u.phone;
+  return (
+    <span className="flex min-w-0 items-center gap-3">
+      <MemberAvatar name={name} size="sm" />
+      <span className="flex min-w-0 flex-col leading-snug">
+        <Link to="/apps/$app/users/$user" params={{ app, user: u.userId }} title={name} className="text-link max-w-64 truncate font-medium">
+          {name}
+        </Link>
+        {sub && <span className="truncate text-xs text-muted-foreground max-sm:hidden">{sub}</span>}
+        {phoneSub && <span className="truncate text-xs font-normal text-muted-foreground sm:hidden">{phoneSub}</span>}
+      </span>
+    </span>
   );
 }
 
@@ -102,7 +110,7 @@ export function Known({ value, verified }: { value: string; verified: boolean })
   if (!value) return <span className="text-muted-foreground">—</span>;
   return (
     <span className="inline-flex min-w-0 flex-wrap items-center gap-2">
-      <span className="truncate">{value}</span>
+      <span className="max-w-72 truncate" title={value}>{value}</span>
       {!verified && <Badge variant="warning">{t("users.unverified")}</Badge>}
     </span>
   );
