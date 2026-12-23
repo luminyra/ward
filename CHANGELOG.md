@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The picture of the login pages and of the console is a lock and its key.
+
 ## [0.26.0] - 2026-12-23
 
 Released as `v0.26.0`.

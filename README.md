@@ -28,7 +28,7 @@ An app builds its own screens and calls ward over gRPC or HTTP/JSON, from the br
 - **No account enumeration.** Sign-up, verification resends and reset requests answer the same way, after the same time, whether or not an address is registered. The owner of an address gets an email instead.
 - **Mail only for changes that happened.** Emails are written in the same transaction as the change that needs them, and delivered over SMTP, with retries, after it commits.
 
-<p align="center"><img src="https://images.luminyra.dev/luminyra/github/ward/cover-v4.webp" alt="An open padlock rests above two identity cards." width="640"></p>
+<p align="center"><img src="https://images.luminyra.dev/luminyra/github/ward/cover.webp" alt="A brass lock cylinder and its key rest on a wooden stand." width="640"></p>
 
 ## Contents
 
