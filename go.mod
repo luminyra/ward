@@ -31,7 +31,7 @@ require (
 	github.com/luminyra/obs/oteltick v0.1.2
 	github.com/luminyra/obs/oteltrans v0.5.0
 	github.com/luminyra/obs/telemetry v0.10.0
-	github.com/luminyra/resil v0.8.0
+	github.com/luminyra/resil v0.8.1
 	github.com/luminyra/resil/redis v0.2.1
 	github.com/luminyra/seal v0.10.0
 	github.com/luminyra/sl v0.7.1
