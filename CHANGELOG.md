@@ -35,6 +35,15 @@ The schema is unchanged.
 - A detail page has its heading while it loads.
 - A quick second click on the button of a dialog or a form no longer sends it twice.
 
+## [authz 0.2.0] - 2026-12-23
+
+Released as `authz/v0.2.0`.
+
+### Added
+
+- authz: `Client.Principals`, for `POST /v1/authz/principals`: the caller and up to `MaxPrincipals`, 16, principals it may know of, with their state and roles as they are now.
+- authz: `Actor` gains `Kind`, a user or a machine, and `Owner`, a machine's. `Handler` takes the machines whose tokens `Authenticate` verified, and checks the machine, its key and its owner on every call.
+
 ## [0.25.0] - 2026-12-23
 
 Released as `v0.25.0`. The schema is unchanged. Only the login page and the console change.
