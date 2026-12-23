@@ -211,17 +211,15 @@
 {{if .Look.Alone}}<form method="post" id="main"></form>{{end}}
 <input type="hidden" name="page" value="{{.Look.State}}" form="main">
 <header class="look">
-  <button type="button" class="menu" popovertarget="languages" aria-label="{{.L.T "page/language"}}: {{range .Look.Languages}}{{if eq .Tag $.L.Language}}{{.Name}}{{end}}{{end}}">
+  <button type="button" popovertarget="languages" {{range .Look.Languages}}{{if eq .Tag $.L.Language}}{{with print ($.L.T "page/language") ": " .Name}}aria-label="{{.}}" title="{{.}}"{{end}}{{end}}{{end}}>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"/></svg>
-    {{range .Look.Languages}}{{if eq .Tag $.L.Language}}{{.Name}}{{end}}{{end}}
-    <svg class="small" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
   </button>
   <div id="languages" popover role="group" aria-label="{{.L.T "page/language"}}">
     {{range .Look.Languages}}
     <button form="main" formaction="{{$.Look.Action}}" formnovalidate name="language" value="{{.Tag}}" lang="{{.Tag}}" {{if eq .Tag $.L.Language}}aria-current="true"{{end}}>{{.Name}}{{if eq .Tag $.L.Language}}{{template "tick"}}{{end}}</button>
     {{end}}
   </div>
-  <button type="button" class="menu" popovertarget="themes" aria-label="{{.L.T "page/theme"}}: {{.L.T (print "page/theme_" .Look.Theme)}}">{{template "icon" .Look.Theme}}</button>
+  <button type="button" popovertarget="themes" {{with print (.L.T "page/theme") ": " (.L.T (print "page/theme_" .Look.Theme))}}aria-label="{{.}}" title="{{.}}"{{end}}>{{template "icon" .Look.Theme}}</button>
   <div id="themes" popover role="group" aria-label="{{.L.T "page/theme"}}">
     {{range .Look.Themes}}
     <button form="main" formaction="{{$.Look.Action}}" formnovalidate name="theme" value="{{.}}" {{if eq . $.Look.Theme}}aria-current="true"{{end}}>{{template "icon" .}}{{$.L.T (print "page/theme_" .)}}{{if eq . $.Look.Theme}}{{template "tick"}}{{end}}</button>

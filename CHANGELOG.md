@@ -6,9 +6,26 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+The schema is unchanged.
+
+### Before you deploy
+
+- Before you go back to an older ward, remove `look_domain` from its configuration: it refuses to start with a key that it does not know. The consoles' `config.json` may keep theirs, which an older console ignores.
+
+### Added
+
+- `look_domain` (`WARD_LOOK_DOMAIN`), empty by default: ward's login page and the web consoles below that domain share the language and the scheme a user picks, and the consoles the theme color. Each console names the same domain in its `config.json`.
+
 ### Changed
 
+- The language, the theme color and the scheme are three buttons in the console's top bar. The user menu no longer has them, and on a phone it shows the picture alone.
+- On ward's login page the language is an icon, as the scheme beside it.
 - The picture of the login pages and of the console is a lock and its key.
+
+### Fixed
+
+- The console takes over a language and a scheme from its address only when they come with the answer to its own sign-in.
+- What the console says about a sign-in that failed is in the language of the page.
 
 ## [0.26.0] - 2026-12-23
 

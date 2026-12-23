@@ -63,11 +63,12 @@
   .back + .back { margin-left: 20px; }
   nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-top: 24px; font-size: .9375rem; }
   .closed { margin: 24px 0 0; font-size: .9375rem; }
-  /* The language and the scheme, in the page's corner. */
+  /* The language and the scheme, in the page's corner: the two buttons of a
+     console's top bar. */
   .look { position: absolute; top: 14px; right: 16px; display: flex; gap: 4px; font-size: .9375rem; }
   .look button { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; font-weight: 400; color: var(--muted); background: transparent; }
+  .look > button { justify-content: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; }
   .look svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .look svg.small { width: 14px; height: 14px; margin-left: -3px; }
   .look [popover] { position: absolute; inset: 54px 16px auto auto; min-width: 160px; margin: 0; padding: 4px; color: var(--text); background: var(--float); border: 1px solid var(--rule); border-radius: 10px;
     box-shadow: 0 8px 24px -8px rgb(16 24 40 / .22); }
   .look #languages { right: 56px; }
@@ -89,6 +90,10 @@
     .look { top: 10px; right: 8px; }
     .look [popover] { inset: 50px 8px auto auto; }
     .look #languages { right: 48px; }
+  }
+  @media (max-width: 639px) {
+    .look { gap: 0; }
+    .look #languages { right: 44px; }
   }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>

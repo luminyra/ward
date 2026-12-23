@@ -98,6 +98,69 @@ func TestLookPrecedence(t *testing.T) {
 	}
 }
 
+// With a LookDomain the login page opens in what a console shares, and a pick
+// there is shared too, by a cookie that scripts read. Without one the shared
+// cookies are nothing to ward.
+func TestLookShared(t *testing.T) {
+	for _, tc := range []struct {
+		name, domain, cookies, locales, theme string
+		opening                               string
+	}{
+		{"shared", "example.com", "luminyra_language=zh-CN; luminyra_theme=dark", "", "", `<html lang="zh-CN" class="dark">`},
+		{"before ward's own", "example.com", "__Host-ward_language=en; __Host-ward_theme=light; luminyra_language=zh-CN; luminyra_theme=dark", "", "", `<html lang="zh-CN" class="dark">`},
+		{"ward's own while nothing is", "example.com", "__Host-ward_language=zh-CN; __Host-ward_theme=dark", "", "", `<html lang="zh-CN" class="dark">`},
+		{"after the request", "example.com", "luminyra_language=zh-CN; luminyra_theme=dark", "en", "light", `<html lang="en" class="light">`},
+		{"values that are none", "example.com", `luminyra_language="><script>; luminyra_theme=dark" onload="x`, "", "", `<html lang="en">`},
+		{"the first that is one", "example.com", "luminyra_theme=sepia; luminyra_theme=dark; luminyra_theme=light; luminyra_language=fr; luminyra_language=zh-CN", "", "", `<html lang="zh-CN" class="dark">`},
+		{"more than are read", "example.com", strings.Repeat("luminyra_theme=sepia; ", 4) + "luminyra_theme=dark", "", "", `<html lang="en">`},
+		{"not shared", "", "luminyra_language=zh-CN; luminyra_theme=dark", "", "", `<html lang="en">`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, f := setup(t)
+			p.LookDomain = tc.domain
+			extra := url.Values{}
+			if tc.locales != "" {
+				extra = url.Values{localesParameter: {tc.locales}, themeParameter: {tc.theme}}
+			}
+			r := httptest.NewRequestWithContext(t.Context(), "GET", p.issuer+loginPath+"?"+f.ask(extra).Encode(), nil)
+			r.Header.Set("Cookie", tc.cookies)
+			if w := do(p, r); w.Code != 200 || !strings.Contains(w.Body.String(), tc.opening) {
+				t.Fatalf("status %d, want %s, got %.200s", w.Code, tc.opening, w.Body)
+			}
+		})
+	}
+}
+
+func TestLookShares(t *testing.T) {
+	p, f := setup(t)
+	login := do(p, httptest.NewRequestWithContext(t.Context(), "GET", p.issuer+loginPath+"?"+f.ask(nil).Encode(), nil)).Body.String()
+	if alone := pick(t, p, login, url.Values{"theme": {"dark"}}).Header().Values("Set-Cookie"); len(alone) != 1 {
+		t.Errorf("without a domain: %q", alone)
+	}
+	p.LookDomain = "example.com"
+	for form, want := range map[string]string{
+		"theme=dark":     "luminyra_theme=dark; Path=/; Domain=example.com; Max-Age=31536000; Secure; SameSite=Lax",
+		"language=zh-CN": "luminyra_language=zh-CN; Path=/; Domain=example.com; Max-Age=31536000; Secure; SameSite=Lax",
+	} {
+		values, err := url.ParseQuery(form)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// What was shared before does not hold back the pick.
+		values.Set("page", field(t, login, pageField))
+		r := post(p.issuer+lookPath, values)
+		r.Header.Set("Origin", p.origin)
+		r.Header.Set("Cookie", "luminyra_theme=light; luminyra_language=en")
+		w := do(p, r)
+		if got := w.Header().Values("Set-Cookie"); len(got) != 2 || got[1] != want || !strings.HasPrefix(got[0], "__Host-ward_") {
+			t.Errorf("%s set %q, want %s", form, got, want)
+		}
+		if body := w.Body.String(); !strings.Contains(body, `class="dark"`) && !strings.Contains(body, `lang="zh-CN"`) {
+			t.Errorf("%s shows %.120s", form, body)
+		}
+	}
+}
+
 // A pick leaves the page as it stood: the request, what went wrong and the
 // name typed. It is remembered in cookies no script reads.
 func TestLookKeepsThePage(t *testing.T) {

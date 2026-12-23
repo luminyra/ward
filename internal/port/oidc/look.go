@@ -13,8 +13,9 @@ import (
 
 // The look of ward's pages is their language and their scheme. For each, the
 // first of these that names one ward has decides: the request, by ui_locales
-// and ui_theme; what was picked on a page of ward's in this browser, which a
-// cookie keeps; and what the browser asks for.
+// and ui_theme; what the consoles and ward share in the cookies of
+// Config.LookDomain; what was picked on a page of ward's in this browser, which
+// a cookie of ward's own keeps; and what the browser asks for.
 //
 // ui_locales is OpenID Connect's, and ui_theme is ward's own: "light", "dark"
 // or "system". An app that sends ui_theme, if only empty, is told both with
@@ -27,12 +28,20 @@ const (
 	themeCookie      = "ward_theme"
 )
 
+// The cookies of a LookDomain, which @luminyra/console names the same. Scripts
+// of the consoles read them, and any host of the domain may set them.
+var sharedCookies = map[string]string{languageCookie: "luminyra_language", themeCookie: "luminyra_theme"}
+
 // themes are the schemes to pick from, by the keys of their names.
 var themes = []string{"system", "light", "dark"}
 
 // maxLocales bounds the ui_locales that are read, in bytes; more than any
 // list of languages takes are none. It is read before the rate limits.
 const maxLocales = 256
+
+// maxKept bounds the shared cookies of one name that are read. Any host of the
+// domain may set some, and a browser sends them all.
+const maxKept = 4
 
 // lookAge is how long a browser remembers a pick, in seconds.
 const lookAge = 365 * 24 * 60 * 60
@@ -55,10 +64,12 @@ func (p *Provider) withLook(r *http.Request, q url.Values) *http.Request {
 			}
 		}
 	}
-	if pick.language == "" {
-		pick.language = p.language(p.kept(r, languageCookie))
+	for _, tag := range p.kept(r, languageCookie) {
+		if pick.language == "" {
+			pick.language = p.language(tag)
+		}
 	}
-	for _, theme := range []string{q.Get(themeParameter), p.kept(r, themeCookie)} {
+	for _, theme := range append([]string{q.Get(themeParameter)}, p.kept(r, themeCookie)...) {
 		if pick.theme == "" && slices.Contains(themes, theme) {
 			pick.theme = theme
 		}
@@ -81,12 +92,33 @@ func (p *Provider) language(tag string) string {
 	return ""
 }
 
-func (p *Provider) kept(r *http.Request, name string) string {
-	c, err := r.Cookie(p.named(name, "", 0).Name)
-	if err != nil {
-		return ""
+// kept is what the cookies say was picked, what is shared first. None of it is
+// checked, and a browser may send several of one name; maxKept are read.
+func (p *Provider) kept(r *http.Request, name string) []string {
+	var values []string
+	if p.LookDomain != "" {
+		for _, c := range r.CookiesNamed(sharedCookies[name]) {
+			if len(values) < maxKept {
+				values = append(values, c.Value)
+			}
+		}
 	}
-	return c.Value
+	for _, c := range r.CookiesNamed(p.named(name, "", 0).Name) {
+		values = append(values, c.Value)
+	}
+	return values
+}
+
+// remember keeps a pick in this browser, for ward's own pages and, with a
+// LookDomain, for the consoles.
+func (p *Provider) remember(w http.ResponseWriter, name, value string) {
+	own := p.named(name, value, lookAge)
+	http.SetCookie(w, own)
+	if p.LookDomain == "" {
+		return
+	}
+	//nolint:gosec // Scripts of the consoles read it, and it is as Secure as ward's own.
+	http.SetCookie(w, &http.Cookie{Name: sharedCookies[name], Value: value, Domain: p.LookDomain, Path: "/", MaxAge: lookAge, Secure: own.Secure, SameSite: http.SameSiteLaxMode})
 }
 
 // answerLook adds what was picked to the answer to an app that asked with a
@@ -172,10 +204,10 @@ func (p *Provider) look(w http.ResponseWriter, r *http.Request) {
 	pick := url.Values{}
 	if tag := r.PostForm.Get("language"); slices.Contains(p.Messages.Languages(), tag) {
 		pick.Set(localesParameter, tag)
-		http.SetCookie(w, p.named(languageCookie, tag, lookAge))
+		p.remember(w, languageCookie, tag)
 	} else if theme := r.PostForm.Get("theme"); slices.Contains(themes, theme) {
 		pick.Set(themeParameter, theme)
-		http.SetCookie(w, p.named(themeCookie, theme, lookAge))
+		p.remember(w, themeCookie, theme)
 	} else {
 		p.errorPage(w, r, http.StatusBadRequest, "page/invalid_request")
 		return

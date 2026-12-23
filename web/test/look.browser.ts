@@ -15,6 +15,8 @@ import { after, before, describe, test } from "node:test";
 import { type Browser, type BrowserContextOptions, chromium, type Page } from "playwright";
 import { build, preview, type PreviewServer } from "vite";
 
+import { tls } from "./tls.ts";
+
 const axe = await readFile(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const shop = "01a2a202-8d43-7a49-bd6d-8588e016ad4d";
 const consoleApp = "77617264-0000-8000-8000-636f6e736f6c";
@@ -33,20 +35,23 @@ type Look = Omit<BrowserContextOptions, "viewport"> & { viewport?: { width: numb
 let browser: Browser;
 let server: PreviewServer;
 let base: string;
+let secure: Awaited<ReturnType<typeof tls>>;
 let dist: string;
 before(async () => {
   const configFile = path.join(import.meta.dirname, "../look/vite.config.ts");
   dist = await mkdtemp(path.join(tmpdir(), "ward-look-"));
   const options = { configFile, logLevel: "error", build: { outDir: dist, emptyOutDir: true, reportCompressedSize: false } } as const;
   await build(options);
-  [browser, server] = await Promise.all([chromium.launch(), preview({ ...options, preview: { port: 0 } })]);
+  [browser, server] = await Promise.all([chromium.launch({ args: ["--host-resolver-rules=MAP *.look.test 127.0.0.1"] }), preview({ ...options, preview: { port: 0 } })]);
   base = `http://127.0.0.1:${(server.httpServer.address() as { port: number }).port}`;
+  secure = await tls((server.httpServer.address() as { port: number }).port, dist);
   // The first request waits for Go to compile the login pages.
   const started = await (await fetch(`${base}/oauth2/login`)).text();
   assert.match(started, /formaction/, "ward's login pages are there");
 });
 after(async () => {
   await browser.close();
+  secure.close();
   await server.close();
   await rm(dist, { recursive: true });
 });
@@ -195,6 +200,61 @@ describe("the look of a sign-in", { concurrency: 3 }, () => {
     await page.reload();
     await page.locator("[name=identifier]").waitFor();
     assert.deepEqual(await page.evaluate(() => [document.documentElement.lang, document.documentElement.className]), ["en", "light"]);
+    assert.deepEqual(problems, []);
+    await close();
+  });
+
+  test("under one look_domain a pick at ward is that of every console, and the other way round", async () => {
+    const at = (name: string) => `https://${name}.look.test:${secure.port}`;
+    const look = (page: Page) => page.evaluate(() => [document.documentElement.lang, document.documentElement.className]);
+    const becomes = (page: Page, ...want: string[]) => page.waitForFunction((w) => `${document.documentElement.lang} ${document.documentElement.className}` === w, want.join(" "));
+    // A console that kept a look of its own from before, and one that did not.
+    const { page: a, problems, close } = await open("/oauth2/login", { colorScheme: "light", ignoreHTTPSErrors: true });
+    await a.context().addInitScript(() => { if (location.hostname === "a.look.test" && !localStorage.getItem("ward.look-domain")) localStorage.setItem("ward.scheme", "dark"); });
+    await a.goto(`${at("a")}/#/apps`);
+    await a.locator("[name=identifier]").waitFor();
+    assert.deepEqual(await look(a), ["en", "dark"]);
+    await menu(a, "languages", "zh-CN");
+    const b = await a.context().newPage();
+    await b.goto(`${at("b")}/#/apps`);
+    await b.locator("[name=identifier]").waitFor();
+    assert.deepEqual(await look(b), ["zh-CN", "dark"]);
+    await b.fill("[name=identifier]", "linxia");
+    await b.fill("[name=password]", "x");
+    await press(b, "password");
+    await b.getByRole("heading", { level: 1, name: "应用" }).waitFor();
+    assert.deepEqual(await look(b), ["zh-CN", "dark"]);
+    // ward's page still says dark: what is picked there now is the later pick.
+    await menu(a, "themes", "light");
+    await b.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await becomes(b, "zh-CN", "light");
+    // An answer that says again what the console asked with undoes nothing.
+    await a.fill("[name=identifier]", "linxia");
+    await a.fill("[name=password]", "x");
+    await a.context().addCookies([{ name: "luminyra_language", value: "en", domain: ".look.test", path: "/" }]);
+    await press(a, "password");
+    await a.getByRole("heading", { level: 1, name: "Apps" }).waitFor();
+    assert.deepEqual(await look(a), ["en", "light"]);
+    // What is picked in the top bar holds on ward's page too, whose buttons are the bar's.
+    const size = (page: Page, button: string) => page.locator(button).evaluate((e) => { const s = getComputedStyle(e); return [e.clientWidth, e.clientHeight, e.querySelector("svg")!.clientWidth, s.color]; });
+    const pick = async (button: RegExp, item: string) => {
+      await a.locator("header").getByRole("button", { name: button }).click();
+      await a.getByRole("menuitemradio", { name: item }).click();
+      await a.getByRole("menu").waitFor({ state: "hidden" });
+    };
+    await pick(/^Language/, "中文");
+    await becomes(a, "zh-CN", "light");
+    await pick(/^主题色/, "紫罗兰");
+    await b.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await b.waitForFunction(() => document.documentElement.dataset.accent === "violet" && document.documentElement.lang === "zh-CN");
+    const c = await a.context().newPage();
+    await c.goto(`${at("c")}/#/apps`);
+    await c.locator("[name=identifier]").waitFor();
+    assert.deepEqual(await look(c), ["zh-CN", "light"]);
+    assert.equal(await c.locator("[popovertarget=languages]").getAttribute("title"), "语言: 中文");
+    assert.deepEqual(await size(c, "[popovertarget=languages]"), await size(c, "[popovertarget=themes]"));
+    assert.deepEqual((await size(c, "[popovertarget=languages]")).slice(0, 3), (await size(a, "header [aria-label^=语言]")).slice(0, 3));
+    for (const c of (await a.context().cookies()).filter((c) => c.name === "luminyra_theme")) assert.deepEqual([c.domain, c.secure, c.sameSite, c.httpOnly], [".look.test", true, "Lax", false]);
     assert.deepEqual(problems, []);
     await close();
   });

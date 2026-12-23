@@ -203,7 +203,7 @@ const b64 = (v: object) => Buffer.from(JSON.stringify(v)).toString("base64url");
 export function mock(): Plugin {
   const login = new Login();
   const handle: Connect.NextHandleFunction = async (req, res, next) => {
-    const origin = `http://${req.headers.host}`;
+    const origin = `${req.headers["x-forwarded-proto"] === "https" ? "https" : "http"}://${req.headers.host}`;
     const url = new URL(req.url ?? "/", origin);
     const json = (v: unknown, status = 200) => {
       res.statusCode = status;
@@ -212,7 +212,7 @@ export function mock(): Plugin {
     };
     // The API's requests carry no cookies: the state goes in their address.
     const picked = /(?:^|; )look=(\w+)/.exec(req.headers.cookie ?? "")?.[1];
-    if (url.pathname === "/config.json") return json({ issuer: origin, client_id: consoleApp, server: picked ? `/look-${picked}/` : "/" });
+    if (url.pathname === "/config.json") return json({ issuer: origin, client_id: consoleApp, server: picked ? `/look-${picked}/` : "/", ...(/\.look\.test(:|$)/.test(req.headers.host ?? "") && { look_domain: "look.test" }) });
     if (url.pathname === "/oauth2/token") {
       let form = "";
       for await (const chunk of req) form += chunk;

@@ -315,7 +315,7 @@ func newProvider(c *ioc.Container, directory apps.Directory, messages *glot.Bund
 		return nil, err
 	}
 	provider, err := oidc.New(oidc.Config{
-		Issuer: cfg.Issuer, Apps: directory, SignIns: c.Need[*sessions.Service](),
+		Issuer: cfg.Issuer, LookDomain: cfg.LookDomain, Apps: directory, SignIns: c.Need[*sessions.Service](),
 		Accounts:   c.Need[*accounts.Service](),
 		Federation: c.Need[*federation.Service](),
 		Hints:      jwt.NewVerifier(cfg.Issuer, keys, clk), PublicKeys: published, Lifetime: cfg.Tokens.SessionTTL,

@@ -404,6 +404,34 @@ func TestConfigReportsEveryProblem(t *testing.T) {
 	}
 }
 
+func TestLookDomain(t *testing.T) {
+	for _, tc := range []struct {
+		issuer, domain string
+		ok             bool
+	}{
+		{"https://auth.example.com", "", true},
+		{"https://auth.example.com", "example.com", true},
+		{"https://Auth.Example.com:8443/ward", "example.com", true},
+		{"https://auth.example.com", "auth.example.com", true},
+		{"https://auth.example.com", "www.example.com", false},
+		{"https://auth.example.com", "ample.com", false},
+		{"https://auth.example.com", "com", false},
+		{"https://auth.example.com", ".example.com", false},
+		{"https://auth.example.com", "example.com; Secure", false},
+		{"https://auth.example.com", "https://example.com", false},
+		{"http://localhost:8080", "localhost", false},
+		{"http://192.168.1.10", "168.1.10", false},
+		{"http://192.168.1.10", "192.168.1.10", false},
+	} {
+		if err := (Config{Issuer: tc.issuer}).aboveIssuer(tc.domain); (err == nil) != tc.ok {
+			t.Errorf("%q for %s: %v", tc.domain, tc.issuer, err)
+		}
+	}
+	if _, err := load(t, testTOML(t, "look_domain = \"example.org\"\n", "")); err == nil || !strings.Contains(err.Error(), "look_domain") {
+		t.Errorf("a domain that is not above the issuer loaded: %v", err)
+	}
+}
+
 // The sections check themselves, and LoadConfig reports all of them at
 // once, each named by its key in the file.
 func TestLoadConfigReportsEverySection(t *testing.T) {

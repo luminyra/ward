@@ -13,5 +13,7 @@ export default mergeConfig(base, {
   plugins: [mock()],
   resolve: { alias: { "@": path.join(root, "src") } },
   server: { host: "127.0.0.1", strictPort: true, proxy: {}, fs: { strict: false } },
-  preview: { host: "127.0.0.1", strictPort: true },
+  // Under names of one domain, such as a.look.test, the console and the login
+  // pages share the look: map them to this machine to see it.
+  preview: { host: "127.0.0.1", strictPort: true, allowedHosts: [".look.test"] },
 });

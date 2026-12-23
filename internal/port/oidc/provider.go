@@ -113,7 +113,8 @@ type Hints interface {
 	LogoutHint(ctx context.Context, token string) (session.Identity, error)
 }
 
-// Config is what a Provider is made of. Every field is required.
+// Config is what a Provider is made of. Every field is required,
+// but for those that say what leaving them empty does.
 type Config struct {
 	// Issuer is ward's public URL.
 	Issuer   string
@@ -130,6 +131,9 @@ type Config struct {
 	Messages *glot.Bundle
 	// Clients limits the requests of one address.
 	Clients rpc.Limiter
+	// LookDomain is the domain in whose cookies ward's pages and the consoles
+	// share the language and the scheme; empty keeps ward's to itself.
+	LookDomain string
 	// Services issues service tokens; nil issues none.
 	Services ServiceTokens
 	// Machines issues machines' tokens; nil issues none.

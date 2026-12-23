@@ -20,6 +20,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -193,8 +194,13 @@ func provider(origin string) http.Handler {
 	messages, err := rpc.Translations()
 	must(err)
 	w := ward{console: console, shop: shop, person: person}
+	// As the mock's config.json has it.
+	domain := ""
+	if u, err := url.Parse(origin); err == nil && strings.HasSuffix(u.Hostname(), ".look.test") {
+		domain = "look.test"
+	}
 	p, err := oidc.New(oidc.Config{
-		Issuer: origin, Apps: w, SignIns: w, Accounts: w, Federation: w, Hints: w, PublicKeys: []byte(`{"keys":[]}`),
+		Issuer: origin, LookDomain: domain, Apps: w, SignIns: w, Accounts: w, Federation: w, Hints: w, PublicKeys: []byte(`{"keys":[]}`),
 		Lifetime: 24 * time.Hour, Messages: messages, Clients: w, Clock: clock.System{}, Logger: slog.Default(),
 	})
 	must(err)

@@ -49,6 +49,10 @@ type Config struct {
 	// Issuer is ward's public URL, such as https://auth.example.com: the
 	// iss of access tokens, whose keys are at <issuer>/.well-known/jwks.json.
 	Issuer string `toml:"issuer" env:"ISSUER" required:"true" reload:"restart" usage:"ward's public URL, the iss of access tokens"`
+	// LookDomain is the domain of ward and the web consoles of a deployment,
+	// such as example.com for auth.example.com and ward.example.com: the
+	// language and the scheme picked in one are then those of all.
+	LookDomain string `toml:"look_domain" env:"LOOK_DOMAIN" reload:"restart" usage:"domain above ward and the web consoles, such as example.com, in whose cookies they share the language and the scheme; empty shares neither"`
 	// AdminToken is the operator's bearer token for the admin API. Empty
 	// turns the admin API off.
 	AdminToken string `toml:"admin_token" env:"ADMIN_TOKEN" secret:"true" usage:"operator bearer token; empty turns the admin API off"`
@@ -494,6 +498,7 @@ func (cfg Config) Validate() error {
 	positive := veto.Min(time.Second)
 	return veto.All(
 		veto.Field("issuer", cfg.Issuer, issuer),
+		veto.Field("look_domain", cfg.LookDomain, cfg.aboveIssuer),
 		veto.Field("admin_token", cfg.AdminToken, adminToken),
 		cfg.Console.check(),
 		veto.Field("tokens.access_ttl", cfg.Tokens.AccessTTL, positive, veto.Max(24*time.Hour)),
@@ -522,6 +527,26 @@ func (cfg Config) Validate() error {
 		veto.Field("webhooks", cfg.Webhooks, veto.Items(WebhookConfig.Validate)),
 		veto.Field("webhooks", cfg.enabledWebhooks(), veto.MaxItems[WebhookConfig](app.MaxWebhooks), uniqueNames),
 	)
+}
+
+var lookDomain = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)+$`)
+
+// aboveIssuer accepts the domains that ward's host may set a cookie for. A
+// browser refuses some more, those that others register names in, such as co.uk.
+func (cfg Config) aboveIssuer(domain string) error {
+	if domain == "" {
+		return nil
+	}
+	u, err := url.Parse(cfg.Issuer)
+	if err != nil {
+		return nil //nolint:nilerr // The check of the issuer says so.
+	}
+	host := strings.ToLower(u.Hostname())
+	_, notIP := netip.ParseAddr(host)
+	if !lookDomain.MatchString(domain) || notIP == nil || host != domain && !strings.HasSuffix(host, "."+domain) {
+		return veto.Fail("INVALID_DOMAIN", "must be the issuer's host or a domain above it, such as example.com, in lower case")
+	}
+	return nil
 }
 
 // ConsoleConfig says which users are operators besides the holder of the

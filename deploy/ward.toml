@@ -24,6 +24,14 @@
 # <issuer>/.well-known/jwks.json. In production, https://auth.example.com.
 issuer = "http://localhost:8080"
 
+# The domain above ward and the web consoles of this deployment, such as
+# example.com for auth.example.com, ward.example.com and weir.example.com.
+# ward's login page and the consoles then share the language and the light or
+# dark scheme that a user picks, in cookies of this domain that hold nothing
+# else. Name the same domain in the look_domain of each console's config.json.
+# Empty shares neither.
+look_domain = ""
+
 # The operator's bearer token for the admin API, 32 characters or more,
 # such as the output of openssl rand -hex 32. Empty turns the admin API off.
 admin_token = ""
