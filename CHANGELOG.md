@@ -8,6 +8,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 The schema is unchanged.
 
+### Before you deploy
+
+- atoll lets whoever ward allows create sandboxes: once ward is upgraded, a machine with the `sandbox_builder` role, in its app and for a machine of an organization also there, can create sandboxes, without any change to atoll. Look at which machines have the role first, and take it from those that should not.
+- Before you go back to an older ward, remove `service_lookups` under `[rate_limits]` from its configuration file: it refuses to start with a key that it does not know.
+
 ### Added
 
 - `/v1/authz/` takes the access tokens of machines. A machine is always an agent and never a manager, whatever its roles, and is refused as soon as it is disabled, moves to another organization, loses the key its token was issued for or its owner may no longer sign in.
