@@ -10,8 +10,8 @@ require (
 	github.com/luminyra/resil v0.8.0
 	github.com/luminyra/seal v0.10.0
 	github.com/luminyra/trans/rpc v0.8.0
-	github.com/luminyra/ward/api v0.6.1-0.20261222214827-5d0e32ce7d93
-	github.com/luminyra/ward/event v0.2.1-0.20261222214827-5d0e32ce7d93
+	github.com/luminyra/ward/api v0.7.0
+	github.com/luminyra/ward/event v0.3.0
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 )
@@ -25,7 +25,7 @@ require (
 	github.com/luminyra/rx v0.3.2 // indirect
 	github.com/luminyra/trans v0.8.0 // indirect
 	github.com/luminyra/trans/proto v0.3.4 // indirect
-	github.com/luminyra/trans/rest v0.6.1 // indirect
+	github.com/luminyra/trans/rest v0.7.0 // indirect
 	github.com/luminyra/veto v0.4.0 // indirect
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
