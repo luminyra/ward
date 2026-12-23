@@ -9,6 +9,8 @@ import { useResetOn } from "@luminyra/console/lib/use-reset-on";
 import { RowMenu } from "@luminyra/console/row-menu";
 import { SecretDialog } from "@luminyra/console/secret-dialog";
 import { List, ListItem, Section } from "@luminyra/console/section";
+import { DatePicker } from "@luminyra/console/date-picker";
+import { toDay } from "@luminyra/console/lib/days";
 import { TagInput } from "@luminyra/console/tag-input";
 import { Tags } from "@luminyra/console/tags";
 import { Button } from "@luminyra/console/ui/button";
@@ -184,14 +186,14 @@ function AddKey({ app, path, open, onOpenChange }: { app: string; path: string; 
       onSubmit={(v) => api.post(`${path}/keys`, { publicKey: v.publicKey, name: v.name, ...(v.expire ? { expireTime: new Date(`${v.expire}T23:59:59`).toISOString() } : {}) }, app)}
     >
       <FormField control={form.control} name="publicKey" label={t("machines.publicKey")}>
-        {(field) => <Textarea {...field} spellCheck={false} className="min-h-32 font-mono text-[13px]" placeholder={"-----BEGIN PUBLIC KEY-----\n…"} />}
+        {(field) => <Textarea {...field} spellCheck={false} className="min-h-32 font-mono" placeholder={"-----BEGIN PUBLIC KEY-----\n…"} />}
       </FormField>
       <div className="grid gap-5 sm:grid-cols-2">
         <FormField control={form.control} name="name" label={t("common.name")} description={t("machines.keyNameHint")}>
           {(field) => <Input {...field} />}
         </FormField>
         <FormField control={form.control} name="expire" label={t("machines.expires")} description={t("machines.expireHint")}>
-          {(field) => <Input {...field} type="date" />}
+          {(field) => <DatePicker {...field} min={toDay(new Date())} clearable />}
         </FormField>
       </div>
     </FormDialog>

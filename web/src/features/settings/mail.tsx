@@ -102,7 +102,7 @@ function Edit({ app, template: m, aside }: { app: string; template: MailTemplate
           </span>
         }
       >
-        {(field) => <Textarea {...field} className="min-h-60 font-mono text-[13px] leading-relaxed" />}
+        {(field) => <Textarea {...field} className="min-h-60 font-mono leading-relaxed" />}
       </FormField>
       {m.custom && (
         <ConfirmDialog trigger={<Button type="button" variant="quiet" size="sm" className="self-start"><RotateCcw />{t("mail.reset")}</Button>} description={t("mail.resetConfirm")} confirmLabel={t("mail.reset")} onConfirm={() => api.post(`${path}:reset`)} />

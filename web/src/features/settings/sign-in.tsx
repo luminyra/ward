@@ -164,5 +164,5 @@ function Policy({ app }: { app: App }) {
 }
 
 function Lines(props: React.ComponentProps<typeof Textarea>) {
-  return <Textarea {...props} spellCheck={false} className="min-h-20 font-mono text-[13px]" />;
+  return <Textarea {...props} spellCheck={false} className="min-h-20 font-mono" />;
 }

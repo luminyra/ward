@@ -140,7 +140,7 @@ function Edit({ app, taken, provider, onClose }: { app: string; taken: string[];
             {text("keyId", t("providers.keyId"))}
           </div>
           <FormField control={form.control} name="privateKey" label={t("providers.privateKey")}>
-            {(field) => <Textarea {...field} spellCheck={false} className="min-h-28 font-mono text-[13px]" placeholder={"-----BEGIN PRIVATE KEY-----\n…"} />}
+            {(field) => <Textarea {...field} spellCheck={false} className="min-h-28 font-mono" placeholder={"-----BEGIN PRIVATE KEY-----\n…"} />}
           </FormField>
         </>
       )}
