@@ -50,7 +50,7 @@ func registerAdapters(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (*mail.Outbox, error) {
 		db, box := c.Need[*cask.DB](), c.Need[*outbox.Outbox]()
 		publisher := oteldove.Publisher(c.Need[*telemetry.Instruments](), box.TxPublisher(db.TxOf))
-		return mail.NewOutbox(db, publisher, c.Need[*persistence.MailTemplateRepository]()), nil
+		return mail.NewOutbox(db, publisher, c.Need[*persistence.MailTemplateRepository](), c.Need[clock.Clock]()), nil
 	})
 	// Webhooks are staged likewise, in a queue of their own: a copy for
 	// each webhook that takes the event, and with nats.url one in the event

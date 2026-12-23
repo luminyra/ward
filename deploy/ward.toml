@@ -116,6 +116,17 @@ from = "Ward <no-reply@example.test>"
 timeout = "30s"  # time allowed for one delivery
 local_name = ""  # host name sent in EHLO; empty uses the machine's, a container ID in Compose
 
+# How mail leaves ward: smtp, through the server above, or bell, which holds
+# the mail server's credentials itself. ward never changes by itself.
+[mail]
+transport = "smtp"
+
+# bell's endpoint for ward's mail, on bell's internal listener, and one of its
+# ward.mail.secrets. Checked with transport bell only.
+[mail.bell]
+url = ""  # https, or http on a private network, such as http://bell.internal:9100/hooks/ward/mail
+secret = ""  # whsec_ followed by base64, such as whsec_$(openssl rand -base64 32)
+
 # Text messages, for codes sent to phone numbers. ward talks to no SMS
 # provider: it posts each message to url, an endpoint of yours that sends it,
 # signed with secret as webhooks are. Unless enabled, none is sent, so no

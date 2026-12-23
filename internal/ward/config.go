@@ -66,6 +66,7 @@ type Config struct {
 	GRPC       GRPCConfig       `toml:"grpc" env:"GRPC" reload:"restart"`
 	Tokens     TokenConfig      `toml:"tokens" env:"TOKENS" reload:"restart"`
 	SMTP       smtp.Config      `toml:"smtp" env:"SMTP" reload:"restart"`
+	Mail       MailConfig       `toml:"mail" env:"MAIL" reload:"restart"`
 	SMS        SMSConfig        `toml:"sms" env:"SMS" reload:"restart"`
 	RateLimits RateLimitConfig  `toml:"rate_limits" env:"RATE_LIMITS" reload:"restart"`
 	AuthCache  AuthCacheConfig  `toml:"auth_cache" env:"AUTH_CACHE" reload:"restart"`
@@ -315,6 +316,30 @@ type TokenConfig struct {
 	RefreshReuseGrace time.Duration `toml:"refresh_reuse_grace" env:"REFRESH_REUSE_GRACE" default:"10s" usage:"how long a replaced refresh token still works; 0 ends the session on reuse"`
 }
 
+// The ways that mail leaves ward.
+const (
+	smtpTransport = "smtp"
+	bellTransport = "bell"
+)
+
+// MailConfig says how mail leaves ward.
+type MailConfig struct {
+	// Transport is smtp, through the server of the smtp section, or bell,
+	// through bell. ward never changes from one to the other by itself. The
+	// smtp section stays required with bell, ready to change back to.
+	Transport string     `toml:"transport" env:"TRANSPORT" default:"smtp" usage:"how mail is sent: smtp, through the smtp section's server, or bell"`
+	Bell      BellConfig `toml:"bell" env:"BELL"`
+}
+
+// BellConfig locates bell, the notification service, for mail.transport
+// bell. With another transport neither setting is checked.
+type BellConfig struct {
+	// URL is where bell takes ward's mail, on its internal listener.
+	URL string `toml:"url" env:"URL" usage:"bell's endpoint for ward's mail, such as http://bell.internal:9100/hooks/ward/mail"`
+	// Secret signs the requests, one of bell's ward.mail.secrets.
+	Secret string `toml:"secret" env:"SECRET" secret:"true" usage:"whsec_ secret that signs mail handed to bell"`
+}
+
 // SMSConfig names the endpoint that texts one-time codes to phones, as
 // ward talks to no SMS provider itself. Unless it is enabled, ward sends no
 // code to a phone number, and the URL and secret are not checked.
@@ -507,6 +532,7 @@ func (cfg Config) Validate() error {
 		veto.Field("tokens.refresh_reuse_grace", cfg.Tokens.RefreshReuseGrace, veto.Between(0, time.Minute)),
 		veto.Field("rate_limits.max_keys", cfg.RateLimits.MaxKeys, veto.Min(1)),
 		veto.Field("events.retention", cfg.Events.Retention, positive),
+		cfg.Mail.check(),
 		cfg.SMS.check(),
 		veto.Field("factors.encryption_keys", cfg.Factors.EncryptionKeys, encryptionKeys),
 		veto.Field("passwords.breach_check_url", cfg.Passwords.BreachCheckURL, rangeAPI),
@@ -660,6 +686,45 @@ func encryptionKeys(s string) error {
 	return nil
 }
 
+// check requires a known transport and, for bell, where it is and a secret
+// that signs, by the rules for webhooks.
+func (c MailConfig) check() error {
+	if c.Transport != bellTransport {
+		return veto.Field("mail.transport", c.Transport, veto.OneOf(smtpTransport, bellTransport))
+	}
+	return veto.All(endpointURL("mail.bell.url", c.Bell.URL), signingSecret("mail.bell.secret", c.Bell.Secret))
+}
+
+// endpoint is where bell takes mail.
+func (c BellConfig) endpoint() (hail.Endpoint, error) {
+	secret, err := hail.ParseSecret(c.Secret)
+	if err != nil {
+		return hail.Endpoint{}, err
+	}
+	return hail.Endpoint{URL: c.URL, Secrets: []hail.Secret{secret}}, nil
+}
+
+// endpointURL requires a URL that ward may post to, by the rule for
+// webhooks.
+func endpointURL(field, s string) error {
+	return veto.Field(field, s, veto.Required, func(s string) error {
+		if !app.IsEndpointURL(s) {
+			return veto.Fail("INVALID_URL", "must be an https URL, or an http one on a private network")
+		}
+		return nil
+	})
+}
+
+// signingSecret requires a secret that signs webhooks.
+func signingSecret(field, s string) error {
+	return veto.Field(field, s, veto.Required, func(s string) error {
+		if _, err := hail.ParseSecret(s); err != nil {
+			return veto.Fail("INVALID_SECRET", "must be whsec_ followed by base64, as openssl rand -base64 32 makes")
+		}
+		return nil
+	})
+}
+
 // check requires, when the endpoint is enabled, a URL that ward may post
 // codes to, by the rule for webhooks, and a secret that signs. Off, neither
 // is checked.
@@ -667,20 +732,7 @@ func (c SMSConfig) check() error {
 	if !c.Enabled {
 		return nil
 	}
-	return veto.All(
-		veto.Field("sms.url", c.URL, veto.Required, func(s string) error {
-			if !app.IsEndpointURL(s) {
-				return veto.Fail("INVALID_URL", "must be an https URL, or an http one on a private network")
-			}
-			return nil
-		}),
-		veto.Field("sms.secret", c.Secret, veto.Required, func(s string) error {
-			if _, err := hail.ParseSecret(s); err != nil {
-				return veto.Fail("INVALID_SECRET", "must be whsec_ followed by base64, as openssl rand -base64 32 makes")
-			}
-			return nil
-		}),
-	)
+	return veto.All(endpointURL("sms.url", c.URL), signingSecret("sms.secret", c.Secret))
 }
 
 // endpoint is where text messages go; it has no URL when the endpoint is not

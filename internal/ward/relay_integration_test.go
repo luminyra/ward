@@ -19,6 +19,7 @@ import (
 	"github.com/luminyra/ward/internal/adapter/persistence"
 	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 	"github.com/luminyra/ward/internal/application/accounts"
+	"github.com/luminyra/ward/pkg/clock"
 )
 
 // The relay as ward configures it keeps no mail: a delivered mail's row and
@@ -30,7 +31,7 @@ func TestRelayKeepsNoMailInTheTable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mailer := mail.NewOutbox(db, box.TxPublisher(db.TxOf), persistence.NewMailTemplateRepository(db))
+	mailer := mail.NewOutbox(db, box.TxPublisher(db.TxOf), persistence.NewMailTemplateRepository(db), clock.System{})
 	ctx := t.Context()
 	for _, to := range []string{"ada@example.test", "bounce@example.test"} {
 		if err := mailer.Send(ctx, accounts.Mail{Template: accounts.ResetPasswordMail, To: to, AppName: "Shop",
@@ -47,7 +48,7 @@ func TestRelayKeepsNoMailInTheTable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := relayConfig(logger)
+	cfg := relayConfig(smtpTransport, logger)
 	cfg.Interval = 50 * time.Millisecond
 	relay := box.Relay(sender, cfg)
 	if err := relay.Start(ctx); err != nil {

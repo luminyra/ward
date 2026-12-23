@@ -20,6 +20,7 @@ import (
 	"github.com/luminyra/ward/internal/adapter/persistence"
 	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 	"github.com/luminyra/ward/internal/application/accounts"
+	"github.com/luminyra/ward/pkg/clock"
 )
 
 // Mail staged in a transaction leaves only if it commits, and the relay
@@ -30,7 +31,7 @@ func TestOutboxDeliversCommittedMail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mailer := mail.NewOutbox(db, box.TxPublisher(db.TxOf), persistence.NewMailTemplateRepository(db))
+	mailer := mail.NewOutbox(db, box.TxPublisher(db.TxOf), persistence.NewMailTemplateRepository(db), clock.System{})
 	ctx := t.Context()
 	welcome := accounts.Mail{Template: accounts.VerifyEmailMail, To: "ada@example.test", AppName: "Shop", Link: "https://shop.example.test/v?token=t"}
 

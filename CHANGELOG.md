@@ -11,10 +11,12 @@ The schema is unchanged.
 ### Before you deploy
 
 - Before you go back to an older ward, remove `look_domain` from its configuration: it refuses to start with a key that it does not know. The consoles' `config.json` may keep theirs, which an older console ignores.
+- Before you go back to an older ward, remove the `mail` section from its configuration file if you added it: it refuses to start with a key that it does not know.
 
 ### Added
 
 - `look_domain` (`WARD_LOOK_DOMAIN`), empty by default: ward's login page and the web consoles below that domain share the language and the scheme a user picks, and the consoles the theme color. Each console names the same domain in its `config.json`.
+- `mail.transport` (`WARD_MAIL_TRANSPORT`), `smtp` by default. With `bell`, ward hands its mail to bell at `mail.bell.url`, signed with `mail.bell.secret`, in place of sending it itself. ward still words the mail and keeps it in its outbox until bell has it. It needs a bell with `ward.mail`.
 
 ### Changed
 
@@ -22,6 +24,7 @@ The schema is unchanged.
 - The language, the theme color and the scheme are three buttons in the console's top bar. The user menu no longer has them, and on a phone it shows the picture alone.
 - On ward's login page the language is an icon, as the scheme beside it.
 - The picture of the login pages and of the console is a lock and its key.
+- A mail whose link or code expired while it waited to be sent, as during a long outage of the mail server, is logged and dropped rather than sent.
 
 ### Fixed
 
