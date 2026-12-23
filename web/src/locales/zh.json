@@ -551,7 +551,8 @@
     "allSettings": "全部登录设置",
     "atOnce": "保存后立即生效。",
     "gone": "只会用{{ways}}登录的用户将无法登录。",
-    "goneConsole": "你就是从这里登录本控制台的。停用{{ways}}前，请确认自己还能登录。",
+    "goneConsole": "本控制台就是用这个应用登录的。停用{{ways}}后，只剩下这些登录方式：{{left}}。如果你都用不了，就只能在服务器上运行 ward bootstrap 才能重新登录。",
+    "goneConsoleAll": "本控制台就是用这个应用登录的。{{ways}}是最后一种登录方式，停用后只能在服务器上运行 ward bootstrap 才能重新登录。",
     "turnOff": "停用{{ways}}",
     "saved": "已保存「{{name}}」的登录方式"
   }

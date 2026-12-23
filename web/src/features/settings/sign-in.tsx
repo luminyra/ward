@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
 import { api, type App, appPath } from "@/lib/api";
+import { useConsoleWays } from "@/lib/console-ways";
 import { lines } from "@/lib/lines";
 import { useApp } from "@/lib/queries";
 import { whole } from "@/lib/schemas";
@@ -45,9 +46,14 @@ const some = (message: string) => z.array(z.string()).min(1, { error: message })
 
 function Methods({ app }: { app: App }) {
   const { t } = useTranslation();
+  const warn = useConsoleWays();
+  const ask = ({ methods }: { methods: string[] }) => {
+    const description = warn(app, { ...app, signIn: methods });
+    return description ? { description, confirmLabel: t("common.save") } : undefined;
+  };
   const form = useForm({ resolver: zodResolver(z.object({ methods: some(t("signIn.pickOne")) })), values: { methods: app.signIn } });
   return (
-    <FormSection form={form} title={t("signIn.methodsTitle")} description={t("signIn.methodsHint")} onSubmit={(v) => api.post(appPath(app.appId, ":setSignIn"), v)}>
+    <FormSection form={form} title={t("signIn.methodsTitle")} description={t("signIn.methodsHint")} ask={ask} onSubmit={(v) => api.post(appPath(app.appId, ":setSignIn"), v)}>
       <FormField control={form.control} name="methods">
         {(field) => (
           <CheckList
@@ -119,9 +125,14 @@ function Origins({ app }: { app: App }) {
 
 function Passkeys({ app }: { app: App }) {
   const { t } = useTranslation();
+  const warn = useConsoleWays();
+  const ask = ({ rpId }: { rpId: string }) => {
+    const description = warn(app, { ...app, passkeyRpId: rpId.trim() });
+    return description ? { description, confirmLabel: t("common.save") } : undefined;
+  };
   const form = useForm({ values: { rpId: app.passkeyRpId, origins: app.passkeyOrigins.join("\n") } });
   return (
-    <FormSection form={form} title={t("signIn.passkeys")} description={t("signIn.passkeysHint")} onSubmit={(v) => api.post(appPath(app.appId, ":setPasskeys"), { rpId: v.rpId.trim(), origins: lines(v.origins) })}>
+    <FormSection form={form} title={t("signIn.passkeys")} description={t("signIn.passkeysHint")} ask={ask} onSubmit={(v) => api.post(appPath(app.appId, ":setPasskeys"), { rpId: v.rpId.trim(), origins: lines(v.origins) })}>
       <FormField control={form.control} name="rpId" label={t("signIn.rpId")} description={t("signIn.rpIdHint")}>
         {(field) => <Input {...field} placeholder="example.com" />}
       </FormField>

@@ -25,6 +25,7 @@ import { z } from "zod";
 import { WayIcon } from "@/components/icons";
 import { useSession } from "@/context/session";
 import { api, appPath, type IdentityProvider } from "@/lib/api";
+import { useConsoleWays } from "@/lib/console-ways";
 import { type Kind, presets, providerRequest, valuesOf } from "@/lib/provider";
 import { useApp } from "@/lib/queries";
 import { required } from "@/lib/schemas";
@@ -38,6 +39,7 @@ export function Providers() {
   const { config } = useSession();
   const app = useApp(page.useParams().app);
   const [editing, setEditing] = useState<IdentityProvider | "new" | null>(null);
+  const warn = useConsoleWays();
   if (!app) return null;
   const col = columns<IdentityProvider>();
   const cols = col.columns([
@@ -61,7 +63,7 @@ export function Providers() {
       id: "actions",
       header: () => <span className="sr-only">{t("common.actions")}</span>,
       meta: { align: "right" },
-      cell: ({ row: { original: p } }) => <RowMenu name={p.name} onEdit={() => setEditing(p)} danger={{ label: t("common.remove"), icon: <Trash2 />, confirm: t("providers.removeConfirm", { name: p.name }), confirmLabel: t("common.remove"), onSelect: () => api.post(appPath(app.appId, ":removeIdentityProvider"), { providerId: p.id }) }} />,
+      cell: ({ row: { original: p } }) => <RowMenu name={p.name} onEdit={() => setEditing(p)} danger={{ label: t("common.remove"), icon: <Trash2 />, confirm: warn(app, { ...app, identityProviders: app.identityProviders.filter((x) => x !== p) }) ?? t("providers.removeConfirm", { name: p.name }), confirmLabel: t("common.remove"), onSelect: () => api.post(appPath(app.appId, ":removeIdentityProvider"), { providerId: p.id }) }} />,
     }),
   ]);
   return (

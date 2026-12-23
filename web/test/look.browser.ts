@@ -359,6 +359,37 @@ describe("by the keyboard", { concurrency: 3 }, () => {
     await close();
   });
 
+  test("a way into the console itself goes only once that is confirmed, from the graph and from the settings", async () => {
+    const { page, problems, close } = await open("/#/");
+    const sent: unknown[] = [];
+    page.on("request", (r) => r.url().endsWith(":setSignIn") && sent.push(r.postDataJSON()));
+    const confirm = page.getByRole("alertdialog");
+    await page.getByRole("button", { name: /^ward.*; App;/ }).click();
+    await page.getByRole("dialog").getByRole("checkbox", { name: /^One-time code/ }).click();
+    await page.getByRole("dialog").getByRole("checkbox", { name: "Password", exact: true }).click();
+    await page.getByRole("button", { name: "Turn off Password" }).click();
+    await confirm.getByText("the ways in that are left are: ").waitFor();
+    assert.deepEqual(await audit(page, "[role=alertdialog]"), []);
+    await confirm.getByRole("button", { name: "Cancel" }).click();
+    await confirm.waitFor({ state: "hidden" });
+    assert.deepEqual(sent, []);
+    await page.getByRole("button", { name: "Turn off Password" }).click();
+    await confirm.getByRole("button", { name: "Turn off Password" }).click();
+    await confirm.waitFor({ state: "hidden" });
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    assert.deepEqual(sent, [{ methods: ["code"] }]);
+    await page.goto(`${base}/#/apps/${consoleApp}/sign-in`);
+    await page.getByRole("checkbox", { name: /^One-time code/ }).click();
+    await page.getByRole("checkbox", { name: "Password", exact: true }).click();
+    await page.getByRole("button", { name: "Save" }).click();
+    await confirm.getByText("ward bootstrap").waitFor();
+    await page.keyboard.press("Escape");
+    await confirm.waitFor({ state: "hidden" });
+    assert.equal(sent.length, 1);
+    assert.deepEqual(problems, []);
+    await close();
+  });
+
   test("a row's menu, a confirmation, a select and the search open and close", async () => {
     const { page, close } = await open(`/#/${app}/webhooks`);
     await page.getByRole("button", { name: "Table", exact: true }).click();
@@ -366,7 +397,10 @@ describe("by the keyboard", { concurrency: 3 }, () => {
     await more.focus();
     await page.keyboard.press("Enter");
     await page.getByRole("menuitem").first().waitFor();
+    // Keys go to the menu once it has the focus.
+    await page.locator("[role=menuitem]:focus").waitFor();
     await page.keyboard.press("End");
+    await page.locator("[role=menuitem]:focus", { hasText: "Delete" }).waitFor();
     await page.keyboard.press("Enter");
     await page.getByRole("alertdialog").waitFor();
     assert.deepEqual(await audit(page), []);

@@ -552,7 +552,8 @@
     "allSettings": "All sign-in settings",
     "atOnce": "A change takes effect as soon as it is saved.",
     "gone": "Users who sign in by {{ways}} alone will not get in any more.",
-    "goneConsole": "You sign in to this console here. Without {{ways}}, make sure that you can still get in.",
+    "goneConsole": "You sign in to this console with this app. Without {{ways}}, the ways in that are left are: {{left}}. If none of them works for you, you can only get back in by running ward bootstrap on the server.",
+    "goneConsoleAll": "You sign in to this console with this app. {{ways}} is the last way in: without it, you can only get back in by running ward bootstrap on the server.",
     "turnOff": "Turn off {{ways}}",
     "saved": "Ways to sign in to {{name}} saved"
   }
