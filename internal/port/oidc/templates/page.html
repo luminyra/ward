@@ -6,72 +6,82 @@
 <meta name="color-scheme" content="light dark">
 <title>{{template "heading" .}}</title>
 <style nonce="{{.Nonce}}">
-  /* A pass on a blue counter: the form on the pass, the picture on the
-     stub it would be torn from. */
+  /* The window is a ticket on a counter: the form on its blue body, the
+     drawing, whole, on the paper stub it would be torn from. */
   :root {
     color-scheme: light dark;
-    --field: light-dark(#2558e8, #0e1730);
-    --pass: light-dark(#fff, #18213a);
-    --text: light-dark(#16213d, #e8edf9);
-    --muted: light-dark(#5a6785, #9aa8c7);
-    --line: light-dark(#cfd7e8, #37456a);
-    --blue: light-dark(#2558e8, #3a6cf4);
-    --blue-deep: light-dark(#1b46c4, #2b5ce6);
-    --link: light-dark(#1f4fd6, #9dbcff);
-    --bad: light-dark(#b42318, #ffb4ab);
-    --bad-wash: light-dark(#fdecea, #3b1f2b);
-    --notch: 13px;
-    --stub: 340px;
+    --counter: light-dark(#163a9e, #070c1b);
+    --body: light-dark(#2558e8, #14214a);
+    --paper: light-dark(#fde5bb, #e9cf9f);
+    --text: #fff;
+    --muted: light-dark(#e6edff, #b9c6e6);
+    --box: light-dark(#fff, #0c1533);
+    --box-text: light-dark(#16213d, #e8edf9);
+    --line: light-dark(#fff, #42558c);
+    --go: #ffd27a;
+    --go-deep: #ffe0a3;
+    --go-text: #14214a;
+    --bad: light-dark(#a11c12, #ffb4ab);
+    --bad-wash: light-dark(#fff0ed, #3b1f2b);
+    --notch: 16px;
+    --stub: 46%;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; min-height: 100svh; display: grid; place-items: center; padding: 24px; background: var(--field); color: var(--text);
+  body { margin: 0; min-height: 100vh; min-height: 100svh; display: grid; padding: 20px; background: var(--counter); color: var(--text);
     font: 16px/1.55 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; -webkit-font-smoothing: antialiased; }
-  .shade { width: 100%; max-width: 860px; filter: drop-shadow(0 18px 32px rgb(8 20 60 / .28)); }
-  .pass { display: grid; grid-template-columns: 1fr var(--stub); min-height: 520px; background: var(--pass); border-radius: 18px; overflow: hidden;
+  .shade { display: grid; }
+  .pass { display: grid; grid-template-columns: minmax(0, 1fr) var(--stub); background: var(--body); border-radius: 28px; overflow: hidden;
     -webkit-mask: radial-gradient(circle var(--notch) at calc(100% - var(--stub)) 0, #0000 97%, #000) 0 0 / 100% 51% no-repeat,
       radial-gradient(circle var(--notch) at calc(100% - var(--stub)) 100%, #0000 97%, #000) 0 100% / 100% 51% no-repeat;
     mask: radial-gradient(circle var(--notch) at calc(100% - var(--stub)) 0, #0000 97%, #000) 0 0 / 100% 51% no-repeat,
       radial-gradient(circle var(--notch) at calc(100% - var(--stub)) 100%, #0000 97%, #000) 0 100% / 100% 51% no-repeat; }
-  main { align-self: center; width: 100%; max-width: 432px; margin: 0 auto; padding: 48px 40px; }
-  .stub { position: relative; border-left: 2px dashed var(--pass); background: #f7dcae; }
-  .stub img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 34% 50%; }
-  @media (prefers-color-scheme: dark) { .stub img { filter: brightness(.86); } }
-  h1 { margin: 0 0 24px; font-size: 1.75rem; line-height: 1.25; font-weight: 650; letter-spacing: -.015em; text-wrap: balance; overflow-wrap: anywhere; }
-  .returns { margin: -18px 0 28px; font-size: .875rem; overflow-wrap: anywhere; }
-  form { display: grid; gap: 18px; }
-  form + form { margin-top: 12px; }
+  main { align-self: center; width: 100%; max-width: 456px; margin: 0 auto; padding: 48px 36px; }
+  .stub { display: grid; align-items: center; background: var(--paper); border-left: 3px dashed var(--body); }
+  /* The drawing's own paper fades into the stub's. */
+  .stub img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover;
+    -webkit-mask: linear-gradient(#0000, #000 12% 88%, #0000), linear-gradient(90deg, #0000, #000 8% 92%, #0000); -webkit-mask-composite: source-in;
+    mask: linear-gradient(#0000, #000 12% 88%, #0000), linear-gradient(90deg, #0000, #000 8% 92%, #0000); mask-composite: intersect; }
+  @media (prefers-color-scheme: dark) { .stub img { filter: brightness(.92); } }
+  h1 { margin: 0 0 36px; font-size: clamp(2.125rem, 3.4vw, 3rem); line-height: 1.15; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
+  .returns { margin: -26px 0 36px; overflow-wrap: anywhere; }
+  form { display: grid; gap: 20px; }
+  /* The passkey form has its script after it. */
+  form ~ form { margin-top: 12px; }
+  button + button { margin-top: -8px; }
   form[hidden] { display: none; }
-  label { display: grid; gap: 6px; font-size: .875rem; font-weight: 550; }
-  input { width: 100%; height: 46px; padding: 0 14px; font: inherit; font-size: 1rem; font-weight: 400; color: var(--text); background: transparent;
-    border: 1px solid var(--line); border-radius: 10px; transition: border-color .15s, box-shadow .15s; }
-  input:hover { border-color: var(--muted); }
-  input:focus { outline: 0; border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 24%, transparent); }
-  button { min-height: 46px; padding: 8px 16px; font: inherit; font-weight: 600; color: #fff; background: var(--blue); border: 1px solid transparent;
-    border-radius: 10px; cursor: pointer; transition: background .15s; }
-  button:hover { background: var(--blue-deep); }
-  button.quiet { color: var(--text); background: transparent; border-color: var(--line); }
-  button.quiet:hover { background: color-mix(in srgb, var(--blue) 8%, transparent); }
-  :is(button, a):focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 45%, transparent); outline-offset: 2px; }
+  label { display: grid; gap: 8px; font-size: .9375rem; font-weight: 550; }
+  input { width: 100%; height: 52px; padding: 0 16px; font: inherit; font-size: 1.0625rem; font-weight: 400; color: var(--box-text); background: var(--box);
+    border: 1px solid var(--line); border-radius: 12px; transition: box-shadow .15s; }
+  input:focus { outline: 0; box-shadow: 0 0 0 4px var(--go); }
+  button { min-height: 52px; padding: 8px 16px; font: inherit; font-weight: 650; color: var(--go-text); background: var(--go); border: 1px solid transparent;
+    border-radius: 12px; cursor: pointer; transition: background .15s; }
+  button:hover { background: var(--go-deep); }
+  button.quiet { color: var(--text); background: transparent; border-color: rgb(255 255 255 / .55); }
+  button.quiet:hover { background: rgb(255 255 255 / .12); }
+  :is(button, a):focus-visible { outline: 3px solid var(--go); outline-offset: 3px; }
+  button:not(.quiet):focus-visible { outline-color: #fff; }
+  a:focus-visible { border-radius: 4px; }
   p { margin: 0 0 20px; color: var(--muted); text-wrap: pretty; }
-  #error { padding: 10px 14px; font-size: .9375rem; color: var(--bad); background: var(--bad-wash); border-radius: 10px; }
+  #error { padding: 12px 16px; font-size: .9375rem; color: var(--bad); background: var(--bad-wash); border-radius: 12px; }
   #error:empty { display: none; }
-  a { color: var(--link); text-underline-offset: 3px; text-decoration-thickness: 1px; }
-  a:not(:hover) { text-decoration-line: none; }
-  .back { display: inline-block; margin-top: 20px; font-size: .875rem; }
+  a { color: var(--text); text-underline-offset: 4px; text-decoration-color: rgb(255 255 255 / .6); text-decoration-thickness: 1px; }
+  a:hover { text-decoration-color: currentColor; }
+  .back { display: inline-block; margin-top: 20px; font-size: .9375rem; }
   .back + .back { margin-left: 20px; }
-  nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-top: 20px; font-size: .875rem; }
-  .closed { margin: 20px 0 0; font-size: .875rem; }
-  @media (max-width: 760px) {
-    body { padding: 16px; }
-    .shade { max-width: 440px; }
-    .pass { --stub: 150px; min-height: 0; grid-template: var(--stub) auto / 1fr;
+  nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-top: 24px; font-size: .9375rem; }
+  .closed { margin: 24px 0 0; font-size: .9375rem; }
+  @media (max-width: 860px) {
+    body { padding: 12px; }
+    .pass { --stub: 200px; border-radius: 22px; grid-template: var(--stub) 1fr / minmax(0, 1fr);
       -webkit-mask: radial-gradient(circle var(--notch) at 0 var(--stub), #0000 97%, #000) 0 0 / 51% 100% no-repeat,
         radial-gradient(circle var(--notch) at 100% var(--stub), #0000 97%, #000) 100% 0 / 51% 100% no-repeat;
       mask: radial-gradient(circle var(--notch) at 0 var(--stub), #0000 97%, #000) 0 0 / 51% 100% no-repeat,
         radial-gradient(circle var(--notch) at 100% var(--stub), #0000 97%, #000) 100% 0 / 51% 100% no-repeat; }
-    .stub { grid-row: 1; border-left: 0; border-bottom: 2px dashed var(--pass); }
-    .stub img { object-position: 50% 62%; }
-    main { padding: 32px 24px 28px; }
+    .stub { grid-row: 1; justify-items: center; border-left: 0; border-bottom: 3px dashed var(--body); overflow: hidden; }
+    .stub img { width: auto; height: 220px; }
+    main { align-self: start; padding: 32px 24px; }
+    h1 { margin-bottom: 28px; }
+    .returns { margin: -20px 0 28px; }
   }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
