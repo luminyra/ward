@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-23
+
+Released as `v0.25.0`. The schema is unchanged. Only the login page and the console change.
+
 ### Changed
 
 - ward's login page is a ticket that fills the window: the form on its blue body, and the whole drawing on the stub, which is at the top on a phone. Its paths, fields and texts are the same.
