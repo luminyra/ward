@@ -21,7 +21,7 @@ The schema is unchanged.
 - The edges of fields and buttons in the web console are lighter and alike, and darken when pointed at or when the system asks for more contrast; a field, its label and the button beside it line up, and the login pages match. The last day of a machine's key is picked from a calendar in the console's language, not the browser's own date field.
 - The language, the theme color and the scheme are three buttons in the console's top bar. The user menu no longer has them, and on a phone it shows the picture alone.
 - On ward's login page the language is an icon, as the scheme beside it.
-- The picture of the login pages and of the console is a lock and its key.
+- The lock and key on the login pages and console load from the Luminyra image CDN. The earlier login image URL redirects to the same picture.
 
 ### Fixed
 

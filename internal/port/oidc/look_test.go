@@ -255,7 +255,7 @@ func TestLookOnEveryPage(t *testing.T) {
 				t.Fatalf("no menus: %s", body)
 			}
 			nonce := field(t, body, `<style nonce`)
-			want := "default-src 'none'; img-src 'self'; style-src 'nonce-" + nonce + "'; script-src 'nonce-" + nonce + "'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"
+			want := "default-src 'none'; img-src 'self' https://images.luminyra.dev; style-src 'nonce-" + nonce + "'; script-src 'nonce-" + nonce + "'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"
 			if got := w.Header().Get("Content-Security-Policy"); got != want {
 				t.Errorf("policy %q", got)
 			}

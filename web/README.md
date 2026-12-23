@@ -56,7 +56,7 @@ docker run -p 8083:80 -e WARD_ISSUER=https://auth.example.com ward-console
 
 The image writes `config.json` from `WARD_ISSUER` and the optional `WARD_CONSOLE_APP`, `WARD_SERVER` and `LOOK_DOMAIN` at start and serves the console with the headers below. On another host, set them yourself:
 
-- `Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' https://auth.example.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, with ward's origin, and the server's if it is another, in `connect-src`;
+- `Content-Security-Policy: default-src 'self'; img-src 'self' data: https://images.luminyra.dev; style-src 'self'; script-src 'self'; connect-src 'self' https://auth.example.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, with ward's origin, and the server's if it is another, in `connect-src`;
 - `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff` and `X-Frame-Options: DENY`;
 - `Cache-Control: no-cache` for `index.html`, `no-store` for `config.json`, and a long immutable lifetime for `assets/`, whose names carry their content hash.
 
