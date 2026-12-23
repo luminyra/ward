@@ -34,7 +34,7 @@ func (p *Provider) loginRequest(w http.ResponseWriter, r *http.Request) *request
 	case req == nil:
 		p.errorPage(w, r, http.StatusBadRequest, "page/invalid_request")
 	case refused != nil:
-		p.refuse(w, req, *refused)
+		p.refuse(w, r, req, *refused)
 	default:
 		return req
 	}
@@ -185,14 +185,14 @@ func (p *Provider) ownPassword(w http.ResponseWriter, r *http.Request, req *requ
 	}
 	err := p.Accounts.ResetPassword(r.Context(), accounts.PasswordReset{AppID: req.app.ID(), Token: v.Token, Password: password})
 	if err != nil {
-		if problem, _ := p.problem(r, err); problem.Reason == invalidLink {
+		if problem, _ := p.problem(err); problem.Reason == invalidLink {
 			v.Step = stepIdentify
 		}
 		p.renderError(w, r, v, err)
 		return
 	}
 	v.Step = stepIdentify
-	v.Message = p.Messages.For(r.Header.Get("Accept-Language")).T("page/own_password_set")
+	v.Message = p.say("page/own_password_set")
 	p.render(w, r, http.StatusOK, v)
 }
 
@@ -220,14 +220,14 @@ func (p *Provider) signedOn(w http.ResponseWriter, r *http.Request, req *request
 // a message why the account asked for is not here.
 func (p *Provider) turnAway(w http.ResponseWriter, r *http.Request, v view, key string, args ...any) {
 	v.Step = stepIdentify
-	v.Error = p.Messages.For(r.Header.Get("Accept-Language")).T(key, args...)
+	v.Error = p.say(key, args...)
 	p.render(w, r, http.StatusBadRequest, v)
 }
 
 // renderError shows the page again with why its form failed, back at the
 // first step of signing in when this one is over.
 func (p *Provider) renderError(w http.ResponseWriter, r *http.Request, v view, err error) {
-	problem, localized := p.problem(r, err)
+	problem, localized := p.problem(err)
 	if problem.Status >= http.StatusInternalServerError {
 		p.Logger.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "error", err)
 	}
@@ -240,12 +240,15 @@ func (p *Provider) renderError(w http.ResponseWriter, r *http.Request, v view, e
 	p.render(w, r, problem.Status, v)
 }
 
-// problem returns what the browser may see of err, and its message in the
-// browser's language.
-func (p *Provider) problem(r *http.Request, err error) (*trans.Problem, string) {
+// problem returns what the browser may see of err, and its message.
+func (p *Provider) problem(err error) (*trans.Problem, words) {
 	err = rpc.Public(err)
 	problem := trans.Public(err)
-	return problem, trans.LocalizeProblem(p.Messages, r.Header.Get("Accept-Language"), problem, err).Message
+	message := words{}
+	for _, language := range p.Messages.Languages() {
+		message[language] = trans.LocalizeProblem(p.Messages, language, problem, err).Message
+	}
+	return problem, message
 }
 
 // beginPasskey answers the page's script with the options to ask the browser
@@ -253,8 +256,8 @@ func (p *Provider) problem(r *http.Request, err error) (*trans.Problem, string) 
 func (p *Provider) beginPasskey(w http.ResponseWriter, r *http.Request, appID uuid.UUID) {
 	asked, err := p.SignIns.BeginPasskey(r.Context(), appID)
 	if err != nil {
-		problem, message := p.problem(r, err)
-		writeJSON(w, problem.Status, map[string]string{"error": message})
+		problem, message := p.problem(err)
+		writeJSON(w, problem.Status, map[string]string{"error": message.In(p.Messages.For(r.Header.Get("Accept-Language")))})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"challenge_id": asked.ChallengeID, "options": asked.Options})

@@ -87,7 +87,7 @@ function FindUser({ value, onFind }: { value: string; onFind: (identifier: strin
   const [text, setText] = useState(value);
   return (
     <form role="search" className="flex w-full items-center gap-2 sm:w-auto" onSubmit={(e) => { e.preventDefault(); onFind(text.trim()); }}>
-      <InputGroup className="h-9 min-w-0 flex-1 sm:w-80">
+      <InputGroup className="h-8 min-w-0 flex-1 sm:w-80">
         <InputGroupAddon>
           <Search />
         </InputGroupAddon>

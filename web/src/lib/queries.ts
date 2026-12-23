@@ -62,3 +62,6 @@ export function usePages<T>(options: ReturnType<typeof pages<T>>): { cursor: Cur
     loading: q.isPending,
   };
 }
+
+// myEventsQuery is what happened to the account signed in, newest first.
+export const myEventsQuery = queryOptions({ queryKey: qk.myEvents(), queryFn: () => api.get<{ events: Event[] }>("/v1/me/events", { pageSize: 20 }).then((r) => r.events ?? []) });

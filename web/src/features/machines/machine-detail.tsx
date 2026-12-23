@@ -1,6 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { DataTable } from "@luminyra/console/data-table/data-table";
-import { ErrorAlert } from "@luminyra/console/error-alert";
 import { Copyable } from "@luminyra/console/facts";
 import { FormDialog } from "@luminyra/console/form-dialog";
 import { FormField } from "@luminyra/console/form-field";
@@ -9,7 +8,7 @@ import { columns } from "@luminyra/console/lib/table";
 import { useResetOn } from "@luminyra/console/lib/use-reset-on";
 import { RowMenu } from "@luminyra/console/row-menu";
 import { SecretDialog } from "@luminyra/console/secret-dialog";
-import { Aside, Section } from "@luminyra/console/section";
+import { List, ListItem, Section } from "@luminyra/console/section";
 import { TagInput } from "@luminyra/console/tag-input";
 import { Tags } from "@luminyra/console/tags";
 import { Button } from "@luminyra/console/ui/button";
@@ -25,7 +24,7 @@ import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
 import { Events } from "@/components/events";
-import { IdTicket, IdTicketSkeleton } from "@/components/id-ticket";
+import { DetailError, DetailHeader, DetailHeaderSkeleton } from "@/components/detail-header";
 import { UserName } from "@/components/user-name";
 import { MachineState } from "@/features/machines";
 import { api, enc, type Machine, type MachineKey } from "@/lib/api";
@@ -49,8 +48,8 @@ export function MachineDetail() {
   const path = `/v1/machines/${enc(id)}`;
   const toggle = useMutation({ mutationFn: (verb: "enable" | "disable") => api.post(`${path}:${verb}`, {}, app) });
   const enroll = useMutation({ mutationFn: () => api.post<{ code: string; expireTime: string }>(`${path}:createEnrollmentCode`, {}, app), meta: { invalidates: false } });
-  if (q.isError) return <ErrorAlert error={q.error} />;
-  if (!q.data) return <IdTicketSkeleton />;
+  if (q.isError) return <DetailError name={id} error={q.error} />;
+  if (!q.data) return <DetailHeaderSkeleton />;
   const m = q.data;
   const col = columns<MachineKey>();
   const cols = col.columns([
@@ -68,7 +67,7 @@ export function MachineDetail() {
   ]);
   return (
     <>
-      <IdTicket
+      <DetailHeader
         name={m.displayName}
         icon={Bot}
         label={t("machines.about")}
@@ -94,8 +93,8 @@ export function MachineDetail() {
           </>
         }
       />
-      <div className="grid grid-cols-1 items-start gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="flex min-w-0 flex-col gap-6">
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="flex min-w-0 flex-col gap-5">
           <Section
             flush
             title={t("machines.keys")}
@@ -117,16 +116,29 @@ export function MachineDetail() {
           </Section>
           <Events list={events} description={t("events.machineHint")} />
         </div>
-        <div className="flex min-w-0 flex-col gap-8">
-          <Aside title={t("machines.scopes")} description={t("machines.scopesHint")}><Tags items={m.scopes} /></Aside>
-          <Aside title={t("users.roles")}><Tags items={m.roles} /></Aside>
-          {m.organizationId && <Aside title={t("organizations.roles")}><Tags items={m.organizationRoles} /></Aside>}
-        </div>
+        <Section flush title={t("machines.access")}>
+          <List>
+            <Granted title={t("machines.scopes")} hint={t("machines.scopesHint")} items={m.scopes} />
+            <Granted title={t("users.roles")} items={m.roles} />
+            {m.organizationId && <Granted title={t("organizations.roles")} items={m.organizationRoles} />}
+          </List>
+        </Section>
       </div>
       <Edit app={app} machine={m} open={editing} onOpenChange={setEditing} />
       <AddKey app={app} path={path} open={adding} onOpenChange={setAdding} />
       <SecretDialog value={enroll.data?.code ?? null} title={t("machines.code")} description={t("machines.codeHint", { when: relative(enroll.data?.expireTime) })} onClose={() => enroll.reset()} />
     </>
+  );
+}
+
+// Granted is one kind of what a machine may do.
+function Granted({ title, hint, items }: { title: string; hint?: string; items: string[] }) {
+  return (
+    <ListItem className="flex-col items-start justify-center gap-1.5 py-3">
+      <h3 className="font-medium">{title}</h3>
+      <Tags items={items} />
+      {hint && <p className="text-xs text-pretty text-muted-foreground">{hint}</p>}
+    </ListItem>
   );
 }
 

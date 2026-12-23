@@ -49,14 +49,14 @@ func (p *Provider) posted(w http.ResponseWriter, r *http.Request) bool {
 
 // done says that the page's work is over, by the key of its message.
 func (p *Provider) done(w http.ResponseWriter, r *http.Request, v view, key string) {
-	message := p.Messages.For(r.Header.Get("Accept-Language")).T(key, "app", v.App, "identifier", v.Identifier)
+	message := p.say(key, "app", v.App, "identifier", v.Identifier)
 	p.render(w, r, http.StatusOK, view{Step: stepMessage, Title: v.Title, App: v.App, Message: message, BackURL: v.BackURL})
 }
 
 // reject shows the form again with why it was not taken, by the key of its
 // message.
 func (p *Provider) reject(w http.ResponseWriter, r *http.Request, v view, key string) {
-	v.Error = p.Messages.For(r.Header.Get("Accept-Language")).T(key)
+	v.Error = p.say(key)
 	p.render(w, r, http.StatusBadRequest, v)
 }
 
@@ -227,7 +227,7 @@ func (p *Provider) submitted(w http.ResponseWriter, r *http.Request, path string
 // linkError shows why the work of a link failed, without its form once the
 // link is no good.
 func (p *Provider) linkError(w http.ResponseWriter, r *http.Request, v view, err error) {
-	if problem, _ := p.problem(r, err); problem.Reason == invalidLink {
+	if problem, _ := p.problem(err); problem.Reason == invalidLink {
 		v.Step = stepMessage
 	}
 	p.renderError(w, r, v, err)
@@ -270,7 +270,7 @@ func (p *Provider) verify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := p.Accounts.VerifyEmail(r.Context(), a.ID(), v.Token); err != nil {
-		if problem, _ := p.problem(r, err); problem.Reason == invalidLink {
+		if problem, _ := p.problem(err); problem.Reason == invalidLink {
 			v.Step = stepResend
 		}
 		p.renderError(w, r, v, err)

@@ -60,7 +60,7 @@ func TestClosedSignUp(t *testing.T) {
 		t.Fatalf("closing sign-up: %d %v", r.status, r.body)
 	}
 	page := b.send(login, nil)
-	page.shows(t, http.StatusOK, "No account? Ask an administrator for one.", "Then you go back to ", `src="`+issuer+`/oauth2/pass.webp"`)
+	page.shows(t, http.StatusOK, "No account? Ask an administrator for one.", "Then you go back to ", `src="`+issuer+`/oauth2/picture.webp"`)
 	if strings.Contains(page.text, "/oauth2/signup") {
 		t.Error("the page offers to sign up")
 	}
@@ -68,7 +68,7 @@ func TestClosedSignUp(t *testing.T) {
 	if r := c.do("POST", "/v1/users:register", map[string]string{"X-Ward-App": shop.id}, `{"email":"ada@example.test","password":"`+password+`"}`); r.status != http.StatusBadRequest {
 		t.Errorf("registering: %d %v", r.status, r.body)
 	}
-	if r := b.send("/oauth2/pass.webp", nil); r.status != http.StatusOK || r.header.Get("Content-Type") != "image/webp" {
+	if r := b.send("/oauth2/picture.webp", nil); r.status != http.StatusOK || r.header.Get("Content-Type") != "image/webp" {
 		t.Errorf("the picture: %d %v", r.status, r.header)
 	}
 }

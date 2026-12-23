@@ -1,98 +1,105 @@
 <!doctype html>
-<html lang="{{.L.Language}}">
+<html lang="{{.L.Language}}"{{if ne .Look.Theme "system"}} class="{{.Look.Theme}}"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>{{template "heading" .}}</title>
 <style nonce="{{.Nonce}}">
-  /* The window is a ticket on a counter: the form on its blue body, the
-     drawing, whole, on the paper stub it would be torn from. */
+  /* As the consoles look: a white card on a page a cool shade off white, the
+     drawing on its warm paper hung whole at the right. */
   :root {
     color-scheme: light dark;
-    --counter: light-dark(#163a9e, #070c1b);
-    --body: light-dark(#2558e8, #14214a);
-    --paper: light-dark(#fde5bb, #e9cf9f);
-    --text: #fff;
-    --muted: light-dark(#e6edff, #b9c6e6);
-    --box: light-dark(#fff, #0c1533);
-    --box-text: light-dark(#16213d, #e8edf9);
-    --line: light-dark(#fff, #42558c);
-    --go: #ffd27a;
-    --go-deep: #ffe0a3;
-    --go-text: #14214a;
-    --bad: light-dark(#a11c12, #ffb4ab);
-    --bad-wash: light-dark(#fff0ed, #3b1f2b);
-    --notch: 16px;
-    --stub: 46%;
+    --page: light-dark(oklch(0.979 0.002 265), oklch(0.175 0.004 265));
+    --card: light-dark(oklch(1 0 0), oklch(0.212 0.005 265));
+    --float: light-dark(oklch(1 0 0), oklch(0.240 0.005 265));
+    --wall: light-dark(oklch(0.962 0.003 265), oklch(0.252 0.006 265));
+    --text: light-dark(oklch(0.215 0.008 265), oklch(0.940 0.003 265));
+    --muted: light-dark(oklch(0.495 0.010 265), oklch(0.735 0.008 265));
+    --rule: light-dark(oklch(0.915 0.004 265), oklch(0.300 0.006 265));
+    --line: light-dark(oklch(0.648 0.010 265), oklch(0.525 0.010 265));
+    --go: light-dark(#2558e8, #3a6cf4);
+    --go-deep: light-dark(#1f49c4, #2f5fe4);
+    --link: light-dark(#1f4fd8, #9dbcff);
+    --ring: light-dark(#5b86f5, #7ba0ff);
+    --bad: light-dark(oklch(0.505 0.170 29.5), oklch(0.745 0.130 27));
   }
+  :root.light { color-scheme: light; }
+  :root.dark { color-scheme: dark; }
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; min-height: 100svh; display: grid; padding: 20px; background: var(--counter); color: var(--text);
-    font: 16px/1.55 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; -webkit-font-smoothing: antialiased; }
-  .shade { display: grid; }
-  .pass { display: grid; grid-template-columns: minmax(0, 1fr) var(--stub); background: var(--body); border-radius: 28px; overflow: hidden;
-    -webkit-mask: radial-gradient(circle var(--notch) at calc(100% - var(--stub)) 0, #0000 97%, #000) 0 0 / 100% 51% no-repeat,
-      radial-gradient(circle var(--notch) at calc(100% - var(--stub)) 100%, #0000 97%, #000) 0 100% / 100% 51% no-repeat;
-    mask: radial-gradient(circle var(--notch) at calc(100% - var(--stub)) 0, #0000 97%, #000) 0 0 / 100% 51% no-repeat,
-      radial-gradient(circle var(--notch) at calc(100% - var(--stub)) 100%, #0000 97%, #000) 0 100% / 100% 51% no-repeat; }
-  main { align-self: center; width: 100%; max-width: 456px; margin: 0 auto; padding: 48px 36px; }
-  .stub { display: grid; align-items: center; background: var(--paper); border-left: 3px dashed var(--body); }
-  /* The drawing's own paper fades into the stub's. */
-  .stub img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover;
-    -webkit-mask: linear-gradient(#0000, #000 12% 88%, #0000), linear-gradient(90deg, #0000, #000 8% 92%, #0000); -webkit-mask-composite: source-in;
-    mask: linear-gradient(#0000, #000 12% 88%, #0000), linear-gradient(90deg, #0000, #000 8% 92%, #0000); mask-composite: intersect; }
-  @media (prefers-color-scheme: dark) { .stub img { filter: brightness(.92); } }
-  h1 { margin: 0 0 36px; font-size: clamp(2.125rem, 3.4vw, 3rem); line-height: 1.15; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
-  .returns { margin: -26px 0 36px; overflow-wrap: anywhere; }
-  form { display: grid; gap: 20px; }
+  body { margin: 0; min-height: 100vh; min-height: 100svh; display: grid; grid-template: 64px 1fr 64px / minmax(0, 1fr); padding: 0 40px; background: var(--page); color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; -webkit-font-smoothing: antialiased; }
+  .card { grid-row: 2; place-self: center; width: 100%; max-width: 960px; min-height: 544px; display: grid; grid-template-columns: minmax(0, 1fr) 432px;
+    background: var(--card); border: 1px solid var(--rule); border-radius: 16px; overflow: hidden; }
+  main { align-self: center; width: 100%; max-width: 448px; margin: 0 auto; padding: 40px 36px; }
+  .wall { display: grid; align-items: center; padding: 32px; background: var(--wall); border-left: 1px solid var(--rule); }
+  .wall img { display: block; width: 100%; height: auto; border-radius: 12px; outline: 1px solid light-dark(rgb(16 24 40 / .08), rgb(255 255 255 / .1)); outline-offset: -1px; }
+  :root.dark .wall img { filter: brightness(.86) saturate(.92); }
+  @media (prefers-color-scheme: dark) { :root:not(.light) .wall img { filter: brightness(.86) saturate(.92); } }
+  h1 { margin: 0 0 24px; font-size: 1.5rem; font-weight: 600; line-height: 1.4; letter-spacing: -.01em; text-wrap: balance; overflow-wrap: anywhere; }
+  .returns { margin: -18px 0 24px; overflow-wrap: anywhere; }
+  form { display: grid; gap: 16px; }
   /* The passkey form has its script after it. */
-  form ~ form { margin-top: 12px; }
-  button + button { margin-top: -8px; }
+  form ~ form { margin-top: 10px; }
+  main button + button { margin-top: -6px; }
   form[hidden] { display: none; }
-  label { display: grid; gap: 8px; font-size: .9375rem; font-weight: 550; }
-  input { width: 100%; height: 52px; padding: 0 16px; font: inherit; font-size: 1.0625rem; font-weight: 400; color: var(--box-text); background: var(--box);
-    border: 1px solid var(--line); border-radius: 12px; transition: box-shadow .15s; }
-  input:focus { outline: 0; box-shadow: 0 0 0 4px var(--go); }
-  button { min-height: 52px; padding: 8px 16px; font: inherit; font-weight: 650; color: var(--go-text); background: var(--go); border: 1px solid transparent;
-    border-radius: 12px; cursor: pointer; transition: background .15s; }
+  label { display: grid; gap: 6px; font-size: .9375rem; font-weight: 500; }
+  input { width: 100%; height: 44px; padding: 0 14px; font: inherit; font-size: 1rem; font-weight: 400; color: var(--text); background: var(--card);
+    border: 1px solid var(--line); border-radius: 8px; transition: border-color .15s, box-shadow .15s; }
+  input:focus { outline: 0; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 35%, transparent); }
+  button { min-height: 44px; padding: 8px 16px; font: inherit; font-weight: 500; color: #fff; background: var(--go); border: 1px solid transparent;
+    border-radius: 8px; cursor: pointer; transition: background .15s; }
   button:hover { background: var(--go-deep); }
-  button.quiet { color: var(--text); background: transparent; border-color: rgb(255 255 255 / .55); }
-  button.quiet:hover { background: rgb(255 255 255 / .12); }
-  :is(button, a):focus-visible { outline: 3px solid var(--go); outline-offset: 3px; }
-  button:not(.quiet):focus-visible { outline-color: #fff; }
+  button.quiet { color: var(--text); background: transparent; border-color: color-mix(in oklab, var(--line) 45%, var(--rule)); }
+  button.quiet:hover, .look button:hover { background: var(--wall); }
+  :is(button, a):focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
   a:focus-visible { border-radius: 4px; }
   p { margin: 0 0 20px; color: var(--muted); text-wrap: pretty; }
-  #error { padding: 12px 16px; font-size: .9375rem; color: var(--bad); background: var(--bad-wash); border-radius: 12px; }
+  #error { padding: 10px 14px; font-size: .9375rem; color: var(--bad); background: color-mix(in oklab, var(--bad) 7%, var(--card)); border-radius: 8px; }
   #error:empty { display: none; }
-  a { color: var(--text); text-underline-offset: 4px; text-decoration-color: rgb(255 255 255 / .6); text-decoration-thickness: 1px; }
+  a { color: var(--link); text-underline-offset: 4px; text-decoration-thickness: 1px; text-decoration-color: color-mix(in oklab, currentColor 45%, transparent); }
   a:hover { text-decoration-color: currentColor; }
   .back { display: inline-block; margin-top: 20px; font-size: .9375rem; }
   .back + .back { margin-left: 20px; }
   nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-top: 24px; font-size: .9375rem; }
   .closed { margin: 24px 0 0; font-size: .9375rem; }
+  /* The language and the scheme, in the page's corner. */
+  .look { position: absolute; top: 14px; right: 16px; display: flex; gap: 4px; font-size: .9375rem; }
+  .look button { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; font-weight: 400; color: var(--muted); background: transparent; }
+  .look svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .look svg.small { width: 14px; height: 14px; margin-left: -3px; }
+  .look [popover] { position: absolute; inset: 54px 16px auto auto; min-width: 160px; margin: 0; padding: 4px; color: var(--text); background: var(--float); border: 1px solid var(--rule); border-radius: 10px;
+    box-shadow: 0 8px 24px -8px rgb(16 24 40 / .22); }
+  .look #languages { right: 56px; }
+  .look [popover] button { width: 100%; min-height: 36px; margin: 0; color: var(--text); border-radius: 6px; }
+  .look .tick { margin-left: auto; }
+  /* Coming in delays nothing: the field has the focus from the start. */
+  .enter { animation: enter .18s cubic-bezier(.22, 1, .36, 1); }
+  @keyframes enter { from { opacity: 0; transform: translateY(6px); } }
+  main button { transition: background .15s, transform .15s; }
+  main button:active { transform: scale(.985); }
+  .look [popover] { animation: open .15s cubic-bezier(.22, 1, .36, 1); }
+  @keyframes open { from { opacity: 0; transform: translateY(-6px); } }
   @media (max-width: 860px) {
-    body { padding: 12px; }
-    .pass { --stub: 200px; border-radius: 22px; grid-template: var(--stub) 1fr / minmax(0, 1fr);
-      -webkit-mask: radial-gradient(circle var(--notch) at 0 var(--stub), #0000 97%, #000) 0 0 / 51% 100% no-repeat,
-        radial-gradient(circle var(--notch) at 100% var(--stub), #0000 97%, #000) 100% 0 / 51% 100% no-repeat;
-      mask: radial-gradient(circle var(--notch) at 0 var(--stub), #0000 97%, #000) 0 0 / 51% 100% no-repeat,
-        radial-gradient(circle var(--notch) at 100% var(--stub), #0000 97%, #000) 100% 0 / 51% 100% no-repeat; }
-    .stub { grid-row: 1; justify-items: center; border-left: 0; border-bottom: 3px dashed var(--body); overflow: hidden; }
-    .stub img { width: auto; height: 220px; }
-    main { align-self: start; padding: 32px 24px; }
-    h1 { margin-bottom: 28px; }
-    .returns { margin: -20px 0 28px; }
+    body { padding: 0 16px; grid-template-rows: 56px 1fr 24px; }
+    .card { align-self: start; min-height: 0; grid-template: auto auto / minmax(0, 1fr); }
+    .wall { grid-row: 1; justify-items: center; padding: 16px; border-left: 0; border-bottom: 1px solid var(--rule); }
+    .wall img { width: 144px; }
+    main { padding: 28px 20px; }
+    .look { top: 10px; right: 8px; }
+    .look [popover] { inset: 50px 8px auto auto; }
+    .look #languages { right: 48px; }
   }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
-<div class="shade"><div class="pass">
+<div class="card{{if and (eq .Step "identify") (not .Error)}} enter{{end}}">
 <main>
 <h1>{{template "heading" .}}</h1>
 {{- if .ReturnsTo}}<p class="returns">{{.L.T "page/returns_to" "host" .ReturnsTo}}</p>{{end}}
-<p role="alert" id="error">{{.Error}}</p>
-{{- if .Message}}<p>{{.Message}}</p>{{end}}
+<p role="alert" id="error">{{.Error.In .L}}</p>
+{{- if .Message}}<p>{{.Message.In .L}}</p>{{end}}
 {{- if eq .Step "identify"}}{{template "identify" .}}
 {{- else if eq .Step "code"}}{{template "code" .}}
 {{- else if eq .Step "factor"}}{{template "factor" .}}
@@ -109,8 +116,9 @@
 {{- if .ContinueURL}}<a class="back" href="{{.ContinueURL}}">{{if eq .Step "connect"}}{{.L.T "page/cancel"}}{{else}}{{.L.T "page/continue"}}{{end}}</a>{{end}}
 {{- if .BackURL}}<a class="back" href="{{.BackURL}}">{{.L.T "page/to_sign_in"}}</a>{{end}}
 </main>
-<div class="stub"><img src="{{.Picture}}" alt=""></div>
-</div></div>
+<div class="wall"><img src="{{.Picture}}" alt="" width="640" height="480"></div>
+</div>
+{{template "look" .}}
 </body>
 </html>
 {{define "heading"}}

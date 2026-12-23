@@ -58,10 +58,7 @@
     "usersOf": "{{name}} 的用户"
   },
   "overview": {
-    "hello": "当前账号：{{name}}。",
     "allApps": "全部 {{count}} 个应用",
-    "look": "需要留意",
-    "lookNone": "各应用的设置没有发现问题。",
     "hints": {
       "no_client": "没有设置回调地址和允许的来源，网页还不能用它登录。",
       "insecure_url": "允许了非本机的 http 地址，登录信息可能在途中被截获。",
@@ -72,7 +69,25 @@
     "issuer": "签发者（issuer）",
     "discovery": "发现文档",
     "signUpOpen": "开放注册",
-    "signUpClosed": "不开放注册"
+    "signUpClosed": "不开放注册",
+    "todo": "待处理",
+    "todoNone": "没有需要处理的事。",
+    "figures": {
+      "apps": "应用",
+      "open": "开放注册",
+      "machines": "机器身份",
+      "machinesOff": "其中 {{count}} 个已停用",
+      "expiring": "30 天内到期的密钥"
+    },
+    "keyExpires": "机器密钥「{{key}}」{{when}}到期，到期后「{{machine}}」无法登录。",
+    "keyExpired": "机器密钥「{{key}}」已过期，「{{machine}}」不能再用它登录。",
+    "fix": {
+      "settings": "去设置",
+      "key": "换密钥"
+    },
+    "recent": "你最近的登录",
+    "recentAll": "查看账户",
+    "noRecent": "没有记录。"
   },
   "apps": {
     "description": "每个应用有自己的设置、密钥和角色，用户可以独立，也可以和其他应用共用。",
@@ -154,6 +169,7 @@
     "deleteConfirm": "将删除「{{name}}」及其成员关系，成员的账号不受影响。"
   },
   "machines": {
+    "access": "能做什么",
     "description": "以自己身份调用服务的智能体、机器人和任务，用密钥登录。",
     "create": "创建机器身份",
     "createHint": "创建后再添加密钥，或生成注册码让它自行登记。",

@@ -1,31 +1,114 @@
-import { DocumentTitle } from "@luminyra/console/console";
+import { StatusPill } from "@luminyra/console/cells";
 import { ErrorAlert } from "@luminyra/console/error-alert";
 import { Copyable } from "@luminyra/console/facts";
-import { initials } from "@luminyra/console/lib/avatar";
-import { Skeleton } from "@luminyra/console/ui/skeleton";
-import { useQuery } from "@tanstack/react-query";
+import { relative } from "@luminyra/console/lib/format";
+import { Count, Counts, moreLink, overviewColumns, Picture, Todo, Todos } from "@luminyra/console/overview";
+import { PageHeader } from "@luminyra/console/page-header";
+import { List, ListItem, Section } from "@luminyra/console/section";
+import { Button } from "@luminyra/console/ui/button";
+import { When } from "@luminyra/console/when";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
-import { ChevronRight, CircleCheck, Plus, TriangleAlert } from "lucide-react";
+import { KeyRound, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { AppMark } from "@/components/app-mark";
 import { useSession } from "@/context/session";
-import type { App } from "@/lib/api";
-import { nameOf } from "@/lib/api";
+import { useEventName } from "@/hooks/use-event-name";
+import { api, type App, type Machine } from "@/lib/api";
 import { hints } from "@/lib/attention";
-import { appsQuery, useAppTint } from "@/lib/queries";
+import { expiring } from "@/lib/expiry";
+import { appsQuery, machinesQuery, myEventsQuery } from "@/lib/queries";
+import { eventTone } from "@/lib/tone";
 
 // How many apps the overview shows; the rest are in the list.
 const shown = 8;
 
-// Overview is ward at a glance: a ticket of ward's own, with what a client
-// needs to know of it, what is worth a look, and a ticket for every app.
+// Overview is ward at a glance: its figures in a line, what needs doing, its
+// apps, and beside them what a client needs to know of ward.
 export function Overview() {
   const { t } = useTranslation();
-  const { me, config } = useSession();
   const list = useQuery(appsQuery);
   const apps = list.data ?? [];
-  const look = apps.flatMap((app) => hints(app).map((hint) => ({ app, hint })));
+  // The first page of each app's machines; + says that there are more.
+  const machines = useQueries({ queries: apps.map((a) => firstMachines(a.appId)) });
+  const known = machines.flatMap((q) => q.data?.items ?? []);
+  const more = machines.some((q) => q.data?.next || q.isError);
+  const waiting = list.isPending || machines.some((q) => q.isPending);
+  const keys = apps.flatMap((app, i) => expiring(machines[i]?.data?.items ?? []).map((k) => ({ app, ...k })));
+  const settings = apps.flatMap((app) => hints(app).map((hint) => ({ app, hint })));
+  const open = apps.filter((a) => a.signUp.length > 0).length;
+  const off = known.filter((m) => m.disabled).length;
+  const count = (n: number) => `${n}${more ? "+" : ""}`;
+  return (
+    <>
+      <PageHeader
+        title={t("nav.pages.overview")}
+        description={
+          <Counts>
+            {list.isSuccess && <Count label={t("overview.figures.apps")}>{apps.length}</Count>}
+            {list.isSuccess && <Count label={t("overview.figures.open")}>{open}</Count>}
+            {!waiting && <Count label={t("overview.figures.machines")} note={off > 0 && t("overview.figures.machinesOff", { count: off })}>{count(known.length)}</Count>}
+            {!waiting && <Count label={t("overview.figures.expiring")}>{count(keys.length)}</Count>}
+          </Counts>
+        }
+        actions={<Button nativeButton={false} render={<Link to="/apps" search={{ create: 1 }} />}><Plus />{t("apps.create")}</Button>}
+      />
+      <ErrorAlert error={list.error} className="mb-5" />
+      <div className={overviewColumns}>
+        {!list.error && (
+          <div>
+            <Todos title={t("overview.todo")} count={keys.length + settings.length} done={t("overview.todoNone")} loading={waiting}>
+              {keys.map(({ app, machine, key, expired }) => (
+                <Todo key={key.keyId} icon={<KeyRound />} tone={expired ? "bad" : "warn"} title={app.name} action={<Link to="/apps/$app/machines/$machine" params={{ app: app.appId, machine: machine.machineId }} className={moreLink}>{t("overview.fix.key")}</Link>}>
+                  {t(expired ? "overview.keyExpired" : "overview.keyExpires", { key: key.name || key.keyId, machine: machine.displayName, when: relative(key.expireTime) })}
+                </Todo>
+              ))}
+              {settings.map(({ app, hint }) => (
+                <Todo key={app.appId + hint} title={app.name} action={<Link to="/apps/$app/sign-in" params={{ app: app.appId }} className={moreLink}>{t("overview.fix.settings")}</Link>}>
+                  {t(`overview.hints.${hint}`)}
+                </Todo>
+              ))}
+            </Todos>
+            <Section flush title={t("nav.pages.apps")} action={apps.length > shown && <Link to="/apps" className={moreLink}>{t("overview.allApps", { count: apps.length })}</Link>}>
+              <List loading={list.isPending} empty={apps.length === 0 && t("apps.none")}>{apps.slice(0, shown).map((a) => <AppRow key={a.appId} app={a} />)}</List>
+            </Section>
+          </div>
+        )}
+        <div>
+          <Connect />
+          <Recent />
+        </div>
+      </div>
+    </>
+  );
+}
+
+const firstMachines = (app: string) => ({
+  queryKey: [...machinesQuery(app).queryKey, "first"],
+  queryFn: () => api.get<{ machines: Machine[]; nextPageToken?: string }>("/v1/machines", { pageSize: 100 }, app).then((r) => ({ items: r.machines ?? [], next: r.nextPageToken ?? "" })),
+});
+
+// AppRow is an app and how its users get in.
+function AppRow({ app }: { app: App }) {
+  const { t } = useTranslation();
+  const ways = [...app.signIn.map((m) => t(`signIn.methods.${m as "password"}`)), ...(app.passkeyRpId ? [t("signIn.passkeys")] : []), ...app.identityProviders.map((p) => p.name)].join(t("common.listComma"));
+  return (
+    <ListItem className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_8.5rem]">
+      <span className="flex min-w-0 items-center gap-3">
+        <AppMark app={app} size="sm" className="mx-0.5" />
+        <Link to="/apps/$app/users" params={{ app: app.appId }} title={app.name} className="text-link truncate font-medium">{app.name}</Link>
+      </span>
+      <span className="truncate text-muted-foreground max-sm:hidden" title={ways}>{ways}</span>
+      <span className="text-right whitespace-nowrap text-muted-foreground">{t(app.signUp.length > 0 ? "overview.signUpOpen" : "overview.signUpClosed")}</span>
+    </ListItem>
+  );
+}
+
+// Connect is what a client is set up with: ward's addresses.
+function Connect() {
+  const { t } = useTranslation();
+  const { config } = useSession();
   const issuer = config.issuer.replace(/\/+$/, "");
   const addresses = [
     [t("overview.issuer"), issuer],
@@ -33,100 +116,46 @@ export function Overview() {
     [t("providers.callback"), `${issuer}/oauth2/callback`],
   ];
   return (
-    <>
-      <DocumentTitle>{t("nav.pages.overview")}</DocumentTitle>
-      <section className="ticket mb-6 grid overflow-hidden rounded-3xl bg-ticket [--notch:12px] [--stub:calc(100%-26rem)] max-lg:mask-none lg:grid-cols-[1fr_26rem]">
-        <div className="flex min-w-0 flex-col p-6 sm:p-10">
-          <h1 className="text-title">{t("nav.pages.overview")}</h1>
-          <p className="mt-1 text-muted-foreground">{t("overview.hello", { name: nameOf(me) })}</p>
-          <h2 className="mt-8 text-sm font-semibold">{t("overview.connect")}</h2>
-          <p className="mt-0.5 text-sm text-muted-foreground">{t("overview.connectHint")}</p>
-          <dl className="mt-3 grid gap-x-6 text-sm sm:grid-cols-[auto_minmax(0,1fr)]">
-            {addresses.map(([label, value]) => (
-              <div key={label} className="col-span-full grid grid-cols-subgrid items-center border-t border-ticket-line py-1.5 max-sm:grid-cols-1">
-                <dt className="text-muted-foreground">{label}</dt>
-                <dd className="min-w-0"><Copyable value={value} /></dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-        <div className="drawing hidden items-center border-l-2 border-dashed border-background lg:grid">
-          <img src={`${import.meta.env.BASE_URL}cover.webp`} alt="" width={640} height={480} className="w-full" />
-        </div>
-      </section>
-      <ErrorAlert error={list.error} className="mb-4" />
-      {list.isSuccess && (
-        <section aria-label={t("overview.look")} className="mb-10 flex flex-col gap-x-8 gap-y-3 px-1 text-sm sm:flex-row">
-          <h2 className="shrink-0 font-semibold">{t("overview.look")}</h2>
-          {look.length === 0 ? (
-            <p className="flex items-center gap-2 text-muted-foreground">
-              <CircleCheck className="size-4 text-success" aria-hidden="true" />
-              {t("overview.lookNone")}
-            </p>
-          ) : (
-            <ul className="flex flex-col gap-2">
-              {look.map(({ app, hint }) => (
-                <li key={app.appId + hint} className="flex items-start gap-2">
-                  <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
-                  <span className="text-muted-foreground">
-                    <Link to="/apps/$app/sign-in" params={{ app: app.appId }} className="text-link mr-2 font-medium text-foreground">
-                      {app.name}
-                    </Link>
-                    {t(`overview.hints.${hint}`)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-      <div className="mb-4 flex items-baseline justify-between gap-4 px-1">
-        <h2 className="text-xl font-semibold">{t("nav.pages.apps")}</h2>
-        {apps.length > shown && (
-          <Link to="/apps" className="text-link text-sm font-medium">
-            {t("overview.allApps", { count: apps.length })}
-          </Link>
-        )}
+    <Section title={t("overview.connect")}>
+      <div className="flex items-center gap-4">
+        <Picture />
+        <p className="text-xs text-pretty text-muted-foreground">{t("overview.connectHint")}</p>
       </div>
-      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {list.isPending && Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-32 rounded-2xl" />)}
-        {apps.slice(0, shown).map((a) => (
-          <Pass key={a.appId} app={a} />
+      <dl className="flex flex-col gap-2.5">
+        {addresses.map(([label, value]) => (
+          <div key={label} className="min-w-0">
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="[&>span]:flex [&>span]:justify-between"><Copyable value={value} /></dd>
+          </div>
         ))}
-        {list.isSuccess && (
-          <li className={cn(apps.length % 3 === 0 && "xl:col-span-3", apps.length % 2 === 0 && "sm:max-xl:col-span-2")}>
-            <Link to="/apps" search={{ create: 1 }} className="flex h-full min-h-14 items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-ticket-line text-sm font-medium text-muted-foreground outline-ring transition-colors hover:border-primary hover:text-brand-ink focus-visible:outline-2">
-              <Plus className="size-4" aria-hidden="true" />
-              {t("apps.create")}
-            </Link>
-          </li>
-        )}
-      </ul>
-    </>
+      </dl>
+    </Section>
   );
 }
 
-// Pass is an app's ticket: its letters on the stub, how its users get in
-// beside it.
-function Pass({ app }: { app: App }) {
+// Recent is how the account signed in was signed in to of late, so that a
+// sign-in of someone else's stands out.
+function Recent() {
   const { t } = useTranslation();
-  const tint = useAppTint(app.appId);
-  const ways = [...app.signIn.map((m) => t(`signIn.methods.${m as "password"}`)), ...(app.passkeyRpId ? [t("signIn.passkeys")] : []), ...app.identityProviders.map((p) => p.name)];
+  const name = useEventName();
+  const events = useQuery(myEventsQuery);
+  const signIns = (events.data ?? []).filter((e) => /^(signed_in|sign_in_failed|sign_in_rejected|password_rejected|factor_rejected)$/.test(e.type)).slice(0, 4);
   return (
-    <li className="min-w-0">
-      <Link to="/apps/$app/users" params={{ app: app.appId }} className="ticket group grid h-full min-h-32 grid-cols-[var(--stub)_1fr] overflow-hidden rounded-2xl bg-ticket ring-ring outline-none ring-inset [--notch:8px] [--stub:5.5rem] focus-visible:ring-3">
-        <span className={cn("grid place-items-center border-r-2 border-dashed border-background text-3xl font-semibold", tint)} aria-hidden="true">
-          {initials(app.name)}
-        </span>
-        <span className="flex min-w-0 items-center gap-3 px-5 py-4">
-          <span className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="line-clamp-2 text-section">{app.name}</span>
-            <span className="truncate text-sm text-muted-foreground">{ways.join(t("common.listComma"))}</span>
-            <span className="text-sm text-muted-foreground">{t(app.signUp.length > 0 ? "overview.signUpOpen" : "overview.signUpClosed")}</span>
-          </span>
-          <ChevronRight className="size-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-        </span>
-      </Link>
-    </li>
+    <Section flush title={t("overview.recent")} action={<Link to="/me" className={moreLink}>{t("overview.recentAll")}</Link>}>
+      <ErrorAlert error={events.error} className="m-4 w-auto" />
+      {!events.error && (
+        <List loading={events.isPending} empty={events.isSuccess && signIns.length === 0 && t("overview.noRecent")}>
+          {signIns.map((e) => (
+            <ListItem key={e.time} className="min-h-15">
+              <span className="flex min-w-0 flex-col leading-snug">
+                <span>{eventTone(e.type) === "bad" ? <StatusPill tone="bad">{name(e.type)}</StatusPill> : name(e.type)}</span>
+                <span className="truncate text-xs text-muted-foreground tabular-nums">{e.ipAddress}</span>
+              </span>
+              <When value={e.time} ago />
+            </ListItem>
+          ))}
+        </List>
+      )}
+    </Section>
   );
 }

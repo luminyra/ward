@@ -1,6 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { DataTable } from "@luminyra/console/data-table/data-table";
-import { ErrorAlert } from "@luminyra/console/error-alert";
 import { Copyable } from "@luminyra/console/facts";
 import { FormDialog } from "@luminyra/console/form-dialog";
 import { FormField } from "@luminyra/console/form-field";
@@ -22,7 +21,7 @@ import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
-import { IdTicket, IdTicketSkeleton } from "@/components/id-ticket";
+import { DetailError, DetailHeader, DetailHeaderSkeleton } from "@/components/detail-header";
 import { UserName, UserPicker } from "@/components/user-name";
 import { api, enc, type Member, type Organization } from "@/lib/api";
 import { joinList, splitList } from "@/lib/lines";
@@ -55,11 +54,11 @@ export function OrganizationDetail() {
       cell: ({ row: { original: m } }) => <RowMenu name={m.userId} onEdit={() => setEditing(m)} danger={{ label: t("common.remove"), icon: <UserMinus />, confirm: t("organizations.removeConfirm"), confirmLabel: t("common.remove"), onSelect: () => api.post(`${path}/members/${enc(m.userId)}:remove`, {}, app) }} />,
     }),
   ]);
-  if (o.isError) return <ErrorAlert error={o.error} />;
-  if (!o.data) return <IdTicketSkeleton />;
+  if (o.isError) return <DetailError name={id} error={o.error} />;
+  if (!o.data) return <DetailHeaderSkeleton />;
   return (
     <>
-      <IdTicket
+      <DetailHeader
         name={o.data.name}
         icon={Building2}
         label={t("nav.pages.organizations")}

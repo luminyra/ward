@@ -17,13 +17,14 @@ import { Button } from "@luminyra/console/ui/button";
 import { Input } from "@luminyra/console/ui/input";
 import { Clip, When } from "@luminyra/console/when";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { cn } from "cn";
 import { LogOut, ShieldCheck, ShieldOff } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
-import { IdTicket } from "@/components/id-ticket";
+import { DetailHeader } from "@/components/detail-header";
 import { useSession } from "@/context/session";
 import { api, enc, nameOf, type OpenSession } from "@/lib/api";
 import { appsQuery } from "@/lib/queries";
@@ -37,7 +38,7 @@ export function Me() {
   const { me } = useSession();
   return (
     <>
-      <IdTicket
+      <DetailHeader
         name={nameOf(me)}
         title={t("nav.pages.me")}
         label={t("users.profile")}
@@ -50,7 +51,7 @@ export function Me() {
           [t("users.email"), me.email],
         ]}
       />
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2">
         <TwoFactor />
         <Appearance />
         <Sessions />
@@ -107,8 +108,8 @@ function TwoFactor() {
   return (
     <Section title={t("me.twoFactor")} description={t("me.twoFactorHint")}>
       <ErrorAlert error={factors.error} />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="flex items-center gap-3 text-sm">
+      <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
+        <span className={cn("flex items-center gap-3 text-sm", !factors.data && "invisible")}>
           {on ? <ShieldCheck className="size-5 text-success" aria-hidden="true" /> : <ShieldOff className="size-5 text-warning" aria-hidden="true" />}
           <span className="flex flex-col">
             <span className="font-medium">{on ? t("me.twoFactorOn") : t("me.twoFactorOff")}</span>

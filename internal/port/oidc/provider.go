@@ -41,7 +41,8 @@ const (
 	logoutPath    = "/oauth2/logout"
 	loginPath     = "/oauth2/login"
 	signUpPath    = "/oauth2/signup"
-	picturePath   = "/oauth2/pass.webp"
+	picturePath   = "/oauth2/picture.webp"
+	lookPath      = "/oauth2/look"
 	forgotPath    = "/oauth2/forgot-password"
 	resetPath     = "/oauth2/reset-password"
 	verifyPath    = "/oauth2/verify-email"
@@ -190,6 +191,7 @@ func (p *Provider) Handlers() map[string]http.Handler {
 		"POST " + logoutPath:    p.logout,
 		"GET " + signUpPath:     p.signUpPage,
 		"POST " + signUpPath:    p.signUp,
+		"POST " + lookPath:      p.look,
 		"GET " + forgotPath:     p.forgotPage,
 		"POST " + forgotPath:    p.forgot,
 		"GET " + resetPath:      p.linked(resetPath, resetView),
@@ -226,6 +228,7 @@ func (p *Provider) Handlers() map[string]http.Handler {
 func (p *Provider) withClient(serve http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
+		r = p.withLook(r, r.URL.Query())
 		serve(w, r.WithContext(rpc.WithRequest(r, p.Messages))) //nolint:contextcheck // It derives from r's.
 	})
 }
@@ -274,6 +277,7 @@ func (p *Provider) discovery(w http.ResponseWriter, _ *http.Request) {
 		},
 		"authorization_response_iss_parameter_supported": true,
 		"request_uri_parameter_supported":                false,
+		"ui_locales_supported":                           p.Messages.Languages(),
 	}
 	if p.Machines != nil {
 		doc["token_endpoint_auth_signing_alg_values_supported"] = []string{"ES256", "EdDSA", "RS256"}

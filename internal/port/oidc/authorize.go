@@ -127,7 +127,8 @@ func plain(s string) bool {
 }
 
 // reply sends the browser back to the app with the parameters.
-func (p *Provider) reply(w http.ResponseWriter, req *request, params url.Values) {
+func (p *Provider) reply(w http.ResponseWriter, r *http.Request, req *request, params url.Values) {
+	answerLook(r, req.query, params)
 	if req.state != "" {
 		params.Set("state", req.state)
 	}
@@ -140,8 +141,8 @@ func (p *Provider) reply(w http.ResponseWriter, req *request, params url.Values)
 	w.WriteHeader(http.StatusSeeOther)
 }
 
-func (p *Provider) refuse(w http.ResponseWriter, req *request, r refusal) {
-	p.reply(w, req, url.Values{"error": {r.code}, "error_description": {r.description}})
+func (p *Provider) refuse(w http.ResponseWriter, r *http.Request, req *request, why refusal) {
+	p.reply(w, r, req, url.Values{"error": {why.code}, "error_description": {why.description}})
 }
 
 // seeOther redirects to a URL of ward's, which may carry the request on.
@@ -172,7 +173,7 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 		p.errorPage(w, r, http.StatusBadRequest, "page/invalid_request")
 		return
 	case refused != nil:
-		p.refuse(w, req, *refused)
+		p.refuse(w, r, req, *refused)
 		return
 	}
 	token := p.signOnToken(r, req.app)
@@ -187,7 +188,7 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 		req.subject != (uuid.UUID{}) && req.subject != signOn.UserID() ||
 		req.query.Has("link") && !p.recent(signOn):
 		if slices.Contains(req.prompt, "none") {
-			p.refuse(w, req, refusal{"login_required", "The user is not signed in."})
+			p.refuse(w, r, req, refusal{"login_required", "The user is not signed in."})
 			return
 		}
 		// An app with sign-in screens of its own names the provider that the
@@ -209,7 +210,7 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 			p.failPage(w, r, err)
 			return
 		}
-		p.reply(w, req, url.Values{"code": {code}})
+		p.reply(w, r, req, url.Values{"code": {code}})
 	}
 }
 

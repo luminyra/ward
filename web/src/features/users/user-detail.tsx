@@ -7,7 +7,7 @@ import { FormField } from "@luminyra/console/form-field";
 import { FormSection } from "@luminyra/console/form-section";
 import { time } from "@luminyra/console/lib/format";
 import { RowMenu } from "@luminyra/console/row-menu";
-import { Aside } from "@luminyra/console/section";
+import { List, ListItem, Section, Settings } from "@luminyra/console/section";
 import { TagInput } from "@luminyra/console/tag-input";
 import { Tags } from "@luminyra/console/tags";
 import { Button } from "@luminyra/console/ui/button";
@@ -23,7 +23,7 @@ import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
 import { Events } from "@/components/events";
-import { IdTicket, IdTicketSkeleton } from "@/components/id-ticket";
+import { DetailError, DetailHeader, DetailHeaderSkeleton } from "@/components/detail-header";
 import { useSession } from "@/context/session";
 import { Known, UserState } from "@/features/users";
 import { type Access, api, appPath, enc, type Identity, nameOf, type User } from "@/lib/api";
@@ -49,8 +49,8 @@ export function UserDetail() {
   const [confirm, setConfirm] = useState<"disable" | "resetFactors" | null>(null);
   const act = (verb: string) => api.post(appPath(app, `/users/${enc(user)}:${verb}`));
   const enable = useMutation({ mutationFn: () => act("enable") });
-  if (u.isError) return <ErrorAlert error={u.error} />;
-  if (!u.data) return <IdTicketSkeleton />;
+  if (u.isError) return <DetailError name={user} error={u.error} />;
+  if (!u.data) return <DetailHeaderSkeleton />;
   const who = u.data;
   const name = nameOf(who);
   const self = user === me.userId;
@@ -64,7 +64,7 @@ export function UserDetail() {
   ];
   return (
     <>
-      <IdTicket
+      <DetailHeader
         name={name}
         label={t("users.profile")}
         facts={facts}
@@ -87,26 +87,28 @@ export function UserDetail() {
           </>
         }
       />
-      <div className="grid grid-cols-1 items-start gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Events list={events} description={t("events.userHint")} />
-        <div className="flex min-w-0 flex-col gap-8 [&_form]:max-w-xl [&_section]:py-0 [&_section]:lg:grid-cols-1">
-          {access.data ? <Roles app={app} name={settings?.name ?? ""} user={user} roles={access.data.roles} console={app === config.client_id} /> : access.error ? <ErrorAlert error={access.error} /> : <Skeleton className="h-32 rounded-2xl" />}
-          <Aside title={t("nav.pages.organizations")} description={t("users.organizationsHint")}>
-            {access.data?.organizations.length ? (
-              <ul className="flex flex-col divide-y">
-                {access.data.organizations.map(({ organization: o, roles }) => (
-                  <li key={o.organizationId} className="flex flex-col items-start gap-1.5 py-3 text-sm">
+        <div className="flex min-w-0 flex-col gap-5">
+          {access.error ? <ErrorAlert error={access.error} /> : !access.data ? <Skeleton className="h-48 rounded-xl" /> : (
+            <Settings>
+              <Roles app={app} name={settings?.name ?? ""} user={user} roles={access.data.roles} console={app === config.client_id} />
+            </Settings>
+          )}
+          {!access.error && (
+            <Section flush title={t("nav.pages.organizations")} description={t("users.organizationsHint")}>
+              <List loading={access.isPending} empty={access.data?.organizations.length === 0 && t("users.noOrganizations")}>
+                {access.data?.organizations.map(({ organization: o, roles }) => (
+                  <ListItem key={o.organizationId} className="flex-col items-start justify-center gap-1.5 py-2.5">
                     <Link to="/apps/$app/organizations/$organization" params={{ app, organization: o.organizationId }} className="text-link font-medium">
                       {o.name}
                     </Link>
                     <Tags items={roles} />
-                  </li>
+                  </ListItem>
                 ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-muted-foreground">{t("users.noOrganizations")}</p>
-            )}
-          </Aside>
+              </List>
+            </Section>
+          )}
           <Identities app={app} user={user} />
         </div>
       </div>
@@ -121,8 +123,8 @@ function Roles({ app, name, user, roles, console: isConsole }: { app: string; na
   const form = useForm({ values: { roles: joinList(roles) } });
   return (
     <FormSection form={form} title={t("users.roles")} description={t("users.rolesHint", { name })} onSubmit={(v) => api.post(`/v1/users/${enc(user)}:setRoles`, { roles: splitList(v.roles) }, app)}>
-      <FormField control={form.control} name="roles" label={t("users.roles")} description={isConsole ? t("users.consoleRoles") : t("users.rolesFormat")}>
-        {(field) => <TagInput {...field} mono placeholder="editor" suggestions={isConsole ? [{ value: "ward.admin" }] : []} />}
+      <FormField control={form.control} name="roles" description={isConsole ? t("users.consoleRoles") : t("users.rolesFormat")}>
+        {(field) => <TagInput {...field} aria-label={t("users.roles")} mono placeholder="editor" suggestions={isConsole ? [{ value: "ward.admin" }] : []} />}
       </FormField>
     </FormSection>
   );
@@ -132,24 +134,22 @@ function Identities({ app, user }: { app: string; user: string }) {
   const { t } = useTranslation();
   const list = useQuery({ queryKey: qk.identities(app, user), queryFn: () => api.get<{ identities: Identity[] }>(appPath(app, `/users/${enc(user)}/identities`)).then((r) => r.identities ?? []) });
   return (
-    <Aside title={t("users.identities")} description={t("users.identitiesHint")}>
-      <ErrorAlert error={list.error} />
-      {list.isPending && <Skeleton className="my-3 h-10" />}
-      {list.data?.length === 0 && <p className="text-sm text-muted-foreground">{t("users.noIdentities")}</p>}
-      {!!list.data?.length && (
-        <ul className="flex flex-col divide-y">
-          {list.data.map((i) => (
-            <li key={i.identityId} className="flex flex-col gap-0.5 py-3 text-sm">
-              <span className="flex justify-between gap-3">
+    <Section flush title={t("users.identities")} description={t("users.identitiesHint")}>
+      <ErrorAlert error={list.error} className="m-4 w-auto" />
+      {!list.error && (
+        <List loading={list.isPending} empty={list.data?.length === 0 && t("users.noIdentities")}>
+          {list.data?.map((i) => (
+            <ListItem key={i.identityId}>
+              <span className="flex min-w-0 flex-col leading-snug">
                 <span className="font-medium">{i.provider}</span>
-                <When value={i.createTime} ago />
+                <span className="text-xs break-all text-muted-foreground">{i.email || i.subject}</span>
               </span>
-              <span className="break-all text-muted-foreground">{i.email || i.subject}</span>
-            </li>
+              <When value={i.createTime} ago />
+            </ListItem>
           ))}
-        </ul>
+        </List>
       )}
-    </Aside>
+    </Section>
   );
 }
 

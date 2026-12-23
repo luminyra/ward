@@ -19,6 +19,7 @@ export const qk = {
   machines: (app: string, owner = "") => ["machines", app, owner] as const,
   machine: (app: string, id: string) => ["machine", app, id] as const,
   machineEvents: (app: string, id: string) => ["machine-events", app, id] as const,
+  myEvents: () => ["my-events"] as const,
   sessions: () => ["sessions"] as const,
   factors: () => ["factors"] as const,
 };

@@ -11,17 +11,21 @@ The schema is unchanged.
 ### Before you deploy
 
 - atoll lets whoever ward allows create sandboxes: once ward is upgraded, a machine with the `sandbox_builder` role, in its app and for a machine of an organization also there, can create sandboxes, without any change to atoll. Look at which machines have the role first, and take it from those that should not.
+- The picture of the login pages is at `/oauth2/picture.webp`, no longer at `/oauth2/pass.webp`. A proxy that passes only some paths must pass the new one.
 - Before you go back to an older ward, remove `service_lookups` under `[rate_limits]` from its configuration file: it refuses to start with a key that it does not know.
 
 ### Added
 
 - `/v1/authz/` takes the access tokens of machines. A machine is always an agent and never a manager, whatever its roles, and is refused as soon as it is disabled, moves to another organization, loses the key its token was issued for or its owner may no longer sign in.
 - `POST /v1/authz/principals`, and `Principals` in the authz client: the caller and up to 16 principals it may know of, with their state and roles as they are now. `Actor` gains `Kind` and `Owner`.
+- ward's login pages have a menu for the language and one for light, dark or the system's scheme. A pick is kept in a cookie and loses neither the request nor what was typed; the menus work without JavaScript.
+- `/oauth2/authorize` and `/oauth2/logout` take `ui_locales`, and `ui_theme`, ward's own. An app that sends `ui_theme` gets what was picked back with the `code`. The console does.
 - `rate_limits.service_lookups` (`WARD_RATE_LIMITS_SERVICE_LOOKUPS`), `1200/1m burst=200` by default: the lookups of one caller by one platform service at `/v1/authz/`. They no longer count against `rate_limits.client_ip`, which still bounds calls without a service identity.
 
 ### Changed
 
-- The console's shell, tables, forms, dialogs and tickets come from `@luminyra/console`, the package Luminyra's consoles share, in place of its own copies. Pages, fields and permissions are the same.
+- The console and the login pages have a new look: white cards on a cool page, in place of tickets on paper. The overview shows, in place of a large drawing, ward's figures, what needs doing, such as keys about to expire, and the apps.
+- The console's shell, tables, forms and dialogs come from `@luminyra/console`, the package Luminyra's consoles share, in place of its own copies. Pages, fields and permissions are the same.
 
 ### Fixed
 

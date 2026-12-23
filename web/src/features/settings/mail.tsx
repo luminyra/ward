@@ -52,7 +52,7 @@ export function MailTemplates() {
       <PageHeader title={t("nav.pages.mail")} description={t("mail.description")} />
       <ErrorAlert error={list.error} className="mb-4" />
       <Settings>
-        {template ? <Edit key={template.name} app={id} template={template} aside={<Templates items={list.data ?? []} picked={template.name} onPick={setPicked} />} /> : !list.error && <Skeleton className="my-8 h-96 rounded-2xl" />}
+        {template ? <Edit key={template.name} app={id} template={template} aside={<Templates items={list.data ?? []} picked={template.name} onPick={setPicked} />} /> : !list.error && <Skeleton className="m-5 h-96 rounded-lg" />}
         <Links app={app} />
       </Settings>
     </div>

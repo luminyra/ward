@@ -2,7 +2,7 @@
 {{if .Provider.Name}}<p>{{.L.T "page/sign_in_to_connect" "name" .Provider.Name}}</p>{{end}}
 {{template "linking" .}}
 {{if or .Password .Code}}
-<form method="post" action="{{.Action}}">
+<form method="post" action="{{.Action}}" id="main">
   <label>{{.L.T "page/identifier"}}
     <input name="identifier" value="{{.Identifier}}" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
   </label>
@@ -89,7 +89,7 @@
 {{- else if .Name}}{{$.L.T "page/connect_confirm_named" "name" $.Provider.Name "person" .Name "identifier" $.Identifier}}
 {{- else}}{{$.L.T "page/connect_confirm_unnamed" "name" $.Provider.Name "identifier" $.Identifier}}{{end}}
 {{- else}}{{.L.T "page/connect_confirm" "name" .Provider.Name "identifier" .Identifier}}{{end}}</p>
-<form method="post" action="{{.Action}}">
+<form method="post" action="{{.Action}}" id="main">
   <input type="hidden" name="user" value="{{.UserID}}">
   <input type="hidden" name="provider" value="{{.Provider.ID}}">
   {{if .Held}}
@@ -104,7 +104,7 @@
 
 {{define "code"}}
 <p>{{.L.T "page/code_sent" "identifier" .Identifier}}</p>
-<form method="post" action="{{.Action}}">
+<form method="post" action="{{.Action}}" id="main">
   <input type="hidden" name="identifier" value="{{.Identifier}}">
   <input type="hidden" name="challenge_id" value="{{.ChallengeID}}">
   <label>{{.L.T "page/code"}}
@@ -117,7 +117,7 @@
 
 {{define "factor"}}
 <p>{{.L.T "page/factor"}}</p>
-<form method="post" action="{{.Action}}">
+<form method="post" action="{{.Action}}" id="main">
   <input type="hidden" name="challenge_id" value="{{.ChallengeID}}">
   <label>{{.L.T "page/code"}}
     <input name="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" required autofocus>
@@ -129,14 +129,14 @@
 
 {{define "logout"}}
 <p>{{.L.T "page/logout_confirm"}}</p>
-<form method="post" action="{{.Action}}">
+<form method="post" action="{{.Action}}" id="main">
   <button name="action" value="logout">{{.L.T "page/sign_out"}}</button>
 </form>
 {{end}}
 
 {{define "signup"}}
 {{template "linking" .}}
-<form method="post" action="{{.Action}}">
+<form method="post" action="{{.Action}}" id="main">
   <label>{{.L.T .IdentifierLabel}}
     <input name="identifier" value="{{.Identifier}}" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
   </label>
@@ -156,7 +156,7 @@
 
 {{define "forgot"}}
 <p>{{.L.T "page/forgot_help"}}</p>
-<form method="post" action="{{.Action}}">
+<form method="post" action="{{.Action}}" id="main">
   <label>{{.L.T "page/email"}}
     <input name="email" type="email" value="{{.Identifier}}" autocomplete="email" required autofocus>
   </label>
@@ -165,7 +165,7 @@
 {{end}}
 
 {{define "reset"}}
-<form method="post" action="{{.Action}}">
+<form method="post" action="{{.Action}}" id="main">
   <input type="hidden" name="token" value="{{.Token}}">
   {{template "new_password" .}}
   <button>{{.L.T "page/set_password"}}</button>
@@ -174,7 +174,7 @@
 
 {{define "own_password"}}
 <p>{{.L.T "page/own_password"}}</p>
-<form method="post" action="{{.Action}}">
+<form method="post" action="{{.Action}}" id="main">
   <input type="hidden" name="identifier" value="{{.Identifier}}">
   <input type="hidden" name="token" value="{{.Token}}">
   {{template "new_password" .}}
@@ -183,7 +183,7 @@
 {{end}}
 
 {{define "verify"}}
-<form method="post" action="{{.Action}}">
+<form method="post" action="{{.Action}}" id="main">
   <input type="hidden" name="token" value="{{.Token}}">
   <button>{{.L.T "page/verify"}}</button>
 </form>
@@ -191,7 +191,7 @@
 
 {{define "resend"}}
 <p>{{.L.T "page/resend_help"}}</p>
-<form method="post" action="{{.Action}}">
+<form method="post" action="{{.Action}}" id="main">
   <label>{{.L.T "page/email"}}
     <input name="email" type="email" value="{{.Identifier}}" autocomplete="email" required autofocus>
   </label>
@@ -200,8 +200,39 @@
 {{end}}
 
 {{define "confirm_email"}}
-<form method="post" action="{{.Action}}">
+<form method="post" action="{{.Action}}" id="main">
   <input type="hidden" name="token" value="{{.Token}}">
   <button>{{.L.T "page/confirm_email"}}</button>
 </form>
 {{end}}
+
+{{define "look"}}
+{{- /* After the page's own form: its first button is what Enter presses. */ -}}
+{{if .Look.Alone}}<form method="post" id="main"></form>{{end}}
+<input type="hidden" name="page" value="{{.Look.State}}" form="main">
+<header class="look">
+  <button type="button" class="menu" popovertarget="languages" aria-label="{{.L.T "page/language"}}: {{range .Look.Languages}}{{if eq .Tag $.L.Language}}{{.Name}}{{end}}{{end}}">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"/></svg>
+    {{range .Look.Languages}}{{if eq .Tag $.L.Language}}{{.Name}}{{end}}{{end}}
+    <svg class="small" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+  </button>
+  <div id="languages" popover role="group" aria-label="{{.L.T "page/language"}}">
+    {{range .Look.Languages}}
+    <button form="main" formaction="{{$.Look.Action}}" formnovalidate name="language" value="{{.Tag}}" lang="{{.Tag}}" {{if eq .Tag $.L.Language}}aria-current="true"{{end}}>{{.Name}}{{if eq .Tag $.L.Language}}{{template "tick"}}{{end}}</button>
+    {{end}}
+  </div>
+  <button type="button" class="menu" popovertarget="themes" aria-label="{{.L.T "page/theme"}}: {{.L.T (print "page/theme_" .Look.Theme)}}">{{template "icon" .Look.Theme}}</button>
+  <div id="themes" popover role="group" aria-label="{{.L.T "page/theme"}}">
+    {{range .Look.Themes}}
+    <button form="main" formaction="{{$.Look.Action}}" formnovalidate name="theme" value="{{.}}" {{if eq . $.Look.Theme}}aria-current="true"{{end}}>{{template "icon" .}}{{$.L.T (print "page/theme_" .)}}{{if eq . $.Look.Theme}}{{template "tick"}}{{end}}</button>
+    {{end}}
+  </div>
+</header>
+{{end}}
+
+{{define "tick"}}<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>{{end}}
+
+{{define "icon"}}<svg viewBox="0 0 24 24" aria-hidden="true">
+{{- if eq . "light"}}<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/>
+{{- else if eq . "dark"}}<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>
+{{- else}}<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/>{{end}}</svg>{{end}}

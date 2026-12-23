@@ -28,7 +28,7 @@ function AppSwitcher({ current }: { current: App }) {
   };
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger aria-label={t("nav.switchApp", { name: current.name })} className={cn(switcherTrigger, "mb-1.5 bg-black/15 hover:bg-black/25")}>
+      <DropdownMenuTrigger aria-label={t("nav.switchApp", { name: current.name })} className={cn(switcherTrigger, "mb-1.5 border bg-card hover:bg-background")}>
         <AppMark app={current} size="sm" />
         <span className="min-w-0 flex-1 truncate font-medium group-data-[collapsible=icon]:hidden">{current.name}</span>
         <ChevronsUpDown className="size-4 shrink-0 text-sidebar-muted group-data-[collapsible=icon]:hidden" />

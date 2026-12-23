@@ -38,6 +38,7 @@ type fixture struct {
 	queries, signOuts, revoked, returned, released, linked int
 	deny, signedOut                                        bool
 	started                                                []federation.Start
+	signInError                                            error
 }
 
 func setup(t *testing.T) (*Provider, *fixture) {
@@ -127,6 +128,10 @@ func (f *fixture) SignOut(context.Context, *app.App, string) error       { f.sig
 func (f *fixture) SignOutOf(context.Context, uuid.UUID, uuid.UUID) error { f.revoked++; return nil }
 func (f *fixture) Authorize(context.Context, *session.Session, sessions.Authorization) (string, error) {
 	return "grant", nil
+}
+
+func (f *fixture) Login(context.Context, sessions.Credentials) (sessions.Tokens, error) {
+	return sessions.Tokens{}, f.signInError
 }
 
 func post(target string, q url.Values) *http.Request {

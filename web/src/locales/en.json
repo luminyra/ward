@@ -58,10 +58,7 @@
     "usersOf": "Users of {{name}}"
   },
   "overview": {
-    "hello": "Signed in as {{name}}.",
     "allApps": "All {{count}} apps",
-    "look": "Worth a look",
-    "lookNone": "Nothing stands out in the settings of any app.",
     "hints": {
       "no_client": "It has no redirect URI and no allowed origin, so no web page can sign users in yet.",
       "insecure_url": "It allows an http address that is not on this machine: sign-ins there can be read on the way.",
@@ -72,7 +69,26 @@
     "issuer": "Issuer",
     "discovery": "Discovery",
     "signUpOpen": "Open to sign-ups",
-    "signUpClosed": "Closed to sign-ups"
+    "signUpClosed": "Closed to sign-ups",
+    "todo": "To do",
+    "todoNone": "Nothing needs doing.",
+    "figures": {
+      "apps": "Apps",
+      "open": "Open to sign-up",
+      "machines": "Machines",
+      "machinesOff_one": "{{count}} disabled",
+      "machinesOff_other": "{{count}} disabled",
+      "expiring": "Keys expiring in 30 days"
+    },
+    "keyExpires": "The machine key \"{{key}}\" expires {{when}}. \"{{machine}}\" cannot sign in after that.",
+    "keyExpired": "The machine key \"{{key}}\" has expired, and \"{{machine}}\" can no longer sign in with it.",
+    "fix": {
+      "settings": "Open settings",
+      "key": "Replace key"
+    },
+    "recent": "Your recent sign-ins",
+    "recentAll": "Your account",
+    "noRecent": "Nothing yet."
   },
   "apps": {
     "description": "Each app has its own settings, keys and roles, and signs in its own users or shares those of another.",
@@ -154,6 +170,7 @@
     "deleteConfirm": "This deletes {{name}} and its memberships. The members keep their accounts."
   },
   "machines": {
+    "access": "What it may do",
     "description": "Agents, bots and jobs that call your services as themselves, signing in with a key.",
     "create": "Create machine",
     "createHint": "Give it a key afterwards, or a code with which it registers its own.",

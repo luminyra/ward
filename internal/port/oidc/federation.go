@@ -192,7 +192,7 @@ func (p *Provider) answerHeld(w http.ResponseWriter, r *http.Request, req *reque
 		}
 		p.render(w, r, http.StatusOK, view{
 			Step: stepMessage, Title: "page/connect_title", App: req.app.Name(), ContinueURL: p.onward(req),
-			Message: p.Messages.For(r.Header.Get("Accept-Language")).T("page/link_gone"),
+			Message: p.say("page/link_gone"),
 		})
 		return
 	}
@@ -204,7 +204,7 @@ func (p *Provider) answerHeld(w http.ResponseWriter, r *http.Request, req *reque
 		p.askToLink(w, r, req, signOn.UserID(), f, token)
 		return
 	}
-	if problem := p.link(w, r, req.app, signOn.UserID(), f, token, yes); problem != "" {
+	if problem := p.link(w, r, req.app, signOn.UserID(), f, token, yes); problem != nil {
 		p.unlinked(w, r, req, problem)
 		return
 	}
@@ -213,24 +213,24 @@ func (p *Provider) answerHeld(w http.ResponseWriter, r *http.Request, req *reque
 
 // link uses up the identity that waits and, on a yes, connects it, returning
 // why it could not, to say.
-func (p *Provider) link(w http.ResponseWriter, r *http.Request, a *app.App, userID uuid.UUID, f *identity.Flow, token string, yes bool) string {
+func (p *Provider) link(w http.ResponseWriter, r *http.Request, a *app.App, userID uuid.UUID, f *identity.Flow, token string, yes bool) words {
 	http.SetCookie(w, p.named(linkCookie(a), "", -1))
 	switch _, err := p.Federation.Release(r.Context(), token); {
 	case errors.Is(err, identity.ErrNoFlow):
-		return "" // taken by another tab, which answers for it
+		return nil // taken by another tab, which answers for it
 	case err != nil:
 		return p.linkProblem(r, err)
 	case !yes:
-		return ""
+		return nil
 	}
 	if err := p.Accounts.LinkIdentity(r.Context(), a.ID(), userID, *f.External); err != nil {
 		return p.linkProblem(r, err)
 	}
-	return ""
+	return nil
 }
 
-func (p *Provider) linkProblem(r *http.Request, err error) string {
-	problem, message := p.problem(r, err)
+func (p *Provider) linkProblem(r *http.Request, err error) words {
+	problem, message := p.problem(err)
 	if problem.Status >= http.StatusInternalServerError {
 		p.Logger.ErrorContext(r.Context(), "linking an identity", "error", err)
 	}
@@ -239,7 +239,7 @@ func (p *Provider) linkProblem(r *http.Request, err error) string {
 
 // unlinked says that the user is signed in, but their other account was not
 // connected, and why, before going on.
-func (p *Provider) unlinked(w http.ResponseWriter, r *http.Request, req *request, problem string) {
+func (p *Provider) unlinked(w http.ResponseWriter, r *http.Request, req *request, problem words) {
 	p.render(w, r, http.StatusOK, view{
 		Step: stepMessage, Title: "page/not_connected", App: req.app.Name(), Error: problem, ContinueURL: p.onward(req),
 	})
@@ -370,6 +370,7 @@ func (p *Provider) callback(w http.ResponseWriter, r *http.Request) {
 		p.errorPage(w, r, http.StatusBadRequest, "page/invalid_request")
 		return
 	}
+	r = p.withLook(r, req.query)
 	if q.Get("error") != "" || q.Get("code") == "" {
 		// The user turned back, or the provider would not have them.
 		if said := q.Get("error"); said != "" && said != "access_denied" && said != "user_cancelled_authorize" {

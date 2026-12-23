@@ -15,7 +15,7 @@ var templates embed.FS
 
 // picture is the drawing on every page.
 //
-//go:embed templates/pass.webp
+//go:embed templates/picture.webp
 var picture []byte
 
 var page = template.Must(template.ParseFS(templates, "templates/*.html"))
@@ -59,12 +59,14 @@ type view struct {
 	// Token is that of an email's link.
 	Token string
 	// Message says something, and Error that something went wrong.
-	Message, Error string
+	Message, Error words
 
 	// L translates the page's own words, and Nonce admits its style and
-	// script; Picture is the URL of picture; render sets them.
-	L              *glot.Localizer
-	Nonce, Picture string
+	// script; Picture is the URL of picture; Look is what the page's menus
+	// show; render sets them.
+	L              *glot.Localizer `json:"-"`
+	Nonce, Picture string          `json:"-"`
+	Look           lookMenus       `json:"-"`
 }
 
 // choice is a provider to sign in with.
@@ -103,6 +105,12 @@ const (
 func (p *Provider) render(w http.ResponseWriter, r *http.Request, status int, v view) {
 	v.L = p.Messages.For(r.Header.Get("Accept-Language"))
 	v.Nonce, v.Picture = rand.Text(), p.issuer+picturePath
+	menus, err := p.menus(r, v)
+	if err != nil {
+		p.fail(w, r, err)
+		return
+	}
+	v.Look = menus
 	var body bytes.Buffer
 	if err := page.ExecuteTemplate(&body, "page.html", v); err != nil {
 		p.fail(w, r, err)
@@ -133,7 +141,7 @@ func (p *Provider) picturePage(w http.ResponseWriter, _ *http.Request) {
 
 // errorPage says, by the key of its message, why ward cannot go on.
 func (p *Provider) errorPage(w http.ResponseWriter, r *http.Request, status int, key string) {
-	p.render(w, r, status, view{Step: stepMessage, Error: p.Messages.For(r.Header.Get("Accept-Language")).T(key)})
+	p.render(w, r, status, view{Step: stepMessage, Error: p.say(key)})
 }
 
 // failPage logs an unexpected failure and says that something went wrong.

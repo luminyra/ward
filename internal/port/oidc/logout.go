@@ -107,7 +107,7 @@ func (p *Provider) logout(w http.ResponseWriter, r *http.Request) {
 func (p *Provider) signedOut(w http.ResponseWriter, r *http.Request, req *signOutRequest) {
 	uri := req.query.Get("post_logout_redirect_uri")
 	if !req.app.AllowsPostLogout(uri) {
-		p.render(w, r, http.StatusOK, view{Step: stepMessage, Message: p.Messages.For(r.Header.Get("Accept-Language")).T("page/signed_out")})
+		p.render(w, r, http.StatusOK, view{Step: stepMessage, Message: p.say("page/signed_out")})
 		return
 	}
 	if state := req.query.Get("state"); state != "" {
