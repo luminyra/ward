@@ -3,7 +3,9 @@ package oidc
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"html/template"
 	"net/http"
 
@@ -17,6 +19,13 @@ var templates embed.FS
 //
 //go:embed templates/picture.webp
 var picture []byte
+
+// pictureVersion is in the address the pages give for picture, so that another
+// picture has another address and no cache answers with the one before.
+var pictureVersion = func() string {
+	sum := sha256.Sum256(picture)
+	return hex.EncodeToString(sum[:6])
+}()
 
 var page = template.Must(template.ParseFS(templates, "templates/*.html"))
 
@@ -104,7 +113,7 @@ const (
 // post to.
 func (p *Provider) render(w http.ResponseWriter, r *http.Request, status int, v view) {
 	v.L = p.Messages.For(r.Header.Get("Accept-Language"))
-	v.Nonce, v.Picture = rand.Text(), p.issuer+picturePath
+	v.Nonce, v.Picture = rand.Text(), p.issuer+picturePath+"?v="+pictureVersion
 	menus, err := p.menus(r, v)
 	if err != nil {
 		p.fail(w, r, err)
@@ -130,11 +139,17 @@ func (p *Provider) render(w http.ResponseWriter, r *http.Request, status int, v 
 	_, _ = w.Write(body.Bytes())
 }
 
-// picturePage serves the drawing of the pages.
-func (p *Provider) picturePage(w http.ResponseWriter, _ *http.Request) {
+// picturePage serves the drawing of the pages. Only at the address of this very
+// picture may it be kept: asked for without a version, or for that of another
+// ward during an upgrade, what is here may soon be something else.
+func (p *Provider) picturePage(w http.ResponseWriter, r *http.Request) {
+	cache := "public, max-age=300"
+	if r.URL.Query().Get("v") == pictureVersion {
+		cache = "public, max-age=31536000, immutable"
+	}
 	header := w.Header()
 	header.Set("Content-Type", "image/webp")
-	header.Set("Cache-Control", "public, max-age=86400")
+	header.Set("Cache-Control", cache)
 	header.Set("X-Content-Type-Options", "nosniff")
 	_, _ = w.Write(picture)
 }

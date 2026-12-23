@@ -27,6 +27,7 @@ The schema is unchanged.
 
 - The console takes over a language and a scheme from its address only when they come with the answer to its own sign-in.
 - What the console says about a sign-in that failed is in the language of the page.
+- The login pages show a new picture as soon as ward has one. Its address now ends in a digest of it, `/oauth2/picture.webp?v=<digest>`, and may be cached for a year; caches kept the picture of `/oauth2/picture.webp` for a day. That address still works, and is cached for 5 minutes.
 
 ## [0.26.0] - 2026-12-23
 

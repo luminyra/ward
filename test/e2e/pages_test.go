@@ -60,7 +60,7 @@ func TestClosedSignUp(t *testing.T) {
 		t.Fatalf("closing sign-up: %d %v", r.status, r.body)
 	}
 	page := b.send(login, nil)
-	page.shows(t, http.StatusOK, "No account? Ask an administrator for one.", "Then you go back to ", `src="`+issuer+`/oauth2/picture.webp"`)
+	page.shows(t, http.StatusOK, "No account? Ask an administrator for one.", "Then you go back to ", `src="`+issuer+`/oauth2/picture.webp?v=`)
 	if strings.Contains(page.text, "/oauth2/signup") {
 		t.Error("the page offers to sign up")
 	}
