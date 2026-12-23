@@ -1,90 +1,25 @@
 {
   "common": {
-    "add": "Add",
-    "areYouSure": "Are you sure?",
-    "cancel": "Cancel",
-    "clear": "Clear",
-    "close": "Close",
-    "copied": "Copied",
-    "copiedToClipboard": "Copied to the clipboard",
-    "copy": "Copy",
-    "copyRefused": "The browser did not allow copying.",
-    "create": "Create",
-    "created": "Created",
-    "delete": "Delete",
     "disable": "Disable",
-    "done": "Done",
-    "edit": "Edit",
     "editTitle": "Edit {{name}}",
     "enable": "Enable",
-    "loading": "Loading",
-    "name": "Name",
-    "noMatches": "No matches.",
-    "nothingHere": "Nothing here yet.",
-    "remove": "Remove",
-    "save": "Save",
-    "saved": "Saved",
-    "search": "Search",
     "state": "State",
-    "time": "Time",
-    "actions": "Actions",
     "rename": "Rename",
     "renameTitle": "Rename {{name}}",
-    "discard": "Discard",
-    "actionsFor": "Actions for {{name}}",
     "listComma": ", "
   },
   "forms": {
-    "required": "Required.",
     "whole": "A whole number, such as 10.",
     "atMost": "At most {{max}}.",
     "url": "A whole URL, such as https://example.com/.",
     "password": "At least 12 characters."
   },
-  "secret": {
-    "once": "This is shown only now and cannot be seen again; copy it before closing.",
-    "saved": "I've saved it"
-  },
-  "table": {
-    "pageOf": "Page {{page}} of {{pages}}",
-    "pageOfMore": "Page {{page}} of {{pages}}+",
-    "previous": "Previous page",
-    "next": "Next page",
-    "bulk": "Bulk actions",
-    "selected_one": "{{count}} selected",
-    "selected_other": "{{count}} selected",
-    "clear": "Clear",
-    "selectPage": "Select this page",
-    "selectRow": "Select row"
-  },
   "accent": {
-    "label": "Theme color",
     "description": "How the console looks in this browser. Kept in this browser only.",
-    "scheme": "Scheme",
-    "use": "Use the {{name}} theme color",
-    "names": {
-      "blue": "Blue (default)",
-      "butter": "Butter",
-      "violet": "Violet",
-      "teal": "Teal",
-      "emerald": "Emerald",
-      "orange": "Orange",
-      "pink": "Pink",
-      "graphite": "Graphite",
-      "custom": "Custom color…"
-    }
+    "scheme": "Scheme"
   },
   "nav": {
     "tagline": "accounts & access",
-    "toggleSidebar": "Toggle sidebar",
-    "menu": "Menu",
-    "language": "Language",
-    "appearance": "Appearance",
-    "system": "System",
-    "light": "Light",
-    "dark": "Dark",
-    "signOut": "Sign out",
-    "breadcrumb": "Breadcrumb",
     "switchApp": "Current app: {{name}}. Switch app",
     "groups": {
       "app": "Current app",
@@ -107,38 +42,18 @@
   },
   "login": {
     "title": "Sign in to ward",
-    "hint": "You sign in on the login page of {{host}}.",
-    "submit": "Go to the login page",
-    "expired": "Your session has ended. Sign in again.",
-    "failed": "Signing in failed: {{reason}}",
-    "unconfigured": "config.json must name ward (issuer) and the console's app (client_id). See the README of ward/web.",
-    "leaving": "Going to the login page"
+    "unconfigured": "config.json must name ward (issuer) and the console's app (client_id). See the README of ward/web."
   },
   "noAccess": {
     "title": "You have no access",
     "description": "You are signed in, but this account may not administer ward. Ask an operator to give it the ward.admin role in the console's app, or sign out and use another account.",
     "signOut": "Sign out"
   },
-  "notFound": {
-    "title": "Page not found",
-    "description": "There is no page at this address.",
-    "home": "Go to the overview"
-  },
   "finder": {
     "open": "Search pages, apps and users",
-    "button": "Search",
-    "title": "Search",
     "description": "Search pages and apps, find a user by their email address, username or phone number, or change preferences.",
     "placeholder": "A page, an app, or a user's whole email address…",
-    "empty": "Nothing matches “{{query}}”.",
     "pages": "Pages",
-    "preferences": "Preferences",
-    "scheme": "Use the {{name}} scheme",
-    "language": "Switch to {{name}}",
-    "recent": "Recent",
-    "move": "Move",
-    "openHint": "Open",
-    "close": "Close",
     "tip": "Type a user's whole email address, username or phone number to find them",
     "usersOf": "Users of {{name}}"
   },

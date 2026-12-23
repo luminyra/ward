@@ -1,7 +1,7 @@
+import { initials } from "@luminyra/console/lib/avatar";
 import { cn } from "cn";
 
 import type { App } from "@/lib/api";
-import { initials } from "@/lib/avatar";
 import { useAppTint } from "@/lib/queries";
 
 const sizes = { xs: "size-5 rounded-md text-[0.6rem]", sm: "size-7 rounded-lg text-xs", md: "size-10 rounded-xl text-sm" } as const;

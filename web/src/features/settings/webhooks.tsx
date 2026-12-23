@@ -1,4 +1,21 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { ConfirmDialog } from "@luminyra/console/confirm-dialog";
+import { DataTable } from "@luminyra/console/data-table/data-table";
+import { FormDialog } from "@luminyra/console/form-dialog";
+import { FormField } from "@luminyra/console/form-field";
+import { columns } from "@luminyra/console/lib/table";
+import { useResetOn } from "@luminyra/console/lib/use-reset-on";
+import { PageHeader } from "@luminyra/console/page-header";
+import { RowMenu } from "@luminyra/console/row-menu";
+import { SecretDialog } from "@luminyra/console/secret-dialog";
+import { TagInput } from "@luminyra/console/tag-input";
+import { Tags } from "@luminyra/console/tags";
+import { Button } from "@luminyra/console/ui/button";
+import { Card } from "@luminyra/console/ui/card";
+import { Field, FieldLabel } from "@luminyra/console/ui/field";
+import { Input } from "@luminyra/console/ui/input";
+import { Switch } from "@luminyra/console/ui/switch";
+import { When } from "@luminyra/console/when";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { Plus, RefreshCw, Trash2 } from "lucide-react";
@@ -7,24 +24,6 @@ import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { DataTable } from "@/components/data-table/data-table";
-import { columns } from "@/components/data-table/features";
-import { ErrorAlert } from "@/components/error-alert";
-import { FormDialog } from "@/components/form-dialog";
-import { FormField } from "@/components/form-field";
-import { PageHeader } from "@/components/page-header";
-import { RowMenu } from "@/components/row-menu";
-import { SecretDialog } from "@/components/secret-dialog";
-import { TagInput } from "@/components/tag-input";
-import { Tags } from "@/components/tags";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
-import { When } from "@/components/when";
-import { useResetOn } from "@/hooks/use-reset-on";
 import { api, appPath, enc, type Webhook } from "@/lib/api";
 import { joinList, splitList } from "@/lib/lines";
 import { qk } from "@/lib/query-keys";
@@ -69,9 +68,8 @@ export function Webhooks() {
   return (
     <>
       <PageHeader title={t("nav.pages.webhooks")} description={t("webhooks.description")} actions={<Button onClick={() => setEditing("new")}><Plus />{t("webhooks.create")}</Button>} />
-      <ErrorAlert error={list.error} className="mb-4" />
       <Card className="py-0">
-        <DataTable columns={cols} rowId={(w) => w.webhookId} data={list.data} loading={list.isLoading} empty={t("webhooks.none")} />
+        <DataTable error={list.error} columns={cols} rowId={(w) => w.webhookId} data={list.data} loading={list.isLoading} empty={t("webhooks.none")} />
       </Card>
       <Edit app={app} webhook={editing} onClose={() => setEditing(null)} onSecret={setSecret} />
       <ConfirmDialog open={rotating !== null} onOpenChange={(open) => !open && setRotating(null)} description={t("webhooks.rotateConfirm")} confirmLabel={t("webhooks.rotate")} onConfirm={async () => setSecret((await api.post<{ secret: string }>(path(rotating!, ":rotateSecret"))).secret)} />

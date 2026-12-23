@@ -1,18 +1,17 @@
+import { ConfirmDialog } from "@luminyra/console/confirm-dialog";
+import { DataTable } from "@luminyra/console/data-table/data-table";
+import { columns } from "@luminyra/console/lib/table";
+import { PageHeader } from "@luminyra/console/page-header";
+import { SecretDialog } from "@luminyra/console/secret-dialog";
+import { Badge } from "@luminyra/console/ui/badge";
+import { Button } from "@luminyra/console/ui/button";
+import { Card } from "@luminyra/console/ui/card";
+import { When } from "@luminyra/console/when";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { Ban, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { DataTable } from "@/components/data-table/data-table";
-import { columns } from "@/components/data-table/features";
-import { ErrorAlert } from "@/components/error-alert";
-import { PageHeader } from "@/components/page-header";
-import { SecretDialog } from "@/components/secret-dialog";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { When } from "@/components/when";
 import { useSession } from "@/context/session";
 import { api, appPath, enc, type SecretKey } from "@/lib/api";
 import { qk } from "@/lib/query-keys";
@@ -54,9 +53,8 @@ export function SecretKeys() {
         description={t("keys.description")}
         actions={app === config.client_id ? <ConfirmDialog trigger={button} description={t("keys.consoleConfirm")} confirmLabel={t("keys.create")} onConfirm={() => create.mutateAsync()} /> : button}
       />
-      <ErrorAlert error={list.error} className="mb-4" />
       <Card className="py-0">
-        <DataTable columns={cols} rowId={(k) => k.keyId} data={list.data} loading={list.isLoading} empty={t("keys.none")} />
+        <DataTable error={list.error} columns={cols} rowId={(k) => k.keyId} data={list.data} loading={list.isLoading} empty={t("keys.none")} />
       </Card>
       <SecretDialog value={create.data?.secret ?? null} title={t("keys.created")} description={t("keys.createdHint")} onClose={() => create.reset()} />
     </>

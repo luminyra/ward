@@ -1,7 +1,8 @@
+import { serverURL } from "@luminyra/console/lib/server";
+import type { WardProvider } from "@luminyra/console/lib/ward";
 import i18next from "i18next";
 
-import { serverURL } from "./server";
-import { bearer, SessionOver, type WardProvider } from "./ward";
+import { SessionOver, ward } from "./ward";
 
 export class ApiError extends Error {
   constructor(
@@ -43,7 +44,7 @@ type Query = Record<string, string | number | undefined>;
 async function request<T>(method: string, path: string, { body, query, app }: { body?: unknown; query?: Query; app?: string } = {}): Promise<T> {
   let token: string;
   try {
-    token = await bearer();
+    token = await ward.bearer();
   } catch (e) {
     throw e instanceof SessionOver ? new ApiError(401, e.message) : e;
   }

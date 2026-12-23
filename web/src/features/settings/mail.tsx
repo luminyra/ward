@@ -1,25 +1,25 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { ConfirmDialog } from "@luminyra/console/confirm-dialog";
+import { ErrorAlert } from "@luminyra/console/error-alert";
+import { FormField } from "@luminyra/console/form-field";
+import { FormSection } from "@luminyra/console/form-section";
+import { PageHeader } from "@luminyra/console/page-header";
+import { Settings } from "@luminyra/console/section";
+import { SelectDropdown } from "@luminyra/console/select-dropdown";
+import { Badge } from "@luminyra/console/ui/badge";
+import { Button } from "@luminyra/console/ui/button";
+import { Input } from "@luminyra/console/ui/input";
+import { Skeleton } from "@luminyra/console/ui/skeleton";
+import { Textarea } from "@luminyra/console/ui/textarea";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
+import { cn } from "cn";
 import { RotateCcw } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
-import { cn } from "cn";
 
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { ErrorAlert } from "@/components/error-alert";
-import { FormField } from "@/components/form-field";
-import { FormSection } from "@/components/form-section";
-import { PageHeader } from "@/components/page-header";
-import { Settings } from "@/components/section";
-import { SelectDropdown } from "@/components/select-dropdown";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
 import { api, type App, appPath, type MailTemplate } from "@/lib/api";
 import { useApp } from "@/lib/queries";
 import { qk } from "@/lib/query-keys";
@@ -52,7 +52,7 @@ export function MailTemplates() {
       <PageHeader title={t("nav.pages.mail")} description={t("mail.description")} />
       <ErrorAlert error={list.error} className="mb-4" />
       <Settings>
-        {template ? <Edit key={template.name} app={id} template={template} aside={<Templates items={list.data ?? []} picked={template.name} onPick={setPicked} />} /> : <Skeleton className="my-8 h-96 rounded-2xl" />}
+        {template ? <Edit key={template.name} app={id} template={template} aside={<Templates items={list.data ?? []} picked={template.name} onPick={setPicked} />} /> : !list.error && <Skeleton className="my-8 h-96 rounded-2xl" />}
         <Links app={app} />
       </Settings>
     </div>

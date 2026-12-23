@@ -19,6 +19,18 @@ The schema is unchanged.
 - `POST /v1/authz/principals`, and `Principals` in the authz client: the caller and up to 16 principals it may know of, with their state and roles as they are now. `Actor` gains `Kind` and `Owner`.
 - `rate_limits.service_lookups` (`WARD_RATE_LIMITS_SERVICE_LOOKUPS`), `1200/1m burst=200` by default: the lookups of one caller by one platform service at `/v1/authz/`. They no longer count against `rate_limits.client_ip`, which still bounds calls without a service identity.
 
+### Changed
+
+- The console's shell, tables, forms, dialogs and tickets come from `@luminyra/console`, the package Luminyra's consoles share, in place of its own copies. Pages, fields and permissions are the same.
+
+### Fixed
+
+- A list that could not be read says why in place of its rows, and no longer also says that it is empty.
+- In the user menu, the arrow keys reach the theme colors.
+- The page shown while the session is read has the sidebar as wide as the console's, so the page no longer shifts when it opens, and the console has one main landmark.
+- A detail page has its heading while it loads.
+- A quick second click on the button of a dialog or a form no longer sends it twice.
+
 ## [0.25.0] - 2026-12-23
 
 Released as `v0.25.0`. The schema is unchanged. Only the login page and the console change.

@@ -1,18 +1,18 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { CheckList } from "@luminyra/console/check-list";
+import { Copyable } from "@luminyra/console/facts";
+import { FormField } from "@luminyra/console/form-field";
+import { FormSection } from "@luminyra/console/form-section";
+import { PageHeader } from "@luminyra/console/page-header";
+import { Settings } from "@luminyra/console/section";
+import { SelectDropdown } from "@luminyra/console/select-dropdown";
+import { Input } from "@luminyra/console/ui/input";
+import { Textarea } from "@luminyra/console/ui/textarea";
 import { getRouteApi } from "@tanstack/react-router";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
-import { CheckList } from "@/components/check-list";
-import { Copyable } from "@/components/facts";
-import { FormField } from "@/components/form-field";
-import { FormSection } from "@/components/form-section";
-import { PageHeader } from "@/components/page-header";
-import { Settings } from "@/components/section";
-import { SelectDropdown } from "@/components/select-dropdown";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { api, type App, appPath } from "@/lib/api";
 import { lines } from "@/lib/lines";
 import { useApp } from "@/lib/queries";

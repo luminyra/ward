@@ -1,4 +1,21 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { AccentPicker } from "@luminyra/console/accent-picker";
+import { ConfirmDialog } from "@luminyra/console/confirm-dialog";
+import { CopyButton } from "@luminyra/console/copy-button";
+import { DataTable } from "@luminyra/console/data-table/data-table";
+import { ErrorAlert } from "@luminyra/console/error-alert";
+import { Copyable } from "@luminyra/console/facts";
+import { FormDialog } from "@luminyra/console/form-dialog";
+import { FormField } from "@luminyra/console/form-field";
+import { columns } from "@luminyra/console/lib/table";
+import { SecretDialog } from "@luminyra/console/secret-dialog";
+import { Section } from "@luminyra/console/section";
+import { Segmented } from "@luminyra/console/segmented";
+import { useTheme } from "@luminyra/console/theme-provider";
+import { Badge } from "@luminyra/console/ui/badge";
+import { Button } from "@luminyra/console/ui/button";
+import { Input } from "@luminyra/console/ui/input";
+import { Clip, When } from "@luminyra/console/when";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { LogOut, ShieldCheck, ShieldOff } from "lucide-react";
 import { useState } from "react";
@@ -6,25 +23,8 @@ import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
-import { AccentPicker } from "@/components/accent-picker";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { CopyButton } from "@/components/copy-button";
-import { DataTable } from "@/components/data-table/data-table";
-import { columns } from "@/components/data-table/features";
-import { ErrorAlert } from "@/components/error-alert";
-import { Copyable } from "@/components/facts";
-import { FormDialog } from "@/components/form-dialog";
-import { FormField } from "@/components/form-field";
 import { IdTicket } from "@/components/id-ticket";
-import { SecretDialog } from "@/components/secret-dialog";
-import { Section } from "@/components/section";
-import { Segmented } from "@/components/segmented";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Clip, When } from "@/components/when";
 import { useSession } from "@/context/session";
-import { useTheme } from "@/context/theme-provider";
 import { api, enc, nameOf, type OpenSession } from "@/lib/api";
 import { appsQuery } from "@/lib/queries";
 import { qk } from "@/lib/query-keys";
@@ -199,8 +199,7 @@ function Sessions() {
       description={t("me.sessionsHint")}
       action={<ConfirmDialog trigger={<Button size="sm" variant="outline"><LogOut />{t("me.endAll")}</Button>} description={t("me.endAllConfirm")} confirmLabel={t("me.endAll")} onConfirm={() => api.post("/v1/me/sessions:revokeAll")} onDone={signOut} />}
     >
-      <ErrorAlert error={list.error} className="mx-6 mb-4 w-auto" />
-      <DataTable columns={cols} rowId={(s) => s.sessionId} data={list.data} loading={list.isLoading} />
+      <DataTable error={list.error} columns={cols} rowId={(s) => s.sessionId} data={list.data} loading={list.isLoading} />
     </Section>
   );
 }

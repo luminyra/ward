@@ -18,7 +18,7 @@ For live reloading against a running ward, `WARD_SERVER=http://127.0.0.1:8080 pn
 
 ## Code
 
-The console has the ticket look of ward's login page, from `ticket.css` of [@luminyra/theme](https://github.com/luminyra/theme), and shares its parts with [weir's](https://github.com/luminyra/weir/tree/main/web): [shadcn/ui](https://ui.shadcn.com) on [Base UI](https://base-ui.com) in a [TailAdmin](https://tailadmin.com)-like layout, a clear blue as the brand color (others can be picked), [TanStack](https://tanstack.com) Router, Query and Table, [react-hook-form](https://react-hook-form.com) with [zod](https://zod.dev), [i18next](https://www.i18next.com) and [Motion](https://motion.dev). Text is in `src/locales/en.json` and `zh.json`, set in IBM Plex Sans, bundled from [Fontsource](https://fontsource.org).
+The console has the ticket look of ward's login page, from `ticket.css` of [@luminyra/theme](https://github.com/luminyra/theme). Its shell, tables, forms, dialogs and tickets, and signing in at ward, are [@luminyra/console](https://github.com/luminyra/theme/tree/main/console), which Luminyra's consoles share. Those parts are not in this repository: a change to one is made there, and `package.json` names the commit it comes from. `src/components` holds what only this console has. They are [shadcn/ui](https://ui.shadcn.com) on [Base UI](https://base-ui.com) in a [TailAdmin](https://tailadmin.com)-like layout, a clear blue as the brand color (others can be picked), [TanStack](https://tanstack.com) Router, Query and Table, [react-hook-form](https://react-hook-form.com) with [zod](https://zod.dev), [i18next](https://www.i18next.com) and [Motion](https://motion.dev). Text is in `src/locales/en.json` and `zh.json`, set in IBM Plex Sans, bundled from [Fontsource](https://fontsource.org).
 
 `src/features` holds a folder per page, `src/components` the parts pages share, and `src/lib` the API client, signing in, the queries and the logic that `pnpm test` covers.
 
@@ -40,7 +40,7 @@ On ward's side, `ward bootstrap` makes the app and its first operator, and print
 - the console's origin among its allowed origins;
 - a user with the role `ward.admin` in it.
 
-The console has no sign-in form: without a session it goes straight to ward's login page, and comes back to the page that was asked for. A page of its own shows only when that failed. It is an OpenID Connect public client: the authorization code flow with PKCE (`S256`), `state` and `nonce` (`src/lib/oidc.ts`, `src/lib/ward.ts`). The tokens stay in the tab's sessionStorage, the access token is renewed a minute before it expires, and signing out goes through ward's logout. Requests about an app's roles, organizations and machines name it in `X-Ward-For-App`.
+The console has no sign-in form: without a session it goes straight to ward's login page, and comes back to the page that was asked for. A page of its own shows only when that failed. It is an OpenID Connect public client: the authorization code flow with PKCE (`S256`), `state` and `nonce` (`src/lib/ward.ts` sets it up; the flow is `lib/ward` and `lib/oidc` of `@luminyra/console`). The tokens stay in the tab's sessionStorage, the access token is renewed a minute before it expires, and signing out goes through ward's logout. Requests about an app's roles, organizations and machines name it in `X-Ward-For-App`.
 
 ## Deploy
 

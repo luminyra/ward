@@ -1,17 +1,18 @@
+import { DocumentTitle } from "@luminyra/console/console";
+import { ErrorAlert } from "@luminyra/console/error-alert";
+import { Copyable } from "@luminyra/console/facts";
+import { initials } from "@luminyra/console/lib/avatar";
+import { Skeleton } from "@luminyra/console/ui/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { ChevronRight, CircleCheck, Plus, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { ErrorAlert } from "@/components/error-alert";
-import { Copyable } from "@/components/facts";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useSession } from "@/context/session";
 import type { App } from "@/lib/api";
 import { nameOf } from "@/lib/api";
 import { hints } from "@/lib/attention";
-import { initials } from "@/lib/avatar";
 import { appsQuery, useAppTint } from "@/lib/queries";
 
 // How many apps the overview shows; the rest are in the list.
@@ -33,7 +34,7 @@ export function Overview() {
   ];
   return (
     <>
-      <title>{`${t("nav.pages.overview")} · ward`}</title>
+      <DocumentTitle>{t("nav.pages.overview")}</DocumentTitle>
       <section className="ticket mb-6 grid overflow-hidden rounded-3xl bg-ticket [--notch:12px] [--stub:calc(100%-26rem)] max-lg:mask-none lg:grid-cols-[1fr_26rem]">
         <div className="flex min-w-0 flex-col p-6 sm:p-10">
           <h1 className="text-title">{t("nav.pages.overview")}</h1>

@@ -1,11 +1,11 @@
+import { StatusPill, type Tone } from "@luminyra/console/cells";
+import { DataTable } from "@luminyra/console/data-table/data-table";
+import { ErrorAlert } from "@luminyra/console/error-alert";
+import { columns } from "@luminyra/console/lib/table";
+import { Section } from "@luminyra/console/section";
+import { Clip, When } from "@luminyra/console/when";
 import { useTranslation } from "react-i18next";
 
-import { StatusPill, type Tone } from "@/components/cells";
-import { DataTable } from "@/components/data-table/data-table";
-import { columns } from "@/components/data-table/features";
-import { ErrorAlert } from "@/components/error-alert";
-import { Section } from "@/components/section";
-import { Clip, When } from "@/components/when";
 import { useEventName } from "@/hooks/use-event-name";
 import type { Event } from "@/lib/api";
 import type { usePages } from "@/lib/queries";

@@ -1,4 +1,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Copyable, Facts } from "@luminyra/console/facts";
+import { FormDialog } from "@luminyra/console/form-dialog";
+import { FormField } from "@luminyra/console/form-field";
+import { FormSection } from "@luminyra/console/form-section";
+import { time } from "@luminyra/console/lib/format";
+import { PageHeader } from "@luminyra/console/page-header";
+import { Row, Settings } from "@luminyra/console/section";
+import { Button } from "@luminyra/console/ui/button";
+import { Input } from "@luminyra/console/ui/input";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { Trash2 } from "lucide-react";
@@ -7,17 +16,8 @@ import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
-import { Copyable, Facts } from "@/components/facts";
-import { FormDialog } from "@/components/form-dialog";
-import { FormField } from "@/components/form-field";
-import { FormSection } from "@/components/form-section";
-import { PageHeader } from "@/components/page-header";
-import { Row, Settings } from "@/components/section";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useSession } from "@/context/session";
 import { api, type App, appPath } from "@/lib/api";
-import { time } from "@/lib/format";
 import { appsQuery, useApp } from "@/lib/queries";
 import { required } from "@/lib/schemas";
 

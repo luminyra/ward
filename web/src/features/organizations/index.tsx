@@ -1,4 +1,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { DataTable } from "@luminyra/console/data-table/data-table";
+import { FormDialog } from "@luminyra/console/form-dialog";
+import { FormField } from "@luminyra/console/form-field";
+import { columns } from "@luminyra/console/lib/table";
+import { PageHeader } from "@luminyra/console/page-header";
+import { Button } from "@luminyra/console/ui/button";
+import { Card } from "@luminyra/console/ui/card";
+import { Input } from "@luminyra/console/ui/input";
+import { When } from "@luminyra/console/when";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { Building2, Plus } from "lucide-react";
 import { useState } from "react";
@@ -6,16 +15,6 @@ import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
-import { DataTable } from "@/components/data-table/data-table";
-import { columns } from "@/components/data-table/features";
-import { ErrorAlert } from "@/components/error-alert";
-import { FormDialog } from "@/components/form-dialog";
-import { FormField } from "@/components/form-field";
-import { PageHeader } from "@/components/page-header";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { When } from "@/components/when";
 import { api, type Organization } from "@/lib/api";
 import { organizationsQuery, usePages } from "@/lib/queries";
 import { required } from "@/lib/schemas";
@@ -48,8 +47,7 @@ export function Organizations() {
   return (
     <>
       <PageHeader title={t("nav.pages.organizations")} description={t("organizations.description")} actions={<Create app={app} />} />
-      <ErrorAlert error={list.error} className="mb-4" />
-      <Card className="py-0">{!list.error && <DataTable key={app} columns={cols} rowId={(o) => o.organizationId} cursor={list.cursor} loading={list.loading} empty={t("organizations.none")} />}</Card>
+      <Card className="py-0"><DataTable error={list.error} key={app} columns={cols} rowId={(o) => o.organizationId} cursor={list.cursor} loading={list.loading} empty={t("organizations.none")} /></Card>
     </>
   );
 }

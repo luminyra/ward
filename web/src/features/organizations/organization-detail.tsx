@@ -1,4 +1,19 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { DataTable } from "@luminyra/console/data-table/data-table";
+import { ErrorAlert } from "@luminyra/console/error-alert";
+import { Copyable } from "@luminyra/console/facts";
+import { FormDialog } from "@luminyra/console/form-dialog";
+import { FormField } from "@luminyra/console/form-field";
+import { time } from "@luminyra/console/lib/format";
+import { columns } from "@luminyra/console/lib/table";
+import { useResetOn } from "@luminyra/console/lib/use-reset-on";
+import { RowMenu } from "@luminyra/console/row-menu";
+import { Section } from "@luminyra/console/section";
+import { TagInput } from "@luminyra/console/tag-input";
+import { Tags } from "@luminyra/console/tags";
+import { Button } from "@luminyra/console/ui/button";
+import { Input } from "@luminyra/console/ui/input";
+import { When } from "@luminyra/console/when";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { Building2, Pencil, Trash2, UserMinus, UserPlus } from "lucide-react";
@@ -7,24 +22,9 @@ import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
-import { DataTable } from "@/components/data-table/data-table";
-import { columns } from "@/components/data-table/features";
-import { ErrorAlert } from "@/components/error-alert";
-import { Copyable } from "@/components/facts";
-import { FormDialog } from "@/components/form-dialog";
-import { FormField } from "@/components/form-field";
 import { IdTicket, IdTicketSkeleton } from "@/components/id-ticket";
-import { RowMenu } from "@/components/row-menu";
-import { Section } from "@/components/section";
-import { TagInput } from "@/components/tag-input";
-import { Tags } from "@/components/tags";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { UserName, UserPicker } from "@/components/user-name";
-import { When } from "@/components/when";
-import { useResetOn } from "@/hooks/use-reset-on";
 import { api, enc, type Member, type Organization } from "@/lib/api";
-import { time } from "@/lib/format";
 import { joinList, splitList } from "@/lib/lines";
 import { membersQuery, organizationQuery, usePages } from "@/lib/queries";
 import { required } from "@/lib/schemas";
@@ -77,8 +77,7 @@ export function OrganizationDetail() {
         }
       />
       <Section flush title={t("organizations.members")} description={t("organizations.membersHint")} action={<Button size="sm" onClick={() => setEditing("new")}><UserPlus />{t("organizations.add")}</Button>}>
-        <ErrorAlert error={list.error} className="mx-6 mb-4 w-auto" />
-        {!list.error && <DataTable columns={cols} rowId={(m) => m.userId} cursor={list.cursor} loading={list.loading} empty={t("organizations.noMembers")} />}
+        <DataTable error={list.error} columns={cols} rowId={(m) => m.userId} cursor={list.cursor} loading={list.loading} empty={t("organizations.noMembers")} />
       </Section>
       <Rename app={app} organization={o.data} open={renaming} onOpenChange={setRenaming} />
       <EditMember app={app} path={path} member={editing} onClose={() => setEditing(null)} />

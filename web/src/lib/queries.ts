@@ -1,8 +1,8 @@
+import type { Cursor } from "@luminyra/console/data-table/data-table";
+import { tintAt, tintOf } from "@luminyra/console/lib/avatar";
 import { infiniteQueryOptions, queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
-import type { Cursor } from "@/components/data-table/data-table";
 import { api, type App, appPath, enc, type Event, type Machine, type Member, type Organization, type User } from "@/lib/api";
-import { tintAt, tintOf } from "@/lib/avatar";
 import { qk } from "@/lib/query-keys";
 
 export const appsQuery = queryOptions({

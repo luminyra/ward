@@ -1,11 +1,11 @@
+import { MemberAvatar } from "@luminyra/console/member-avatar";
+import type { Option } from "@luminyra/console/select-dropdown";
+import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@luminyra/console/ui/combobox";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { MemberAvatar } from "@/components/member-avatar";
-import type { Option } from "@/components/select-dropdown";
-import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
 import { api, appPath, nameOf, type User } from "@/lib/api";
 import { userQuery } from "@/lib/queries";
 import { qk } from "@/lib/query-keys";
