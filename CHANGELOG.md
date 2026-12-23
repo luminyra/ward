@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-23
+
+Released as `v0.26.0`.
+
 The schema is unchanged.
 
 ### Before you deploy
