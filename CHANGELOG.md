@@ -6,6 +6,19 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- ward's login page is a ticket that fills the window: the form on its blue body, and the whole drawing on the stub, which is at the top on a phone. Its paths, fields and texts are the same.
+- The console is that ticket unfolded. The way around it is on a calm blue field, the page is on a white sheet torn along the same perforation, which shows in the dark too, and apps, people, organizations, machines and your own account each have a ticket. The first eight apps never share a color.
+- The console's tables fit windows from 1024 to 1920 pixels wide, and long addresses no longer push a user's state off the screen.
+- The console takes its ticket look from `ticket.css` of `@luminyra/theme`.
+
+### Fixed
+
+- The console shows its loading placeholders, which were invisible, and no empty table frame above an error.
+- The console's text is no longer blurred in Safari after a page opens.
+- On the login page, the passkey button no longer touches the buttons of the sign-in providers.
+
 ## [0.24.0] - 2026-12-23
 
 Released as `v0.24.0`. The schema is unchanged.
