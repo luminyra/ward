@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-23
+
+Released as `v0.24.0`. The schema is unchanged.
+
 ### Changed
 
 - Authenticator passwords are checked by `github.com/luminyra/seal/otp`, with the same parameters: every enrolled authenticator keeps working, and the enrolment URIs are the same. For a user without an address, number or username, as one who signs in at an identity provider alone, the URI names the user's ID as the account, which was empty, and control characters in the app's name are left out of it.
