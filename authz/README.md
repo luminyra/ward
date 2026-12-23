@@ -6,7 +6,7 @@
 go get github.com/luminyra/ward/authz
 ```
 
-`NewClient(origin)` calls a ward: `Current` resolves a token's actor, `Create`, `Get` and `Revoke` manage grants, and `Check` decides. `Handler` serves the protocol from ward's database. The module depends on [seal](https://github.com/luminyra/seal) alone, so a consumer does not take on ward's own dependencies.
+`NewClient(origin)` calls a ward: `Current` resolves a token's actor, a user or a machine, `Principals` returns the caller and others with their state and roles as they are now, `Create`, `Get` and `Revoke` manage grants, and `Check` decides. `Handler` serves the protocol from ward's database. The module depends on [seal](https://github.com/luminyra/seal) alone, so a consumer does not take on ward's own dependencies.
 
 [Delegated access](../README.md#delegated-access-to-coffer-and-atoll) in ward's README describes the roles, limits and status codes.
 

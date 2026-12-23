@@ -20,6 +20,7 @@ import (
 // of each machine's token requests.
 type limits struct {
 	client             rpc.Limiter
+	services           rpc.Limiter
 	login, mail, codes rpc.AccountLimit
 	factors            rpc.FactorLimit
 	texts              rpc.TextLimit
@@ -37,8 +38,10 @@ func newLimits(cfg RateLimitConfig, store resil.CounterStore, logger *slog.Logge
 	}
 	client, err := resil.NewKeyedLimiter(cfg.ClientIP, cfg.MaxKeys)
 	errs = append(errs, err)
+	services, err := resil.NewKeyedLimiter(cfg.ServiceLookups, cfg.MaxKeys)
+	errs = append(errs, err)
 	built := limits{
-		client: client,
+		client: client, services: services,
 		login: rpc.AccountLimit{
 			PerSource:  shared("login/source", cfg.Login.PerSource),
 			PerAccount: shared("login/account", cfg.Login.PerAccount),

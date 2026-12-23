@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/netip"
 	"time"
 
 	"github.com/luminyra/cask"
@@ -49,7 +48,6 @@ import (
 	"github.com/luminyra/ward/internal/application/federation"
 	"github.com/luminyra/ward/internal/application/machines"
 	"github.com/luminyra/ward/internal/application/sessions"
-	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/port/gateway"
 	"github.com/luminyra/ward/internal/port/oidc"
 	"github.com/luminyra/ward/internal/port/rpc"
@@ -239,19 +237,9 @@ func newServer(c *ioc.Container, lifecycle *srv.App, id *workload.Identity, disc
 	handlers["GET /.well-known/jwks.json"] = c.Need[jwt.Keys]().Access.Handler(5 * time.Minute)
 	if cfg.CofferOrigin != "" {
 		db := c.Need[*cask.DB]().Pool()
-		limiter := c.Need[limits]().client
-		authenticate := func(ctx context.Context, token string) (authz.Actor, error) {
-			who, err := users.Authenticate(ctx, token, rpc.AccessCheck(limiter, netip.Addr{}))
-			switch {
-			case errors.Is(err, session.ErrInvalidAccessToken):
-				return authz.Actor{}, authz.ErrDenied
-			case rpc.IsRateLimited(err):
-				return authz.Actor{}, authz.ErrRateLimited
-			case err != nil:
-				return authz.Actor{}, err
-			}
-			return authzActor(ctx, db, who)
-		}
+		l := c.Need[limits]()
+		machineTokens := jwt.NewVerifier(cfg.Issuer, c.Need[jwt.Keys](), c.Need[clock.Clock]())
+		authenticate := authenticateAuthz(db, users, machineTokens, l.client, l.services)
 		coffer, err := cofferClient(c, cfg.CofferOrigin, id, discoverer, services)
 		if err != nil {
 			return nil, nil, err

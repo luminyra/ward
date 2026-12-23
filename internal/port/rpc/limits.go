@@ -63,6 +63,19 @@ func AccessCheck(l Limiter, ip netip.Addr) func(uuid.UUID) error {
 	}
 }
 
+// ServiceAccessCheck charges each verified subject whose token a platform
+// service presents, apart from the subject's own lookups. An invalid
+// credential costs nothing: it is refused before any session is read, and
+// counting it by service would let one caller use up the others' budget.
+func ServiceAccessCheck(l Limiter, service string) func(uuid.UUID) error {
+	return func(id uuid.UUID) error {
+		if id != (uuid.UUID{}) && !allow(l, "lookup/service/"+service+"/"+id.String()) {
+			return errRateLimited
+		}
+		return nil
+	}
+}
+
 // IsRateLimited reports whether a lookup budget was exhausted.
 func IsRateLimited(err error) bool { return errors.Is(err, errRateLimited) }
 

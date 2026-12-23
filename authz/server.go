@@ -22,6 +22,10 @@ import (
 // token or session that is not good, which the API answers with 401, and
 // with ErrRateLimited for a caller over its budget, answered with 429; any
 // other error is answered with 503 and logged.
+//
+// For a machine's token it sets Kind to KindMachine, User to the machine's
+// ID, Org to the token's organization and Key to the key the token names;
+// the handler checks them against the machine as it is now.
 type Authenticate func(context.Context, string) (Actor, error)
 
 type handler struct {
@@ -55,6 +59,7 @@ func NewHandler(db *sql.DB, authenticate Authenticate, coffer *Client, logger *s
 	h := handler{db, authenticate, coffer, logger, callers}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+Prefix+"identity", h.serve)
+	mux.HandleFunc("POST "+Prefix+"principals", h.serve)
 	mux.HandleFunc("POST "+Prefix+"grants", h.serve)
 	mux.HandleFunc("GET "+Prefix+"grants/{id}", h.serve)
 	mux.HandleFunc("DELETE "+Prefix+"grants/{id}", h.serve)
@@ -123,12 +128,37 @@ func (h handler) fail(w http.ResponseWriter, r *http.Request, step string, err e
 
 func (h handler) route(w http.ResponseWriter, r *http.Request, a Actor, token string) (any, error) {
 	ctx := r.Context()
-	if err := h.roles(ctx, &a); err != nil {
-		return nil, err
+	var self Principal
+	if a.Kind == KindMachine {
+		var err error
+		if self, err = h.caller(ctx, a); err != nil {
+			return nil, err
+		}
+		a.Owner, a.Agent, a.Manager, a.Builder = self.Owner, self.Agent, self.Manager, self.Builder
+	} else {
+		a.Kind = KindUser
+		if err := h.roles(ctx, &a); err != nil {
+			return nil, err
+		}
 	}
 	switch r.URL.Path {
 	case Prefix + "identity":
 		return a, nil
+	case Prefix + "principals":
+		var input PrincipalsRequest
+		if err := decode(w, r, &input); err != nil {
+			return nil, err
+		}
+		if a.Kind == KindUser {
+			var err error
+			if self, err = h.user(ctx, a.App, a.Org, a.User); err != nil {
+				return nil, err
+			}
+			if !self.Active {
+				return nil, ErrDenied
+			}
+		}
+		return h.principals(ctx, self, input.Principals)
 	case Prefix + "grants":
 		var input Request
 		if err := decode(w, r, &input); err != nil {
@@ -179,9 +209,9 @@ func (h handler) roles(ctx context.Context, a *Actor) error {
 		return err
 	}
 	has := func(roles, role string) bool { return strings.Contains(" "+roles+" ", " "+role+" ") }
-	a.Agent = has(appRoles, "agent")
-	a.Manager = !a.Agent && (a.Org == "" || has(orgRoles, "credential_admin"))
-	a.Builder = has(appRoles, "sandbox_builder") && (a.Org == "" || has(orgRoles, "sandbox_builder"))
+	a.Agent = has(appRoles, roleAgent)
+	a.Manager = !a.Agent && (a.Org == "" || has(orgRoles, roleManager))
+	a.Builder = has(appRoles, roleBuilder) && (a.Org == "" || has(orgRoles, roleBuilder))
 	return nil
 }
 

@@ -379,7 +379,11 @@ type RateLimitConfig struct {
 	// MachineTokens counts the token requests of one machine, whatever key
 	// or address it asks from, once its assertion is verified.
 	MachineTokens resil.LimiterConfig `toml:"machine_tokens" env:"MACHINE_TOKENS" default:"120/1h burst=30" usage:"token requests of one machine"`
-	MaxKeys       int                 `toml:"max_keys" env:"MAX_KEYS" default:"100000" usage:"client addresses remembered"`
+	// ServiceLookups counts the callers that a platform service, one that
+	// identity knows, asks about at /v1/authz/, each on its own. Calls to
+	// that API without a service identity count against ClientIP.
+	ServiceLookups resil.LimiterConfig `toml:"service_lookups" env:"SERVICE_LOOKUPS" default:"1200/1m burst=200" usage:"lookups of one caller by one platform service at /v1/authz/"`
+	MaxKeys        int                 `toml:"max_keys" env:"MAX_KEYS" default:"100000" usage:"client addresses remembered"`
 }
 
 // LoginLimitConfig limits sign-in attempts on an account. PerSource

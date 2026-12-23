@@ -167,6 +167,7 @@ retention = "2160h"  # 90 days
 [rate_limits]
 client_ip = "60/1m burst=30"  # calls per end-user address
 machine_tokens = "120/1h burst=30"  # token requests of one machine, whatever key it signs with
+service_lookups = "1200/1m burst=200"  # one caller, asked about by one platform service at /v1/authz/
 max_keys = 100000
 
 [rate_limits.login]

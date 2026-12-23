@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+The schema is unchanged.
+
+### Added
+
+- `/v1/authz/` takes the access tokens of machines. A machine is always an agent and never a manager, whatever its roles, and is refused as soon as it is disabled, moves to another organization, loses the key its token was issued for or its owner may no longer sign in.
+- `POST /v1/authz/principals`, and `Principals` in the authz client: the caller and up to 16 principals it may know of, with their state and roles as they are now. `Actor` gains `Kind` and `Owner`.
+- `rate_limits.service_lookups` (`WARD_RATE_LIMITS_SERVICE_LOOKUPS`), `1200/1m burst=200` by default: the lookups of one caller by one platform service at `/v1/authz/`. They no longer count against `rate_limits.client_ip`, which still bounds calls without a service identity.
+
 ## [0.25.0] - 2026-12-23
 
 Released as `v0.25.0`. The schema is unchanged. Only the login page and the console change.

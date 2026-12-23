@@ -35,6 +35,18 @@ const (
 	CreateSandbox = "sandbox.create"
 )
 
+// The kinds of principals.
+const (
+	// KindUser is a person, or an account that signs in like one.
+	KindUser = "user"
+	// KindMachine is a machine of the app, such as an AI agent, which signs
+	// in with a key. Its ID is machine_ and a UUID.
+	KindMachine = "machine"
+)
+
+// MaxPrincipals is how many principals one request may ask about.
+const MaxPrincipals = 16
+
 // MaxLifetime is the longest a delegation may last: Request.Expires must
 // be no later than this from its creation.
 const MaxLifetime = 90 * 24 * time.Hour
@@ -43,14 +55,72 @@ const MaxLifetime = 90 * 24 * time.Hour
 // the access token's live session and the user's current roles. Agent,
 // Manager and Builder say what the roles allow: acting under delegations,
 // issuing them, and creating sandboxes without one.
+//
+// The caller may be a machine: User is then its ID, machine_ and a UUID, and
+// Session is empty. A machine is always an Agent and never a Manager,
+// whatever roles it holds.
 type Actor struct {
 	App     string `json:"app_id"`
 	User    string `json:"user_id"`
 	Session string `json:"session_id"`
+	Kind    string `json:"kind,omitempty"`
+	Owner   string `json:"owner_id,omitempty"`
 	Org     string `json:"organization_id,omitempty"`
 	Agent   bool   `json:"agent"`
 	Manager bool   `json:"manager"`
 	Builder bool   `json:"builder"`
+
+	// Key is the key a machine's token was issued for. Authenticate sets it
+	// for the handler to check; it is not part of the protocol.
+	Key string `json:"-"`
+}
+
+// Principal is a user or machine as ward knows it now, not as a token
+// remembers it.
+type Principal struct {
+	ID   string `json:"id"`
+	Kind string `json:"kind"`
+	// Name is the display name, for people to read. It is not unique and
+	// its holder may choose it.
+	Name string `json:"name,omitempty"`
+	App  string `json:"app_id"`
+	Org  string `json:"organization_id,omitempty"`
+	// MachineKind is a machine's kind, such as agent, which its app chose.
+	MachineKind string `json:"machine_kind,omitempty"`
+	// Owner is the user who owns a machine; empty when its app does.
+	Owner string `json:"owner_id,omitempty"`
+	// OwnerActive says that a machine's owner may sign in, or that it has
+	// none.
+	OwnerActive bool `json:"owner_active,omitempty"`
+	// Active says that the principal may act: a user who may sign in, or a
+	// machine that is not disabled and whose owner is active.
+	Active bool `json:"active"`
+	// Roles are those in the app and OrgRoles those in Org.
+	Roles    []string `json:"roles,omitempty"`
+	OrgRoles []string `json:"organization_roles,omitempty"`
+	// Agent, Manager and Builder are as in Actor. All are false for a
+	// principal that is not active.
+	Agent   bool `json:"agent"`
+	Manager bool `json:"manager"`
+	Builder bool `json:"builder"`
+}
+
+// PrincipalsRequest asks about up to MaxPrincipals principals by ID.
+type PrincipalsRequest struct {
+	Principals []string `json:"principals"`
+}
+
+// Principals answers a PrincipalsRequest: the caller, always active, and
+// those asked about that the caller may know of, by ID.
+//
+// A caller in an organization may know of its members and machines. One in
+// no organization may know of itself, of its owner when it is a machine, and
+// of the machines in no organization that the same user owns. Any other ID
+// is absent, whether or not it exists: treat an absent principal as one that
+// may not act.
+type Principals struct {
+	Caller     Principal            `json:"caller"`
+	Principals map[string]Principal `json:"principals"`
 }
 
 // Scope identifies exactly one operation. Resource is the credential ID
@@ -200,6 +270,19 @@ func (c *Client) Current(ctx context.Context, token string) (Actor, error) {
 	var a Actor
 	err := c.send(ctx, token, http.MethodGet, "identity", nil, &a)
 	return a, err
+}
+
+// Principals returns the caller of token and the principals ids as they are
+// now. It fails with ErrDenied when the caller may not act: its session has
+// ended, or, for a machine, it is disabled, its key is gone or its owner may
+// no longer sign in.
+func (c *Client) Principals(ctx context.Context, token string, ids ...string) (Principals, error) {
+	var p Principals
+	if len(ids) > MaxPrincipals {
+		return p, ErrInvalid
+	}
+	err := c.send(ctx, token, http.MethodPost, "principals", PrincipalsRequest{Principals: append([]string{}, ids...)}, &p)
+	return p, err
 }
 
 // Create issues the delegation r as the manager of token, after Coffer

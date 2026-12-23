@@ -2,6 +2,7 @@ package jwt
 
 import (
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/application/machines"
 	"github.com/luminyra/ward/internal/domain/machine"
+	"github.com/luminyra/ward/internal/domain/session"
 )
 
 func TestMachines(t *testing.T) {
@@ -34,6 +36,54 @@ func TestMachines(t *testing.T) {
 	if err != nil || c.Subject != id || string(c.Raw[ClaimPrincipal]) != `"machine"` || string(c.Raw[ClaimOwner]) != `"`+owner.String()+`"` ||
 		string(c.Raw["org_roles"]) != `[]` || c.Raw["sid"] != nil {
 		t.Fatalf("claims %v, %v", c, err)
+	}
+
+	// ward reads its own machine tokens, and tells them from a user's.
+	verifier := NewVerifier(issuer, keysOf(t, ring), clk)
+	who, err := verifier.VerifyMachine(t.Context(), token)
+	if err != nil || machine.FormatID(who.MachineID) != id || who.AppID != app || who.OrgID != org || who.KeyID != "kid" || !IsMachineToken(token) {
+		t.Fatalf("machine %+v, %v", who, err)
+	}
+	if _, err := verifier.Verify(t.Context(), token); !errors.Is(err, session.ErrInvalidAccessToken) {
+		t.Fatalf("a machine's token as a user's: %v", err)
+	}
+	signer, _ := seal.NewSigner(seal.SignerConfig{Issuer: issuer, Keys: ring, TTL: time.Minute, Type: seal.AccessTokenType, Now: clk.Now})
+	foreign, _ := seal.GenerateKey("ES256")
+	foreignRing, _ := seal.NewKeyRing(foreign)
+	forger, _ := seal.NewSigner(seal.SignerConfig{Issuer: issuer, Keys: foreignRing, TTL: time.Minute, Type: seal.AccessTokenType, Now: clk.Now})
+	claims := func(change map[string]any) map[string]any {
+		out := map[string]any{ClaimPrincipal: "machine", "device_id": "kid"}
+		maps.Copy(out, change)
+		return out
+	}
+	for name, bad := range map[string]struct {
+		signer  *seal.Signer
+		subject string
+		extra   map[string]any
+	}{
+		"a user":              {signer, uuid.NewV7().String(), claims(nil)},
+		"a session":           {signer, id, claims(map[string]any{"sid": uuid.NewV7().String()})},
+		"no key":              {signer, id, map[string]any{ClaimPrincipal: "machine"}},
+		"another principal":   {signer, id, claims(map[string]any{ClaimPrincipal: "user"})},
+		"a bad organization":  {signer, id, claims(map[string]any{"org_id": "x"})},
+		"somebody else's key": {forger, id, claims(nil)},
+	} {
+		signed, err := bad.signer.Sign(t.Context(), seal.Token{Subject: bad.subject, Audience: []string{app.String()}, Extra: bad.extra})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := verifier.VerifyMachine(t.Context(), signed); !errors.Is(err, session.ErrInvalidAccessToken) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	later := NewVerifier(issuer, keysOf(t, ring), &movable{time.Now().Add(16 * time.Minute)})
+	if _, err := later.VerifyMachine(t.Context(), token); !errors.Is(err, session.ErrInvalidAccessToken) {
+		t.Fatalf("expired: %v", err)
+	}
+	for _, bad := range []string{"", "a.b", "a.!.c", "a.e30.c"} {
+		if IsMachineToken(bad) {
+			t.Errorf("%q passes for a machine's token", bad)
+		}
 	}
 
 	// The machine's own assertions.

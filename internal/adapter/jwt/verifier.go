@@ -11,6 +11,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/seal"
+	"github.com/luminyra/ward/internal/domain/machine"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/pkg/clock"
 )
@@ -33,21 +34,38 @@ func NewVerifier(issuer string, keys Keys, clk clock.Clock) *Verifier {
 }
 
 func (v *Verifier) Verify(ctx context.Context, token string) (session.Identity, error) {
+	return verifyAccess(ctx, v, token, v.identity)
+}
+
+// VerifyMachine reads an access token that ward signed for a machine. It
+// fails with session.ErrInvalidAccessToken for any other token, a user's
+// included, as Verify does for a machine's: the two are told apart by
+// verified claims, never by which method the caller chose. It checks the
+// token alone; whether the machine, its key and its owner are still good is
+// for the caller to read.
+func (v *Verifier) VerifyMachine(ctx context.Context, token string) (MachineIdentity, error) {
+	return verifyAccess(ctx, v, token, v.machine)
+}
+
+// verifyAccess verifies an access token of ward with the verifier of the
+// audience it names, and reads it with read.
+func verifyAccess[T any](ctx context.Context, v *Verifier, token string, read func(context.Context, string, string, *seal.Verifier) (T, error)) (T, error) {
+	var none T
 	// A token's audience is its app, which differs from token to token. It
 	// is read first and then verified with the rest.
 	audience, ok := unverifiedAudience(token)
 	// The type RFC 9068 gives access tokens.
 	if !ok || headerType(token) != "at+jwt" {
-		return session.Identity{}, session.ErrInvalidAccessToken
+		return none, session.ErrInvalidAccessToken
 	}
 	if cached, ok := v.access.Load(audience); ok {
-		return v.identity(ctx, token, audience, cached.(*seal.Verifier))
+		return read(ctx, token, audience, cached.(*seal.Verifier))
 	}
 	verifier, err := v.verifier(audience, v.keys.Access, 0)
 	if err != nil {
-		return session.Identity{}, err
+		return none, err
 	}
-	who, err := v.identity(ctx, token, audience, verifier)
+	who, err := read(ctx, token, audience, verifier)
 	if err == nil {
 		v.access.Store(audience, verifier)
 	}
@@ -83,6 +101,53 @@ func (v *Verifier) identity(ctx context.Context, token, audience string, verifie
 		return session.Identity{}, session.ErrInvalidAccessToken
 	}
 	return session.Identity{AppID: appID, UserID: userID, SessionID: sessionID, OrgID: orgID}, nil
+}
+
+// MachineIdentity is what a machine's access token says of its bearer. OrgID
+// is zero for a machine in no organization.
+type MachineIdentity struct {
+	AppID, MachineID, OrgID uuid.UUID
+	// KeyID is the key the machine signed the assertion with that it traded
+	// for the token.
+	KeyID string
+}
+
+// machine verifies the token of the audience with verifier, and reads which
+// machine it is of.
+func (v *Verifier) machine(ctx context.Context, token, audience string, verifier *seal.Verifier) (MachineIdentity, error) {
+	claims, err := verifier.Verify(ctx, token)
+	if errors.Is(err, seal.ErrUnauthenticated) {
+		return MachineIdentity{}, session.ErrInvalidAccessToken
+	}
+	if err != nil {
+		return MachineIdentity{}, err
+	}
+	var principal, key string
+	appID, appErr := uuid.Parse(audience)
+	id, idErr := machine.ParseID(claims.Subject)
+	err = errors.Join(appErr, idErr, json.Unmarshal(claims.Raw[ClaimPrincipal], &principal), json.Unmarshal(claims.Raw["device_id"], &key))
+	if _, sid := claims.Raw["sid"]; err != nil || principal != "machine" || key == "" || sid {
+		return MachineIdentity{}, session.ErrInvalidAccessToken
+	}
+	var orgID uuid.UUID
+	if raw, ok := claims.Raw["org_id"]; ok && json.Unmarshal(raw, &orgID) != nil {
+		return MachineIdentity{}, session.ErrInvalidAccessToken
+	}
+	return MachineIdentity{AppID: appID, MachineID: id, OrgID: orgID, KeyID: key}, nil
+}
+
+// IsMachineToken reports whether token says it is a machine's. Nothing is
+// verified: use it only to choose between Verify and VerifyMachine.
+func IsMachineToken(token string) bool {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return false
+	}
+	var claims struct {
+		Subject string `json:"sub"`
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	return err == nil && json.Unmarshal(payload, &claims) == nil && strings.HasPrefix(claims.Subject, machine.IDPrefix)
 }
 
 // Hint reads an ID token that ward signed, which may have expired up to
