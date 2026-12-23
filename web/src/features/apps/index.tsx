@@ -1,8 +1,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { DataTableColumnHeader } from "@luminyra/console/data-table/column-header";
 import { DataTable } from "@luminyra/console/data-table/data-table";
+import { EntityIcon } from "@luminyra/console/entity-icon";
 import { FormDialog } from "@luminyra/console/form-dialog";
 import { FormField } from "@luminyra/console/form-field";
+import { color } from "@luminyra/console/lib/chart-colors";
 import { columns } from "@luminyra/console/lib/table";
 import { useResetOn } from "@luminyra/console/lib/use-reset-on";
 import { PageHeader } from "@luminyra/console/page-header";
@@ -24,10 +26,12 @@ import { toast } from "sonner";
 import { z } from "zod";
 
 import { AppMark } from "@/components/app-mark";
+import { Ways } from "@/components/icons";
 import { useSession } from "@/context/session";
 import { api, type App, appPath } from "@/lib/api";
 import { appsQuery } from "@/lib/queries";
 import { required } from "@/lib/schemas";
+import { type Pool, poolsOf } from "@/lib/sign-in-flow";
 
 const page = getRouteApi("/apps");
 
@@ -36,6 +40,7 @@ export function Apps() {
   const { t } = useTranslation();
   const { config } = useSession();
   const list = useQuery(appsQuery);
+  const pools = poolsOf(list.data ?? []);
   const col = columns<App>();
   const cols = col.columns([
     col.accessor("name", {
@@ -56,14 +61,14 @@ export function Apps() {
         </span>
       ),
     }),
-    col.display({ id: "signIn", header: t("apps.signIn"), meta: { className: "max-sm:hidden" }, cell: ({ row: { original: a } }) => <span className="text-muted-foreground">{[...a.signIn.map((m) => t(`signIn.methods.${m as "password"}`)), ...(a.passkeyRpId ? [t("signIn.passkeys")] : []), ...a.identityProviders.map((p) => p.name)].join(t("common.listComma"))}</span> }),
+    col.display({ id: "signIn", header: t("apps.signIn"), meta: { className: "max-sm:hidden" }, cell: ({ row: { original: a } }) => <Ways app={a} /> }),
     col.display({
       id: "pool",
       header: t("apps.sharesWith"),
       meta: { className: "@max-[52rem]/table:hidden" },
-      cell: ({ row: { original: a } }) => <span className="text-muted-foreground">{list.data?.filter((b) => b.poolId === a.poolId && b.appId !== a.appId).map((b) => b.name).join(t("common.listComma")) || "—"}</span>,
+      cell: ({ row: { original: a } }) => <SharesWith pool={pools.find((p) => p.id === a.poolId)} app={a} />,
     }),
-    col.display({ id: "signUp", header: t("signIn.signUpTitle"), meta: { className: "whitespace-nowrap max-sm:hidden" }, cell: ({ row: { original: a } }) => <span className="text-muted-foreground">{t(a.signUp.length > 0 ? "apps.signUpOpen" : "apps.signUpClosed")}</span> }),
+    col.display({ id: "signUp", header: t("signIn.signUpTitle"), meta: { className: "whitespace-nowrap max-sm:hidden" }, cell: ({ row: { original: a } }) => <Badge variant={a.signUp.length > 0 ? "success" : "secondary"}>{t(a.signUp.length > 0 ? "apps.signUpOpen" : "apps.signUpClosed")}</Badge> }),
     col.accessor("createTime", { header: ({ column }) => <DataTableColumnHeader column={column} title={t("common.created")} />, sortFn: "datetime", meta: { align: "right" }, cell: ({ getValue }) => <When value={getValue()} ago /> }),
   ]);
   return (
@@ -73,6 +78,19 @@ export function Apps() {
         <DataTable error={list.error} columns={cols} rowId={(a) => a.appId} data={list.data} loading={list.isPending} search={t("common.search")} empty={t("apps.none")} />
       </Card>
     </>
+  );
+}
+
+// SharesWith is the users an app signs in, in the color the overview draws
+// them in, and the apps that sign in the same.
+function SharesWith({ pool, app }: { pool?: Pool; app: App }) {
+  const { t } = useTranslation();
+  const others = pool?.apps.filter((b) => b.appId !== app.appId) ?? [];
+  return (
+    <span className="flex items-center gap-2 whitespace-nowrap text-muted-foreground">
+      <EntityIcon kind="segment" color={pool && color(pool.slot)} />
+      {others.length ? others.map((b) => b.name).join(t("common.listComma")) : t("apps.ownUsers")}
+    </span>
   );
 }
 

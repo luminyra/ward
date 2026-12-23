@@ -78,7 +78,12 @@
       "machines": "Machines",
       "machinesOff_one": "{{count}} disabled",
       "machinesOff_other": "{{count}} disabled",
-      "expiring": "Keys expiring in 30 days"
+      "expiring": "Keys expiring in 30 days",
+      "pools_one": "{{count}} set of users",
+      "pools_other": "{{count}} sets of users",
+      "closed_one": "{{count}} closed to sign-up",
+      "closed_other": "{{count}} closed to sign-up",
+      "next": "The next {{when}}"
     },
     "keyExpires": "The machine key \"{{key}}\" expires {{when}}. \"{{machine}}\" cannot sign in after that.",
     "keyExpired": "The machine key \"{{key}}\" has expired, and \"{{machine}}\" can no longer sign in with it.",
@@ -88,7 +93,12 @@
     },
     "recent": "Your recent sign-ins",
     "recentAll": "Your account",
-    "noRecent": "Nothing yet."
+    "noRecent": "Nothing yet.",
+    "hintsShort": {
+      "no_client": "No address set up",
+      "insecure_url": "Uses plain http",
+      "phone_without_code": "Phones cannot sign up"
+    }
   },
   "apps": {
     "description": "Each app has its own settings, keys and roles, and signs in its own users or shares those of another.",
@@ -204,7 +214,25 @@
     "code": "Enrollment code",
     "codeHint": "The machine registers its own key with it, once. It expires {{when}} and replaces any earlier code.",
     "deleteConfirm": "This deletes {{name}} with its keys and record. Tokens it holds work until they expire.",
-    "editHint": "Changes apply to the tokens it gets from now on."
+    "editHint": "Changes apply to the tokens it gets from now on.",
+    "lasts": "Key lasts until",
+    "keyCount_one": "{{count}} key",
+    "keyCount_other": "{{count}} keys",
+    "states": {
+      "label": "Machines by whether they can sign in",
+      "ok": "Working",
+      "expiring": "Key ends soon",
+      "expired": "Key expired",
+      "noKey": "No key",
+      "disabled": "Disabled",
+      "all_one": "{{count}} machine",
+      "all_other": "{{count}} machines",
+      "loaded_one": "The first {{count}} machine",
+      "loaded_other": "The first {{count}} machines",
+      "only": "Showing only: {{state}}",
+      "showAll": "Show all",
+      "noneSuch": "None is in this state any more."
+    }
   },
   "events": {
     "title": "Activity",
@@ -250,7 +278,14 @@
       "key_added": "Key added",
       "key_removed": "Key removed",
       "token_rejected": "Token refused"
-    }
+    },
+    "signIns": "Sign-ins by how they went",
+    "all_one": "Sign-ins in {{count}} event",
+    "all_other": "Sign-ins in {{count}} events",
+    "recent_one": "Sign-ins in the last {{count}} event",
+    "recent_other": "Sign-ins in the last {{count}} events",
+    "from_one": "{{count}} of the refusals came from {{address}}. If it is not the user, set a new password.",
+    "from_other": "{{count}} of the refusals came from {{address}}. If it is not the user, set a new password."
   },
   "signIn": {
     "description": "With what users sign in, and from where.",
@@ -332,7 +367,13 @@
     "wechatSignUpHint": "They get an account with a made-up username and no address.",
     "secretAgain": "ward never shows secrets, so enter them again to save.",
     "taken": "The app already has a provider “{{id}}”.",
-    "removeConfirm": "Users can no longer sign in with {{name}}. Their accounts stay, and work with it again if it is added back."
+    "removeConfirm": "Users can no longer sign in with {{name}}. Their accounts stay, and work with it again if it is added back.",
+    "kindsShort": {
+      "google": "Google",
+      "apple": "Apple",
+      "oidc": "OpenID Connect",
+      "wechat": "WeChat"
+    }
   },
   "mail": {
     "description": "What users read, and where the links lead.",
@@ -387,7 +428,32 @@
     "rotateConfirm": "A new secret is made. For a day, events are signed with both, so there is time to switch.",
     "secret": "Signing secret",
     "secretHint": "The receiver checks with it that an event is from ward.",
-    "deleteConfirm": "Nothing more is sent to {{url}}, and events still waiting are dropped."
+    "deleteConfirm": "Nothing more is sent to {{url}}, and events still waiting are dropped.",
+    "address": "Address",
+    "types": {
+      "user_created": "User created",
+      "user_updated": "User updated",
+      "user_deleted": "User deleted",
+      "session_ended": "Session ended",
+      "session_push_tokens_changed": "Push tokens changed",
+      "machine_created": "Machine created",
+      "machine_updated": "Machine updated",
+      "machine_deleted": "Machine deleted"
+    },
+    "kinds": {
+      "user": "Users",
+      "session": "Sessions",
+      "machine": "Machines"
+    },
+    "unheard": "Sent nowhere",
+    "unheardHint": "No address that is on takes this event. Add a webhook, or edit one, if your backend needs it.",
+    "goesTo": "Sent to:",
+    "paused": "Paused",
+    "search": "Search events and addresses",
+    "legend": "Dashed lines go to a paused address.",
+    "summary_one": "Which events go to {{count}} address",
+    "summary_other": "Which events go to {{count}} addresses",
+    "empty": "Here you will see which events go to which address. Add the address of your backend to be told when users, sessions or machines change."
   },
   "keys": {
     "description": "Credentials of the app's backend. Whoever holds one can read users and change roles.",
@@ -445,5 +511,49 @@
     "end": "Sign out",
     "endAll": "Sign out everywhere",
     "endAllConfirm": "Every session ends, this one included."
+  },
+  "errors": {
+    "raw": "Original message",
+    "network": "ward cannot be reached. Check the connection, then try again.",
+    "server": "ward ran into a problem of its own. Try again in a moment; if it stays, look in ward's log.",
+    "refused": "The request was not accepted. Reload the page and try again."
+  },
+  "ways": {
+    "title": "How users sign in",
+    "description": "Press an app to change how its users sign in.",
+    "columns": {
+      "app": "App",
+      "way": "Way to sign in",
+      "users": "Users it lets in"
+    },
+    "summary_one": "How users sign in to {{count}} app",
+    "summary_other": "How users sign in to {{count}} apps",
+    "pool": "Users of {{name}}",
+    "shared_one": "Shared by {{count}} app",
+    "shared_other": "Shared by {{count}} apps",
+    "own": "Not shared",
+    "usedBy_one": "On in {{count}} app",
+    "usedBy_other": "On in {{count}} apps",
+    "appsOf": "Apps with the users of {{name}}",
+    "waysOf": "Ways in for the users of {{name}}",
+    "apps_one": "{{count}} app",
+    "apps_other": "{{count}} apps",
+    "ways_one": "{{count}} way",
+    "ways_other": "{{count}} ways",
+    "search": "Search apps and ways to sign in",
+    "withHint": "Needs a look",
+    "legend": "Each color is one set of users. Apps that end in the same one share their accounts.",
+    "empty": "Here you will see each app, the ways to sign in to it and whose users it lets in. Create an app to start.",
+    "sharesWith": "Shares its users with {{names}}",
+    "onIn": "On in these apps:",
+    "sharedHint": "An account made in one of these apps signs in to all of them.",
+    "ownHint": "Accounts of this app work here alone.",
+    "seeUsers": "See these users",
+    "allSettings": "All sign-in settings",
+    "atOnce": "A change takes effect as soon as it is saved.",
+    "gone": "Users who sign in by {{ways}} alone will not get in any more.",
+    "goneConsole": "You sign in to this console here. Without {{ways}}, make sure that you can still get in.",
+    "turnOff": "Turn off {{ways}}",
+    "saved": "Ways to sign in to {{name}} saved"
   }
 }

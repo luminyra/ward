@@ -14,10 +14,15 @@ The schema is unchanged.
 
 ### Added
 
+- The web console draws how users sign in: from each app, through the ways it has on, to the users it lets in, so that apps that share their users end in one place. Pressing an app turns its password or its one-time code on or off there. On a phone, and for who prefers it, the same is a table.
+- The webhooks page draws which events go to which address, and marks the events that go nowhere.
+- The machines page counts the machines that work, whose key ends soon or has ended, that have no key or are disabled, and shows those of one state. The record of a user sums up their sign-ins, with the address behind most of the refused ones.
+- A webhook's form suggests the `machine.*` events.
 - `look_domain` (`WARD_LOOK_DOMAIN`), empty by default: ward's login page and the web consoles below that domain share the language and the scheme a user picks, and the consoles the theme color. Each console names the same domain in its `config.json`.
 
 ### Changed
 
+- When ward cannot be reached, or a proxy answers for it, the console says so in its own language, with the original message under it.
 - The edges of fields and buttons in the web console are lighter and alike, and darken when pointed at or when the system asks for more contrast; a field, its label and the button beside it line up, and the login pages match. The last day of a machine's key is picked from a calendar in the console's language, not the browser's own date field.
 - The language, the theme color and the scheme are three buttons in the console's top bar. The user menu no longer has them, and on a phone it shows the picture alone.
 - On ward's login page the language is an icon, as the scheme beside it.

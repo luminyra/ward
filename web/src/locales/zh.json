@@ -77,7 +77,12 @@
       "open": "开放注册",
       "machines": "机器身份",
       "machinesOff": "其中 {{count}} 个已停用",
-      "expiring": "30 天内到期的密钥"
+      "expiring": "30 天内到期的密钥",
+      "pools_one": "{{count}} 个用户池",
+      "pools_other": "{{count}} 个用户池",
+      "closed_one": "另有 {{count}} 个不开放",
+      "closed_other": "另有 {{count}} 个不开放",
+      "next": "最近的一个{{when}}"
     },
     "keyExpires": "机器密钥「{{key}}」{{when}}到期，到期后「{{machine}}」无法登录。",
     "keyExpired": "机器密钥「{{key}}」已过期，「{{machine}}」不能再用它登录。",
@@ -87,7 +92,12 @@
     },
     "recent": "你最近的登录",
     "recentAll": "查看账户",
-    "noRecent": "没有记录。"
+    "noRecent": "没有记录。",
+    "hintsShort": {
+      "no_client": "还没设置登录地址",
+      "insecure_url": "用了不加密的 http",
+      "phone_without_code": "手机号无法注册"
+    }
   },
   "apps": {
     "description": "每个应用有自己的设置、密钥和角色，用户可以独立，也可以和其他应用共用。",
@@ -203,7 +213,25 @@
     "code": "注册码",
     "codeHint": "机器用它登记自己的密钥，只能用一次，{{when}}过期。之前的注册码已作废。",
     "deleteConfirm": "将删除「{{name}}」及其密钥和记录，已签发的令牌到期前仍然有效。",
-    "editHint": "更改对之后签发的令牌生效。"
+    "editHint": "更改对之后签发的令牌生效。",
+    "lasts": "密钥有效期",
+    "keyCount_one": "{{count}} 个密钥",
+    "keyCount_other": "{{count}} 个密钥",
+    "states": {
+      "label": "机器身份能否登录",
+      "ok": "正常",
+      "expiring": "密钥快到期",
+      "expired": "密钥已过期",
+      "noKey": "没有密钥",
+      "disabled": "已停用",
+      "all_one": "共 {{count}} 个机器身份",
+      "all_other": "共 {{count}} 个机器身份",
+      "loaded_one": "已加载的 {{count}} 个机器身份",
+      "loaded_other": "已加载的 {{count}} 个机器身份",
+      "only": "只显示：{{state}}",
+      "showAll": "显示全部",
+      "noneSuch": "已经没有这种状态的机器身份。"
+    }
   },
   "events": {
     "title": "活动记录",
@@ -249,7 +277,14 @@
       "key_added": "添加密钥",
       "key_removed": "移除密钥",
       "token_rejected": "拒绝签发令牌"
-    }
+    },
+    "signIns": "登录结果",
+    "all_one": "{{count}} 条记录中的登录",
+    "all_other": "{{count}} 条记录中的登录",
+    "recent_one": "最近 {{count}} 条记录中的登录",
+    "recent_other": "最近 {{count}} 条记录中的登录",
+    "from_one": "其中 {{count}} 次失败来自 {{address}}。如果不是本人，请重设密码。",
+    "from_other": "其中 {{count}} 次失败来自 {{address}}。如果不是本人，请重设密码。"
   },
   "signIn": {
     "description": "用户用什么登录、从哪里登录。",
@@ -331,7 +366,13 @@
     "wechatSignUpHint": "会创建没有邮箱、用户名自动生成的账号。",
     "secretAgain": "ward 不会显示已保存的密钥，保存时需要重新填写。",
     "taken": "应用已有 ID 为「{{id}}」的登录来源。",
-    "removeConfirm": "用户将不能再用 {{name}} 登录。账号会保留，重新接入后可继续使用。"
+    "removeConfirm": "用户将不能再用 {{name}} 登录。账号会保留，重新接入后可继续使用。",
+    "kindsShort": {
+      "google": "Google",
+      "apple": "Apple",
+      "oidc": "OpenID Connect",
+      "wechat": "微信"
+    }
   },
   "mail": {
     "description": "用户收到的邮件内容和链接去向。",
@@ -386,7 +427,32 @@
     "rotateConfirm": "将生成新的签名密钥。一天内新旧密钥同时签名，方便切换。",
     "secret": "签名密钥",
     "secretHint": "接收方用它确认事件来自 ward。",
-    "deleteConfirm": "不再向 {{url}} 发送事件，等待发送的也会丢弃。"
+    "deleteConfirm": "不再向 {{url}} 发送事件，等待发送的也会丢弃。",
+    "address": "接收地址",
+    "types": {
+      "user_created": "用户创建",
+      "user_updated": "用户资料更新",
+      "user_deleted": "用户删除",
+      "session_ended": "会话结束",
+      "session_push_tokens_changed": "推送令牌变化",
+      "machine_created": "机器身份创建",
+      "machine_updated": "机器身份更新",
+      "machine_deleted": "机器身份删除"
+    },
+    "kinds": {
+      "user": "用户",
+      "session": "会话",
+      "machine": "机器身份"
+    },
+    "unheard": "没有接收方",
+    "unheardHint": "没有开启的地址接收这个事件。如果后端需要它，请添加或编辑 Webhook。",
+    "goesTo": "发送到：",
+    "paused": "已暂停",
+    "search": "搜索事件或地址",
+    "legend": "虚线表示地址已暂停，不会发送。",
+    "summary_one": "发送到 {{count}} 个地址的事件",
+    "summary_other": "发送到 {{count}} 个地址的事件",
+    "empty": "这里会画出哪些事件发送到哪个地址。添加后端地址后，用户、会话或机器身份变化时会收到通知。"
   },
   "keys": {
     "description": "应用后端的凭据，持有者可以读取用户、修改角色。",
@@ -444,5 +510,49 @@
     "end": "退出",
     "endAll": "全部退出",
     "endAllConfirm": "所有会话都会结束，包括当前这个。"
+  },
+  "errors": {
+    "raw": "查看原始报错",
+    "network": "连不上 ward。请检查网络后重试。",
+    "server": "ward 出了内部问题。请稍后重试；如果一直这样，请查看 ward 的日志。",
+    "refused": "请求没有被接受。请刷新页面后重试。"
+  },
+  "ways": {
+    "title": "用户如何登录",
+    "description": "点击应用，可以直接更改它的登录方式。",
+    "columns": {
+      "app": "应用",
+      "way": "登录方式",
+      "users": "用户来源"
+    },
+    "summary_one": "{{count}} 个应用的登录方式和用户来源",
+    "summary_other": "{{count}} 个应用的登录方式和用户来源",
+    "pool": "「{{name}}」用户池",
+    "shared_one": "{{count}} 个应用共用",
+    "shared_other": "{{count}} 个应用共用",
+    "own": "不共用",
+    "usedBy_one": "{{count}} 个应用已开启",
+    "usedBy_other": "{{count}} 个应用已开启",
+    "appsOf": "使用「{{name}}」用户池的应用",
+    "waysOf": "「{{name}}」用户池的登录方式",
+    "apps_one": "{{count}} 个应用",
+    "apps_other": "{{count}} 个应用",
+    "ways_one": "{{count}} 种方式",
+    "ways_other": "{{count}} 种方式",
+    "search": "搜索应用或登录方式",
+    "withHint": "需要处理",
+    "legend": "每种颜色是一个用户池，连到同一个用户池的应用共用账号。",
+    "empty": "这里会画出每个应用开了哪些登录方式、用的是哪个用户池。先创建一个应用。",
+    "sharesWith": "和 {{names}} 共用用户",
+    "onIn": "这些应用开启了它：",
+    "sharedHint": "在其中一个应用注册的账号，可以登录这些应用。",
+    "ownHint": "这里的账号只能登录这个应用。",
+    "seeUsers": "查看这些用户",
+    "allSettings": "全部登录设置",
+    "atOnce": "保存后立即生效。",
+    "gone": "只会用{{ways}}登录的用户将无法登录。",
+    "goneConsole": "你就是从这里登录本控制台的。停用{{ways}}前，请确认自己还能登录。",
+    "turnOff": "停用{{ways}}",
+    "saved": "已保存「{{name}}」的登录方式"
   }
 }

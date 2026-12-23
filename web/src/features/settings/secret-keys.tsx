@@ -12,6 +12,7 @@ import { getRouteApi } from "@tanstack/react-router";
 import { Ban, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { Named } from "@/components/icons";
 import { useSession } from "@/context/session";
 import { api, appPath, enc, type SecretKey } from "@/lib/api";
 import { qk } from "@/lib/query-keys";
@@ -27,7 +28,7 @@ export function SecretKeys() {
   const create = useMutation({ mutationFn: () => api.post<{ secret: string }>(appPath(app, "/secretKeys")) });
   const col = columns<SecretKey>();
   const cols = col.columns([
-    col.accessor("hint", { header: t("keys.key"), cell: ({ getValue }) => <code className="font-mono text-[13px]">sk_…{getValue()}</code> }),
+    col.accessor("hint", { header: t("keys.key"), cell: ({ getValue }) => <Named kind="credential"><code className="font-mono text-[13px]">sk_…{getValue()}</code></Named> }),
     col.accessor("createTime", { header: t("common.created"), cell: ({ getValue }) => <When value={getValue()} ago /> }),
     col.accessor((k) => k.revokeTime ?? "", { id: "state", header: t("common.state"), cell: ({ getValue }) => (getValue() ? <Badge variant="secondary">{t("keys.revoked")}</Badge> : <Badge variant="success">{t("users.active")}</Badge>) }),
     col.display({

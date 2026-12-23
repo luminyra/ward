@@ -13,13 +13,14 @@ import { DatePicker } from "@luminyra/console/date-picker";
 import { toDay } from "@luminyra/console/lib/days";
 import { TagInput } from "@luminyra/console/tag-input";
 import { Tags } from "@luminyra/console/tags";
+import { Badge } from "@luminyra/console/ui/badge";
 import { Button } from "@luminyra/console/ui/button";
 import { Input } from "@luminyra/console/ui/input";
 import { Textarea } from "@luminyra/console/ui/textarea";
 import { Clip, When } from "@luminyra/console/when";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { Ban, Bot, KeyRound, Pencil, Power, QrCode, Trash2 } from "lucide-react";
+import { Ban, KeyRound, Pencil, Power, QrCode, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -27,10 +28,12 @@ import { z } from "zod";
 
 import { Events } from "@/components/events";
 import { DetailError, DetailHeader, DetailHeaderSkeleton } from "@/components/detail-header";
+import { machineIcon, Named } from "@/components/icons";
 import { UserName } from "@/components/user-name";
-import { MachineState } from "@/features/machines";
+import { Standing } from "@/features/machines";
 import { api, enc, type Machine, type MachineKey } from "@/lib/api";
 import { joinList, splitList } from "@/lib/lines";
+import { keyState } from "@/lib/machine-state";
 import { machineEventsQuery, machineQuery, organizationQuery, usePages } from "@/lib/queries";
 import { required } from "@/lib/schemas";
 
@@ -55,11 +58,11 @@ export function MachineDetail() {
   const m = q.data;
   const col = columns<MachineKey>();
   const cols = col.columns([
-    col.accessor("name", { header: t("common.name"), cell: ({ row: { original: k } }) => <span className="font-medium">{k.name || "—"}</span> }),
+    col.accessor("name", { header: t("common.name"), cell: ({ row: { original: k } }) => <Named kind="credential"><span className="font-medium">{k.name || "—"}</span></Named> }),
     col.accessor("keyId", { header: "ID", meta: { className: "max-sm:hidden @max-3xl/table:hidden" }, cell: ({ getValue }) => <Clip max="max-w-40" className="font-mono text-xs text-muted-foreground">{getValue()}</Clip> }),
     col.accessor("algorithm", { header: t("machines.algorithm"), meta: { className: "max-sm:hidden @max-xl/table:hidden" } }),
     col.accessor((k) => k.lastUseTime ?? "", { id: "used", header: t("machines.lastUsed"), cell: ({ getValue }) => (getValue() ? <When value={getValue()} ago /> : <span className="text-muted-foreground">{t("machines.never")}</span>) }),
-    col.accessor((k) => k.expireTime ?? "", { id: "expires", header: t("machines.expires"), cell: ({ getValue }) => (getValue() ? <When value={getValue()} ago /> : <span className="text-muted-foreground">{t("machines.neverExpires")}</span>) }),
+    col.accessor((k) => k.expireTime ?? "", { id: "expires", header: t("machines.expires"), cell: ({ getValue }) => <Expires value={getValue()} /> }),
     col.display({
       id: "actions",
       header: () => <span className="sr-only">{t("common.actions")}</span>,
@@ -71,9 +74,9 @@ export function MachineDetail() {
     <>
       <DetailHeader
         name={m.displayName}
-        icon={Bot}
+        icon={machineIcon(m.kind)}
         label={t("machines.about")}
-        status={<><MachineState disabled={m.disabled} />{m.kind}</>}
+        status={<><Standing machine={m} />{m.kind}</>}
         facts={[
           [t("machines.owner"), m.ownerUserId ? <UserName key="owner" app={app} id={m.ownerUserId} bare /> : t("machines.backend")],
           ["ID", <Copyable key="id" value={m.machineId} />],
@@ -130,6 +133,23 @@ export function MachineDetail() {
       <AddKey app={app} path={path} open={adding} onOpenChange={setAdding} />
       <SecretDialog value={enroll.data?.code ?? null} title={t("machines.code")} description={t("machines.codeHint", { when: relative(enroll.data?.expireTime) })} onClose={() => enroll.reset()} />
     </>
+  );
+}
+
+// Expires is when a key ends, with a badge once that is near.
+function Expires({ value }: { value: string }) {
+  const { t } = useTranslation();
+  if (!value) return <span className="text-muted-foreground">{t("machines.neverExpires")}</span>;
+  const state = keyState({ expireTime: value });
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <When value={value} ago />
+      {state !== "ok" && (
+        <Badge variant={state === "expired" ? "destructive" : "warning"}>
+          {t(`machines.states.${state}`)}
+        </Badge>
+      )}
+    </span>
   );
 }
 

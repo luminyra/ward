@@ -1,6 +1,7 @@
 import type { Machine, MachineKey } from "./api.ts";
 
-const soon = 30 * 86_400_000;
+// soon is how long before its end a key is pointed out.
+export const soon = 30 * 86_400_000;
 
 export interface ExpiringKey {
   machine: Machine;

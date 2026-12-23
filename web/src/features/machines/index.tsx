@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { StateBar, type StateTone } from "@luminyra/console/charts/state-bar";
 import { ComboboxDropdown } from "@luminyra/console/combobox-dropdown";
 import { DataTable } from "@luminyra/console/data-table/data-table";
 import { FormDialog } from "@luminyra/console/form-dialog";
@@ -15,15 +16,17 @@ import { When } from "@luminyra/console/when";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import i18next from "i18next";
-import { Bot, Plus } from "lucide-react";
+import { Ban, CircleCheck, Clock, KeyRound, type LucideIcon, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
+import { MachineIcon } from "@/components/icons";
 import { UserName, UserPicker } from "@/components/user-name";
 import { api, type Machine } from "@/lib/api";
 import { splitList } from "@/lib/lines";
+import { lastKey, machineState, machineStates, type MachineStanding } from "@/lib/machine-state";
 import { machinesQuery, organizationsQuery, usePages } from "@/lib/queries";
 import { required } from "@/lib/schemas";
 
@@ -35,6 +38,9 @@ export function Machines() {
   const { t } = useTranslation();
   const { app } = page.useParams();
   const list = usePages(machinesQuery(app));
+  const [only, setOnly] = useState<MachineStanding | null>(null);
+  const all = list.cursor.pages.flat();
+  const count = (s: MachineStanding) => all.filter((m) => machineState(m) === s).length;
   const col = columns<Machine>();
   const cols = col.columns([
     col.accessor("displayName", {
@@ -42,7 +48,7 @@ export function Machines() {
       meta: { className: "w-[38%] max-w-0" },
       cell: ({ row: { original: m } }) => (
         <span className="flex min-w-0 items-center gap-3">
-          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground" aria-hidden="true"><Bot className="size-4" /></span>
+          <MachineIcon kind={m.kind} />
           <span className="flex min-w-0 flex-col">
             <Link to="/apps/$app/machines/$machine" params={{ app, machine: m.machineId }} className="text-link truncate font-medium">
               {m.displayName}
@@ -54,21 +60,58 @@ export function Machines() {
     }),
     col.accessor("ownerUserId", { header: t("machines.owner"), meta: { className: "w-[24%] max-w-0 @max-[52rem]/table:hidden" }, cell: ({ getValue }) => (getValue() ? <UserName app={app} id={getValue()} /> : <span className="text-muted-foreground">{t("machines.backend")}</span>) }),
     col.accessor("scopes", { header: t("machines.scopes"), meta: { className: "@max-[52rem]/table:hidden" }, cell: ({ getValue }) => <Tags items={getValue()} /> }),
-    col.display({ id: "keys", header: t("machines.keys"), cell: ({ row: { original: m } }) => <span className={m.keys.length ? "tabular-nums" : "text-warning"}>{m.keys.length || t("machines.noKey")}</span> }),
-    col.accessor("disabled", { header: t("common.state"), meta: { aside: true }, cell: ({ getValue }) => <MachineState disabled={getValue()} /> }),
+    col.display({ id: "keys", header: t("machines.lasts"), cell: ({ row: { original: m } }) => <Lasts machine={m} /> }),
+    col.display({ id: "state", header: t("common.state"), meta: { aside: true }, cell: ({ row: { original: m } }) => <Standing machine={m} /> }),
     col.accessor("createTime", { header: t("common.created"), meta: { align: "right", className: "max-sm:hidden" }, cell: ({ getValue }) => <When value={getValue()} ago /> }),
   ]);
   return (
     <>
       <PageHeader title={t("nav.pages.machines")} description={t("machines.description")} actions={<Create app={app} />} />
-      <Card className="py-0"><DataTable error={list.error} key={app} columns={cols} rowId={(m) => m.machineId} cursor={list.cursor} loading={list.loading} empty={t("machines.none")} /></Card>
+      <Card className="gap-0 py-0">
+        {all.length > 0 && (
+          <div className="border-b px-4 py-4 sm:px-5">
+            <StateBar label={t("machines.states.label")} parts={machineStates.map((s) => ({ key: s, label: t(`machines.states.${s}`), count: count(s), tone: tones[s], icon: icons[s], onOpen: () => setOnly(only === s ? null : s) }))}>
+              <p className="text-sm font-medium">{t(list.cursor.hasMore ? "machines.states.loaded" : "machines.states.all", { count: all.length })}</p>
+            </StateBar>
+            {only && (
+              <p className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+                {t("machines.states.only", { state: t(`machines.states.${only}`) })}
+                <Button size="sm" variant="outline" onClick={() => setOnly(null)}>
+                  <X />
+                  {t("machines.states.showAll")}
+                </Button>
+              </p>
+            )}
+          </div>
+        )}
+        {only ? <DataTable key={only} columns={cols} rowId={(m) => m.machineId} data={all.filter((m) => machineState(m) === only)} empty={t("machines.states.noneSuch")} /> : <DataTable error={list.error} key={app} columns={cols} rowId={(m) => m.machineId} cursor={list.cursor} loading={list.loading} empty={t("machines.none")} />}
+      </Card>
     </>
   );
 }
 
-export function MachineState({ disabled }: { disabled: boolean }) {
+const tones: Record<MachineStanding, StateTone> = { ok: "ok", expiring: "warn", expired: "bad", noKey: "warn", disabled: "off" };
+const icons: Record<MachineStanding, LucideIcon> = { ok: CircleCheck, expiring: Clock, expired: KeyRound, noKey: KeyRound, disabled: Ban };
+const badges = { ok: "success", warn: "warning", bad: "destructive", off: "secondary" } as const;
+
+// Standing says whether a machine can sign in, and if not why.
+export function Standing({ machine }: { machine: Machine }) {
   const { t } = useTranslation();
-  return disabled ? <Badge variant="destructive">{t("users.disabled")}</Badge> : <Badge variant="success">{t("users.active")}</Badge>;
+  const s = machineState(machine);
+  return <Badge variant={badges[tones[s]]}>{t(`machines.states.${s}`)}</Badge>;
+}
+
+// Lasts is how long the machine's keys carry it.
+function Lasts({ machine }: { machine: Machine }) {
+  const { t } = useTranslation();
+  const key = lastKey(machine);
+  if (!key) return <span className="text-muted-foreground">{t("machines.noKey")}</span>;
+  return (
+    <span className="flex flex-col">
+      {key.expireTime ? <When value={key.expireTime} ago /> : <span>{t("machines.neverExpires")}</span>}
+      <span className="text-xs text-muted-foreground tabular-nums">{t("machines.keyCount", { count: machine.keys.length })}</span>
+    </span>
+  );
 }
 
 const schema = z.object({

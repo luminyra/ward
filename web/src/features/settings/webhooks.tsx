@@ -18,7 +18,7 @@ import { Switch } from "@luminyra/console/ui/switch";
 import { When } from "@luminyra/console/when";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
-import { Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -28,10 +28,11 @@ import { api, appPath, enc, type Webhook } from "@/lib/api";
 import { joinList, splitList } from "@/lib/lines";
 import { qk } from "@/lib/query-keys";
 import { required, url } from "@/lib/schemas";
+import { eventPatterns } from "@/lib/webhook-flow";
+
+import { NoWebhooks, WebhookFlow } from "./webhook-flow";
 
 const page = getRouteApi("/apps/$app/webhooks");
-
-const eventTypes = ["user.*", "user.created", "user.updated", "user.deleted", "session.*", "session.ended", "session.push_tokens_changed"];
 
 // Webhooks are where ward tells an app what happened to its users.
 export function Webhooks() {
@@ -55,7 +56,7 @@ export function Webhooks() {
         </span>
       ),
     }),
-    col.accessor("eventTypes", { header: t("webhooks.events"), meta: { className: "max-sm:hidden" }, cell: ({ getValue }) => <Tags items={getValue()} none={t("webhooks.every")} /> }),
+    col.accessor("eventTypes", { header: t("webhooks.events"), cell: ({ getValue }) => <Tags items={getValue()} none={t("webhooks.every")} /> }),
     col.accessor("enabled", { header: t("webhooks.enabled"), cell: ({ row: { original: w } }) => <Switch aria-label={t("webhooks.enable", { url: w.url })} checked={w.enabled} disabled={toggle.isPending} onCheckedChange={(enabled) => toggle.mutate({ w, enabled })} /> }),
     col.accessor("createTime", { header: t("common.created"), meta: { className: "whitespace-nowrap @max-[52rem]/table:hidden" }, cell: ({ getValue }) => <When value={getValue()} ago /> }),
     col.display({
@@ -69,7 +70,34 @@ export function Webhooks() {
     <>
       <PageHeader title={t("nav.pages.webhooks")} description={t("webhooks.description")} actions={<Button onClick={() => setEditing("new")}><Plus />{t("webhooks.create")}</Button>} />
       <Card className="py-0">
-        <DataTable error={list.error} columns={cols} rowId={(w) => w.webhookId} data={list.data} loading={list.isLoading} empty={t("webhooks.none")} />
+        {list.data?.length === 0 ? (
+          <NoWebhooks onAdd={() => setEditing("new")} />
+        ) : list.data ? (
+          <WebhookFlow
+            webhooks={list.data}
+            table={(kept) => <DataTable columns={cols} rowId={(w) => w.webhookId} data={list.data.filter((w) => kept.has(w.webhookId))} />}
+            actions={(w, close) => (
+              <>
+                <label className="flex items-center gap-2.5 text-sm">
+                  <Switch checked={w.enabled} disabled={toggle.isPending} onCheckedChange={(enabled) => toggle.mutate({ w, enabled })} />
+                  {t("webhooks.enabledHint")}
+                </label>
+                <div className="flex flex-wrap gap-2 border-t pt-3">
+                  <Button size="sm" variant="outline" onClick={() => { close(); setEditing(w); }}>
+                    <Pencil />
+                    {t("common.edit")}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => { close(); setRotating(w); }}>
+                    <RefreshCw />
+                    {t("webhooks.rotate")}
+                  </Button>
+                </div>
+              </>
+            )}
+          />
+        ) : (
+          <DataTable error={list.error} columns={cols} rowId={(w) => w.webhookId} loading={list.isLoading} />
+        )}
       </Card>
       <Edit app={app} webhook={editing} onClose={() => setEditing(null)} onSecret={setSecret} />
       <ConfirmDialog open={rotating !== null} onOpenChange={(open) => !open && setRotating(null)} description={t("webhooks.rotateConfirm")} confirmLabel={t("webhooks.rotate")} onConfirm={async () => setSecret((await api.post<{ secret: string }>(path(rotating!, ":rotateSecret"))).secret)} />
@@ -101,7 +129,7 @@ function Edit({ app, webhook, onClose, onSecret }: { app: string; webhook: Webho
         {(field) => <Input {...field} type="url" placeholder="https://api.example.com/hooks/ward" />}
       </FormField>
       <FormField control={form.control} name="events" label={t("webhooks.events")} description={t("webhooks.eventsHint")}>
-        {(field) => <TagInput {...field} mono placeholder={t("webhooks.every")} suggestions={eventTypes.map((value) => ({ value }))} />}
+        {(field) => <TagInput {...field} mono placeholder={t("webhooks.every")} suggestions={eventPatterns.map((value) => ({ value }))} />}
       </FormField>
       <FormField control={form.control} name="description" label={t("webhooks.note")}>
         {(field) => <Input {...field} />}

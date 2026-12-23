@@ -22,6 +22,7 @@ import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
+import { WayIcon } from "@/components/icons";
 import { useSession } from "@/context/session";
 import { api, appPath, type IdentityProvider } from "@/lib/api";
 import { type Kind, presets, providerRequest, valuesOf } from "@/lib/provider";
@@ -43,9 +44,14 @@ export function Providers() {
     col.accessor("name", {
       header: t("common.name"),
       cell: ({ row: { original: p } }) => (
-        <span className="flex flex-col">
-          <span className="font-medium">{p.name}</span>
-          <code className="font-mono text-xs text-muted-foreground">{p.id}</code>
+        <span className="flex min-w-0 items-center gap-3">
+          <WayIcon way={{ kind: "provider", name: p.name }} />
+          <span className="flex min-w-0 flex-col">
+            <span className="font-medium">{p.name}</span>
+            <span className="text-xs text-muted-foreground">
+              {t(`providers.kindsShort.${valuesOf(p).kind}`)} <code className="font-mono">{p.id}</code>
+            </span>
+          </span>
         </span>
       ),
     }),

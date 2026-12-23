@@ -23,6 +23,7 @@ import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
 import { Events } from "@/components/events";
+import { WayIcon } from "@/components/icons";
 import { DetailError, DetailHeader, DetailHeaderSkeleton } from "@/components/detail-header";
 import { useSession } from "@/context/session";
 import { Known, UserState } from "@/features/users";
@@ -140,9 +141,12 @@ function Identities({ app, user }: { app: string; user: string }) {
         <List loading={list.isPending} empty={list.data?.length === 0 && t("users.noIdentities")}>
           {list.data?.map((i) => (
             <ListItem key={i.identityId}>
-              <span className="flex min-w-0 flex-col leading-snug">
-                <span className="font-medium">{i.provider}</span>
-                <span className="text-xs break-all text-muted-foreground">{i.email || i.subject}</span>
+              <span className="flex min-w-0 items-center gap-3">
+                <WayIcon way={{ kind: "provider", name: i.provider }} />
+                <span className="flex min-w-0 flex-col leading-snug">
+                  <span className="font-medium">{i.provider}</span>
+                  <span className="text-xs break-all text-muted-foreground">{i.email || i.subject}</span>
+                </span>
               </span>
               <When value={i.createTime} ago />
             </ListItem>

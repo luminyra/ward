@@ -3,12 +3,15 @@ import { serverURL } from "@luminyra/console/lib/server";
 import type { WardProvider } from "@luminyra/console/lib/ward";
 import i18next from "i18next";
 
+import { failureOf, saidBy } from "./failure";
 import { SessionOver, ward } from "./ward";
 
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    // raw is what was answered, where message says it in the console's words.
+    readonly raw?: string,
   ) {
     super(message);
   }
@@ -55,21 +58,19 @@ async function request<T>(method: string, path: string, { body, query, app }: { 
   const headers: Record<string, string> = { Authorization: `Bearer ${token}`, "X-Ward-App": settings.client_id, "Accept-Language": i18next.language?.startsWith("zh") ? "zh-CN" : "en" };
   if (app) headers["X-Ward-For-App"] = app;
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const res = await fetch(url, { method, headers, credentials: "omit", body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(url, { method, headers, credentials: "omit", body: body === undefined ? undefined : JSON.stringify(body) }).catch((e: unknown) => {
+    throw failure(0, e instanceof Error ? e.message : String(e));
+  });
   const text = await res.text();
-  if (!res.ok) throw new ApiError(res.status, errorMessage(text) || res.statusText || String(res.status));
+  if (!res.ok) throw failure(res.status, text, res.statusText);
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
-// ward answers errors as problem details ({title, status, detail}), with
-// what is wrong with each field of the request in errors.
-export function errorMessage(text: string): string {
-  try {
-    const v = JSON.parse(text);
-    return String(v?.detail || v?.title || v?.message || text);
-  } catch {
-    return text.trim();
-  }
+// failure is in ward's words, which are in the user's language, or else in
+// the console's, with what was answered kept beside it.
+function failure(status: number, text: string, fallback = ""): ApiError {
+  const said = status > 0 ? saidBy(text) : undefined;
+  return said ? new ApiError(status, said) : new ApiError(status, i18next.t(`errors.${failureOf(status)}`), [status || "", text.trim().slice(0, 500) || fallback].filter(Boolean).join(" "));
 }
 
 // api calls ward; api with an app acts for that app.

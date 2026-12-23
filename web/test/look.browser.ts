@@ -72,18 +72,19 @@ async function open(address: string, look: Look = {}, signedIn = !address.starts
   return { page, problems, close: () => context.close() };
 }
 
-async function audit(page: Page): Promise<string[]> {
+// audit is what axe finds wrong on the page, or in one part of it.
+async function audit(page: Page, part?: string): Promise<string[]> {
   await page.waitForLoadState("networkidle");
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity));
   await page.evaluate(axe);
-  return page.evaluate(async () => {
+  return page.evaluate(async (part) => {
     // @ts-expect-error axe is a global of the script above.
-    const { violations } = await axe.run(document, {
+    const { violations } = await axe.run(part ?? document, {
       runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "best-practice"],
       rules: { "target-size": { enabled: false }, region: { enabled: !document.querySelector("[role=menu],[role=listbox],[data-sonner-toast]") } },
     });
     return violations.flatMap((v: { id: string; nodes: { target: string[]; failureSummary: string }[] }) => v.nodes.map((n) => `${v.id} ${n.target}: ${n.failureSummary.split("\n")[1]}`));
-  });
+  }, part);
 }
 
 async function sound({ page, problems }: { page: Page; problems: string[] }) {
@@ -336,8 +337,28 @@ describe("by the keyboard", { concurrency: 3 }, () => {
     await close();
   });
 
+  test("the graph of sign-ins is walked by the arrows, and an app's ways are changed from it", async () => {
+    const { page, close } = await open("/#/");
+    const app = page.getByRole("button", { name: /^拾光影像工作室.*; App;/ });
+    await app.focus();
+    await page.keyboard.press("ArrowRight");
+    await page.locator("button:focus", { hasText: "; Way to sign in;" }).waitFor();
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Enter");
+    const password = page.getByRole("dialog").getByRole("checkbox", { name: "Password" });
+    await password.press("Space");
+    await page.getByText("Users who sign in by Password alone").waitFor();
+    // The graph dims what is not on the app's way meanwhile, below what axe asks for.
+    assert.deepEqual(await audit(page, "[role=dialog]"), []);
+    const [sent] = await Promise.all([page.waitForRequest((r) => r.url().endsWith(":setSignIn")), page.getByRole("button", { name: "Turn off Password" }).press("Enter")]);
+    assert.deepEqual(sent.postDataJSON(), { methods: ["code"] });
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    await close();
+  });
+
   test("a row's menu, a confirmation, a select and the search open and close", async () => {
     const { page, close } = await open(`/#/${app}/webhooks`);
+    await page.getByRole("button", { name: "Table", exact: true }).click();
     const more = page.locator("table [aria-haspopup=menu]").first();
     await more.focus();
     await page.keyboard.press("Enter");
