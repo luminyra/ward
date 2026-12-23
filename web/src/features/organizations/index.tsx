@@ -32,6 +32,7 @@ export function Organizations() {
   const cols = col.columns([
     col.accessor("name", {
       header: t("common.name"),
+      meta: { className: "w-1/2 max-w-0" },
       cell: ({ row: { original: o } }) => (
         <span className="flex min-w-0 items-center gap-3">
           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground" aria-hidden="true"><Building2 className="size-4" /></span>
@@ -41,7 +42,7 @@ export function Organizations() {
         </span>
       ),
     }),
-    col.accessor("organizationId", { header: "ID", meta: { className: "max-md:hidden" }, cell: ({ getValue }) => <code className="font-mono text-xs text-muted-foreground">{getValue()}</code> }),
+    col.accessor("organizationId", { header: "ID", meta: { className: "max-sm:hidden @max-xl/table:hidden" }, cell: ({ getValue }) => <code className="font-mono text-xs text-muted-foreground">{getValue()}</code> }),
     col.accessor("createTime", { header: t("common.created"), meta: { align: "right" }, cell: ({ getValue }) => <When value={getValue()} ago /> }),
   ]);
   return (

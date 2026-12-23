@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
-import { Pencil, Trash2, UserMinus, UserPlus } from "lucide-react";
+import { Building2, Pencil, Trash2, UserMinus, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -13,18 +13,18 @@ import { ErrorAlert } from "@/components/error-alert";
 import { Copyable } from "@/components/facts";
 import { FormDialog } from "@/components/form-dialog";
 import { FormField } from "@/components/form-field";
-import { PageHeader } from "@/components/page-header";
+import { IdTicket, IdTicketSkeleton } from "@/components/id-ticket";
 import { RowMenu } from "@/components/row-menu";
 import { Section } from "@/components/section";
 import { TagInput } from "@/components/tag-input";
 import { Tags } from "@/components/tags";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import { UserName, UserPicker } from "@/components/user-name";
 import { When } from "@/components/when";
 import { useResetOn } from "@/hooks/use-reset-on";
 import { api, enc, type Member, type Organization } from "@/lib/api";
+import { time } from "@/lib/format";
 import { joinList, splitList } from "@/lib/lines";
 import { membersQuery, organizationQuery, usePages } from "@/lib/queries";
 import { required } from "@/lib/schemas";
@@ -45,9 +45,9 @@ export function OrganizationDetail() {
   const path = `/v1/organizations/${enc(id)}`;
   const col = columns<Member>();
   const cols = col.columns([
-    col.accessor("userId", { header: t("users.user"), cell: ({ getValue }) => <UserName app={app} id={getValue()} /> }),
+    col.accessor("userId", { header: t("users.user"), meta: { className: "w-1/2 max-w-0" }, cell: ({ getValue }) => <UserName app={app} id={getValue()} /> }),
     col.accessor("roles", { header: t("users.roles"), cell: ({ getValue }) => <Tags items={getValue()} /> }),
-    col.accessor("joinTime", { header: t("organizations.joined"), meta: { className: "max-md:hidden" }, cell: ({ getValue }) => <When value={getValue()} ago /> }),
+    col.accessor("joinTime", { header: t("organizations.joined"), meta: { className: "max-sm:hidden @max-xl/table:hidden" }, cell: ({ getValue }) => <When value={getValue()} ago /> }),
     col.display({
       id: "actions",
       header: () => <span className="sr-only">{t("common.actions")}</span>,
@@ -56,12 +56,17 @@ export function OrganizationDetail() {
     }),
   ]);
   if (o.isError) return <ErrorAlert error={o.error} />;
-  if (!o.data) return <Skeleton className="h-64" />;
+  if (!o.data) return <IdTicketSkeleton />;
   return (
     <>
-      <PageHeader
-        title={o.data.name}
-        description={<Copyable value={id} />}
+      <IdTicket
+        name={o.data.name}
+        icon={Building2}
+        label={t("nav.pages.organizations")}
+        facts={[
+          [t("common.created"), time(o.data.createTime)],
+          ["ID", <Copyable key="id" value={id} />],
+        ]}
         actions={
           <RowMenu
             size="default"

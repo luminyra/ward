@@ -1,14 +1,16 @@
 import { cn } from "cn";
 
 import type { App } from "@/lib/api";
-import { initials, tintOf } from "@/lib/avatar";
+import { initials } from "@/lib/avatar";
+import { useAppTint } from "@/lib/queries";
 
 const sizes = { xs: "size-5 rounded-md text-[0.6rem]", sm: "size-7 rounded-lg text-xs", md: "size-10 rounded-xl text-sm" } as const;
 
-// AppMark stands for an app: its letters on a tint of its own, by its ID.
+// AppMark stands for an app: its letters on its own tint.
 export function AppMark({ app, size = "md", className }: { app: Pick<App, "appId" | "name">; size?: keyof typeof sizes; className?: string }) {
+  const tint = useAppTint(app.appId);
   return (
-    <span className={cn("grid shrink-0 place-items-center font-semibold", sizes[size], tintOf(app.appId), className)} aria-hidden="true">
+    <span className={cn("grid shrink-0 place-items-center font-semibold", sizes[size], tint, className)} aria-hidden="true">
       {initials(app.name)}
     </span>
   );

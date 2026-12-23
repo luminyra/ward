@@ -41,11 +41,12 @@ export function Apps() {
   const cols = col.columns([
     col.accessor("name", {
       header: ({ column }) => <DataTableColumnHeader column={column} title={t("common.name")} />,
+      meta: { className: "w-[42%] max-w-0" },
       cell: ({ row: { original: a } }) => (
         <span className="flex min-w-0 items-center gap-3">
           <AppMark app={a} />
           <span className="flex min-w-0 flex-col">
-            <span className="flex items-center gap-2">
+            <span className="flex min-w-0 items-center gap-2">
               <Link to="/apps/$app/users" params={{ app: a.appId }} className="text-link truncate font-medium">
                 {a.name}
               </Link>
@@ -56,14 +57,14 @@ export function Apps() {
         </span>
       ),
     }),
-    col.display({ id: "signIn", header: t("apps.signIn"), meta: { className: "max-md:hidden" }, cell: ({ row: { original: a } }) => <span className="text-muted-foreground">{[...a.signIn.map((m) => t(`signIn.methods.${m as "password"}`)), ...(a.passkeyRpId ? [t("signIn.passkeys")] : []), ...a.identityProviders.map((p) => p.name)].join(", ")}</span> }),
+    col.display({ id: "signIn", header: t("apps.signIn"), meta: { className: "max-sm:hidden" }, cell: ({ row: { original: a } }) => <span className="text-muted-foreground">{[...a.signIn.map((m) => t(`signIn.methods.${m as "password"}`)), ...(a.passkeyRpId ? [t("signIn.passkeys")] : []), ...a.identityProviders.map((p) => p.name)].join(t("common.listComma"))}</span> }),
     col.display({
       id: "pool",
       header: t("apps.sharesWith"),
-      meta: { className: "max-lg:hidden" },
-      cell: ({ row: { original: a } }) => <span className="text-muted-foreground">{list.data?.filter((b) => b.poolId === a.poolId && b.appId !== a.appId).map((b) => b.name).join(", ") || "—"}</span>,
+      meta: { className: "@max-[52rem]/table:hidden" },
+      cell: ({ row: { original: a } }) => <span className="text-muted-foreground">{list.data?.filter((b) => b.poolId === a.poolId && b.appId !== a.appId).map((b) => b.name).join(t("common.listComma")) || "—"}</span>,
     }),
-    col.display({ id: "signUp", header: t("signIn.signUpTitle"), meta: { className: "max-md:hidden" }, cell: ({ row: { original: a } }) => <span className="text-muted-foreground">{t(a.signUp.length > 0 ? "apps.signUpOpen" : "apps.signUpClosed")}</span> }),
+    col.display({ id: "signUp", header: t("signIn.signUpTitle"), meta: { className: "whitespace-nowrap max-sm:hidden" }, cell: ({ row: { original: a } }) => <span className="text-muted-foreground">{t(a.signUp.length > 0 ? "apps.signUpOpen" : "apps.signUpClosed")}</span> }),
     col.accessor("createTime", { header: ({ column }) => <DataTableColumnHeader column={column} title={t("common.created")} />, sortFn: "datetime", meta: { align: "right" }, cell: ({ getValue }) => <When value={getValue()} ago /> }),
   ]);
   return (

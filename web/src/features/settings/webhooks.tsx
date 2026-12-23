@@ -48,6 +48,7 @@ export function Webhooks() {
   const cols = col.columns([
     col.accessor("url", {
       header: "URL",
+      meta: { className: "w-1/2 max-w-0" },
       cell: ({ row: { original: w } }) => (
         <span className="flex min-w-0 flex-col">
           <span className="font-medium break-all">{w.url}</span>
@@ -55,9 +56,9 @@ export function Webhooks() {
         </span>
       ),
     }),
-    col.accessor("eventTypes", { header: t("webhooks.events"), meta: { className: "max-md:hidden" }, cell: ({ getValue }) => <Tags items={getValue()} none={t("webhooks.every")} /> }),
+    col.accessor("eventTypes", { header: t("webhooks.events"), meta: { className: "max-sm:hidden" }, cell: ({ getValue }) => <Tags items={getValue()} none={t("webhooks.every")} /> }),
     col.accessor("enabled", { header: t("webhooks.enabled"), cell: ({ row: { original: w } }) => <Switch aria-label={t("webhooks.enable", { url: w.url })} checked={w.enabled} disabled={toggle.isPending} onCheckedChange={(enabled) => toggle.mutate({ w, enabled })} /> }),
-    col.accessor("createTime", { header: t("common.created"), meta: { className: "max-lg:hidden" }, cell: ({ getValue }) => <When value={getValue()} ago /> }),
+    col.accessor("createTime", { header: t("common.created"), meta: { className: "whitespace-nowrap @max-[52rem]/table:hidden" }, cell: ({ getValue }) => <When value={getValue()} ago /> }),
     col.display({
       id: "actions",
       header: () => <span className="sr-only">{t("common.actions")}</span>,

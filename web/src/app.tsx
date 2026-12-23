@@ -115,7 +115,7 @@ export function App() {
   if (config.isPending || back.isLoading || (back.isSuccess && session === "" && signedIn())) return <Booting />;
   if (config.isError) return <ErrorAlert error={config.error} className="mx-auto mt-24 max-w-md" />;
   if (me.error instanceof ApiError && me.error.status === 403) return <NoAccess message={me.error.message} onSignOut={() => void signOut()} />;
-  if (leaving) return <div className="min-h-svh bg-field" role="status" aria-label={t("login.leaving")} />;
+  if (leaving) return <div className="min-h-svh bg-[light-dark(#163a9e,#070c1b)]" role="status" aria-label={t("login.leaving")} />;
   if (session === "" || me.isError) {
     return (
       <Login
@@ -140,14 +140,14 @@ export function App() {
 function Booting() {
   const { t } = useTranslation();
   return (
-    <div className="min-h-svh bg-sidebar md:grid md:grid-cols-[16rem_1fr]" role="status" aria-label={t("common.loading")}>
+    <div className="grid min-h-svh bg-sidebar max-md:grid-rows-[4rem_1fr] md:grid-cols-[16rem_1fr]" role="status" aria-label={t("common.loading")}>
       <div className="hidden flex-col gap-4 px-7 py-5 md:flex">
-        <Skeleton className="mb-4 h-7 w-24" />
+        <Skeleton className="mb-4 h-7 w-24 bg-on-field/15" />
         {Array.from({ length: 8 }, (_, i) => (
-          <Skeleton key={i} className="h-5 w-36" />
+          <Skeleton key={i} className="h-5 w-36 bg-on-field/15" />
         ))}
       </div>
-      <div className="mt-16 bg-background md:rounded-tl-3xl">
+      <div className="bg-background max-md:row-start-2 md:torn">
         <div className="mx-auto w-full max-w-6xl p-4 sm:p-6 lg:px-10 lg:pt-8">
           <Skeleton className="h-8 w-48" />
           <Skeleton className="mt-2 h-4 w-80 max-w-full" />

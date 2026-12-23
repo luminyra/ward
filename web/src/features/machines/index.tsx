@@ -40,6 +40,7 @@ export function Machines() {
   const cols = col.columns([
     col.accessor("displayName", {
       header: t("common.name"),
+      meta: { className: "w-[38%] max-w-0" },
       cell: ({ row: { original: m } }) => (
         <span className="flex min-w-0 items-center gap-3">
           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground" aria-hidden="true"><Bot className="size-4" /></span>
@@ -52,11 +53,11 @@ export function Machines() {
         </span>
       ),
     }),
-    col.accessor("ownerUserId", { header: t("machines.owner"), meta: { className: "max-lg:hidden" }, cell: ({ getValue }) => (getValue() ? <UserName app={app} id={getValue()} /> : <span className="text-muted-foreground">{t("machines.backend")}</span>) }),
-    col.accessor("scopes", { header: t("machines.scopes"), meta: { className: "max-lg:hidden" }, cell: ({ getValue }) => <Tags items={getValue()} /> }),
+    col.accessor("ownerUserId", { header: t("machines.owner"), meta: { className: "w-[24%] max-w-0 @max-[52rem]/table:hidden" }, cell: ({ getValue }) => (getValue() ? <UserName app={app} id={getValue()} /> : <span className="text-muted-foreground">{t("machines.backend")}</span>) }),
+    col.accessor("scopes", { header: t("machines.scopes"), meta: { className: "@max-[52rem]/table:hidden" }, cell: ({ getValue }) => <Tags items={getValue()} /> }),
     col.display({ id: "keys", header: t("machines.keys"), cell: ({ row: { original: m } }) => <span className={m.keys.length ? "tabular-nums" : "text-warning"}>{m.keys.length || t("machines.noKey")}</span> }),
-    col.accessor("disabled", { header: t("common.state"), cell: ({ getValue }) => <MachineState disabled={getValue()} /> }),
-    col.accessor("createTime", { header: t("common.created"), meta: { align: "right", className: "max-md:hidden" }, cell: ({ getValue }) => <When value={getValue()} ago /> }),
+    col.accessor("disabled", { header: t("common.state"), meta: { aside: true }, cell: ({ getValue }) => <MachineState disabled={getValue()} /> }),
+    col.accessor("createTime", { header: t("common.created"), meta: { align: "right", className: "max-sm:hidden" }, cell: ({ getValue }) => <When value={getValue()} ago /> }),
   ]);
   return (
     <>

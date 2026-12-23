@@ -2,6 +2,7 @@ import { infiniteQueryOptions, queryOptions, useInfiniteQuery, useQuery } from "
 
 import type { Cursor } from "@/components/data-table/data-table";
 import { api, type App, appPath, enc, type Event, type Machine, type Member, type Organization, type User } from "@/lib/api";
+import { tintAt, tintOf } from "@/lib/avatar";
 import { qk } from "@/lib/query-keys";
 
 export const appsQuery = queryOptions({
@@ -12,6 +13,15 @@ export const appsQuery = queryOptions({
 // useApp is one of the apps, by its ID.
 export function useApp(id: string): App | undefined {
   return useQuery(appsQuery).data?.find((a) => a.appId === id);
+}
+
+// useAppTint is the tint of an app everywhere in the console: apps take the
+// tints in the order they were created, so that the first eight all differ
+// and a new one changes none of the others.
+export function useAppTint(id: string): string {
+  const apps = useQuery(appsQuery).data ?? [];
+  const place = [...apps].sort((a, b) => a.createTime.localeCompare(b.createTime) || a.appId.localeCompare(b.appId)).findIndex((a) => a.appId === id);
+  return place < 0 ? tintOf(id) : tintAt(place);
 }
 
 // ward's lists come in pages, each with the token of the next.

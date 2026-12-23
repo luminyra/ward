@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { Ban, KeyRound, Pencil, Power, QrCode, Trash2 } from "lucide-react";
+import { Ban, Bot, KeyRound, Pencil, Power, QrCode, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -11,18 +11,17 @@ import { DataTable } from "@/components/data-table/data-table";
 import { columns } from "@/components/data-table/features";
 import { ErrorAlert } from "@/components/error-alert";
 import { Events } from "@/components/events";
-import { Copyable, Facts } from "@/components/facts";
+import { Copyable } from "@/components/facts";
 import { FormDialog } from "@/components/form-dialog";
 import { FormField } from "@/components/form-field";
-import { PageHeader } from "@/components/page-header";
+import { IdTicket, IdTicketSkeleton } from "@/components/id-ticket";
 import { RowMenu } from "@/components/row-menu";
 import { SecretDialog } from "@/components/secret-dialog";
-import { Section } from "@/components/section";
+import { Aside, Section } from "@/components/section";
 import { TagInput } from "@/components/tag-input";
 import { Tags } from "@/components/tags";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { UserName } from "@/components/user-name";
 import { Clip, When } from "@/components/when";
@@ -51,13 +50,13 @@ export function MachineDetail() {
   const toggle = useMutation({ mutationFn: (verb: "enable" | "disable") => api.post(`${path}:${verb}`, {}, app) });
   const enroll = useMutation({ mutationFn: () => api.post<{ code: string; expireTime: string }>(`${path}:createEnrollmentCode`, {}, app), meta: { invalidates: false } });
   if (q.isError) return <ErrorAlert error={q.error} />;
-  if (!q.data) return <Skeleton className="h-64" />;
+  if (!q.data) return <IdTicketSkeleton />;
   const m = q.data;
   const col = columns<MachineKey>();
   const cols = col.columns([
     col.accessor("name", { header: t("common.name"), cell: ({ row: { original: k } }) => <span className="font-medium">{k.name || "—"}</span> }),
-    col.accessor("keyId", { header: "ID", meta: { className: "max-md:hidden" }, cell: ({ getValue }) => <Clip max="max-w-40" className="font-mono text-xs text-muted-foreground">{getValue()}</Clip> }),
-    col.accessor("algorithm", { header: t("machines.algorithm") }),
+    col.accessor("keyId", { header: "ID", meta: { className: "max-sm:hidden @max-3xl/table:hidden" }, cell: ({ getValue }) => <Clip max="max-w-40" className="font-mono text-xs text-muted-foreground">{getValue()}</Clip> }),
+    col.accessor("algorithm", { header: t("machines.algorithm"), meta: { className: "max-sm:hidden @max-xl/table:hidden" } }),
     col.accessor((k) => k.lastUseTime ?? "", { id: "used", header: t("machines.lastUsed"), cell: ({ getValue }) => (getValue() ? <When value={getValue()} ago /> : <span className="text-muted-foreground">{t("machines.never")}</span>) }),
     col.accessor((k) => k.expireTime ?? "", { id: "expires", header: t("machines.expires"), cell: ({ getValue }) => (getValue() ? <When value={getValue()} ago /> : <span className="text-muted-foreground">{t("machines.neverExpires")}</span>) }),
     col.display({
@@ -69,9 +68,17 @@ export function MachineDetail() {
   ]);
   return (
     <>
-      <PageHeader
-        title={m.displayName}
-        description={<span className="inline-flex items-center gap-2"><MachineState disabled={m.disabled} />{m.kind}</span>}
+      <IdTicket
+        name={m.displayName}
+        icon={Bot}
+        label={t("machines.about")}
+        status={<><MachineState disabled={m.disabled} />{m.kind}</>}
+        facts={[
+          [t("machines.owner"), m.ownerUserId ? <UserName key="owner" app={app} id={m.ownerUserId} bare /> : t("machines.backend")],
+          ["ID", <Copyable key="id" value={m.machineId} />],
+          [t("common.created"), time(m.createTime)],
+          [t("machines.organization"), m.organizationId && <Link key="organization" to="/apps/$app/organizations/$organization" params={{ app, organization: m.organizationId }} className="text-link">{organization.data?.name ?? m.organizationId}</Link>],
+        ]}
         actions={
           <>
             <Button variant="outline" onClick={() => setEditing(true)}>
@@ -87,43 +94,34 @@ export function MachineDetail() {
           </>
         }
       />
-      <div className="grid gap-6 lg:grid-cols-12">
-        <Section className="self-start lg:col-span-5" title={t("machines.about")}>
-          <Facts
-            items={[
-              [t("machines.owner"), m.ownerUserId ? <UserName key="owner" app={app} id={m.ownerUserId} /> : t("machines.backend")],
-              [t("machines.organization"), m.organizationId && <Link key="organization" to="/apps/$app/organizations/$organization" params={{ app, organization: m.organizationId }} className="text-link font-medium">{organization.data?.name ?? m.organizationId}</Link>],
-              [t("users.roles"), <Tags key="roles" items={m.roles} />],
-              ...(m.organizationId ? [[t("organizations.roles"), <Tags key="organization-roles" items={m.organizationRoles} />] as [string, React.ReactNode]] : []),
-              [t("machines.scopes"), <Tags key="scopes" items={m.scopes} />],
-              [t("common.created"), time(m.createTime)],
-              ["ID", <Copyable key="id" value={m.machineId} />],
-            ]}
-          />
-        </Section>
-        <Section
-          flush
-          className="self-start lg:col-span-7"
-          title={t("machines.keys")}
-          description={t("machines.keysHint")}
-          action={
-            <>
-              <Button size="sm" variant="outline" disabled={enroll.isPending} onClick={() => enroll.mutate()}>
-                <QrCode />
-                {t("machines.enroll")}
-              </Button>
-              <Button size="sm" onClick={() => setAdding(true)}>
-                <KeyRound />
-                {t("machines.addKey")}
-              </Button>
-            </>
-          }
-        >
-          <DataTable columns={cols} rowId={(k) => k.keyId} data={m.keys} empty={t("machines.noKeys")} />
-        </Section>
-      </div>
-      <div className="mt-6">
-        <Events list={events} description={t("events.machineHint")} />
+      <div className="grid grid-cols-1 items-start gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <Section
+            flush
+            title={t("machines.keys")}
+            description={t("machines.keysHint")}
+            action={
+              <>
+                <Button size="sm" variant="outline" disabled={enroll.isPending} onClick={() => enroll.mutate()}>
+                  <QrCode />
+                  {t("machines.enroll")}
+                </Button>
+                <Button size="sm" onClick={() => setAdding(true)}>
+                  <KeyRound />
+                  {t("machines.addKey")}
+                </Button>
+              </>
+            }
+          >
+            <DataTable columns={cols} rowId={(k) => k.keyId} data={m.keys} empty={t("machines.noKeys")} />
+          </Section>
+          <Events list={events} description={t("events.machineHint")} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-8">
+          <Aside title={t("machines.scopes")} description={t("machines.scopesHint")}><Tags items={m.scopes} /></Aside>
+          <Aside title={t("users.roles")}><Tags items={m.roles} /></Aside>
+          {m.organizationId && <Aside title={t("organizations.roles")}><Tags items={m.organizationRoles} /></Aside>}
+        </div>
       </div>
       <Edit app={app} machine={m} open={editing} onOpenChange={setEditing} />
       <AddKey app={app} path={path} open={adding} onOpenChange={setAdding} />

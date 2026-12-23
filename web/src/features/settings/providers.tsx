@@ -49,8 +49,8 @@ export function Providers() {
         </span>
       ),
     }),
-    col.accessor("issuer", { header: t("providers.issuer"), meta: { className: "max-md:hidden" }, cell: ({ row: { original: p } }) => <span className="break-all text-muted-foreground">{p.kind === "wechat" ? t("providers.kinds.wechat") : p.issuer}</span> }),
-    col.accessor("clientId", { header: t("providers.clientId"), meta: { className: "max-lg:hidden" }, cell: ({ row: { original: p } }) => <span className="font-mono text-xs break-all text-muted-foreground">{p.clientId || [p.wechat?.openAppId, p.wechat?.mpAppId].filter(Boolean).join(", ")}</span> }),
+    col.accessor("issuer", { header: t("providers.issuer"), meta: { className: "w-[36%] max-w-0 max-sm:hidden" }, cell: ({ row: { original: p } }) => <span className="break-all text-muted-foreground">{p.kind === "wechat" ? t("providers.kinds.wechat") : p.issuer}</span> }),
+    col.accessor("clientId", { header: t("providers.clientId"), meta: { className: "w-[36%] max-w-0 @max-[52rem]/table:hidden" }, cell: ({ row: { original: p } }) => <span className="font-mono text-xs break-all text-muted-foreground">{p.clientId || [p.wechat?.openAppId, p.wechat?.mpAppId].filter(Boolean).join(", ")}</span> }),
     col.display({
       id: "actions",
       header: () => <span className="sr-only">{t("common.actions")}</span>,

@@ -38,11 +38,11 @@ export function Users() {
   const list = usePages(usersQuery(app, q));
   const col = columns<User>();
   const cols = col.columns([
-    col.display({ id: "name", header: t("users.user"), cell: ({ row: { original: u } }) => <Who app={app} user={u} /> }),
-    col.accessor("email", { header: t("users.email"), meta: { className: "max-sm:hidden" }, cell: ({ row: { original: u } }) => <Known value={u.email} verified={u.emailVerified} /> }),
-    col.accessor("phone", { header: t("users.phone"), meta: { className: "max-lg:hidden max-sm:hidden" }, cell: ({ row: { original: u } }) => <Known value={u.phone} verified={u.phoneVerified} /> }),
+    col.display({ id: "name", header: t("users.user"), meta: { className: "w-[36%] max-w-0" }, cell: ({ row: { original: u } }) => <Who app={app} user={u} /> }),
+    col.accessor("email", { header: t("users.email"), meta: { className: "w-[36%] max-w-0 max-sm:hidden" }, cell: ({ row: { original: u } }) => <Known value={u.email} verified={u.emailVerified} /> }),
+    col.accessor("phone", { header: t("users.phone"), meta: { className: "max-sm:hidden @max-3xl/table:hidden" }, cell: ({ row: { original: u } }) => <Known value={u.phone} verified={u.phoneVerified} /> }),
     col.accessor("disabled", { header: t("common.state"), meta: { aside: true }, cell: ({ getValue }) => <UserState disabled={getValue()} /> }),
-    col.accessor("createTime", { header: t("common.created"), meta: { align: "right", className: "max-md:hidden" }, cell: ({ getValue }) => <When value={getValue()} ago /> }),
+    col.accessor("createTime", { header: t("common.created"), meta: { align: "right", className: "max-sm:hidden" }, cell: ({ getValue }) => <When value={getValue()} ago /> }),
   ]);
   return (
     <>
@@ -73,7 +73,7 @@ function Who({ app, user: u }: { app: string; user: User }) {
     <span className="flex min-w-0 items-center gap-3">
       <MemberAvatar name={name} size="sm" />
       <span className="flex min-w-0 flex-col leading-snug">
-        <Link to="/apps/$app/users/$user" params={{ app, user: u.userId }} title={name} className="text-link max-w-64 truncate font-medium">
+        <Link to="/apps/$app/users/$user" params={{ app, user: u.userId }} title={name} className="text-link truncate font-medium">
           {name}
         </Link>
         {sub && <span className="truncate text-xs text-muted-foreground max-sm:hidden">{sub}</span>}
@@ -109,8 +109,8 @@ export function Known({ value, verified }: { value: string; verified: boolean })
   const { t } = useTranslation();
   if (!value) return <span className="text-muted-foreground">—</span>;
   return (
-    <span className="inline-flex min-w-0 flex-wrap items-center gap-2">
-      <span className="max-w-72 truncate" title={value}>{value}</span>
+    <span className="flex min-w-0 items-center gap-2">
+      <span className="truncate" title={value}>{value}</span>
       {!verified && <Badge variant="warning">{t("users.unverified")}</Badge>}
     </span>
   );

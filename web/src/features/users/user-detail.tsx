@@ -1,25 +1,22 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { Ban, Building2, LockKeyhole, Power, ShieldOff, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { Ban, LockKeyhole, Power, ShieldOff, Trash2 } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { DataTable } from "@/components/data-table/data-table";
-import { columns } from "@/components/data-table/features";
 import { ErrorAlert } from "@/components/error-alert";
 import { Events } from "@/components/events";
-import { Copyable, Facts } from "@/components/facts";
+import { Copyable } from "@/components/facts";
 import { FormDialog } from "@/components/form-dialog";
 import { FormField } from "@/components/form-field";
 import { FormSection } from "@/components/form-section";
-import { MemberAvatar } from "@/components/member-avatar";
-import { PageHeader } from "@/components/page-header";
+import { IdTicket, IdTicketSkeleton } from "@/components/id-ticket";
 import { RowMenu } from "@/components/row-menu";
-import { Section, Settings } from "@/components/section";
+import { Aside } from "@/components/section";
 import { Tags } from "@/components/tags";
 import { TagInput } from "@/components/tag-input";
 import { Button } from "@/components/ui/button";
@@ -53,16 +50,25 @@ export function UserDetail() {
   const act = (verb: string) => api.post(appPath(app, `/users/${enc(user)}:${verb}`));
   const enable = useMutation({ mutationFn: () => act("enable") });
   if (u.isError) return <ErrorAlert error={u.error} />;
-  if (!u.data) return <Skeleton className="h-64" />;
+  if (!u.data) return <IdTicketSkeleton />;
   const who = u.data;
   const name = nameOf(who);
   const self = user === me.userId;
+  const facts: [string, ReactNode][] = [
+    [t("users.displayName"), who.displayName],
+    [t("users.email"), who.email && <Known value={who.email} verified={who.emailVerified} />],
+    [t("users.username"), who.username],
+    [t("users.phone"), who.phone && <Known value={who.phone} verified={who.phoneVerified} />],
+    ["ID", <Copyable key="id" value={who.userId} />],
+    [t("common.created"), time(who.createTime)],
+  ];
   return (
     <>
-      <PageHeader
-        title={name}
-        icon={<MemberAvatar name={name} />}
-        description={<span className="inline-flex items-center gap-2"><UserState disabled={who.disabled} />{self && t("users.you")}</span>}
+      <IdTicket
+        name={name}
+        label={t("users.profile")}
+        facts={facts}
+        status={<><UserState disabled={who.disabled} />{self && t("users.you")}</>}
         actions={
           <>
             <Button variant="outline" onClick={() => setSetting(true)}>
@@ -81,45 +87,28 @@ export function UserDetail() {
           </>
         }
       />
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-        <Section title={t("users.profile")}>
-          <Facts
-            items={[
-              [t("users.displayName"), who.displayName],
-              [t("users.email"), who.email && <Known key="email" value={who.email} verified={who.emailVerified} />],
-              [t("users.username"), who.username],
-              [t("users.phone"), who.phone && <Known key="phone" value={who.phone} verified={who.phoneVerified} />],
-              [t("common.created"), time(who.createTime)],
-              ["ID", <Copyable key="id" value={who.userId} />],
-            ]}
-          />
-        </Section>
-        <div className="flex min-w-0 flex-col gap-6">
-          <Section title={t("nav.pages.organizations")} description={t("users.organizationsHint")}>
+      <div className="grid grid-cols-1 items-start gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <Events list={events} description={t("events.userHint")} />
+        <div className="flex min-w-0 flex-col gap-8 [&_form]:max-w-xl [&_section]:py-0 [&_section]:lg:grid-cols-1">
+          {access.data ? <Roles app={app} name={settings?.name ?? ""} user={user} roles={access.data.roles} console={app === config.client_id} /> : access.error ? <ErrorAlert error={access.error} /> : <Skeleton className="h-32 rounded-2xl" />}
+          <Aside title={t("nav.pages.organizations")} description={t("users.organizationsHint")}>
             {access.data?.organizations.length ? (
-              <ul className="flex flex-col gap-2">
+              <ul className="flex flex-col divide-y">
                 {access.data.organizations.map(({ organization: o, roles }) => (
-                  <li key={o.organizationId} className="flex flex-wrap items-center gap-3 rounded-xl border p-3 text-sm">
-                    <Building2 className="size-4 text-muted-foreground" aria-hidden="true" />
+                  <li key={o.organizationId} className="flex flex-col items-start gap-1.5 py-3 text-sm">
                     <Link to="/apps/$app/organizations/$organization" params={{ app, organization: o.organizationId }} className="text-link font-medium">
                       {o.name}
                     </Link>
-                    <span className="ml-auto"><Tags items={roles} /></span>
+                    <Tags items={roles} />
                   </li>
                 ))}
               </ul>
             ) : (
               <p className="text-sm text-muted-foreground">{t("users.noOrganizations")}</p>
             )}
-          </Section>
+          </Aside>
           <Identities app={app} user={user} />
         </div>
-      </div>
-      <div className="mt-8">
-        <Settings>
-          {access.data ? <Roles app={app} name={settings?.name ?? ""} user={user} roles={access.data.roles} console={app === config.client_id} /> : access.error ? <ErrorAlert error={access.error} /> : <Skeleton className="my-8 h-32 rounded-2xl" />}
-        </Settings>
-        <Events list={events} description={t("events.userHint")} />
       </div>
       <SetPassword app={app} user={who} open={setting} onOpenChange={setSetting} />
       <ConfirmDialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)} description={t(confirm === "resetFactors" ? "users.resetFactorsConfirm" : "users.disableConfirm", { name })} confirmLabel={t(confirm === "resetFactors" ? "users.resetFactors" : "common.disable")} onConfirm={() => act(confirm!)} />
@@ -142,24 +131,25 @@ function Roles({ app, name, user, roles, console: isConsole }: { app: string; na
 function Identities({ app, user }: { app: string; user: string }) {
   const { t } = useTranslation();
   const list = useQuery({ queryKey: qk.identities(app, user), queryFn: () => api.get<{ identities: Identity[] }>(appPath(app, `/users/${enc(user)}/identities`)).then((r) => r.identities ?? []) });
-  const col = columns<Identity>();
-  const cols = col.columns([
-    col.accessor("provider", { header: t("providers.provider"), cell: ({ getValue }) => <span className="font-medium">{getValue()}</span> }),
-    col.accessor("email", { header: t("users.account"), cell: ({ row: { original: i } }) => <span className="break-all text-muted-foreground">{i.email || i.subject}</span> }),
-    col.accessor("createTime", { header: t("users.linked"), meta: { align: "right" }, cell: ({ getValue }) => <When value={getValue()} ago /> }),
-  ]);
-  if (list.data?.length === 0) {
-    return (
-      <Section title={t("users.identities")} description={t("users.identitiesHint")}>
-        <p className="text-sm text-muted-foreground">{t("users.noIdentities")}</p>
-      </Section>
-    );
-  }
   return (
-    <Section flush title={t("users.identities")} description={t("users.identitiesHint")}>
-      <ErrorAlert error={list.error} className="mx-6 mb-4 w-auto" />
-      <DataTable columns={cols} rowId={(i) => i.identityId} data={list.data} loading={list.isLoading} />
-    </Section>
+    <Aside title={t("users.identities")} description={t("users.identitiesHint")}>
+      <ErrorAlert error={list.error} />
+      {list.isPending && <Skeleton className="my-3 h-10" />}
+      {list.data?.length === 0 && <p className="text-sm text-muted-foreground">{t("users.noIdentities")}</p>}
+      {!!list.data?.length && (
+        <ul className="flex flex-col divide-y">
+          {list.data.map((i) => (
+            <li key={i.identityId} className="flex flex-col gap-0.5 py-3 text-sm">
+              <span className="flex justify-between gap-3">
+                <span className="font-medium">{i.provider}</span>
+                <When value={i.createTime} ago />
+              </span>
+              <span className="break-all text-muted-foreground">{i.email || i.subject}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Aside>
   );
 }
 

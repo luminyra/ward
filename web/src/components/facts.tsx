@@ -7,9 +7,9 @@ export function Facts({ items }: { items: [label: string, value: ReactNode][] })
   return (
     <dl className="flex flex-col divide-y">
       {items.map(([label, value]) => (
-        <div key={label} className="flex min-h-11 flex-wrap items-center justify-between gap-x-6 gap-y-1 py-2 text-sm first:pt-0 last:pb-0">
+        <div key={label} className="grid min-h-11 grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-x-6 py-2 text-sm sm:grid-cols-[9rem_minmax(0,1fr)] first:pt-0 last:pb-0">
           <dt className="text-muted-foreground">{label}</dt>
-          <dd className="min-w-0 text-right break-words">{value || <span className="text-muted-foreground">—</span>}</dd>
+          <dd className="min-w-0 break-words">{value || <span className="text-muted-foreground">—</span>}</dd>
         </div>
       ))}
     </dl>

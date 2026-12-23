@@ -10,10 +10,12 @@ import { api, appPath, nameOf, type User } from "@/lib/api";
 import { userQuery } from "@/lib/queries";
 import { qk } from "@/lib/query-keys";
 
-// UserName names a user known by ID, linking to their page.
-export function UserName({ app, id }: { app: string; id: string }) {
+// UserName names a user known by ID, linking to their page; bare is the
+// name alone.
+export function UserName({ app, id, bare }: { app: string; id: string; bare?: boolean }) {
   const { data: u } = useQuery({ ...userQuery(app, id), staleTime: 60_000 });
   const name = u ? nameOf(u) : id.slice(0, 8);
+  if (bare) return <Link to="/apps/$app/users/$user" params={{ app, user: id }} className="text-link">{name}</Link>;
   return (
     <span className="flex min-w-0 items-center gap-2.5">
       <MemberAvatar name={name} size="sm" />

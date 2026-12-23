@@ -19,12 +19,12 @@ export function Events({ list, description }: { list: ReturnType<typeof usePages
   const cols = col.columns([
     col.accessor("type", { header: t("events.what"), cell: ({ getValue }) => <StatusPill tone={eventTone(getValue()) as Tone}>{name(getValue())}</StatusPill> }),
     col.accessor("ipAddress", { header: t("events.address"), cell: ({ getValue }) => <span className="font-mono text-xs text-muted-foreground">{getValue() || "—"}</span> }),
-    col.accessor("userAgent", { header: t("events.client"), meta: { className: "max-md:hidden" }, cell: ({ getValue }) => (getValue() ? <Clip max="max-w-72" className="text-xs text-muted-foreground">{getValue()}</Clip> : <span className="text-muted-foreground">—</span>) }),
+    col.accessor("userAgent", { header: t("events.client"), meta: { className: "w-full max-w-0 max-sm:hidden @max-lg/table:hidden" }, cell: ({ getValue }) => (getValue() ? <Clip max="" className="text-xs text-muted-foreground">{getValue()}</Clip> : <span className="text-muted-foreground">—</span>) }),
     col.accessor("time", { header: t("common.time"), meta: { align: "right" }, cell: ({ getValue }) => <When value={getValue()} /> }),
   ]);
   return (
     <Section flush title={t("events.title")} description={description}>
-      <ErrorAlert error={list.error} className="mx-6 mb-4 w-auto" />
+      <ErrorAlert error={list.error} className="mx-6 mb-6 w-auto" />
       {!list.error && <DataTable columns={cols} rowId={(e) => `${e.time} ${e.type}`} cursor={list.cursor} loading={list.loading} empty={t("events.none")} />}
     </Section>
   );

@@ -41,7 +41,7 @@ export function General() {
           <Facts
             items={[
               [t("settings.appId"), <Copyable key="id" value={app.appId} />],
-              [t("settings.sharing"), sharing.length > 0 ? <span key="sharing" className="flex flex-wrap justify-end gap-x-3">{sharing.map((a) => <Link key={a.appId} to="/apps/$app/settings" params={{ app: a.appId }} className="text-link font-medium">{a.name}</Link>)}</span> : t("settings.notShared")],
+              [t("settings.sharing"), sharing.length > 0 ? <span key="sharing" className="flex flex-wrap gap-x-3">{sharing.map((a) => <Link key={a.appId} to="/apps/$app/settings" params={{ app: a.appId }} className="text-link font-medium">{a.name}</Link>)}</span> : t("settings.notShared")],
               [t("common.created"), time(app.createTime)],
             ]}
           />

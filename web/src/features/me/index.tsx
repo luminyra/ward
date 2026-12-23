@@ -12,11 +12,10 @@ import { CopyButton } from "@/components/copy-button";
 import { DataTable } from "@/components/data-table/data-table";
 import { columns } from "@/components/data-table/features";
 import { ErrorAlert } from "@/components/error-alert";
-import { Copyable, Facts } from "@/components/facts";
+import { Copyable } from "@/components/facts";
 import { FormDialog } from "@/components/form-dialog";
 import { FormField } from "@/components/form-field";
-import { MemberAvatar } from "@/components/member-avatar";
-import { PageHeader } from "@/components/page-header";
+import { IdTicket } from "@/components/id-ticket";
 import { SecretDialog } from "@/components/secret-dialog";
 import { Section } from "@/components/section";
 import { Segmented } from "@/components/segmented";
@@ -38,23 +37,23 @@ export function Me() {
   const { me } = useSession();
   return (
     <>
-      <PageHeader title={t("nav.pages.me")} icon={<MemberAvatar name={nameOf(me)} />} description={nameOf(me)} />
+      <IdTicket
+        name={nameOf(me)}
+        title={t("nav.pages.me")}
+        label={t("users.profile")}
+        status={t("nav.pages.me")}
+        actions={<ChangePassword />}
+        facts={[
+          [t("users.displayName"), me.displayName],
+          ["ID", <Copyable key="id" value={me.userId} />],
+          [t("users.username"), me.username],
+          [t("users.email"), me.email],
+        ]}
+      />
       <div className="grid gap-6 lg:grid-cols-2">
-        <Section title={t("users.profile")} action={<ChangePassword />}>
-          <Facts
-            items={[
-              [t("users.displayName"), me.displayName],
-              [t("users.email"), me.email],
-              [t("users.username"), me.username],
-              ["ID", <Copyable key="id" value={me.userId} />],
-            ]}
-          />
-        </Section>
         <TwoFactor />
-      </div>
-      <div className="mt-6 flex flex-col gap-6">
-        <Sessions />
         <Appearance />
+        <Sessions />
       </div>
     </>
   );
@@ -70,7 +69,7 @@ function ChangePassword() {
   return (
     <FormDialog
       form={form}
-      trigger={<Button variant="outline" size="sm">{t("me.changePassword")}</Button>}
+      trigger={<Button variant="outline">{t("me.changePassword")}</Button>}
       open={open}
       onOpenChange={(next) => {
         form.reset();
@@ -108,7 +107,7 @@ function TwoFactor() {
   return (
     <Section title={t("me.twoFactor")} description={t("me.twoFactorHint")}>
       <ErrorAlert error={factors.error} />
-      <div className="flex flex-1 flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="flex items-center gap-3 text-sm">
           {on ? <ShieldCheck className="size-5 text-success" aria-hidden="true" /> : <ShieldOff className="size-5 text-warning" aria-hidden="true" />}
           <span className="flex flex-col">
@@ -176,13 +175,13 @@ function Sessions() {
     col.accessor("appId", {
       header: t("me.where"),
       cell: ({ row: { original: s } }) => (
-        <span className="flex flex-wrap items-center gap-2">
+        <span className="flex items-center gap-2 whitespace-nowrap">
           <span className="font-medium">{s.singleSignOn ? t("me.signOn") : (apps.find((a) => a.appId === s.appId)?.name ?? s.appId.slice(0, 8))}</span>
           {s.current && <Badge variant="outline">{t("me.current")}</Badge>}
         </span>
       ),
     }),
-    col.accessor("userAgent", { header: t("events.client"), meta: { className: "max-md:hidden" }, cell: ({ row: { original: s } }) => <Clip max="max-w-72" className="text-xs text-muted-foreground">{s.device?.name || s.userAgent || "—"}</Clip> }),
+    col.accessor("userAgent", { header: t("events.client"), meta: { className: "w-full max-w-0 max-sm:hidden @max-xl/table:hidden" }, cell: ({ row: { original: s } }) => <Clip max="" className="text-xs text-muted-foreground">{s.device?.name || s.userAgent || "—"}</Clip> }),
     col.accessor("ipAddress", { header: t("events.address"), cell: ({ getValue }) => <span className="font-mono text-xs text-muted-foreground">{getValue() || "—"}</span> }),
     col.accessor("lastUsedTime", { header: t("me.lastUsed"), cell: ({ getValue }) => <When value={getValue()} ago /> }),
     col.display({
@@ -195,6 +194,7 @@ function Sessions() {
   return (
     <Section
       flush
+      className="lg:col-span-2"
       title={t("me.sessions")}
       description={t("me.sessionsHint")}
       action={<ConfirmDialog trigger={<Button size="sm" variant="outline"><LogOut />{t("me.endAll")}</Button>} description={t("me.endAllConfirm")} confirmLabel={t("me.endAll")} onConfirm={() => api.post("/v1/me/sessions:revokeAll")} onDone={signOut} />}
@@ -217,7 +217,7 @@ function Appearance() {
   ];
   return (
     <Section title={t("nav.appearance")} description={t("accent.description")}>
-      <div className="flex flex-col gap-6 md:flex-row md:items-end md:gap-12">
+      <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-2">
           <span className="text-sm font-medium">{t("accent.scheme")}</span>
           <Segmented items={schemes} value={theme} label={t("accent.scheme")} onChange={(v) => setTheme(v)} />
