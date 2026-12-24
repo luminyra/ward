@@ -13,7 +13,7 @@ require (
 	github.com/luminyra/disc v0.6.0
 	github.com/luminyra/disc/consul v0.6.0
 	github.com/luminyra/dove v0.6.0
-	github.com/luminyra/dove/nats v0.8.0
+	github.com/luminyra/dove/nats v0.9.0
 	github.com/luminyra/dove/outbox v0.6.0
 	github.com/luminyra/dove/smtp v0.3.3
 	github.com/luminyra/errs v0.2.0
@@ -38,16 +38,16 @@ require (
 	github.com/luminyra/srv v0.9.0
 	github.com/luminyra/tick v0.4.0
 	github.com/luminyra/trans v0.8.0
-	github.com/luminyra/trans/rest v0.7.0
-	github.com/luminyra/trans/rpc v0.8.0
+	github.com/luminyra/trans/rest v0.7.1
+	github.com/luminyra/trans/rpc v0.8.1
 	github.com/luminyra/veto v0.4.0
-	github.com/luminyra/ward/api v0.7.0
+	github.com/luminyra/ward/api v0.8.0
 	github.com/luminyra/ward/authz v0.2.0
-	github.com/luminyra/ward/event v0.3.0
-	github.com/luminyra/ward/sdk v0.9.0
+	github.com/luminyra/ward/event v0.4.0
+	github.com/luminyra/ward/sdk v0.10.0
 	github.com/luminyra/writ v0.5.0
 	github.com/luminyra/writ/otelwrit v0.3.0
-	github.com/luminyra/writ/writsql v0.6.0
+	github.com/luminyra/writ/writsql v0.7.0
 	github.com/nats-io/nats.go v1.56.0
 	github.com/redis/go-redis/v9 v9.24.1
 	go.opentelemetry.io/otel v1.48.0
