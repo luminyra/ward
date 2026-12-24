@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-24
+
+Released as `v0.27.0`.
+
 ### Before you deploy
 
 - **Breaking:** `0001_init` changes in place: `users` gains `picture` and `apps` gains `picture_url`. A database made by an earlier version fails cask's checksum check: recreate it, or stop ward, back the database up and run this on the database of v0.26.0, before the new version starts:
