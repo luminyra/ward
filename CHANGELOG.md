@@ -26,8 +26,6 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `POST /v1/users/{user_id}:update` for an app's backend and `POST /v1/apps/{app_id}/users/{user_id}:update` for the operator change a user's display name and picture, whichever is given.
 - The `picture` claim in ID tokens, under the `profile` scope, and at `/oauth2/userinfo`, always a URL. `POST /v1/apps/{app_id}:setPictureURL` says where the pictures are that users have by key, such as `https://cdn.example.com/{key}`; until it is set, a key gives no claim. Access tokens do not carry it.
 - `take_picture` of an identity provider, off by default: an account made at the first sign-in with it takes the picture the provider tells, WeChat's `headimgurl` included, as it takes the name.
-- api: `User.picture`, `CreateUserRequest.picture`, `UpdateProfileRequest.picture`, `UserService.UpdateUser`, `UserAdminService.UpdateAppUser`, `AppService.SetPictureURL`, `App.picture_url` and `IdentityProvider.take_picture`.
-- event: `User.Picture`, left out of the body when empty.
 - The web console draws how users sign in: from each app, through the ways it has on, to the users it lets in, so that apps that share their users end in one place. Pressing an app turns its password or its one-time code on or off there. On a phone, and for who prefers it, the same is a table.
 - The webhooks page draws which events go to which address, and marks the events that go nowhere.
 - The machines page counts the machines that work, whose key ends soon or has ended, that have no key or are disabled, and shows those of one state. The record of a user sums up their sign-ins, with the address behind most of the refused ones.
@@ -47,6 +45,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The console takes over a language and a scheme from its address only when they come with the answer to its own sign-in.
 - What the console says about a sign-in that failed is in the language of the page.
 - The login pages show a new picture as soon as ward has one. Its address now ends in a digest of it, `/oauth2/picture.webp?v=<digest>`, and may be cached for a year; caches kept the picture of `/oauth2/picture.webp` for a day. That address still works, and is cached for 5 minutes.
+
+## [event 0.4.0, api 0.8.0] - 2026-12-24
+
+Released as `event/v0.4.0`, `api/v0.8.0`.
+
+### Added
+
+- api: `User.picture`, `CreateUserRequest.picture`, `UpdateProfileRequest.picture`, `UserService.UpdateUser`, `UserAdminService.UpdateAppUser`, `AppService.SetPictureURL`, `App.picture_url` and `IdentityProvider.take_picture`.
+- event: `User.Picture`, left out of the body when empty.
 
 ## [0.26.0] - 2026-12-23
 
