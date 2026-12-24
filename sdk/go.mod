@@ -9,9 +9,9 @@ require (
 	github.com/luminyra/hail v0.10.0
 	github.com/luminyra/resil v0.8.0
 	github.com/luminyra/seal v0.10.0
-	github.com/luminyra/trans/rpc v0.8.0
-	github.com/luminyra/ward/api v0.7.0
-	github.com/luminyra/ward/event v0.3.0
+	github.com/luminyra/trans/rpc v0.8.1
+	github.com/luminyra/ward/api v0.8.0
+	github.com/luminyra/ward/event v0.4.0
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 )

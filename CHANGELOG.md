@@ -46,6 +46,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - What the console says about a sign-in that failed is in the language of the page.
 - The login pages show a new picture as soon as ward has one. Its address now ends in a digest of it, `/oauth2/picture.webp?v=<digest>`, and may be cached for a year; caches kept the picture of `/oauth2/picture.webp` for a day. That address still works, and is cached for 5 minutes.
 
+## [sdk 0.10.0] - 2026-12-24
+
+Released as `sdk/v0.10.0`.
+
+### Changed
+
+- sdk: requires api v0.8.0, event v0.4.0 and trans/rpc v0.8.1.
+
 ## [event 0.4.0, api 0.8.0] - 2026-12-24
 
 Released as `event/v0.4.0`, `api/v0.8.0`.
