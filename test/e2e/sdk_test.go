@@ -122,6 +122,12 @@ func TestBackendWithTheSDK(t *testing.T) {
 	if found, err := shop.Users.GetUser(t.Context(), &userv1.GetUserRequest{UserId: who.UserID}); err != nil || found.GetUserId() != who.UserID {
 		t.Fatalf("look the user up: %v %v", found, err)
 	}
+	if set, err := shop.Users.UpdateUser(t.Context(), &userv1.UpdateUserRequest{UserId: who.UserID, Picture: new("ada/1.webp")}); err != nil || set.GetPicture() != "ada/1.webp" {
+		t.Fatalf("set the user's picture: %v %v", set, err)
+	}
+	if m := received(t, users); m.Type != event.UserUpdated || m.Data.User.Picture != "ada/1.webp" {
+		t.Fatalf("a new picture: %+v", m)
+	}
 
 	asAda := ward.AsUser(t.Context(), tokens.GetAccessToken())
 	if _, err := shop.Accounts.SetPushToken(asAda, &accountv1.SetPushTokenRequest{Provider: "fcm", Token: "f1"}); err != nil {

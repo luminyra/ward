@@ -180,6 +180,7 @@ func TestIDToken(t *testing.T) {
 	claims := sessions.IDToken{
 		AppID: uuid.NewV7(), UserID: uuid.NewV7(), SessionID: uuid.NewV7(), Nonce: "n", AuthTime: now.Add(-time.Hour),
 		Email: "ada@example.test", Username: "ada", DisplayName: "Ada", Phone: "+8613800138000", PhoneVerified: true,
+		Picture: "https://cdn.example.test/ada.png",
 	}
 	signed, err := issuer.IssueID(t.Context(), claims)
 	if err != nil {
@@ -196,7 +197,7 @@ func TestIDToken(t *testing.T) {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 	for claim, want := range map[string]string{
-		"nonce": `"n"`, "preferred_username": `"ada"`, "name": `"Ada"`, "email": `"ada@example.test"`, "email_verified": "false",
+		"nonce": `"n"`, "preferred_username": `"ada"`, "name": `"Ada"`, "picture": `"https://cdn.example.test/ada.png"`, "email": `"ada@example.test"`, "email_verified": "false",
 		"phone_number": `"+8613800138000"`, "phone_number_verified": "true", "sid": `"` + claims.SessionID.String() + `"`,
 		"auth_time": strconv.FormatInt(claims.AuthTime.Unix(), 10),
 	} {

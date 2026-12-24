@@ -71,6 +71,7 @@ type commands struct {
 	setProvider         writ.Command[SetIdentityProvider, *app.App]
 	removeProvider      writ.Command[RemoveIdentityProvider, *app.App]
 	setRedirects        writ.Command[SetRedirects, *app.App]
+	setPictureURL       writ.Command[SetPictureURL, *app.App]
 	rename              writ.Command[RenameApp, *app.App]
 	delete              writ.Command[DeleteApp, struct{}]
 	createSecretKey     writ.Command[CreateSecretKey, CreatedSecretKey]
@@ -99,6 +100,7 @@ func (m *Manager) commands() *commands {
 			setProvider:         writ.NewCommand("apps.SetIdentityProvider", updateApp[SetIdentityProvider]{m}, layers...),
 			removeProvider:      writ.NewCommand("apps.RemoveIdentityProvider", updateApp[RemoveIdentityProvider]{m}, layers...),
 			setRedirects:        writ.NewCommand("apps.SetRedirects", updateApp[SetRedirects]{m}, layers...),
+			setPictureURL:       writ.NewCommand("apps.SetPictureURL", updateApp[SetPictureURL]{m}, layers...),
 			rename:              writ.NewCommand("apps.RenameApp", updateApp[RenameApp]{m}, layers...),
 			delete:              writ.NewCommand("apps.DeleteApp", deleteApp{m}, layers...),
 			createSecretKey:     writ.NewCommand("apps.CreateSecretKey", createSecretKey{m}, layers...),
@@ -226,6 +228,13 @@ func (m *Manager) RemoveIdentityProvider(ctx context.Context, id uuid.UUID, prov
 // app.App.SetRedirects. It fails with app.ErrNotFound for an unknown app.
 func (m *Manager) SetRedirects(ctx context.Context, id uuid.UUID, r app.Redirects) (*app.App, error) {
 	return m.commands().setRedirects.Handle(ctx, SetRedirects{ID: id, Redirects: r})
+}
+
+// SetPictureURL sets where the pictures are that the app's users have by key,
+// or clears it with an empty url; see app.App.SetPictureURL. It fails with
+// app.ErrNotFound for an unknown app.
+func (m *Manager) SetPictureURL(ctx context.Context, id uuid.UUID, url string) (*app.App, error) {
+	return m.commands().setPictureURL.Handle(ctx, SetPictureURL{ID: id, URL: url})
 }
 
 // Rename changes the name that the app's emails show. It fails with

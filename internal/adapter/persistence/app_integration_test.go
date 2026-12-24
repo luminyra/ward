@@ -215,12 +215,14 @@ func TestReadsFailWithTheDatabase(t *testing.T) {
 
 func second[T any](_ T, err error) error { return err }
 
-func TestEmailLinksPersist(t *testing.T) {
+func TestEmailLinksAndPicturesPersist(t *testing.T) {
 	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	a := newApp(t, db)
 	repo := persistence.NewAppRepository(db)
 	if err := repo.Update(t.Context(), a.ID(), func(a *app.App) error {
-		return a.SetEmailLinks("https://shop.example.com/verify", "https://shop.example.com/reset", "https://shop.example.com/email")
+		return errors.Join(a.SetPictureURL("https://cdn.example.com/{key}"),
+			a.SetProvider(app.Provider{ID: "google", Name: "Google", Issuer: "https://accounts.google.com", ClientID: "c", ClientSecret: "s", TakePicture: true}),
+			a.SetEmailLinks("https://shop.example.com/verify", "https://shop.example.com/reset", "https://shop.example.com/email"))
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -231,5 +233,8 @@ func TestEmailLinksPersist(t *testing.T) {
 	got, err := persistence.NewAppReadModel(db).AppByID(t.Context(), a.ID())
 	if err != nil || got.EmailLinks() != want {
 		t.Fatalf("got %+v, %v", got.EmailLinks(), err)
+	}
+	if p, _ := got.Provider("google"); got.PictureURL() != "https://cdn.example.com/{key}" || !p.TakePicture {
+		t.Fatalf("pictures at %q, taken %t", got.PictureURL(), p.TakePicture)
 	}
 }

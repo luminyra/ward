@@ -31,6 +31,7 @@ const (
 	AppService_SetSignIn_FullMethodName              = "/ward.app.v1.AppService/SetSignIn"
 	AppService_SetIdentityProvider_FullMethodName    = "/ward.app.v1.AppService/SetIdentityProvider"
 	AppService_RemoveIdentityProvider_FullMethodName = "/ward.app.v1.AppService/RemoveIdentityProvider"
+	AppService_SetPictureURL_FullMethodName          = "/ward.app.v1.AppService/SetPictureURL"
 	AppService_RenameApp_FullMethodName              = "/ward.app.v1.AppService/RenameApp"
 	AppService_DeleteApp_FullMethodName              = "/ward.app.v1.AppService/DeleteApp"
 	AppService_ListMailTemplates_FullMethodName      = "/ward.app.v1.AppService/ListMailTemplates"
@@ -104,6 +105,11 @@ type AppServiceClient interface {
 	// accounts stay, and so do their connections, which work again if the
 	// provider is added back. It fails with IDENTITY_PROVIDER_NOT_FOUND.
 	RemoveIdentityProvider(ctx context.Context, in *RemoveIdentityProviderRequest, opts ...grpc.CallOption) (*App, error)
+	// SetPictureURL says where the pictures are that the app's users have by
+	// key, so that OpenID Connect clients, which take only a URL in the picture
+	// claim, are told of them. Without it the claim is there only for users
+	// whose picture is a URL.
+	SetPictureURL(ctx context.Context, in *SetPictureURLRequest, opts ...grpc.CallOption) (*App, error)
 	// RenameApp changes the name that emails show.
 	RenameApp(ctx context.Context, in *RenameAppRequest, opts ...grpc.CallOption) (*App, error)
 	// DeleteApp removes the app with its sessions and keys for good, and with
@@ -135,8 +141,9 @@ type AppServiceClient interface {
 	// The body is JSON: type, timestamp and data, as the Go module
 	// github.com/luminyra/ward/event defines them. user.created, user.updated
 	// and user.deleted carry appId and user, which holds userId, email,
-	// emailVerified, username, phone, phoneVerified, displayName and disabled
-	// as they are after the change; every app of a user's pool is told.
+	// emailVerified, username, phone, phoneVerified, displayName, disabled and,
+	// for a user who has one, picture as they are after the change; every app
+	// of a user's pool is told.
 	// session.ended carries appId, userId, sessionId, reason, endTime and
 	// device, which holds deviceId, platform, name, model and appVersion.
 	// session.push_tokens_changed carries appId, userId, sessionId and
@@ -283,6 +290,16 @@ func (c *appServiceClient) RemoveIdentityProvider(ctx context.Context, in *Remov
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(App)
 	err := c.cc.Invoke(ctx, AppService_RemoveIdentityProvider_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *appServiceClient) SetPictureURL(ctx context.Context, in *SetPictureURLRequest, opts ...grpc.CallOption) (*App, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(App)
+	err := c.cc.Invoke(ctx, AppService_SetPictureURL_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -486,6 +503,11 @@ type AppServiceServer interface {
 	// accounts stay, and so do their connections, which work again if the
 	// provider is added back. It fails with IDENTITY_PROVIDER_NOT_FOUND.
 	RemoveIdentityProvider(context.Context, *RemoveIdentityProviderRequest) (*App, error)
+	// SetPictureURL says where the pictures are that the app's users have by
+	// key, so that OpenID Connect clients, which take only a URL in the picture
+	// claim, are told of them. Without it the claim is there only for users
+	// whose picture is a URL.
+	SetPictureURL(context.Context, *SetPictureURLRequest) (*App, error)
 	// RenameApp changes the name that emails show.
 	RenameApp(context.Context, *RenameAppRequest) (*App, error)
 	// DeleteApp removes the app with its sessions and keys for good, and with
@@ -517,8 +539,9 @@ type AppServiceServer interface {
 	// The body is JSON: type, timestamp and data, as the Go module
 	// github.com/luminyra/ward/event defines them. user.created, user.updated
 	// and user.deleted carry appId and user, which holds userId, email,
-	// emailVerified, username, phone, phoneVerified, displayName and disabled
-	// as they are after the change; every app of a user's pool is told.
+	// emailVerified, username, phone, phoneVerified, displayName, disabled and,
+	// for a user who has one, picture as they are after the change; every app
+	// of a user's pool is told.
 	// session.ended carries appId, userId, sessionId, reason, endTime and
 	// device, which holds deviceId, platform, name, model and appVersion.
 	// session.push_tokens_changed carries appId, userId, sessionId and
@@ -586,6 +609,9 @@ func (UnimplementedAppServiceServer) SetIdentityProvider(context.Context, *SetId
 }
 func (UnimplementedAppServiceServer) RemoveIdentityProvider(context.Context, *RemoveIdentityProviderRequest) (*App, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RemoveIdentityProvider not implemented")
+}
+func (UnimplementedAppServiceServer) SetPictureURL(context.Context, *SetPictureURLRequest) (*App, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetPictureURL not implemented")
 }
 func (UnimplementedAppServiceServer) RenameApp(context.Context, *RenameAppRequest) (*App, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RenameApp not implemented")
@@ -862,6 +888,24 @@ func _AppService_RemoveIdentityProvider_Handler(srv interface{}, ctx context.Con
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AppServiceServer).RemoveIdentityProvider(ctx, req.(*RemoveIdentityProviderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AppService_SetPictureURL_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetPictureURLRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AppServiceServer).SetPictureURL(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AppService_SetPictureURL_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AppServiceServer).SetPictureURL(ctx, req.(*SetPictureURLRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1172,6 +1216,10 @@ var AppService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RemoveIdentityProvider",
 			Handler:    _AppService_RemoveIdentityProvider_Handler,
+		},
+		{
+			MethodName: "SetPictureURL",
+			Handler:    _AppService_SetPictureURL_Handler,
 		},
 		{
 			MethodName: "RenameApp",

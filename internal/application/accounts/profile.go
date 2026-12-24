@@ -15,17 +15,39 @@ func (s *Service) Profile(ctx context.Context, who session.Identity) (*user.User
 	return s.Users.Get(ctx, who.UserID)
 }
 
-// Rename sets the name the user goes by, which may be empty.
-func (s *Service) Rename(ctx context.Context, who session.Identity, displayName string) (*user.User, error) {
-	var renamed *user.User
+// ProfileChange is what a user goes by: the fields that are not nil change,
+// and empty ones are cleared.
+type ProfileChange struct {
+	DisplayName *string
+	Picture     *string
+}
+
+// apply changes u, or reports every invalid field as a validation error.
+func (c ProfileChange) apply(u *user.User) error {
+	var nameErr, pictureErr error
+	if c.DisplayName != nil {
+		nameErr = u.Rename(*c.DisplayName)
+	}
+	if c.Picture != nil {
+		var picture user.Picture
+		if picture, pictureErr = user.ParsePicture(*c.Picture); pictureErr == nil {
+			u.SetPicture(picture)
+		}
+	}
+	return veto.All(nameErr, pictureErr)
+}
+
+// UpdateProfile changes what the user goes by.
+func (s *Service) UpdateProfile(ctx context.Context, who session.Identity, change ProfileChange) (*user.User, error) {
+	var updated *user.User
 	err := s.Users.Update(ctx, who.UserID, func(u *user.User) error {
-		renamed = u
-		return u.Rename(displayName)
+		updated = u
+		return change.apply(u)
 	})
 	if err != nil {
 		return nil, err
 	}
-	return renamed, nil
+	return updated, nil
 }
 
 // SetUsername sets what the user signs in with besides any address, once they

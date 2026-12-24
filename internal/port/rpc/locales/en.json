@@ -42,6 +42,8 @@
   "veto/BREACHED": "has appeared in a data breach; choose another",
   "veto/INVALID_ORIGIN": "must be an origin such as https://app.example.com",
   "veto/INVALID_LINK": "must be a URL such as https://app.example.com/verify-email",
+  "veto/INVALID_PICTURE": "must be an https URL of up to 2000 bytes, or a key of up to 512 letters, digits, dots, hyphens, underscores, tildes and slashes",
+  "veto/INVALID_PICTURE_URL": "must be a URL with {{key}} once in its path or query, such as https://cdn.example.com/{{key}}",
   "veto/NO_SPACES": "must not contain spaces",
   "veto/FORMAT": "must be ASCII without spaces or control characters",
   "veto/NOT_ALLOWED": "applies to APNs tokens only",

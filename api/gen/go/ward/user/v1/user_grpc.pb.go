@@ -26,6 +26,7 @@ const (
 	UserService_ResetPassword_FullMethodName           = "/ward.user.v1.UserService/ResetPassword"
 	UserService_ConfirmEmailChange_FullMethodName      = "/ward.user.v1.UserService/ConfirmEmailChange"
 	UserService_GetUser_FullMethodName                 = "/ward.user.v1.UserService/GetUser"
+	UserService_UpdateUser_FullMethodName              = "/ward.user.v1.UserService/UpdateUser"
 	UserService_ListUserIdentities_FullMethodName      = "/ward.user.v1.UserService/ListUserIdentities"
 	UserService_ListPushTargets_FullMethodName         = "/ward.user.v1.UserService/ListPushTargets"
 	UserService_UnregisterPushToken_FullMethodName     = "/ward.user.v1.UserService/UnregisterPushToken"
@@ -70,6 +71,10 @@ type UserServiceClient interface {
 	// GetUser lets an app's backend look one of its users up, such as to learn
 	// whether an account was deleted. It takes a secret key.
 	GetUser(ctx context.Context, in *GetUserRequest, opts ...grpc.CallOption) (*User, error)
+	// UpdateUser changes what one of the app's users goes by: the fields the
+	// request sets, leaving the others. Apps that share their users share the
+	// change. It takes a secret key.
+	UpdateUser(ctx context.Context, in *UpdateUserRequest, opts ...grpc.CallOption) (*User, error)
 	// ListUserIdentities lists the providers' accounts that sign in to one of
 	// the app's users, oldest first, such as for the openid of a WeChat user
 	// in the WeChat app that the backend asks WeChat Pay to charge them in. It
@@ -163,6 +168,16 @@ func (c *userServiceClient) GetUser(ctx context.Context, in *GetUserRequest, opt
 	return out, nil
 }
 
+func (c *userServiceClient) UpdateUser(ctx context.Context, in *UpdateUserRequest, opts ...grpc.CallOption) (*User, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(User)
+	err := c.cc.Invoke(ctx, UserService_UpdateUser_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *userServiceClient) ListUserIdentities(ctx context.Context, in *ListUserIdentitiesRequest, opts ...grpc.CallOption) (*ListUserIdentitiesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListUserIdentitiesResponse)
@@ -232,6 +247,10 @@ type UserServiceServer interface {
 	// GetUser lets an app's backend look one of its users up, such as to learn
 	// whether an account was deleted. It takes a secret key.
 	GetUser(context.Context, *GetUserRequest) (*User, error)
+	// UpdateUser changes what one of the app's users goes by: the fields the
+	// request sets, leaving the others. Apps that share their users share the
+	// change. It takes a secret key.
+	UpdateUser(context.Context, *UpdateUserRequest) (*User, error)
 	// ListUserIdentities lists the providers' accounts that sign in to one of
 	// the app's users, oldest first, such as for the openid of a WeChat user
 	// in the WeChat app that the backend asks WeChat Pay to charge them in. It
@@ -275,6 +294,9 @@ func (UnimplementedUserServiceServer) ConfirmEmailChange(context.Context, *Confi
 }
 func (UnimplementedUserServiceServer) GetUser(context.Context, *GetUserRequest) (*User, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetUser not implemented")
+}
+func (UnimplementedUserServiceServer) UpdateUser(context.Context, *UpdateUserRequest) (*User, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateUser not implemented")
 }
 func (UnimplementedUserServiceServer) ListUserIdentities(context.Context, *ListUserIdentitiesRequest) (*ListUserIdentitiesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListUserIdentities not implemented")
@@ -432,6 +454,24 @@ func _UserService_GetUser_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _UserService_UpdateUser_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateUserRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserServiceServer).UpdateUser(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserService_UpdateUser_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserServiceServer).UpdateUser(ctx, req.(*UpdateUserRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _UserService_ListUserIdentities_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListUserIdentitiesRequest)
 	if err := dec(in); err != nil {
@@ -522,6 +562,10 @@ var UserService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _UserService_GetUser_Handler,
 		},
 		{
+			MethodName: "UpdateUser",
+			Handler:    _UserService_UpdateUser_Handler,
+		},
+		{
 			MethodName: "ListUserIdentities",
 			Handler:    _UserService_ListUserIdentities_Handler,
 		},
@@ -542,6 +586,7 @@ const (
 	UserAdminService_CreateUser_FullMethodName            = "/ward.user.v1.UserAdminService/CreateUser"
 	UserAdminService_ListUsers_FullMethodName             = "/ward.user.v1.UserAdminService/ListUsers"
 	UserAdminService_GetAppUser_FullMethodName            = "/ward.user.v1.UserAdminService/GetAppUser"
+	UserAdminService_UpdateAppUser_FullMethodName         = "/ward.user.v1.UserAdminService/UpdateAppUser"
 	UserAdminService_DisableUser_FullMethodName           = "/ward.user.v1.UserAdminService/DisableUser"
 	UserAdminService_EnableUser_FullMethodName            = "/ward.user.v1.UserAdminService/EnableUser"
 	UserAdminService_DeleteUser_FullMethodName            = "/ward.user.v1.UserAdminService/DeleteUser"
@@ -566,6 +611,9 @@ type UserAdminServiceClient interface {
 	// ListUsers returns a page of the app's users, oldest first.
 	ListUsers(ctx context.Context, in *ListUsersRequest, opts ...grpc.CallOption) (*ListUsersResponse, error)
 	GetAppUser(ctx context.Context, in *GetAppUserRequest, opts ...grpc.CallOption) (*User, error)
+	// UpdateAppUser changes what a user goes by, as UserService.UpdateUser
+	// does, such as to take down a name or picture.
+	UpdateAppUser(ctx context.Context, in *UpdateAppUserRequest, opts ...grpc.CallOption) (*User, error)
 	// DisableUser stops the user signing in and ends their sessions.
 	DisableUser(ctx context.Context, in *DisableUserRequest, opts ...grpc.CallOption) (*User, error)
 	EnableUser(ctx context.Context, in *EnableUserRequest, opts ...grpc.CallOption) (*User, error)
@@ -625,6 +673,16 @@ func (c *userAdminServiceClient) GetAppUser(ctx context.Context, in *GetAppUserR
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(User)
 	err := c.cc.Invoke(ctx, UserAdminService_GetAppUser_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *userAdminServiceClient) UpdateAppUser(ctx context.Context, in *UpdateAppUserRequest, opts ...grpc.CallOption) (*User, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(User)
+	err := c.cc.Invoke(ctx, UserAdminService_UpdateAppUser_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -725,6 +783,9 @@ type UserAdminServiceServer interface {
 	// ListUsers returns a page of the app's users, oldest first.
 	ListUsers(context.Context, *ListUsersRequest) (*ListUsersResponse, error)
 	GetAppUser(context.Context, *GetAppUserRequest) (*User, error)
+	// UpdateAppUser changes what a user goes by, as UserService.UpdateUser
+	// does, such as to take down a name or picture.
+	UpdateAppUser(context.Context, *UpdateAppUserRequest) (*User, error)
 	// DisableUser stops the user signing in and ends their sessions.
 	DisableUser(context.Context, *DisableUserRequest) (*User, error)
 	EnableUser(context.Context, *EnableUserRequest) (*User, error)
@@ -768,6 +829,9 @@ func (UnimplementedUserAdminServiceServer) ListUsers(context.Context, *ListUsers
 }
 func (UnimplementedUserAdminServiceServer) GetAppUser(context.Context, *GetAppUserRequest) (*User, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetAppUser not implemented")
+}
+func (UnimplementedUserAdminServiceServer) UpdateAppUser(context.Context, *UpdateAppUserRequest) (*User, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateAppUser not implemented")
 }
 func (UnimplementedUserAdminServiceServer) DisableUser(context.Context, *DisableUserRequest) (*User, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DisableUser not implemented")
@@ -864,6 +928,24 @@ func _UserAdminService_GetAppUser_Handler(srv interface{}, ctx context.Context, 
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(UserAdminServiceServer).GetAppUser(ctx, req.(*GetAppUserRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _UserAdminService_UpdateAppUser_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateAppUserRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserAdminServiceServer).UpdateAppUser(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserAdminService_UpdateAppUser_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserAdminServiceServer).UpdateAppUser(ctx, req.(*UpdateAppUserRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1030,6 +1112,10 @@ var UserAdminService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetAppUser",
 			Handler:    _UserAdminService_GetAppUser_Handler,
+		},
+		{
+			MethodName: "UpdateAppUser",
+			Handler:    _UserAdminService_UpdateAppUser_Handler,
 		},
 		{
 			MethodName: "DisableUser",

@@ -31,6 +31,7 @@ const (
 // person is someone the upstream knows.
 type person struct {
 	sub, email, name string
+	picture          string
 	// verified is what the upstream says of the address, as it says it.
 	verified any
 }
@@ -133,6 +134,9 @@ func (u *upstream) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	extra := map[string]any{"nonce": grant.nonce, "email": grant.email, "name": grant.name}
+	if grant.picture != "" {
+		extra["picture"] = grant.picture
+	}
 	if grant.verified != nil {
 		extra["email_verified"] = grant.verified
 	}

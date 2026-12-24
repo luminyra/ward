@@ -134,6 +134,9 @@ func (s *Service) addAccount(ctx context.Context, a *app.App, e identity.Externa
 			return nil, err
 		}
 		_ = u.Rename(e.Name) // one that ward cannot keep is left out
+		if picture, err := user.ParsePicture(e.Picture); err == nil {
+			u.SetPicture(picture)
+		}
 		linked := identity.New(u.ID(), a.PoolID(), e, now)
 		err = s.addLinked(ctx, u, linked)
 		if email == nil && errors.Is(err, user.ErrUsernameTaken) {

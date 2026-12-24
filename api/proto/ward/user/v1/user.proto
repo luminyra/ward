@@ -90,6 +90,17 @@ service UserService {
     option (trans.v1.access) = {scopes: ["ward.backend"]};
   }
 
+  // UpdateUser changes what one of the app's users goes by: the fields the
+  // request sets, leaving the others. Apps that share their users share the
+  // change. It takes a secret key.
+  rpc UpdateUser(UpdateUserRequest) returns (User) {
+    option (google.api.http) = {
+      post: "/v1/users/{user_id}:update"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
   // ListUserIdentities lists the providers' accounts that sign in to one of
   // the app's users, oldest first, such as for the openid of a WeChat user
   // in the WeChat app that the backend asks WeChat Pay to charge them in. It
@@ -141,6 +152,16 @@ service UserAdminService {
 
   rpc GetAppUser(GetAppUserRequest) returns (User) {
     option (google.api.http) = {get: "/v1/apps/{app_id}/users/{user_id}"};
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // UpdateAppUser changes what a user goes by, as UserService.UpdateUser
+  // does, such as to take down a name or picture.
+  rpc UpdateAppUser(UpdateAppUserRequest) returns (User) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}/users/{user_id}:update"
+      body: "*"
+    };
     option (trans.v1.access) = {scopes: ["ward.admin"]};
   }
 
@@ -273,6 +294,15 @@ message User {
   string username = 7;
   string phone = 8;
   bool phone_verified = 9;
+  // Where the user's picture is, or empty for none. One that starts with
+  // https:// is a URL, of up to 2000 bytes. Any other is a key that the app
+  // understands, such as of an object in its storage: up to 512 letters,
+  // digits, dots, hyphens, underscores and tildes, in segments between
+  // slashes, none of them empty, "." or "..". ward keeps no picture itself
+  // and checks only the form: a user may name any URL or key, so show
+  // pictures as what users wrote. OpenID Connect clients are told URLs
+  // alone; see AppService.SetPictureURL.
+  string picture = 10;
 }
 
 // SecurityEvent is one thing that happened to a user's account.
@@ -316,6 +346,14 @@ message ConfirmEmailChangeResponse {}
 
 message GetUserRequest {
   string user_id = 1;
+}
+
+message UpdateUserRequest {
+  string user_id = 1;
+  // Unset leaves it as it is, and empty clears it.
+  optional string display_name = 2;
+  // As User has it. Unset leaves it as it is, and empty clears it.
+  optional string picture = 3;
 }
 
 message ListPushTargetsRequest {
@@ -376,6 +414,8 @@ message CreateUserRequest {
   // The user's password itself, by the rules of sign-up, instead of a
   // password_hash.
   string password = 10;
+  // As User has it. Empty for none.
+  string picture = 11;
 }
 
 // ImportedIdentity is a provider's account that a user signed in with in
@@ -453,6 +493,15 @@ message ListUsersResponse {
 message GetAppUserRequest {
   string app_id = 1;
   string user_id = 2;
+}
+
+message UpdateAppUserRequest {
+  string app_id = 1;
+  string user_id = 2;
+  // Unset leaves it as it is, and empty clears it.
+  optional string display_name = 3;
+  // As User has it. Unset leaves it as it is, and empty clears it.
+  optional string picture = 4;
 }
 
 message DisableUserRequest {

@@ -62,6 +62,40 @@ func TestSignInWithIdentity(t *testing.T) {
 	}
 }
 
+// A new account takes the picture of whom signed in, as it takes the name,
+// and one that exists keeps what it has.
+func TestPictureOfAProvider(t *testing.T) {
+	f := setup(now)
+	e := identity.External{
+		Provider: "google", Issuer: "https://accounts.google.com", Subject: "ada", Email: "ada@example.test", EmailVerified: true,
+		Name: "a\x00b", Picture: "https://photos.example.test/ada=s96-c",
+	}
+	signIn := func() *user.User {
+		t.Helper()
+		if _, err := f.service.SignInWithIdentity(t.Context(), sessions.IdentityCredentials{AppID: appID, Identity: e}); err != nil {
+			t.Fatal(err)
+		}
+		found, err := identity.Find(t.Context(), f.links, appID, e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f.users[found.UserID]
+	}
+	ada := signIn()
+	if string(ada.Picture()) != e.Picture || ada.DisplayName() != "" {
+		t.Fatalf("got %q of %q", ada.Picture(), ada.DisplayName())
+	}
+	ada.SetPicture("")
+	if signIn().Picture() != "" {
+		t.Fatal("a later sign-in brought the picture back")
+	}
+	// One that ward cannot keep is left out.
+	e.Subject, e.Email, e.Picture = "bob", "bob@example.test", "http://photos.example.test/bob"
+	if bob := signIn(); bob.Picture() != "" {
+		t.Fatalf("got %q", bob.Picture())
+	}
+}
+
 func TestWeChatIdentities(t *testing.T) {
 	f := setup(now)
 	wechat := app.Provider{ID: "wechat", Name: "WeChat", Kind: app.WeChat, WeChat: app.WeChatApps{

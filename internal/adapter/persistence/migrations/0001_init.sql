@@ -35,6 +35,9 @@ CREATE TABLE apps (
     post_logout_redirect_uris text        NOT NULL DEFAULT '',
     -- The OpenID Providers the app signs users in with, as a JSON array.
     providers                 text        NOT NULL DEFAULT '[]',
+    -- The URL of a picture that a user has by key, with {key} in its place;
+    -- empty when unset.
+    picture_url               text        NOT NULL DEFAULT '',
     created_at                timestamptz NOT NULL
 );
 CREATE INDEX apps_pool ON apps (pool_id);
@@ -93,6 +96,8 @@ CREATE TABLE users (
     id            uuid        PRIMARY KEY,
     pool_id       uuid        NOT NULL REFERENCES pools (id),
     display_name  text        NOT NULL,
+    -- An https URL, or a key that the apps understand; empty for none.
+    picture       text        NOT NULL DEFAULT '',
     password_hash text        NOT NULL,
     -- Whether the password was given to the user, who must choose their own
     -- at the first sign-in with it.

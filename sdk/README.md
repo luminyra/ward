@@ -89,7 +89,10 @@ targets, err := client.PushTargets(ctx, appID, userID)              // nil for a
 err = client.UnregisterPushToken(ctx, appID, "apns", token)          // the provider said the token is gone
 shop, _ := client.App(shopID)
 user, err := shop.Users.GetUser(ward.ForEndUser(ctx, ip, userAgent), &userv1.GetUserRequest{UserId: userID})
+user, err = shop.Users.UpdateUser(ctx, &userv1.UpdateUserRequest{UserId: userID, Picture: new("u1/ada.webp")}) // the name stays
 ```
+
+`User.Picture` is an `https://` URL or a key of the app's own; an `Identity`, read from an access token, has neither the name nor the picture.
 
 `PushTarget` holds the session, provider, token, APNs environment, the session's device and when the token was set.
 

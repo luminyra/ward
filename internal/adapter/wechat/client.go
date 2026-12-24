@@ -118,10 +118,11 @@ type userInfo struct {
 	OpenID   string `json:"openid"`
 	UnionID  string `json:"unionid"`
 	Nickname string `json:"nickname"`
+	Picture  string `json:"headimgurl"`
 }
 
 // Exchange trades the code for the user's openid, then, with a scope that
-// allows it, asks WeChat for their nickname and unionid.
+// allows it, asks WeChat for their nickname, picture and unionid.
 func (c *Client) Exchange(ctx context.Context, p app.Provider, r federation.Request, a federation.Answer) (identity.External, error) {
 	w, ok := p.WeChatApp(r.Variant)
 	if !ok {
@@ -140,7 +141,7 @@ func (c *Client) Exchange(ctx context.Context, p app.Provider, r federation.Requ
 		return identity.External{}, fmt.Errorf("%w: WeChat's token endpoint answered no openid or access token", federation.ErrRefused)
 	}
 	who := identity.WeChat{AppID: w.AppID, OpenID: t.OpenID, UnionID: t.UnionID}
-	var name string
+	var name, picture string
 	if r.Variant == app.WeChatOpen || p.WeChat.MPScope != app.SNSAPIBase {
 		var u userInfo
 		if err := c.get(ctx, "/sns/userinfo", url.Values{"access_token": {t.AccessToken}, "openid": {t.OpenID}, "lang": {"zh_CN"}}, &u); err != nil {
@@ -156,14 +157,16 @@ func (c *Client) Exchange(ctx context.Context, p app.Provider, r federation.Requ
 			return identity.External{}, fmt.Errorf("%w: WeChat's userinfo gives another unionid", federation.ErrRefused)
 		}
 		who.UnionID = cmp.Or(who.UnionID, u.UnionID)
-		name = strings.TrimSpace(u.Nickname)
+		name, picture = strings.TrimSpace(u.Nickname), u.Picture
 	}
 	// Without a unionid the two apps would know the person as two.
 	if who.UnionID == "" && p.WeChat.Open.Configured() && p.WeChat.MP.Configured() {
 		return identity.External{}, fmt.Errorf("%w: WeChat gave no unionid: bind the website app and the Official Account "+
 			"to one WeChat Open Platform account, and use snsapi_userinfo", federation.ErrRefused)
 	}
-	return identity.NewWeChat(p.ID, p.Issuer, who, name), nil
+	external := identity.NewWeChat(p.ID, p.Issuer, who, name)
+	external.Picture = picture
+	return external, nil
 }
 
 // get calls an endpoint of WeChat's API and decodes its JSON answer into out.

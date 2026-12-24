@@ -90,15 +90,16 @@ func TestSignInAtAProvider(t *testing.T) {
 		to.Query().Get("prompt") != "select_account" {
 		t.Fatalf("got %s, %v", location, err)
 	}
-	p.claims = map[string]any{"nonce": "n", "email": "ada@example.test", "email_verified": true, "name": "Ada", "azp": "client"}
+	p.claims = map[string]any{"nonce": "n", "email": "ada@example.test", "email_verified": true, "name": "Ada", "azp": "client", "picture": "https://photos.example.test/ada"}
 	got, err := c.Exchange(t.Context(), p.app(), request, federation.Answer{Code: "c", User: "not JSON"})
-	if err != nil || got.Subject != "sub" || got.Issuer != p.URL || got.Provider != "test" || !got.EmailVerified || got.Name != "Ada" {
+	if err != nil || got.Subject != "sub" || got.Issuer != p.URL || got.Provider != "test" || !got.EmailVerified || got.Name != "Ada" ||
+		got.Picture != "https://photos.example.test/ada" {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 	// Claims of another type are as none.
-	p.claims = map[string]any{"nonce": "n", "email": 1, "email_verified": "yes"}
+	p.claims = map[string]any{"nonce": "n", "email": 1, "email_verified": "yes", "picture": []string{"x"}}
 	got, err = c.Exchange(t.Context(), p.app(), request, federation.Answer{Code: "c"})
-	if err != nil || got.Email != "" || got.EmailVerified || got.Name != "" {
+	if err != nil || got.Email != "" || got.EmailVerified || got.Name != "" || got.Picture != "" {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 }

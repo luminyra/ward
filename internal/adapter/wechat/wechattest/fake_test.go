@@ -69,7 +69,7 @@ func TestFake(t *testing.T) {
 
 	// Agreeing on the page sends the browser back with a code.
 	status, _, location := do(t, noRedirect, http.MethodPost, server.URL+"/fake/consent", url.Values{
-		"authorization": {strings.TrimPrefix(authorize, server.URL) + "#wechat_redirect"}, "user": {"ada"}, "nickname": {"Ada"},
+		"authorization": {strings.TrimPrefix(authorize, server.URL) + "#wechat_redirect"}, "user": {"ada"}, "nickname": {"Ada"}, "picture": {"https://example.test/ada"},
 	})
 	back, _ := url.Parse(location)
 	if status != http.StatusFound || back.Host != "auth.example.test" || back.Query().Get("state") != "st" {
@@ -100,7 +100,7 @@ func TestFake(t *testing.T) {
 			t.Errorf("%s: %v", name, got)
 		}
 	}
-	answer, _, err := fake.Authorize(authorize+"#wechat_redirect", wechattest.Person{User: "ada", Nickname: "Ada"})
+	answer, _, err := fake.Authorize(authorize+"#wechat_redirect", wechattest.Person{User: "ada", Nickname: "Ada", Picture: "https://example.test/ada"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestFake(t *testing.T) {
 		t.Errorf("another openid: %v", got)
 	}
 	info := api("/sns/userinfo", url.Values{"access_token": {access}, "openid": {token["openid"].(string)}})
-	if info["nickname"] != "Ada" || info["unionid"] != token["unionid"] || fake.Calls("/sns/userinfo") != 3 {
+	if info["nickname"] != "Ada" || info["headimgurl"] != "https://example.test/ada" || info["unionid"] != token["unionid"] || fake.Calls("/sns/userinfo") != 3 {
 		t.Fatalf("userinfo: %v", info)
 	}
 

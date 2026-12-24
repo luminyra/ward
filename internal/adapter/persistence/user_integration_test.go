@@ -88,12 +88,13 @@ func TestUserLookupsAndUpdates(t *testing.T) {
 	}
 	if err := repo.Update(ctx, ada.ID(), func(u *user.User) error {
 		u.VerifyEmail(time.Now())
+		u.SetPicture("ada.png")
 		return u.ChangePassword("new hash")
 	}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := repo.Get(ctx, ada.ID())
-	if err != nil || got.PasswordHash() != "new hash" || !got.EmailVerified() {
+	if err != nil || got.PasswordHash() != "new hash" || !got.EmailVerified() || got.Picture() != "ada.png" {
 		t.Fatalf("Get after Update: %v", err)
 	}
 	// Snapshots copy the verification time. A new pointer to the same

@@ -23,9 +23,10 @@ type Accounts interface {
 	ConfirmEmailChange(ctx context.Context, appID uuid.UUID, token string) error
 }
 
-// UserReader reads an app's users; see accounts.Operator.
-type UserReader interface {
+// Users are what a backend does with its app's users; see accounts.Operator.
+type Users interface {
 	Get(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
+	Update(ctx context.Context, appID, userID uuid.UUID, change accounts.ProfileChange) (*user.User, error)
 	ListIdentities(ctx context.Context, appID, userID uuid.UUID) ([]*identity.Identity, error)
 }
 
@@ -41,13 +42,13 @@ type PushTargets interface {
 type UserServer struct {
 	userv1.UnimplementedUserServiceServer
 	accounts Accounts
-	users    UserReader
+	users    Users
 	pushes   PushTargets
 }
 
 // NewUserServer serves UserService with the account and push token use
 // cases.
-func NewUserServer(accounts Accounts, users UserReader, pushes PushTargets) *UserServer {
+func NewUserServer(accounts Accounts, users Users, pushes PushTargets) *UserServer {
 	return &UserServer{accounts: accounts, users: users, pushes: pushes}
 }
 
@@ -138,6 +139,22 @@ func (s *UserServer) GetUser(ctx context.Context, req *userv1.GetUserRequest) (*
 	return userToProto(u), nil
 }
 
+func (s *UserServer) UpdateUser(ctx context.Context, req *userv1.UpdateUserRequest) (*userv1.User, error) {
+	appID, err := CallerApp(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := user.ParseID(req.GetUserId())
+	if err != nil {
+		return nil, err
+	}
+	u, err := s.users.Update(ctx, appID, id, accounts.ProfileChange{DisplayName: req.DisplayName, Picture: req.Picture})
+	if err != nil {
+		return nil, err
+	}
+	return userToProto(u), nil
+}
+
 func (s *UserServer) ListUserIdentities(ctx context.Context, req *userv1.ListUserIdentitiesRequest) (*userv1.ListUserIdentitiesResponse, error) {
 	appID, err := CallerApp(ctx)
 	if err != nil {
@@ -197,6 +214,7 @@ func userToProto(u *user.User) *userv1.User {
 		Phone:         u.Phone(),
 		PhoneVerified: u.PhoneVerified(),
 		DisplayName:   u.DisplayName(),
+		Picture:       string(u.Picture()),
 		CreateTime:    timestamppb.New(u.CreatedAt()),
 		Disabled:      !u.CanSignIn(),
 	}

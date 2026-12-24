@@ -276,7 +276,7 @@ func (p *Provider) discovery(w http.ResponseWriter, _ *http.Request) {
 		"code_challenge_methods_supported":           []string{"S256"},
 		"claims_supported": []string{
 			"roles",
-			"sub", "iss", "aud", "exp", "iat", "auth_time", "nonce", "sid", "email", "email_verified", "preferred_username", "name",
+			"sub", "iss", "aud", "exp", "iat", "auth_time", "nonce", "sid", "email", "email_verified", "preferred_username", "name", "picture",
 			"phone_number", "phone_number_verified",
 		},
 		"authorization_response_iss_parameter_supported": true,

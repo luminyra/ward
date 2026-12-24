@@ -138,13 +138,33 @@ No identifiers (`{"identifiers":[]}`) close sign-up: nobody can make an account 
 
 Registering with a password gives an address or a username, not both; a phone number is signed up with by [entering a code](#signing-in-with-codes) texted to it, as an address can be too. A taken username is refused with `USERNAME_TAKEN`, since usernames are chosen to be seen, while a taken address is answered like a new one. The setting limits sign-up only: every account signs in with whatever identifiers it has, and can add an address by [changing email](#signed-in-users). An account without an address gets no mail, so it cannot reset a forgotten password until it has one.
 
+**Pictures.** An account has a `displayName` and a `picture`, both optional. ward stores no files: `picture` says where the picture is, in one of two forms, told apart by how it starts.
+
+| `picture` | What it is |
+|---|---|
+| Starts with `https://` | A URL, of up to 2000 bytes, with a host and without a user name or password. ward takes no other scheme. |
+| Anything else | A key that the app understands, such as of an object in its storage: up to 512 letters, digits, `.`, `-`, `_` and `~`, in segments between slashes, none of them empty, `.` or `..`. It means the same in a URL without escaping. |
+
+The user sets it with `POST /v1/me:update`, the app's backend with `POST /v1/users/{user_id}:update`, and the operator when creating a user or with `:update`. A field left out stays as it is, and an empty one is cleared; at `/v1/me:update` alone, an empty or missing `displayName` clears the name unless `picture` is given. A new account can also take it [from a provider](#google-apple-and-other-providers).
+
+- **Apps and their backends** get what was set, as it is, wherever they get the user: from the API and in [events](#hearing-of-changes). ward checks the form alone. A user may name any URL, or any key, another user's included, so give out keys that are safe to show, check who may read the object where it is served, and load URLs as you would any that users write.
+- **OpenID Connect clients** expect a URL in the `picture` claim, so ward puts nothing else there. A URL is given as it is. For keys, tell ward where your app serves them, with `{key}` once in the path or query; without it, a user with a key has no `picture` claim:
+
+  ```sh
+  curl -s "${admin[@]}" "$base/v1/apps/${app}:setPictureURL" -d '{"pictureUrl":"https://cdn.example.com/{key}"}'
+  ```
+
+- **Access tokens** never carry it, nor the name.
+
+Deleting a user removes the reference. The file is the app's to delete, when it hears `user.deleted`, which tells the picture the user had; `user.updated` tells the new one only.
+
 **Sharing users between apps.** Create an app with the ID of another to give them one pool:
 
 ```sh
 curl -s "${admin[@]}" -d '{"name":"Blog","shareUsersWith":"'"$app"'"}' "$base/v1/apps"
 ```
 
-A user of either app signs in to both with one account. Each sign-in still starts a session of one app, with its own token audience, login policy, push tokens and emails. The account is shared as a whole: `/v1/me/sessions` lists the sessions of every app, changing or resetting the password ends them all, disabling or deleting the user takes effect everywhere, and each app's webhooks hear of every change to the user. Deleting an app keeps the users while another app shares them. An app joins a pool when it is created and does not move later.
+A user of either app signs in to both with one account. Each sign-in still starts a session of one app, with its own token audience, login policy, push tokens and emails. The account is shared as a whole: `/v1/me/sessions` lists the sessions of every app, changing or resetting the password ends them all, disabling or deleting the user takes effect everywhere, and each app's webhooks hear of every change to the user. That goes for the name and the picture too: one set in one app is the user's in all, so apps that share users agree on what their picture keys mean, and each sets its own `pictureUrl`. Deleting an app keeps the users while another app shares them. An app joins a pool when it is created and does not move later.
 
 The API shares accounts, not sessions: signing in to one app through it does not sign the user in to the next. [Signing in at ward](#signing-in-at-ward) does.
 
@@ -309,7 +329,7 @@ Then give any OpenID Connect library the `issuer`, the `client_id` and one of th
 - **Refreshing** takes the `client_id` and the refresh token; a session whose code was traded with a secret key takes the key again, at the token endpoint or at `sessions:refresh`, and fails with `CLIENT_AUTHENTICATION_REQUIRED` without it. Tokens rotate, and reuse ends the session.
 - **Limits.** Token, revocation and userinfo requests use the per-address lookup limit before authentication. A valid secret exempts the request from the additional end-user limit. A fresh cached secret matching the app also skips the lookup limit because it needs no database query. Pages count against the end-user address.
 - **Signing out.** Revoking or `sessions:logout` ends one app's session and keeps the browser signed on, so its next request is granted without asking. `/oauth2/logout` ends the sign-on and every session started from it, in every app, which hear of it by webhook; the same user signing in again in the browser keeps the earlier sessions in that group, and another user signing in there signs them out. With an unexpired `id_token_hint`, the sessions that came with that ID token end even after the sign-on has lapsed. ward asks the user first unless the app sends the ID token of the signed-in user. An expired ID token with a valid signature identifies only the app by its audience. The browser must confirm before logout. Its subject and session ID are ignored. Invalid signatures are rejected. A password change or reset, a disabled account or revoking the sign-on among the user's sessions end it too.
-- **Tokens.** The ID token is for the app to read. It has `sub`, `sid`, `nonce`, `auth_time`, the user's `roles` in the app and, as the scopes `email`, `profile` and `phone` ask, the user's identifiers and name. It is signed with keys of its own, derived from `tokens.signing_keys` and published at `/oauth2/jwks.json` with those of access tokens, so that it never passes for an access token at ward or with the keys of `/.well-known/jwks.json`. The scopes do not limit the access token or `userinfo`, which answer as `/v1/me` does: register only apps you trust with their users' accounts.
+- **Tokens.** The ID token is for the app to read. It has `sub`, `sid`, `nonce`, `auth_time`, the user's `roles` in the app and, as the scopes `email`, `profile` and `phone` ask, the user's identifiers, name and [picture](#accounts), the last as a URL or not at all. It is signed with keys of its own, derived from `tokens.signing_keys` and published at `/oauth2/jwks.json` with those of access tokens, so that it never passes for an access token at ward or with the keys of `/.well-known/jwks.json`. The scopes do not limit the access token or `userinfo`, which answer as `/v1/me` does, but for the picture, which is a URL in `userinfo` too: register only apps you trust with their users' accounts.
 
 ### Google, Apple and other providers
 
@@ -335,6 +355,7 @@ Setting a provider again with the same `id` replaces it, and `:removeIdentityPro
 
 - **Who signs in.** ward knows a person by the provider's issuer and subject, within a pool. It asks a user with [two-factor authentication](#two-factor-authentication) for the code, as after a password.
 - **New users** get an account with their verified email address and name, without a password, in an app that signs up email addresses. A provider whose ID tokens do not say `email_verified` makes none.
+- **Their picture** is taken too where the provider has `"takePicture": true`, which is off by default: the `https` URL that the provider tells, WeChat's included, as the account's [`picture`](#accounts). Like the name, it is taken once, when the account is made: an account that exists keeps what it has, a cleared picture stays cleared, and connecting a provider changes nothing. The URL is the provider's, and may stop working when the person changes their picture there; copy the file if you mean to keep it.
 - **An address with an account** is not joined to it on the provider's word. The page asks the user to sign in to it as before, once, then asks whether to connect, naming both. It asks the same when the provider vouches for no address, or the app signs up none. Nothing is connected without that yes.
 - **Connecting from settings.** Send a signed-in user to the authorization endpoint with `link=google`, and ward asks whether to connect, then returns them to the app. It asks for a sign-in first if theirs is more than 10 minutes old, and makes no account on the way, by code or with a provider. Any of the app's ways to sign in serves, the one being connected included for those who have it already. With an `id_token_hint`, only the account it names is asked. The redirect back does not say what the user chose: list the account's connections to see.
 - **At the provider**, ward asks it to have the user pick an account (`prompt=select_account`), and when connecting to sign them in again (`prompt=login`) if its discovery document lists that. Most providers do not say, and may answer from the session their user has there, so the 10 minutes above are about ward's sign-in, not theirs.
@@ -506,6 +527,7 @@ const res = await fetch(`${ward}/v1/me`, {
 
 Unlike your API, which verifies a token on its own, ward also checks that the token's session is still open and the account enabled. Signing out, a password reset or disabling the account therefore takes effect here at once. Send the token only to `/v1/me`: every other method rejects an expired one, except the browser's calls to `/v1/sessions:*`, which ignore it.
 
+- **Update profile** sets the display name and the [picture](#accounts).
 - **Set username** takes the password. A username another account of the pool has is refused with `USERNAME_TAKEN`. An [account without a password](#signing-in-with-codes) confirms this and the changes below by having signed in lately instead.
 - **Change phone** takes the password and texts a code to the new number, which `POST /v1/me:confirmPhoneChange` takes.
 - **Change password** takes the current one. It ends every other session, voids emailed links and mails a notice.
@@ -519,7 +541,7 @@ A wrong password on any of these counts against the same per-account limit as a 
 
 The address and User-Agent are what was reported, and are not proof of anything. For a backend that calls with its secret key they come from `X-Ward-Client-IP` and `X-Ward-Client-User-Agent`; send both. A backend that calls `/v1/me` with a user's access token is recorded as itself: ward ignores those headers there.
 
-Key your own data by the user ID, which never changes. To keep a copy of addresses or names current, or to clean up after a deleted account, [take webhooks](#hearing-of-changes).
+Key your own data by the user ID, which never changes. To keep a copy of addresses, names or pictures current, or to clean up after a deleted account, [take webhooks](#hearing-of-changes).
 
 ## Organizations and roles
 
@@ -689,12 +711,12 @@ Every webhook that takes an event gets a copy of it, with the same `Webhook-Id`,
   "timestamp": "2026-03-01T09:30:00Z",
   "data": {
     "appId": "…",
-    "user": {"userId": "…", "email": "ada@example.com", "emailVerified": true, "username": "ada", "phone": "", "phoneVerified": false, "displayName": "Ada", "disabled": false}
+    "user": {"userId": "…", "email": "ada@example.com", "emailVerified": true, "username": "ada", "phone": "", "phoneVerified": false, "displayName": "Ada", "picture": "u1/ada.webp", "disabled": false}
   }
 }
 ```
 
-`type` is `user.created`, `user.updated` or `user.deleted`, and `user` is the user as they are after it, or were before being deleted, so store what you are given. `user.updated` means something in `user` changed; a new password or sign-in is not one. Apps that share a pool each hear of every change to its users. Deleting an app sends nothing for its users or their sessions. More types may be added: answer 2xx to any you do not know.
+`type` is `user.created`, `user.updated` or `user.deleted`, and `user` is the user as they are after it, or were before being deleted, so store what you are given. `picture` is there only for a user who has [one](#accounts). `user.updated` means something in `user` changed; a new password or sign-in is not one. Apps that share a pool each hear of every change to its users. Deleting an app sends nothing for its users or their sessions. More types may be added: answer 2xx to any you do not know.
 
 `session.ended` tells that a session can no longer be used, so that a service holding its connections closes them, and a backend stops pushing to its device:
 
@@ -824,7 +846,7 @@ curl -s "${admin[@]}" "$base/v1/apps/${app}/users?identifier=ada@example.test"
 curl -s "${admin[@]}" -d '{}' "$base/v1/apps/${app}/users/${user_id}:disable"
 ```
 
-`identifier` finds a user by email address, username or phone number. The list is oldest first, 50 users a page unless `pageSize` says otherwise, at most 200; pass `nextPageToken` as `pageToken` for the next. Disabling a user ends their sessions, voids their emailed links and stops them signing in until they are enabled again. `:setPassword` gives a user a new `password`, for one who cannot reset it by mail: it ends their sessions, voids their emailed links and mails them a notice. Deleting removes them for good, without mailing them.
+`identifier` finds a user by email address, username or phone number. The list is oldest first, 50 users a page unless `pageSize` says otherwise, at most 200; pass `nextPageToken` as `pageToken` for the next. Disabling a user ends their sessions, voids their emailed links and stops them signing in until they are enabled again. `:update` changes a user's `displayName` and [`picture`](#accounts), whichever is given, such as to take one down. `:setPassword` gives a user a new `password`, for one who cannot reset it by mail: it ends their sessions, voids their emailed links and mails them a notice. Deleting removes them for good, without mailing them.
 
 ### Moving users in
 
@@ -838,6 +860,8 @@ curl -s "${admin[@]}" "$base/v1/apps/${app}/users" \
 `passwordHash` is an Argon2id PHC string (`$argon2id$v=19$m=…,t=…,p=…$salt$hash`) with `m` up to 131072 (128 MiB) and `t` and `p` up to 16, or a bcrypt hash (`$2a$`, `$2b$` or `$2y$`) of cost 4 to 14. Users sign in with the password they had, even one ward's policy would now refuse, and ward replaces the hash with its own at their first sign-in. Leave it out for hashes of other kinds: the user then sets a password with the reset link, unless you give them one as `password`, which follows the rules of sign-up. Set `emailVerified` only for addresses the old system confirmed.
 
 A user is created with any of `email`, `username` and `phone`, and at least one, though one with a `username` alone needs a `password` or `passwordHash`, having no other way to sign in; set `phoneVerified` only for numbers the old system confirmed.
+
+`picture` takes the user's [picture](#accounts), a URL or a key.
 
 No mail is sent. An identifier that already has an account is refused with `EMAIL_TAKEN`, `USERNAME_TAKEN` or `PHONE_TAKEN` and left as it is, so a move that stopped half way can run again and skip those. Webhooks created beforehand hear of every user created.
 
@@ -901,6 +925,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/users:resetPassword` | Browser, backend | Set a new password with the token from the link, ending every session. |
 | `POST /v1/users:confirmEmailChange` | Browser, backend | Move an account to its new address with the token from the link. |
 | `GET /v1/users/{user_id}` | Backend | Read one of the app's users. |
+| `POST /v1/users/{user_id}:update` | Backend | Change a user's display name and [picture](#accounts). |
 | `GET /v1/users/{user_id}/identities` | Backend | List the providers' accounts that sign in to a user, with a WeChat user's unionid and openids. |
 | `GET /v1/users/{user_id}/pushTargets` | Backend | List the push tokens of a user's open sessions. |
 | `POST /v1/users:unregisterPushToken` | Backend | Clear a token its provider no longer accepts. |
@@ -918,7 +943,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/sessions:logout` | Browser, backend | End the session of a refresh token. |
 | `/.well-known/openid-configuration`, `/oauth2/*` | OpenID Connect clients and browsers | [Sign in at ward](#signing-in-at-ward). |
 | `GET /v1/me` | Signed-in user | Read their profile. |
-| `POST /v1/me:update` | Signed-in user | Change their display name. |
+| `POST /v1/me:update` | Signed-in user | Change their display name and [picture](#accounts). |
 | `POST /v1/me:setUsername` | Signed-in user | Set the username they sign in with. |
 | `POST /v1/me:changePassword` | Signed-in user | Set a new password, ending their other sessions. |
 | `POST /v1/me:changeEmail` | Signed-in user | Ask to move to another address. |
@@ -946,6 +971,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/apps/{app_id}:rename`, `POST /v1/apps/{app_id}:delete` | Operator | Rename an app, or delete it with everything it has. |
 | `POST /v1/apps/{app_id}/users` | Operator | Create a user, such as one moved from another system. |
 | `GET /v1/apps/{app_id}/users`, `GET /v1/apps/{app_id}/users/{user_id}` | Operator | List and read an app's users. |
+| `POST /v1/apps/{app_id}/users/{user_id}:update` | Operator | Change a user's display name and [picture](#accounts). |
 | `POST /v1/apps/{app_id}/users/{user_id}:disable`, `:enable`, `:delete` | Operator | Disable, enable or delete a user. |
 | `POST /v1/apps/{app_id}/users/{user_id}:setPassword` | Operator | Give a user a new password, ending every session. |
 | `POST /v1/apps/{app_id}/users/{user_id}:resetFactors` | Operator | Turn off a user's two-factor authentication, remove their passkeys and disconnect their providers. |
@@ -958,6 +984,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/apps/{app_id}:setIdentityProvider`, `:removeIdentityProvider` | Operator | Offer a provider such as Google or WeChat on the login page, or stop. |
 | `POST /v1/apps/{app_id}:setAllowedOrigins` | Operator | Set the browser origins of an app. |
 | `POST /v1/apps/{app_id}:setEmailLinks` | Operator | Set the pages that emails link to. |
+| `POST /v1/apps/{app_id}:setPictureURL` | Operator | Say where users' [pictures](#accounts) that are keys are served, for OpenID Connect clients. |
 | `POST /v1/apps/{app_id}/webhooks` | Operator | Create a webhook of the app's events; returns its secret, once. |
 | `GET /v1/apps/{app_id}/webhooks`, `GET /v1/apps/{app_id}/webhooks/{webhook_id}` | Operator | List the app's webhooks, or read one. |
 | `PATCH /v1/apps/{app_id}/webhooks/{webhook_id}` | Operator | Change a webhook's URL, event types, description, or turn it off or on. |

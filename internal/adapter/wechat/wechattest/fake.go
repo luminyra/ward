@@ -32,6 +32,8 @@ type App struct {
 // same each time.
 type Person struct {
 	User, Nickname string
+	// Picture is the URL of their picture, if they have one.
+	Picture string
 	// NoUnionID has the fake hide the unionid, as WeChat does of an
 	// snsapi_base sign-in of someone who never authorized the account.
 	NoUnionID bool
@@ -151,6 +153,7 @@ var consentPage = template.Must(template.New("").Parse(`<!doctype html>
   <input type="hidden" name="authorization" value="{{.URL}}">
   <label>User <input name="user" value="ada" required></label>
   <label>Nickname <input name="nickname" value="Ada"></label>
+  <label>Picture <input name="picture" type="url"></label>
   <label><input type="checkbox" name="no_unionid" value="1"> Hide the unionid</label>
   <button>Agree</button>
 </form>
@@ -177,7 +180,8 @@ func (f *Fake) page(w http.ResponseWriter, r *http.Request) {
 // consent takes the page's form and sends the browser back.
 func (f *Fake) consent(w http.ResponseWriter, r *http.Request) {
 	answer, redirect, err := f.Authorize(r.PostFormValue("authorization"), Person{
-		User: r.PostFormValue("user"), Nickname: r.PostFormValue("nickname"), NoUnionID: r.PostFormValue("no_unionid") != "",
+		User: r.PostFormValue("user"), Nickname: r.PostFormValue("nickname"), Picture: r.PostFormValue("picture"),
+		NoUnionID: r.PostFormValue("no_unionid") != "",
 	})
 	if err != nil || r.PostFormValue("user") == "" {
 		http.Error(w, "not a sign-in to agree to", http.StatusBadRequest)
@@ -270,7 +274,7 @@ func (f *Fake) userInfo(w http.ResponseWriter, r *http.Request) {
 	default:
 		body := map[string]any{
 			"openid": OpenID(g.appID, g.person.User), "nickname": g.person.Nickname, "sex": 0,
-			"province": "", "city": "", "country": "", "headimgurl": "", "privilege": []string{},
+			"province": "", "city": "", "country": "", "headimgurl": g.person.Picture, "privilege": []string{},
 		}
 		if union := f.unionID(g); union != "" {
 			body["unionid"] = union

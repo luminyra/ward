@@ -70,6 +70,7 @@ type body struct {
 			Email         string
 			EmailVerified bool
 			DisplayName   string
+			Picture       string
 			Disabled      bool
 		}
 	}
@@ -109,6 +110,7 @@ func TestUsersStagesWhatAnAppCanSee(t *testing.T) {
 	change(func(u *user.User) error { return u.ChangePassword("another hash") })
 	change(func(u *user.User) error { u.VerifyEmail(now); return nil })
 	change(func(u *user.User) error { u.VerifyEmail(now); return nil })
+	change(func(u *user.User) error { u.SetPicture("ada.png"); return nil })
 	change(func(u *user.User) error { u.Disable(); return nil })
 	if err := users.Delete(ctx, u.ID()); err != nil {
 		t.Fatal(err)
@@ -127,10 +129,18 @@ func TestUsersStagesWhatAnAppCanSee(t *testing.T) {
 			t.Fatalf("%s: %+v %+v", b.Type, m, b)
 		}
 	}
-	if got := strings.Join(kinds, " "); got != "user.created user.updated user.updated user.deleted" {
+	if got := strings.Join(kinds, " "); got != "user.created user.updated user.updated user.updated user.deleted" {
 		t.Fatalf("staged %s", got)
 	}
-	verified, disabled := decode(t, s.staged[2]).Data.User, decode(t, s.staged[4]).Data.User
+	if strings.Contains(string(s.staged[2].Payload), "picture") {
+		t.Fatalf("a user without a picture: %s", s.staged[2].Payload)
+	}
+	for _, i := range []int{4, 6, 8} {
+		if got := decode(t, s.staged[i]).Data.User.Picture; got != "ada.png" {
+			t.Fatalf("event %d has the picture %q", i, got)
+		}
+	}
+	verified, disabled := decode(t, s.staged[2]).Data.User, decode(t, s.staged[6]).Data.User
 	if !verified.EmailVerified || verified.Disabled || !disabled.Disabled {
 		t.Fatalf("verified %+v, disabled %+v", verified, disabled)
 	}

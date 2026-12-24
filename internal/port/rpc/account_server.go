@@ -22,7 +22,7 @@ import (
 // accounts.Service.
 type OwnAccount interface {
 	Profile(ctx context.Context, who session.Identity) (*user.User, error)
-	Rename(ctx context.Context, who session.Identity, displayName string) (*user.User, error)
+	UpdateProfile(ctx context.Context, who session.Identity, change accounts.ProfileChange) (*user.User, error)
 	SetUsername(ctx context.Context, who session.Identity, username, password string) (*user.User, error)
 	ChangePassword(ctx context.Context, who session.Identity, c accounts.PasswordChange) error
 	ChangeEmail(ctx context.Context, who session.Identity, c accounts.EmailChange) error
@@ -83,7 +83,13 @@ func (s *AccountServer) UpdateProfile(ctx context.Context, req *accountv1.Update
 	if err != nil {
 		return nil, err
 	}
-	u, err := s.account.Rename(ctx, who, req.GetDisplayName())
+	change := accounts.ProfileChange{Picture: req.Picture}
+	// An empty name cannot be told from one left out, and a client that sets
+	// a picture alone does not mean to clear it.
+	if name := req.GetDisplayName(); name != "" || req.Picture == nil {
+		change.DisplayName = &name
+	}
+	u, err := s.account.UpdateProfile(ctx, who, change)
 	if err != nil {
 		return nil, err
 	}

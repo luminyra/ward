@@ -81,7 +81,9 @@ func (i *Issuer) Issue(ctx context.Context, t sessions.AccessToken) (string, tim
 // IssueID signs an ID token.
 func (i *Issuer) IssueID(ctx context.Context, t sessions.IDToken) (string, error) {
 	extra := map[string]any{"sid": t.SessionID.String(), "auth_time": t.AuthTime.Unix()}
-	for claim, value := range map[string]string{"nonce": t.Nonce, "name": t.DisplayName, "preferred_username": t.Username} {
+	for claim, value := range map[string]string{
+		"nonce": t.Nonce, "name": t.DisplayName, "preferred_username": t.Username, "picture": t.Picture,
+	} {
 		if value != "" {
 			extra[claim] = value
 		}

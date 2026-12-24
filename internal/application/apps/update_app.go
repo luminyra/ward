@@ -118,6 +118,16 @@ type SetRedirects struct {
 func (c SetRedirects) appID() uuid.UUID       { return c.ID }
 func (c SetRedirects) apply(a *app.App) error { return a.SetRedirects(c.Redirects) }
 
+// SetPictureURL sets where the pictures are that the users of the app ID
+// have by key.
+type SetPictureURL struct {
+	ID  uuid.UUID
+	URL string
+}
+
+func (c SetPictureURL) appID() uuid.UUID       { return c.ID }
+func (c SetPictureURL) apply(a *app.App) error { return a.SetPictureURL(c.URL) }
+
 // RenameApp changes the name that the emails of the app ID show to Name.
 type RenameApp struct {
 	ID   uuid.UUID

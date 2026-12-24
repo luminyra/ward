@@ -18,6 +18,7 @@ import (
 type upstream struct {
 	name    string
 	request federation.Request
+	err     error
 }
 
 func (u *upstream) URL(_ context.Context, p app.Provider, r federation.Request) (string, error) {
@@ -27,7 +28,7 @@ func (u *upstream) URL(_ context.Context, p app.Provider, r federation.Request) 
 
 func (u *upstream) Exchange(_ context.Context, p app.Provider, r federation.Request, a federation.Answer) (identity.External, error) {
 	u.request = r
-	return identity.External{Provider: p.ID, Subject: u.name + ":" + a.Code}, nil
+	return identity.External{Provider: p.ID, Subject: u.name + ":" + a.Code, Picture: "https://photos.example.test/" + p.ID}, u.err
 }
 
 type apps struct{ a *app.App }
@@ -45,7 +46,7 @@ func TestWeChatGoesToWeChat(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range []app.Provider{
-		{ID: "google", Name: "Google", Issuer: "https://accounts.google.com", ClientID: "c", ClientSecret: "s"},
+		{ID: "google", Name: "Google", Issuer: "https://accounts.google.com", ClientID: "c", ClientSecret: "s", TakePicture: true},
 		{ID: "wechat", Name: "WeChat", Kind: app.WeChat, WeChat: app.WeChatApps{Open: app.WeChatApp{AppID: "wxopen", Secret: "s"}}},
 	} {
 		if err := a.SetProvider(p); err != nil {
@@ -65,7 +66,7 @@ func TestWeChatGoesToWeChat(t *testing.T) {
 		t.Fatalf("returned %+v, %v", f, err)
 	}
 	who, err := s.Identify(t.Context(), f, token, federation.Answer{Code: "c"})
-	if err != nil || who.Subject != "wechat:c" || wechat.request.Variant != app.WeChatOpen {
+	if err != nil || who.Subject != "wechat:c" || who.Picture != "" || wechat.request.Variant != app.WeChatOpen {
 		t.Fatalf("identified %+v, %v", who, err)
 	}
 
@@ -77,5 +78,14 @@ func TestWeChatGoesToWeChat(t *testing.T) {
 	if location, _, err := s.Begin(t.Context(), federation.Start{App: a, Provider: "google", InWeChat: true}); err != nil || location != "oidc:google" ||
 		oidc.request.Variant != "" {
 		t.Fatalf("google: %s, %v", location, err)
+	}
+	// Only a provider that is set to gives its picture.
+	who, err = s.Identify(t.Context(), &identity.Flow{AppID: a.ID(), Provider: "google"}, "", federation.Answer{Code: "c"})
+	if err != nil || who.Picture != "https://photos.example.test/google" {
+		t.Fatalf("identified %+v, %v", who, err)
+	}
+	oidc.err = federation.ErrRefused
+	if _, err := s.Identify(t.Context(), &identity.Flow{AppID: a.ID(), Provider: "google"}, "", federation.Answer{}); !errors.Is(err, federation.ErrRefused) {
+		t.Fatalf("refused: %v", err)
 	}
 }

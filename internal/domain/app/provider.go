@@ -78,6 +78,9 @@ type Provider struct {
 	PrivateKey   string
 	// WeChat holds the WeChat apps of a provider of that kind.
 	WeChat WeChatApps
+	// TakePicture gives an account made at a sign-in with the provider the
+	// picture that the provider tells.
+	TakePicture bool
 }
 
 // WeChatApps are the WeChat apps a WeChat provider signs in with: a website

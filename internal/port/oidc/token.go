@@ -251,5 +251,15 @@ func (p *Provider) userInfo(w http.ResponseWriter, r *http.Request) {
 	if name := u.DisplayName(); name != "" {
 		claims["name"] = name
 	}
+	if u.Picture() != "" {
+		a, err := p.Apps.App(r.Context(), appID)
+		if err != nil {
+			p.fail(w, r, err)
+			return
+		}
+		if picture := a.URLOf(u.Picture()); picture != "" {
+			claims["picture"] = picture
+		}
+	}
 	writeJSON(w, http.StatusOK, claims)
 }

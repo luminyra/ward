@@ -139,6 +139,18 @@ service AppService {
     option (trans.v1.access) = {scopes: ["ward.admin"]};
   }
 
+  // SetPictureURL says where the pictures are that the app's users have by
+  // key, so that OpenID Connect clients, which take only a URL in the picture
+  // claim, are told of them. Without it the claim is there only for users
+  // whose picture is a URL.
+  rpc SetPictureURL(SetPictureURLRequest) returns (App) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}:setPictureURL"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
   // RenameApp changes the name that emails show.
   rpc RenameApp(RenameAppRequest) returns (App) {
     option (google.api.http) = {
@@ -220,8 +232,9 @@ service AppService {
   // The body is JSON: type, timestamp and data, as the Go module
   // github.com/luminyra/ward/event defines them. user.created, user.updated
   // and user.deleted carry appId and user, which holds userId, email,
-  // emailVerified, username, phone, phoneVerified, displayName and disabled
-  // as they are after the change; every app of a user's pool is told.
+  // emailVerified, username, phone, phoneVerified, displayName, disabled and,
+  // for a user who has one, picture as they are after the change; every app
+  // of a user's pool is told.
   // session.ended carries appId, userId, sessionId, reason, endTime and
   // device, which holds deviceId, platform, name, model and appVersion.
   // session.push_tokens_changed carries appId, userId, sessionId and
@@ -317,6 +330,9 @@ message App {
   repeated string post_logout_redirect_uris = 16;
   // The providers users may sign in with, without their secrets.
   repeated IdentityProvider identity_providers = 17;
+  // The URL of a picture that a user has by key, with {key} in its place, as
+  // SetPictureURL takes it. Empty when unset.
+  string picture_url = 18;
 }
 
 message IdentityProvider {
@@ -335,6 +351,11 @@ message IdentityProvider {
   string kind = 5;
   // The WeChat apps of a provider of the wechat kind.
   WeChatApps wechat = 6;
+  // Whether an account made at the first sign-in with the provider takes the
+  // picture the provider tells, as it takes the name: an https URL of the
+  // provider's, which may stop working when the person changes it there.
+  // Accounts that exist keep what they have.
+  bool take_picture = 7;
 }
 
 // WeChatApps are the WeChat apps that a WeChat provider signs in with: a
@@ -385,6 +406,14 @@ message SetRedirectURIsRequest {
   // them exactly.
   repeated string redirect_uris = 2;
   repeated string post_logout_redirect_uris = 3;
+}
+
+message SetPictureURLRequest {
+  string app_id = 1;
+  // An https URL, or an http one on a loopback address, that has {key} once,
+  // in its path or query, such as https://cdn.example.com/{key}. Empty clears
+  // it.
+  string picture_url = 2;
 }
 
 message SetPasskeysRequest {

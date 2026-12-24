@@ -130,7 +130,12 @@ func (s *Service) Identify(ctx context.Context, f *identity.Flow, token string, 
 	if !ok {
 		return identity.External{}, app.ErrUnknownProvider
 	}
-	return s.upstream(p).Exchange(ctx, p, s.request(f, token), a)
+	e, err := s.upstream(p).Exchange(ctx, p, s.request(f, token), a)
+	if err != nil {
+		return identity.External{}, err
+	}
+	e.Picture = string(p.PictureOf(e.Picture))
+	return e, nil
 }
 
 // Hold keeps an identity of no account until its owner signs in to one, and

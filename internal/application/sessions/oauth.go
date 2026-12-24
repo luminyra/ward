@@ -9,6 +9,7 @@ import (
 
 	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/domain/activity"
+	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/oauth"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -27,6 +28,8 @@ type IDToken struct {
 	EmailVerified bool
 	Username      string
 	DisplayName   string
+	// Picture is a URL.
+	Picture       string
 	Phone         string
 	PhoneVerified bool
 	// Roles are the user's in the app.
@@ -147,7 +150,7 @@ func (s *Service) Exchange(ctx context.Context, c CodeExchange) (Granted, error)
 			if !slices.Contains(code.Scopes, oauth.ScopeOpenID) {
 				return nil
 			}
-			claims := idToken(current, of, code)
+			claims := idToken(a, current, of, code)
 			roles, err := s.Roles.AppRoles(ctx, a.ID(), current.ID())
 			if err != nil {
 				return err
@@ -202,13 +205,13 @@ func (s *Service) revokeGrant(ctx context.Context, code oauth.Code) error {
 }
 
 // idToken claims of the user what the code's scopes asked for.
-func idToken(u *user.User, of *session.Session, code oauth.Code) IDToken {
+func idToken(a *app.App, u *user.User, of *session.Session, code oauth.Code) IDToken {
 	t := IDToken{AppID: code.AppID, UserID: u.ID(), SessionID: of.ID(), Nonce: code.Nonce, AuthTime: code.AuthTime}
 	if slices.Contains(code.Scopes, oauth.ScopeEmail) {
 		t.Email, t.EmailVerified = u.Email().String(), u.EmailVerified()
 	}
 	if slices.Contains(code.Scopes, oauth.ScopeProfile) {
-		t.Username, t.DisplayName = u.Username(), u.DisplayName()
+		t.Username, t.DisplayName, t.Picture = u.Username(), u.DisplayName(), a.URLOf(u.Picture())
 	}
 	if slices.Contains(code.Scopes, oauth.ScopePhone) {
 		t.Phone, t.PhoneVerified = u.Phone(), u.PhoneVerified()

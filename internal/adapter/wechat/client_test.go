@@ -83,7 +83,7 @@ func TestURL(t *testing.T) {
 func TestSignInWithBothApps(t *testing.T) {
 	fake, c := start(t, platform())
 	p := provider(app.SNSAPIUserInfo)
-	ada := wechattest.Person{User: "ada", Nickname: " Ada "}
+	ada := wechattest.Person{User: "ada", Nickname: " Ada ", Picture: "https://thirdwx.qlogo.cn/mmopen/ada/132"}
 	byQR, err := signIn(t, fake, c, p, app.WeChatOpen, ada)
 	if err != nil {
 		t.Fatal(err)
@@ -96,7 +96,7 @@ func TestSignInWithBothApps(t *testing.T) {
 	if byQR.Subject != "unionid:"+union || inWeChat.Subject != byQR.Subject || byQR.Issuer != app.WeChatIssuer || byQR.Provider != "wechat" {
 		t.Fatalf("by QR %+v, in WeChat %+v", byQR, inWeChat)
 	}
-	if byQR.Name != "Ada" || byQR.Email != "" || byQR.WeChat.OpenID != wechattest.OpenID("wxopen", "ada") ||
+	if byQR.Name != "Ada" || byQR.Picture != ada.Picture || inWeChat.Picture != ada.Picture || byQR.Email != "" || byQR.WeChat.OpenID != wechattest.OpenID("wxopen", "ada") ||
 		inWeChat.WeChat.OpenID != wechattest.OpenID("wxmp", "ada") || inWeChat.WeChat.AppID != "wxmp" {
 		t.Fatalf("by QR %+v %+v, in WeChat %+v", byQR, byQR.WeChat, inWeChat.WeChat)
 	}

@@ -42,8 +42,8 @@ func (o ownAccount) Profile(_ context.Context, who session.Identity) (*user.User
 	return ada, o.record("Profile", who)
 }
 
-func (o ownAccount) Rename(_ context.Context, who session.Identity, name string) (*user.User, error) {
-	return ada, o.record("Rename", who, name)
+func (o ownAccount) UpdateProfile(_ context.Context, who session.Identity, change accounts.ProfileChange) (*user.User, error) {
+	return ada, o.record("UpdateProfile", who, change)
 }
 
 func (o ownAccount) SetUsername(_ context.Context, who session.Identity, username, password string) (*user.User, error) {
@@ -143,6 +143,10 @@ func (o operatorUsers) Get(_ context.Context, appID, userID uuid.UUID) (*user.Us
 	return ada, o.record("Get", appID, userID)
 }
 
+func (o operatorUsers) Update(_ context.Context, appID, userID uuid.UUID, change accounts.ProfileChange) (*user.User, error) {
+	return ada, o.record("Update", appID, userID, change)
+}
+
 func (o operatorUsers) Disable(_ context.Context, appID, userID uuid.UUID) (*user.User, error) {
 	return ada, o.record("Disable", appID, userID)
 }
@@ -192,8 +196,23 @@ func TestAccountServer(t *testing.T) {
 	if got.GetUserId() != ada.ID().String() || got.GetEmail() != "ada@example.test" || got.GetDisplayName() != "Ada" || got.GetDisabled() {
 		t.Fatalf("profile %v", got)
 	}
-	_, err = serve(t, md, accountv1.AccountService_UpdateProfile_FullMethodName, s.UpdateProfile, &accountv1.UpdateProfileRequest{DisplayName: "A"})
-	expect(t, used, "Rename", err)
+	// A client that knows no pictures changes the name alone, as ever, and one
+	// that sends a picture alone keeps the name.
+	for _, tc := range []struct {
+		req  *accountv1.UpdateProfileRequest
+		want accounts.ProfileChange
+	}{
+		{&accountv1.UpdateProfileRequest{DisplayName: "A"}, accounts.ProfileChange{DisplayName: new("A")}},
+		{&accountv1.UpdateProfileRequest{}, accounts.ProfileChange{DisplayName: new("")}},
+		{&accountv1.UpdateProfileRequest{Picture: new("a.png")}, accounts.ProfileChange{Picture: new("a.png")}},
+		{&accountv1.UpdateProfileRequest{DisplayName: "A", Picture: new("")}, accounts.ProfileChange{DisplayName: new("A"), Picture: new("")}},
+	} {
+		_, err = serve(t, md, accountv1.AccountService_UpdateProfile_FullMethodName, s.UpdateProfile, tc.req)
+		expect(t, used, "UpdateProfile", err)
+		if !reflect.DeepEqual(used.args, []any{signedInAs, tc.want}) {
+			t.Fatalf("%v: args %v", tc.req, used.args)
+		}
+	}
 	named, err := serve(t, md, accountv1.AccountService_SetUsername_FullMethodName, s.SetUsername,
 		&accountv1.SetUsernameRequest{Username: "countess", Password: "pw"})
 	expect(t, used, "SetUsername", err)
@@ -264,8 +283,11 @@ func TestAccountServer(t *testing.T) {
 	// who is not signed in even without the middleware.
 	used.err = errors.New("database down")
 	calls := map[string]func(context.Context) error{
-		"GetProfile":     func(ctx context.Context) error { _, err := s.GetProfile(ctx, nil); return err },
-		"UpdateProfile":  func(ctx context.Context) error { _, err := s.UpdateProfile(ctx, nil); return err },
+		"GetProfile": func(ctx context.Context) error { _, err := s.GetProfile(ctx, nil); return err },
+		"UpdateProfile": func(ctx context.Context) error {
+			_, err := s.UpdateProfile(ctx, &accountv1.UpdateProfileRequest{})
+			return err
+		},
 		"SetUsername":    func(ctx context.Context) error { _, err := s.SetUsername(ctx, nil); return err },
 		"ChangePassword": func(ctx context.Context) error { _, err := s.ChangePassword(ctx, nil); return err },
 		"ChangeEmail":    func(ctx context.Context) error { _, err := s.ChangeEmail(ctx, nil); return err },
@@ -316,6 +338,35 @@ func TestGetUser(t *testing.T) {
 		t.Fatalf("without an app: %v", err)
 	}
 	if _, err := s.ConfirmEmailChange(t.Context(), nil); !errors.Is(err, errUnknownApp) {
+		t.Fatalf("without an app: %v", err)
+	}
+}
+
+func TestUpdateUser(t *testing.T) {
+	used := &spy{}
+	s := NewUserServer(used, operatorUsers{spy: used}, nil)
+	update := func(md metadata.MD, userID string) (*userv1.User, error) {
+		return serve(t, md, userv1.UserService_UpdateUser_FullMethodName, s.UpdateUser, &userv1.UpdateUserRequest{UserId: userID, Picture: new("a.png")})
+	}
+	got, err := update(bearer("sk_backend"), ada.ID().String())
+	expect(t, used, "Update", err)
+	if got.GetUserId() != ada.ID().String() || !reflect.DeepEqual(used.args, []any{backendApp.ID(), ada.ID(), accounts.ProfileChange{Picture: new("a.png")}}) {
+		t.Fatalf("got %v from %v", got, used.args)
+	}
+	before := used.calls
+	for name, md := range map[string]metadata.MD{"browser": shopBrowser(), "user": bearer(userToken)} {
+		if _, err := update(md, ada.ID().String()); code(err) != codes.Unauthenticated && code(err) != codes.PermissionDenied || used.calls != before {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+	if _, err := update(bearer("sk_backend"), "nope"); !errors.Is(err, errUserNotFound) {
+		t.Fatalf("a malformed ID: %v", err)
+	}
+	used.err = user.ErrNotFound
+	if _, err := update(bearer("sk_backend"), ada.ID().String()); !errors.Is(err, errUserNotFound) {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := s.UpdateUser(t.Context(), &userv1.UpdateUserRequest{UserId: ada.ID().String()}); !errors.Is(err, errUnknownApp) {
 		t.Fatalf("without an app: %v", err)
 	}
 }
@@ -399,15 +450,20 @@ func TestUserAdminServer(t *testing.T) {
 	}
 
 	created, err := s.CreateUser(ctx, &userv1.CreateUserRequest{
-		AppId: appID, Email: "ada@example.test", DisplayName: "Ada", EmailVerified: true, PasswordHash: "stored hash",
+		AppId: appID, Email: "ada@example.test", DisplayName: "Ada", EmailVerified: true, PasswordHash: "stored hash", Picture: "a.png",
 	})
 	expect(t, used, "CreateUser", err)
-	imported := accounts.NewUser{AppID: shop.ID(), Email: "ada@example.test", DisplayName: "Ada", EmailVerified: true, PasswordHash: "stored hash"}
+	imported := accounts.NewUser{AppID: shop.ID(), Email: "ada@example.test", DisplayName: "Ada", EmailVerified: true, PasswordHash: "stored hash", Picture: "a.png"}
 	if created.GetUserId() != ada.ID().String() || !reflect.DeepEqual(used.args[0], imported) {
 		t.Fatalf("got %v from %v", created, used.args)
 	}
 	_, err = s.GetAppUser(ctx, &userv1.GetAppUserRequest{AppId: appID, UserId: userID})
 	expect(t, used, "Get", err)
+	_, err = s.UpdateAppUser(ctx, &userv1.UpdateAppUserRequest{AppId: appID, UserId: userID, DisplayName: new("A")})
+	expect(t, used, "Update", err)
+	if !reflect.DeepEqual(used.args, []any{shop.ID(), ada.ID(), accounts.ProfileChange{DisplayName: new("A")}}) {
+		t.Fatalf("args %v", used.args)
+	}
 	_, err = s.DisableUser(ctx, &userv1.DisableUserRequest{AppId: appID, UserId: userID})
 	expect(t, used, "Disable", err)
 	_, err = s.EnableUser(ctx, &userv1.EnableUserRequest{AppId: appID, UserId: userID})
@@ -478,6 +534,12 @@ func (r appsSpy) RotateWebhookSecret(_ context.Context, appID, id uuid.UUID) (*a
 
 func (r appsSpy) DeleteWebhook(_ context.Context, appID, id uuid.UUID) error {
 	return r.record("DeleteWebhook", appID, id)
+}
+
+func (r appsSpy) SetPictureURL(_ context.Context, id uuid.UUID, url string) (*app.App, error) {
+	a := app.Restore(shop.ID(), shop.Name(), nil, app.EmailLinks{}, time.Now())
+	_ = a.SetPictureURL(url)
+	return a, r.record("SetPictureURL", id, url)
 }
 
 func (r appsSpy) Rename(_ context.Context, id uuid.UUID, name string) (*app.App, error) {
@@ -615,6 +677,12 @@ func TestAppServerRenamesAndDeletes(t *testing.T) {
 
 	_, err := s.RenameApp(ctx, &appv1.RenameAppRequest{AppId: id, Name: "Store"})
 	expect(t, used, "Rename", err)
+	const pictures = "https://cdn.example.test/{key}"
+	set, err := s.SetPictureURL(ctx, &appv1.SetPictureURLRequest{AppId: id, PictureUrl: pictures})
+	expect(t, used, "SetPictureURL", err)
+	if set.GetPictureUrl() != pictures || used.args[1] != pictures {
+		t.Fatalf("got %v from %v", set, used.args)
+	}
 	_, err = s.DeleteApp(ctx, &appv1.DeleteAppRequest{AppId: id, ConfirmName: "Shop"})
 	expect(t, used, "DeleteApp", err)
 	_, err = s.SetEmailLinks(ctx, &appv1.SetEmailLinksRequest{AppId: id, ChangeEmailUrl: "https://x.example/c"})

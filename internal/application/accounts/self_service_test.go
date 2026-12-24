@@ -85,15 +85,31 @@ func TestProfile(t *testing.T) {
 	if err != nil || got.ID() != who.UserID {
 		t.Fatalf("profile: %v", err)
 	}
-	renamed, err := s.Rename(t.Context(), who, "  Ada ")
+	update := func(name, picture *string) (*user.User, error) {
+		return s.UpdateProfile(t.Context(), who, accounts.ProfileChange{DisplayName: name, Picture: picture})
+	}
+	renamed, err := update(new("  Ada "), nil)
 	if err != nil || renamed.DisplayName() != "Ada" || w.users[who.UserID].DisplayName() != "Ada" {
 		t.Fatalf("rename: %v", err)
 	}
-	if _, err := s.Rename(t.Context(), who, "a\x00b"); !slices.Equal(violations(err), []string{"display_name"}) {
-		t.Fatalf("got %v, want a display_name violation", err)
+	// Each changes alone, and empty clears it.
+	if got, err := update(nil, new("ada/1.png")); err != nil || got.Picture() != "ada/1.png" || got.DisplayName() != "Ada" {
+		t.Fatalf("a picture: %v", err)
 	}
-	if w.users[who.UserID].DisplayName() != "Ada" {
-		t.Fatal("a refused name was stored")
+	if got, err := update(new(""), nil); err != nil || got.Picture() != "ada/1.png" || got.DisplayName() != "" {
+		t.Fatalf("no name: %v", err)
+	}
+	if got, err := update(new("Ada"), new("")); err != nil || got.Picture() != "" || got.DisplayName() != "Ada" {
+		t.Fatalf("no picture: %v", err)
+	}
+	if _, err := update(new("a\x00b"), new("http://example.test/a.png")); !slices.Equal(violations(err), []string{"display_name", "picture"}) {
+		t.Fatalf("got %v, want violations of both", err)
+	}
+	if u := w.users[who.UserID]; u.DisplayName() != "Ada" || u.Picture() != "" {
+		t.Fatal("a refused profile was stored")
+	}
+	if _, err := s.UpdateProfile(t.Context(), session.Identity{UserID: uuid.NewV7()}, accounts.ProfileChange{}); !errors.Is(err, user.ErrNotFound) {
+		t.Fatalf("an unknown user: %v", err)
 	}
 }
 
@@ -311,6 +327,28 @@ func TestDelete(t *testing.T) {
 	}
 	if err := w.service().Delete(t.Context(), session.Identity{UserID: uuid.NewV7()}, "x"); !errors.Is(err, user.ErrNotFound) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestOperatorUpdatesUsers(t *testing.T) {
+	w := newWorld(t)
+	o, ctx, appID := w.operator(), t.Context(), w.app.ID()
+	ada, err := o.Create(ctx, accounts.NewUser{AppID: appID, Email: "ada@example.test", DisplayName: "Ada", Picture: "https://example.test/ada.png"})
+	if err != nil || ada.Picture() != "https://example.test/ada.png" {
+		t.Fatalf("created: %v", err)
+	}
+	if _, err := o.Create(ctx, accounts.NewUser{AppID: appID, Email: "nope", Picture: "../ada.png"}); !slices.Equal(violations(err), []string{"email", "picture"}) {
+		t.Fatalf("got %v", err)
+	}
+	got, err := o.Update(ctx, appID, ada.ID(), accounts.ProfileChange{Picture: new("ada/2.png")})
+	if err != nil || got.Picture() != "ada/2.png" || got.DisplayName() != "Ada" {
+		t.Fatalf("updated: %v", err)
+	}
+	if _, err := o.Update(ctx, appID, ada.ID(), accounts.ProfileChange{Picture: new("a b")}); !slices.Equal(violations(err), []string{"picture"}) {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := o.Update(ctx, w.other.ID(), ada.ID(), accounts.ProfileChange{Picture: new("")}); !errors.Is(err, user.ErrNotFound) || ada.Picture() == "" {
+		t.Fatalf("from an app of another pool: %v", err)
 	}
 }
 

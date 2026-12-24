@@ -17,6 +17,7 @@ type userPO struct {
 	ID           uuid.UUID `db:"id,pk"`
 	PoolID       uuid.UUID `db:"pool_id"`
 	DisplayName  string    `db:"display_name"`
+	Picture      string    `db:"picture"`
 	PasswordHash string    `db:"password_hash"`
 	Temporary    bool      `db:"password_temporary"`
 	Status       string    `db:"status"`
@@ -36,8 +37,8 @@ type identifierPO struct {
 
 func newUserPO(u *user.User) userPO {
 	return userPO{
-		ID: u.ID(), PoolID: u.PoolID(), DisplayName: u.DisplayName(), PasswordHash: u.PasswordHash(), Temporary: u.PasswordTemporary(),
-		Status: string(u.Status()), CreatedAt: u.CreatedAt(),
+		ID: u.ID(), PoolID: u.PoolID(), DisplayName: u.DisplayName(), Picture: string(u.Picture()),
+		PasswordHash: u.PasswordHash(), Temporary: u.PasswordTemporary(), Status: string(u.Status()), CreatedAt: u.CreatedAt(),
 	}
 }
 
@@ -47,6 +48,7 @@ func (po userPO) toDomain(identifiers []identifierPO) *user.User {
 		claims[i] = user.Claim{Identifier: user.RestoreIdentifier(user.Kind(id.Kind), id.Value), VerifiedAt: id.VerifiedAt}
 	}
 	u := user.Restore(po.ID, po.PoolID, claims, po.DisplayName, po.PasswordHash, user.Status(po.Status), po.CreatedAt)
+	u.SetPicture(user.Picture(po.Picture))
 	if po.Temporary {
 		u.MakePasswordTemporary()
 	}
@@ -156,7 +158,7 @@ func (r *UserRepository) Update(ctx context.Context, id uuid.UUID, fn func(*user
 		}
 		next := newUserPO(u)
 		next.UpdatedAt, next.Version = po.UpdatedAt, po.Version
-		if err := r.users.Update(ctx, &next, &next.DisplayName, &next.PasswordHash, &next.Temporary, &next.Status); err != nil {
+		if err := r.users.Update(ctx, &next, &next.DisplayName, &next.Picture, &next.PasswordHash, &next.Temporary, &next.Status); err != nil {
 			return err
 		}
 		return r.reclaim(ctx, u, before)

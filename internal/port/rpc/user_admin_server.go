@@ -20,6 +20,7 @@ type UserAdmin interface {
 	Create(ctx context.Context, n accounts.NewUser) (*user.User, error)
 	List(ctx context.Context, q accounts.UserQuery) ([]*user.User, uuid.UUID, error)
 	Get(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
+	Update(ctx context.Context, appID, userID uuid.UUID, change accounts.ProfileChange) (*user.User, error)
 	Disable(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
 	SetPassword(ctx context.Context, appID, userID uuid.UUID, password string) (*user.User, error)
 	Enable(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
@@ -48,7 +49,7 @@ func (s *UserAdminServer) CreateUser(ctx context.Context, req *userv1.CreateUser
 		return nil, err
 	}
 	u, err := s.users.Create(ctx, accounts.NewUser{
-		AppID: appID, Email: req.GetEmail(), DisplayName: req.GetDisplayName(),
+		AppID: appID, Email: req.GetEmail(), DisplayName: req.GetDisplayName(), Picture: req.GetPicture(),
 		EmailVerified: req.GetEmailVerified(), PasswordHash: req.GetPasswordHash(), Password: req.GetPassword(),
 		Username: req.GetUsername(), Phone: req.GetPhone(), PhoneVerified: req.GetPhoneVerified(),
 		Identities: importedIdentities(req.GetIdentities()),
@@ -82,6 +83,12 @@ func (s *UserAdminServer) ListUsers(ctx context.Context, req *userv1.ListUsersRe
 
 func (s *UserAdminServer) GetAppUser(ctx context.Context, req *userv1.GetAppUserRequest) (*userv1.User, error) {
 	return oneUser(ctx, req.GetAppId(), req.GetUserId(), s.users.Get)
+}
+
+func (s *UserAdminServer) UpdateAppUser(ctx context.Context, req *userv1.UpdateAppUserRequest) (*userv1.User, error) {
+	return oneUser(ctx, req.GetAppId(), req.GetUserId(), func(ctx context.Context, appID, userID uuid.UUID) (*user.User, error) {
+		return s.users.Update(ctx, appID, userID, accounts.ProfileChange{DisplayName: req.DisplayName, Picture: req.Picture})
+	})
 }
 
 func (s *UserAdminServer) DisableUser(ctx context.Context, req *userv1.DisableUserRequest) (*userv1.User, error) {

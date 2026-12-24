@@ -145,6 +145,7 @@ func TestSignOn(t *testing.T) {
 	}
 
 	// An app of the pool gets a session of its own.
+	s.ada.SetPicture("https://cdn.example.test/ada.png")
 	granted, err := s.service.Exchange(t.Context(), s.code(t, signOn, sharedID, oauth.ScopeOpenID, oauth.ScopeEmail))
 	if err != nil {
 		t.Fatal(err)
@@ -154,8 +155,16 @@ func TestSignOn(t *testing.T) {
 		t.Fatalf("got %+v", granted)
 	}
 	if s.ids.last.AppID != sharedID || s.ids.last.UserID != s.ada.ID() || s.ids.last.Nonce != "n" || s.ids.last.Email != "ada@example.test" ||
-		s.ids.last.Username != "" || !s.ids.last.AuthTime.Equal(signOn.CreatedAt()) {
+		s.ids.last.Username != "" || s.ids.last.Picture != "" || !s.ids.last.AuthTime.Equal(signOn.CreatedAt()) {
 		t.Fatalf("ID token %+v", s.ids.last)
+	}
+	// The picture comes with the profile, and only as a URL.
+	for picture, want := range map[user.Picture]string{"https://cdn.example.test/ada.png": "https://cdn.example.test/ada.png", "ada.png": ""} {
+		s.ada.SetPicture(picture)
+		_, err := s.service.Exchange(t.Context(), s.code(t, signOn, sharedID, oauth.ScopeOpenID, oauth.ScopeProfile))
+		if err != nil || s.ids.last.Picture != want {
+			t.Fatalf("%s: %q, %v", picture, s.ids.last.Picture, err)
+		}
 	}
 	// Without openid there is no ID token.
 	plain, err := s.service.Exchange(t.Context(), s.code(t, signOn, appID))

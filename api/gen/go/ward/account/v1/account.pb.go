@@ -64,8 +64,13 @@ func (*GetProfileRequest) Descriptor() ([]byte, []int) {
 }
 
 type UpdateProfileRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	DisplayName   string                 `protobuf:"bytes,1,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Empty clears it, unless picture is set: a request for a picture alone
+	// leaves the name as it is.
+	DisplayName string `protobuf:"bytes,1,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	// As ward.user.v1.User has it. Unset leaves it as it is, and empty clears
+	// it.
+	Picture       *string `protobuf:"bytes,2,opt,name=picture,proto3,oneof" json:"picture,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -103,6 +108,13 @@ func (*UpdateProfileRequest) Descriptor() ([]byte, []int) {
 func (x *UpdateProfileRequest) GetDisplayName() string {
 	if x != nil {
 		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *UpdateProfileRequest) GetPicture() string {
+	if x != nil && x.Picture != nil {
+		return *x.Picture
 	}
 	return ""
 }
@@ -2137,9 +2149,12 @@ var File_ward_account_v1_account_proto protoreflect.FileDescriptor
 const file_ward_account_v1_account_proto_rawDesc = "" +
 	"\n" +
 	"\x1dward/account/v1/account.proto\x12\x0fward.account.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15trans/v1/access.proto\x1a\x1dward/session/v1/session.proto\x1a\x17ward/user/v1/user.proto\"\x13\n" +
-	"\x11GetProfileRequest\"9\n" +
+	"\x11GetProfileRequest\"d\n" +
 	"\x14UpdateProfileRequest\x12!\n" +
-	"\fdisplay_name\x18\x01 \x01(\tR\vdisplayName\"L\n" +
+	"\fdisplay_name\x18\x01 \x01(\tR\vdisplayName\x12\x1d\n" +
+	"\apicture\x18\x02 \x01(\tH\x00R\apicture\x88\x01\x01B\n" +
+	"\n" +
+	"\b_picture\"L\n" +
 	"\x12SetUsernameRequest\x12\x1a\n" +
 	"\busername\x18\x01 \x01(\tR\busername\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\"F\n" +
@@ -2435,6 +2450,7 @@ func file_ward_account_v1_account_proto_init() {
 	if File_ward_account_v1_account_proto != nil {
 		return
 	}
+	file_ward_account_v1_account_proto_msgTypes[1].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

@@ -84,7 +84,8 @@ func message[D any](e writ.Event, appID uuid.UUID, key string, data D) (dove.Mes
 func userOf(u user.Snapshot) event.User {
 	return event.User{
 		UserID: u.ID.String(), Email: u.Email, EmailVerified: u.EmailVerified, Username: u.Username,
-		Phone: u.Phone, PhoneVerified: u.PhoneVerified, DisplayName: u.DisplayName, Disabled: u.Disabled,
+		Phone: u.Phone, PhoneVerified: u.PhoneVerified, DisplayName: u.DisplayName,
+		Picture: string(u.Picture), Disabled: u.Disabled,
 	}
 }
 

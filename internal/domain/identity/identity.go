@@ -34,6 +34,9 @@ type External struct {
 	EmailVerified bool
 	// Name is what the person goes by, if the provider says.
 	Name string
+	// Picture is the URL of the person's picture, if the provider says and
+	// the app takes it.
+	Picture string `json:",omitempty"`
 	// WeChat is who WeChat says signed in, for a provider of that kind.
 	WeChat *WeChat `json:",omitempty"`
 }

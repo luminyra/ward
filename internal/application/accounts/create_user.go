@@ -28,7 +28,8 @@ func (h createUser) Handle(ctx context.Context, c CreateUser) (*user.User, error
 		hashErr = veto.Field("password_hash", n.PasswordHash, veto.NewRule("UNSUPPORTED_HASH",
 			"must be an Argon2id hash with m up to 131072 and t and p up to 16, or a bcrypt hash of cost 4 to 14", o.Hashes.Supported))
 	}
-	if err := veto.All(claimsErr, hashErr); err != nil {
+	picture, pictureErr := user.ParsePicture(n.Picture)
+	if err := veto.All(claimsErr, hashErr, pictureErr); err != nil {
 		return nil, err
 	}
 	a, err := o.Apps.Get(ctx, n.AppID)
@@ -39,6 +40,7 @@ func (h createUser) Handle(ctx context.Context, c CreateUser) (*user.User, error
 	if err != nil {
 		return nil, err
 	}
+	u.SetPicture(picture)
 	if n.Temporary {
 		u.MakePasswordTemporary()
 	}

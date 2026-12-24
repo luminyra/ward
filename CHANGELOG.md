@@ -6,14 +6,28 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-The schema is unchanged.
-
 ### Before you deploy
+
+- **Breaking:** `0001_init` changes in place: `users` gains `picture` and `apps` gains `picture_url`. A database made by an earlier version fails cask's checksum check: recreate it, or stop ward, back the database up and run this on the database of v0.26.0, before the new version starts:
+
+  ```sql
+  BEGIN;
+  ALTER TABLE apps ADD COLUMN picture_url text NOT NULL DEFAULT '';
+  ALTER TABLE users ADD COLUMN picture text NOT NULL DEFAULT '';
+  UPDATE cask_migrations SET checksum = 'b3fb2f25177aba79db56d3081b85bfc56411e1bfa2002a8334b3e80216a48221' WHERE version = 1;
+  COMMIT;
+  ```
 
 - Before you go back to an older ward, remove `look_domain` from its configuration: it refuses to start with a key that it does not know. The consoles' `config.json` may keep theirs, which an older console ignores.
 
 ### Added
 
+- Users have a `picture`: an `https` URL, or a key that the app understands, such as of an object in its storage, since ward stores no files. It is in `User` wherever the API returns one, and in the `user.*` events of a user who has one. Users set it with `UpdateProfile`, where a request for a picture alone keeps the name, and the operator with `CreateUser`. Apps that share users share it, and deleting a user removes it.
+- `POST /v1/users/{user_id}:update` for an app's backend and `POST /v1/apps/{app_id}/users/{user_id}:update` for the operator change a user's display name and picture, whichever is given.
+- The `picture` claim in ID tokens, under the `profile` scope, and at `/oauth2/userinfo`, always a URL. `POST /v1/apps/{app_id}:setPictureURL` says where the pictures are that users have by key, such as `https://cdn.example.com/{key}`; until it is set, a key gives no claim. Access tokens do not carry it.
+- `take_picture` of an identity provider, off by default: an account made at the first sign-in with it takes the picture the provider tells, WeChat's `headimgurl` included, as it takes the name.
+- api: `User.picture`, `CreateUserRequest.picture`, `UpdateProfileRequest.picture`, `UserService.UpdateUser`, `UserAdminService.UpdateAppUser`, `AppService.SetPictureURL`, `App.picture_url` and `IdentityProvider.take_picture`.
+- event: `User.Picture`, left out of the body when empty.
 - The web console draws how users sign in: from each app, through the ways it has on, to the users it lets in, so that apps that share their users end in one place. Pressing an app turns its password or its one-time code on or off there. On a phone, and for who prefers it, the same is a table.
 - The webhooks page draws which events go to which address, and marks the events that go nowhere.
 - The machines page counts the machines that work, whose key ends soon or has ended, that have no key or are disabled, and shows those of one state. The record of a user sums up their sign-ins, with the address behind most of the refused ones.

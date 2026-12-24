@@ -2,6 +2,7 @@ package oidc
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -397,6 +398,58 @@ func (s signedUsers) UserOf(ctx context.Context, token string, check func(uuid.U
 		return nil, uuid.UUID{}, err
 	}
 	return user.Restore(who.UserID, who.AppID, nil, "", "", user.Active, time.Now()), who.AppID, nil
+}
+
+// signedIn answers every access token with u, a user of the app.
+type signedIn struct {
+	SignIns
+	u     *user.User
+	appID uuid.UUID
+}
+
+func (s signedIn) UserOf(context.Context, string, func(uuid.UUID) error) (*user.User, uuid.UUID, error) {
+	return s.u, s.appID, nil
+}
+
+// The picture claim is a URL or not there: one of a key is made by the app's
+// picture URL.
+func TestUserInfoPicture(t *testing.T) {
+	p, f := setup(t)
+	u := user.Restore(uuid.NewV7(), f.a.PoolID(), nil, "Ada", "", user.Active, time.Now())
+	ask := func(appID uuid.UUID) (int, map[string]any) {
+		p.SignIns = signedIn{f, u, appID}
+		w := httptest.NewRecorder()
+		p.withClient(p.userInfo).ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+		var claims map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &claims); err != nil {
+			t.Fatal(err)
+		}
+		return w.Code, claims
+	}
+	for _, tc := range []struct {
+		pictureURL string
+		picture    user.Picture
+		want       any
+	}{
+		{"", "", nil},
+		{"", "ada.png", nil},
+		{"", "https://photos.example.test/ada", "https://photos.example.test/ada"},
+		{"https://cdn.example.test/{key}", "", nil},
+		{"https://cdn.example.test/{key}", "ada.png", "https://cdn.example.test/ada.png"},
+		{"https://cdn.example.test/{key}", "https://photos.example.test/ada", "https://photos.example.test/ada"},
+	} {
+		if err := f.a.SetPictureURL(tc.pictureURL); err != nil {
+			t.Fatal(err)
+		}
+		u.SetPicture(tc.picture)
+		status, claims := ask(f.a.ID())
+		if got, held := claims["picture"]; status != http.StatusOK || got != tc.want || held != (tc.want != nil) || claims["name"] != "Ada" {
+			t.Errorf("%+v: %d %v", tc, status, claims)
+		}
+	}
+	if status, claims := ask(uuid.NewV7()); status != http.StatusInternalServerError || claims["name"] != nil {
+		t.Fatalf("an app that cannot be read: %d %v", status, claims)
+	}
 }
 
 func TestUserInfoLimitsVerifiedSubjects(t *testing.T) {

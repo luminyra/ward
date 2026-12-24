@@ -59,6 +59,7 @@ type Operator struct {
 
 type operatorCommands struct {
 	createUser     writ.Command[CreateUser, *user.User]
+	updateUser     writ.Command[UpdateUser, *user.User]
 	disableUser    writ.Command[DisableUser, *user.User]
 	enableUser     writ.Command[EnableUser, *user.User]
 	setPassword    writ.Command[SetPassword, *user.User]
@@ -73,6 +74,7 @@ func (o *Operator) commands() *operatorCommands {
 		layers := usecase.Chain(o.Layers, o.Tx)
 		o.cmd = operatorCommands{
 			createUser:     writ.NewCommand("accounts.CreateUser", createUser{o}, layers...),
+			updateUser:     writ.NewCommand("accounts.UpdateUser", updateUser{o}, layers...),
 			disableUser:    writ.NewCommand("accounts.DisableUser", disableUser{o}, layers...),
 			setPassword:    writ.NewCommand("accounts.SetPassword", setPassword{o}, layers...),
 			enableUser:     writ.NewCommand("accounts.EnableUser", enableUser{o}, layers...),
@@ -98,6 +100,7 @@ type NewUser struct {
 	Phone         string
 	DisplayName   string
 	EmailVerified bool
+	Picture       string
 	PhoneVerified bool
 	// PasswordHash, unless empty, is a hash of the user's password that
 	// Hashes supports. A user without one sets a password by resetting it.
@@ -224,6 +227,11 @@ func (o *Operator) Get(ctx context.Context, appID, userID uuid.UUID) (*user.User
 		return nil, user.ErrNotFound
 	}
 	return u, nil
+}
+
+// Update changes what the user goes by, in every app of the pool.
+func (o *Operator) Update(ctx context.Context, appID, userID uuid.UUID, change ProfileChange) (*user.User, error) {
+	return o.commands().updateUser.Handle(ctx, UpdateUser{AppID: appID, UserID: userID, Change: change})
 }
 
 // Disable stops the user signing in, ends their sessions and voids their

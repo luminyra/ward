@@ -35,6 +35,7 @@ type Snapshot struct {
 	Phone         string
 	PhoneVerified bool
 	DisplayName   string
+	Picture       Picture
 	Disabled      bool
 }
 
@@ -42,7 +43,8 @@ type Snapshot struct {
 func (u *User) Snapshot() Snapshot {
 	return Snapshot{
 		ID: u.ID(), Email: u.Email().String(), EmailVerified: u.EmailVerified(), Username: u.Username(),
-		Phone: u.Phone(), PhoneVerified: u.PhoneVerified(), DisplayName: u.DisplayName(), Disabled: !u.CanSignIn(),
+		Phone: u.Phone(), PhoneVerified: u.PhoneVerified(), DisplayName: u.DisplayName(), Picture: u.Picture(),
+		Disabled: !u.CanSignIn(),
 	}
 }
 

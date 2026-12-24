@@ -26,6 +26,7 @@ type User struct {
 	poolID       uuid.UUID
 	claims       []Claim
 	displayName  string
+	picture      Picture
 	passwordHash string
 	// passwordTemporary marks a password that someone gave the user.
 	passwordTemporary bool
@@ -174,6 +175,10 @@ func (u *User) Rename(displayName string) error {
 	return nil
 }
 
+// SetPicture sets where the user's picture is, as ParsePicture read it. Empty
+// leaves the user without one.
+func (u *User) SetPicture(p Picture) { u.picture = p }
+
 // Prove records that the user showed id to be theirs, by entering a code sent
 // to it. A password set before that proof may not be the user's own, since
 // anyone can sign up with an address that is not theirs: it goes, and Prove
@@ -271,6 +276,7 @@ func (u *User) Claims() []Claim {
 	return out
 }
 func (u *User) DisplayName() string  { return u.displayName }
+func (u *User) Picture() Picture     { return u.picture }
 func (u *User) PasswordHash() string { return u.passwordHash }
 func (u *User) Status() Status       { return u.status }
 func (u *User) CreatedAt() time.Time { return u.createdAt }

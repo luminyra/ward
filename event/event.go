@@ -92,7 +92,11 @@ type User struct {
 	Phone         string `json:"phone"`
 	PhoneVerified bool   `json:"phoneVerified"`
 	DisplayName   string `json:"displayName"`
-	Disabled      bool   `json:"disabled"`
+	// Picture is where the user's picture is: a URL if it starts with
+	// https://, and otherwise a key that the app understands. A user without
+	// one has none in the body.
+	Picture  string `json:"picture,omitempty"`
+	Disabled bool   `json:"disabled"`
 }
 
 // MachineData is the data of the machine events.

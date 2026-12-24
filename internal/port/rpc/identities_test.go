@@ -80,14 +80,14 @@ func TestAppServerSetsIdentityProviders(t *testing.T) {
 
 	set, err := s.SetIdentityProvider(t.Context(), &appv1.SetIdentityProviderRequest{
 		AppId:        shop.ID().String(),
-		Provider:     &appv1.IdentityProvider{Id: "google", Name: "Google", Issuer: "https://accounts.google.com", ClientId: "client"},
+		Provider:     &appv1.IdentityProvider{Id: "google", Name: "Google", Issuer: "https://accounts.google.com", ClientId: "client", TakePicture: true},
 		ClientSecret: "secret",
 	})
 	expect(t, used, "SetIdentityProvider", err)
-	if p := set.GetIdentityProviders(); len(p) != 1 || p[0].GetId() != "google" || p[0].GetClientId() != "client" {
+	if p := set.GetIdentityProviders(); len(p) != 1 || p[0].GetId() != "google" || p[0].GetClientId() != "client" || !p[0].GetTakePicture() {
 		t.Fatalf("got %v", set)
 	}
-	if p, _ := used.args[1].(app.Provider); p.ClientSecret != "secret" || p.Name != "Google" {
+	if p, _ := used.args[1].(app.Provider); p.ClientSecret != "secret" || p.Name != "Google" || !p.TakePicture {
 		t.Fatalf("got %+v", used.args[1])
 	}
 	_, err = s.RemoveIdentityProvider(t.Context(), &appv1.RemoveIdentityProviderRequest{AppId: shop.ID().String(), ProviderId: "google"})

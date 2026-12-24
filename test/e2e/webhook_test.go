@@ -30,6 +30,7 @@ type news struct {
 		AppID string
 		User  struct {
 			UserID, Email, DisplayName string
+			Picture                    string
 			Username, Phone            string
 			EmailVerified, Disabled    bool
 		}

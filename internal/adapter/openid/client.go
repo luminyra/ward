@@ -237,9 +237,11 @@ func (c *Client) Exchange(ctx context.Context, p app.Provider, r federation.Requ
 		return identity.External{}, fmt.Errorf("%w: %w", federation.ErrRefused, err)
 	}
 	var said struct {
-		nonce, party, email, name string
+		nonce, party, email, name, picture string
 	}
-	for claim, into := range map[string]*string{"nonce": &said.nonce, "azp": &said.party, "email": &said.email, "name": &said.name} {
+	for claim, into := range map[string]*string{
+		"nonce": &said.nonce, "azp": &said.party, "email": &said.email, "name": &said.name, "picture": &said.picture,
+	} {
 		if raw, ok := claims.Raw[claim]; ok {
 			_ = json.Unmarshal(raw, into) // one of another type is as none
 		}
@@ -257,7 +259,7 @@ func (c *Client) Exchange(ctx context.Context, p app.Provider, r federation.Requ
 	return identity.External{
 		Provider: p.ID, Issuer: p.Issuer, Subject: claims.Subject,
 		Email: said.email, EmailVerified: verified == "true" || verified == `"true"`,
-		Name: cmp.Or(said.name, appleName(a.User)),
+		Name: cmp.Or(said.name, appleName(a.User)), Picture: said.picture,
 	}, nil
 }
 

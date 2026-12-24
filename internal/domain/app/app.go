@@ -26,6 +26,7 @@ type App struct {
 	passkeys       Passkeys
 	redirects      Redirects
 	providers      []Provider
+	pictureURL     PictureURL
 	createdAt      time.Time
 }
 

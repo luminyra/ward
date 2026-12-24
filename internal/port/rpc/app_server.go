@@ -23,6 +23,7 @@ type Apps interface {
 	SetRedirects(ctx context.Context, id uuid.UUID, r app.Redirects) (*app.App, error)
 	SetIdentityProvider(ctx context.Context, id uuid.UUID, p app.Provider) (*app.App, error)
 	RemoveIdentityProvider(ctx context.Context, id uuid.UUID, providerID string) (*app.App, error)
+	SetPictureURL(ctx context.Context, id uuid.UUID, url string) (*app.App, error)
 	Rename(ctx context.Context, id uuid.UUID, name string) (*app.App, error)
 	SetSignUp(ctx context.Context, id uuid.UUID, kinds []user.Kind) (*app.App, error)
 	SetSignIn(ctx context.Context, id uuid.UUID, methods []app.Method) (*app.App, error)
@@ -190,6 +191,7 @@ func (s *AppServer) SetIdentityProvider(ctx context.Context, req *appv1.SetIdent
 			MP:      app.WeChatApp{AppID: wechat.GetMpAppId(), Secret: req.GetWechatMpSecret()},
 			MPScope: wechat.GetMpScope(), SignUp: wechat.GetSignUp(),
 		},
+		TakePicture: given.GetTakePicture(),
 	})
 	if err != nil {
 		return nil, err
@@ -203,6 +205,18 @@ func (s *AppServer) RemoveIdentityProvider(ctx context.Context, req *appv1.Remov
 		return nil, err
 	}
 	a, err := s.apps.RemoveIdentityProvider(ctx, id, req.GetProviderId())
+	if err != nil {
+		return nil, err
+	}
+	return appToProto(a), nil
+}
+
+func (s *AppServer) SetPictureURL(ctx context.Context, req *appv1.SetPictureURLRequest) (*appv1.App, error) {
+	id, err := app.ParseID(req.GetAppId())
+	if err != nil {
+		return nil, err
+	}
+	a, err := s.apps.SetPictureURL(ctx, id, req.GetPictureUrl())
 	if err != nil {
 		return nil, err
 	}

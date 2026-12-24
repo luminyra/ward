@@ -61,6 +61,8 @@ const (
 type AccountServiceClient interface {
 	// GetProfile returns the signed-in user.
 	GetProfile(ctx context.Context, in *GetProfileRequest, opts ...grpc.CallOption) (*v1.User, error)
+	// UpdateProfile sets the name and the picture the caller goes by, in every
+	// app that shares its users with this one.
 	UpdateProfile(ctx context.Context, in *UpdateProfileRequest, opts ...grpc.CallOption) (*v1.User, error)
 	// SetUsername sets the username the caller signs in with besides any
 	// email address. A username that another account of the pool has fails with
@@ -417,6 +419,8 @@ func (c *accountServiceClient) RevokeAllSessions(ctx context.Context, in *Revoke
 type AccountServiceServer interface {
 	// GetProfile returns the signed-in user.
 	GetProfile(context.Context, *GetProfileRequest) (*v1.User, error)
+	// UpdateProfile sets the name and the picture the caller goes by, in every
+	// app that shares its users with this one.
 	UpdateProfile(context.Context, *UpdateProfileRequest) (*v1.User, error)
 	// SetUsername sets the username the caller signs in with besides any
 	// email address. A username that another account of the pool has fails with
