@@ -21,6 +21,8 @@ var (
 	ErrIncomplete = errors.New("not everything was settled")
 	// ErrKey says that ward does not take the key as one of the app's.
 	ErrKey = fmt.Errorf("%w: ward does not take the secret key as one of the app's", ErrIncomplete)
+	// ErrFullKey says that the key can do more than read. It matches ErrKey.
+	ErrFullKey = fmt.Errorf("%w that only read: it takes one that starts with rk_", ErrKey)
 	// ErrNobody says that ward knows none of those it was asked about.
 	ErrNobody = fmt.Errorf("%w: ward knows nobody of the app, so this may be the wrong ward", ErrIncomplete)
 	// ErrOldWard says that somebody whom ward does not have was made after
@@ -61,6 +63,8 @@ const (
 	maxWait  = 30 * time.Second
 	domain   = "ward.luminyra.dev"
 	machine  = "machine_"
+	// readerPrefix starts the keys that only read.
+	readerPrefix = "rk_"
 )
 
 // firstWait is how long to wait before asking a second time; tests cut it.
@@ -93,8 +97,11 @@ func (c Checker) Confirm(ctx context.Context) error {
 	if err := c.validate(); err != nil {
 		return err
 	}
-	if strings.HasPrefix(c.Key, "rk_") {
-		return c.confirmReader(ctx)
+	if strings.HasPrefix(c.Key, readerPrefix) {
+		if err := c.confirmReader(ctx); !errors.Is(err, ErrFullKey) {
+			return err
+		}
+		return nil
 	}
 	// Ward authenticates the app before it looks at the token, which is none.
 	form := url.Values{"client_id": {c.App}, "client_secret": {c.Key}, "token": {"none"}}
@@ -112,17 +119,36 @@ func (c Checker) Confirm(ctx context.Context) error {
 	return fmt.Errorf("%w about the key: HTTP %d", ErrUnsettled, code)
 }
 
-// confirmReader is Confirm for a key that only reads, which authenticates no app
-// at the OAuth endpoints.
+// ConfirmReader is Confirm for a service that wants a key which only reads, as
+// that is all it does with it: ward has to say that this one does. The error of
+// any other of the app's keys matches [ErrFullKey]; a full key, sk_, is refused
+// without being sent.
+func (c Checker) ConfirmReader(ctx context.Context) error {
+	if err := c.validate(); err != nil {
+		return err
+	}
+	if !strings.HasPrefix(c.Key, readerPrefix) {
+		return fmt.Errorf("%w: %q", ErrFullKey, c.App)
+	}
+	return c.confirmReader(ctx)
+}
+
+// confirmReader asks ward what the key is. One that only reads authenticates no
+// app at the OAuth endpoints.
 func (c Checker) confirmReader(ctx context.Context) error {
 	code, body, err := c.ask(ctx, http.MethodGet, "/v1/access/key", "")
 	if err != nil {
 		return fmt.Errorf("%w about the key: %w", ErrUnsettled, err)
 	}
-	var key struct{ AppID string }
+	var key struct {
+		AppID    string
+		ReadOnly bool
+	}
 	switch _ = json.Unmarshal(body, &key); {
-	case code == http.StatusOK && key.AppID == c.App:
+	case code == http.StatusOK && key.AppID == c.App && key.ReadOnly:
 		return nil
+	case code == http.StatusOK && key.AppID == c.App:
+		return fmt.Errorf("%w: %q", ErrFullKey, c.App)
 	case code == http.StatusOK && key.AppID != "", code == http.StatusUnauthorized:
 		return fmt.Errorf("%w %q", ErrKey, c.App)
 	}

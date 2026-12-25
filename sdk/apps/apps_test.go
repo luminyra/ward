@@ -42,6 +42,15 @@ func newFake(t *testing.T) *fake {
 				all = append(all, ward.AppProfile{AppID: "shop", Name: "Shop", IconURL: "https://auth.test/128.png"})
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"apps": all})
+		case "/v1/access/key":
+			switch r.Header.Get("Authorization") {
+			case "Bearer rk_shop":
+				_, _ = w.Write([]byte(`{"appId":"shop","readOnly":true}`))
+			case "Bearer rk_full":
+				_, _ = w.Write([]byte(`{"appId":"shop"}`))
+			default:
+				w.WriteHeader(http.StatusUnauthorized)
+			}
 		case "/oauth2/revoke":
 			if r.FormValue("client_id") != "shop" || r.FormValue("client_secret") != "sk_shop" {
 				w.WriteHeader(http.StatusUnauthorized)
@@ -104,7 +113,18 @@ func TestHasAndCheckKey(t *testing.T) {
 			t.Errorf("%s of %s: %v, %v", c.key, c.app, got, err)
 		}
 	}
+	for _, c := range []struct {
+		app, key string
+		want     bool
+	}{{"shop", "rk_shop", true}, {"shop", "rk_blog", false}, {"blog", "rk_shop", false}, {"shop", "rk_full", false}, {"shop", "sk_shop", false}} {
+		if got, err := d.CheckReader(t.Context(), c.app, c.key); err != nil || got != c.want {
+			t.Errorf("%s of %s only reads: %v, %v", c.key, c.app, got, err)
+		}
+	}
 	f.down.Store(true)
+	if ok, err := d.CheckReader(t.Context(), "shop", "rk_shop"); err == nil || ok {
+		t.Error("checked a key that only reads while ward is down")
+	}
 	if _, err := d.Has(t.Context(), "shop"); err == nil {
 		t.Error("has an app while ward is down")
 	}

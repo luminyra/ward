@@ -473,12 +473,36 @@ func TestConfirmAKeyThatOnlyReads(t *testing.T) {
 		{with(http.StatusInternalServerError, ``), ErrUnsettled},
 	} {
 		answer = tc.answer
-		if err := c.Confirm(t.Context()); !errors.Is(err, tc.want) {
-			t.Errorf("got %v, want %v", err, tc.want)
+		for _, confirm := range []func(context.Context) error{c.Confirm, c.ConfirmReader} {
+			if err := confirm(t.Context()); !errors.Is(err, tc.want) || errors.Is(err, ErrFullKey) {
+				t.Errorf("got %v, want %v", err, tc.want)
+			}
 		}
 	}
-	s.Close()
-	if err := c.Confirm(t.Context()); !errors.Is(err, ErrUnsettled) {
+
+	answer = with(http.StatusOK, `{"appId":"`+app+`","readOnly":true}`)
+	if err := c.ConfirmReader(t.Context()); err != nil {
 		t.Error(err)
+	}
+	// One that ward does not call read-only is the app's all the same.
+	answer = with(http.StatusOK, `{"appId":"`+app+`","readOnly":false}`)
+	if err := c.Confirm(t.Context()); err != nil {
+		t.Error(err)
+	}
+	if err := c.ConfirmReader(t.Context()); !errors.Is(err, ErrFullKey) || !errors.Is(err, ErrKey) {
+		t.Error(err)
+	}
+	// A full key is not even sent: the server fails the test for one.
+	if err := (Checker{Ward: s.URL, App: app, Key: "sk_right"}).ConfirmReader(t.Context()); !errors.Is(err, ErrFullKey) {
+		t.Error(err)
+	}
+	if err := (Checker{Ward: s.URL, App: app}).ConfirmReader(t.Context()); !errors.Is(err, ErrUsage) {
+		t.Error(err)
+	}
+	s.Close()
+	for _, confirm := range []func(context.Context) error{c.Confirm, c.ConfirmReader} {
+		if err := confirm(t.Context()); !errors.Is(err, ErrUnsettled) || errors.Is(err, ErrKey) {
+			t.Error(err)
+		}
 	}
 }
