@@ -129,7 +129,7 @@ consumer, err := nats.NewGrantConsumer(conn, nats.Grant{Stream: "WARD_EVENTS", C
 err = consumer.Start(ctx) // or run it with srv
 ```
 
-That is the backend of an app: whoever runs NATS made a consumer of its own events for it, `shop`, and an account that may read it and nothing else, as [dove](https://github.com/luminyra/dove#let-an-app-read-its-own-events-alone) describes. `AppID` has the SDK drop, and log, an event of any other app.
+That is the backend of an app: whoever runs NATS made a consumer of its own events for it, `shop`, and an account that may read it and nothing else, as [dove](https://github.com/luminyra/dove#let-an-app-read-its-own-events-alone) describes. `AppID` has the SDK drop, and log, an event of any other app. An empty `AppID` takes the events of every app and says nothing about it: over a webhook or a consumer that several apps share, always set it. With a wrong one every event is logged, acknowledged and dropped, and does not come again: compare it with the app's ID at ward.
 
 A service of the platform makes its consumer itself:
 

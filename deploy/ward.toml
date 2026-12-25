@@ -18,7 +18,8 @@
 # in the image:
 #   sudo chown 65532 ward.local.toml && chmod 400 ward.local.toml
 #
-# Run ward -h for every setting.
+# Run ward -h for every setting, and ward check -config <file> to validate a
+# file without starting ward.
 
 # ward's public URL: the iss of access tokens, whose public keys are at
 # <issuer>/.well-known/jwks.json. In production, https://auth.example.com.
