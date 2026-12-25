@@ -25,6 +25,7 @@ import ward "github.com/luminyra/ward/sdk"
 | Find whom ward deleted without the service hearing of it, and delete what it keeps of them | [`leavers`](leavers): `Sweep`, `Args`, or `Checker` alone |
 | Call ward with the apps' secret keys | `Dial`, `Connect`, `Client.App`, `ForEndUser`, `AsUser` |
 | Show an app by its name and icon at ward | [`AppProfiles`](#names-and-icons-of-apps) |
+| Let operators choose at run time which apps the service serves | [`apps`](apps): `Directory` for names, icons and the check of a secret key, `Verifier` for the tokens of apps that come and go |
 | Send push notifications | `Client.PushTargets`, `Client.UnregisterPushToken`, or the same on `App` |
 | Charge a WeChat user with WeChat Pay | `App.WeChatOpenID`, their openid in a WeChat app, from the WeChat identities ward keeps |
 
