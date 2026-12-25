@@ -107,6 +107,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - `ward check` takes a `database.password` set apart from the URL. It refused every configuration that had one, with `password needs url to be a URL with a user`, though ward started with it. With a URL that a password cannot be added to, which ward does not start with, the error now names `database.password`.
+- After a restart of PostgreSQL the first requests no longer fail with an internal error: ward does not use a pooled connection that the server has closed, with the driver of `cask/postgres`, and begins a transaction again when its connection is lost meanwhile.
 
 ## [0.27.0] - 2026-12-24
 

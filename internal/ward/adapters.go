@@ -5,8 +5,8 @@ import (
 	"context"
 	"fmt"
 
-	_ "github.com/jackc/pgx/v5/stdlib" // registers pgx
 	"github.com/luminyra/cask"
+	"github.com/luminyra/cask/postgres"
 	"github.com/luminyra/dove"
 	"github.com/luminyra/dove/outbox"
 	"github.com/luminyra/hail"
@@ -46,7 +46,7 @@ func registerAdapters(c *ioc.Container) {
 			return nil, srv.UsageError(err)
 		}
 		hook := otelcask.Hook(c.Need[*telemetry.Instruments]())
-		return cask.Open("pgx", cfg, cask.Config{Dialect: cask.Postgres, Hook: hook})
+		return cask.Open(postgres.Driver, cfg, cask.Config{Dialect: cask.Postgres, Hook: hook})
 	})
 	c.Provide(func(c *ioc.Container) (*outbox.Outbox, error) {
 		return outbox.New(c.Need[*cask.DB]().Pool(), outbox.Config{Dialect: outbox.Postgres})
