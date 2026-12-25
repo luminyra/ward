@@ -18,6 +18,7 @@
   "ward.luminyra.dev/MAIL_TEMPLATE_NOT_FOUND": "没有这个邮件模板。",
   "ward.luminyra.dev/RATE_LIMITED": "请求过于频繁，请稍后再试。",
   "ward.luminyra.dev/ALREADY_SIGNED_IN": "该账号已在同一平台的另一台设备上登录。",
+  "ward.luminyra.dev/AUTHZ_DISABLED": "这里没有打开身份查询。请在 ward 的配置里打开 authz.enabled。",
   "ward.luminyra.dev/ORIGIN_NOT_ALLOWED": "不允许的请求来源。",
   "ward.luminyra.dev/CREDENTIAL_NOT_ALLOWED": "浏览器只能发送用户的访问令牌。",
   "ward.luminyra.dev/ORIGIN_CHECK_FAILED": "来源校验失败，请稍后再试。",

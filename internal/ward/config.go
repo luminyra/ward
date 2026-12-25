@@ -1,6 +1,8 @@
 package ward
 
 import (
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/netip"
 	"net/url"
@@ -16,7 +18,6 @@ import (
 	"github.com/luminyra/codec/toml"
 	"github.com/luminyra/conf"
 	"github.com/luminyra/conf/consul"
-	"github.com/luminyra/disc"
 	discovery "github.com/luminyra/disc/consul"
 	"github.com/luminyra/dove/smtp"
 	"github.com/luminyra/hail"
@@ -27,7 +28,6 @@ import (
 	"github.com/luminyra/seal/workload"
 	"github.com/luminyra/sl"
 	"github.com/luminyra/veto"
-	"github.com/luminyra/ward/authz"
 	"github.com/luminyra/ward/internal/adapter/webhook"
 	"github.com/luminyra/ward/internal/domain/app"
 )
@@ -42,10 +42,6 @@ import (
 // tagged reload:"restart" and keeps its value until ward restarts, which the
 // log reports.
 type Config struct {
-	// Delegations are opt-in. Credential ownership is checked at this
-	// origin, or at the instances of disc:///coffer that discovery reports.
-	CofferOrigin string `toml:"coffer_origin" env:"COFFER_ORIGIN" reload:"restart" usage:"trusted Coffer origin, or disc:///coffer, for delegated operations"`
-
 	// Issuer is ward's public URL, such as https://auth.example.com: the
 	// iss of access tokens, whose keys are at <issuer>/.well-known/jwks.json.
 	Issuer string `toml:"issuer" env:"ISSUER" required:"true" reload:"restart" usage:"ward's public URL, the iss of access tokens"`
@@ -69,6 +65,7 @@ type Config struct {
 	SMS        SMSConfig        `toml:"sms" env:"SMS" reload:"restart"`
 	RateLimits RateLimitConfig  `toml:"rate_limits" env:"RATE_LIMITS" reload:"restart"`
 	AuthCache  AuthCacheConfig  `toml:"auth_cache" env:"AUTH_CACHE" reload:"restart"`
+	Authz      AuthzConfig      `toml:"authz" env:"AUTHZ" reload:"restart"`
 	Factors    FactorConfig     `toml:"factors" env:"FACTORS" reload:"restart"`
 	Events     EventsConfig     `toml:"events" env:"EVENTS" reload:"restart"`
 	Passwords  PasswordConfig   `toml:"passwords" env:"PASSWORDS" reload:"restart"`
@@ -83,7 +80,7 @@ type Config struct {
 	// Identity is ward's own identity among the platform's services: both
 	// listeners serve mutual TLS with it, and with identity.tokens ward
 	// learns from service tokens which service calls. With it, only coffer
-	// and atoll may call the delegation API.
+	// and atoll may look principals up at /v1/authz/.
 	Identity workload.Config `toml:"identity" env:"IDENTITY" reload:"restart"`
 	// Services are the platform's services that ward issues service tokens.
 	Services ServicesConfig `toml:"services" env:"-" reload:"restart"`
@@ -437,6 +434,13 @@ type TextLimitConfig struct {
 	PerApp    resil.LimiterConfig `toml:"per_app" env:"PER_APP" default:"600/1h burst=300" usage:"texts of one app"`
 }
 
+// AuthzConfig sets up /v1/authz/, where services that keep their own
+// permissions, such as coffer and atoll, look up who the holder of an access
+// token is and which roles they and others have now.
+type AuthzConfig struct {
+	Enabled bool `toml:"enabled" env:"ENABLED" usage:"let services, such as coffer and atoll, look up principals at /v1/authz/; off answers 404 with the reason AUTHZ_DISABLED"`
+}
+
 // AuthCacheConfig sets up the cache of the lookups that identify callers
 // and check browser origins. Each ward instance keeps its own: a change to
 // an app made through another instance shows here after at most TTL, and a
@@ -460,6 +464,7 @@ func Program(lookup func(string) (string, bool)) (conf.Program, []conf.Trigger) 
 	}
 	p := program
 	p.Env, p.Lookup = true, lookup
+	p.Sources = []conf.Source{retiredVariable(lookup)}
 	key, ok := lookup("WARD_CONSUL_KEY")
 	if !ok || key == "" {
 		return p, nil
@@ -467,7 +472,7 @@ func Program(lookup func(string) (string, bool)) (conf.Program, []conf.Trigger) 
 	kv := consul.KVConfig{Key: key}
 	kv.Addr, _ = lookup("WARD_CONSUL_ADDR")
 	kv.Token, _ = lookup("WARD_CONSUL_TOKEN")
-	p.Sources = []conf.Source{consul.KV(kv, toml.Unmarshal)}
+	p.Sources = append(p.Sources, consul.KV(kv, decode))
 	return p, []conf.Trigger{consul.Changes(kv)}
 }
 
@@ -486,7 +491,30 @@ func WatchConfig(args []string, lookup func(string) (string, bool)) (*conf.Live[
 	return p.Watch[Config](args, append(triggers, conf.Signal(syscall.SIGHUP))...)
 }
 
-var program = conf.Program{Name: "ward", Decode: toml.Unmarshal, Keys: "toml"}
+var program = conf.Program{Name: "ward", Decode: decode, Keys: "toml"}
+
+// errCofferOrigin says what became of coffer_origin. Empty, it was off.
+var errCofferOrigin = errors.New("coffer_origin is gone, as ward calls coffer no more: remove it, and to serve /v1/authz/ to coffer or atoll set enabled = true under [authz] (WARD_AUTHZ_ENABLED)")
+
+// decode reads TOML, and tells who still sets coffer_origin what to do.
+func decode(data []byte, v any) error {
+	err := toml.Unmarshal(data, v)
+	if err != nil && strings.Contains(err.Error(), `unknown key "coffer_origin"`) {
+		return errors.Join(err, errCofferOrigin)
+	}
+	return err
+}
+
+// retiredVariable reports WARD_COFFER_ORIGIN, which would otherwise be
+// ignored like any variable that ward does not read.
+func retiredVariable(lookup func(string) (string, bool)) conf.Source {
+	return func(any) error {
+		if _, ok := lookup("WARD_COFFER_ORIGIN"); ok {
+			return fmt.Errorf("WARD_COFFER_ORIGIN: %w", errCofferOrigin)
+		}
+		return nil
+	}
+}
 
 // LogValue logs the configuration under the keys of the file, with the
 // secrets hidden.
@@ -517,7 +545,6 @@ func (cfg Config) Validate() error {
 		veto.Field("auth_cache.secret_key_ttl", cfg.AuthCache.SecretKeyTTL, positive, veto.Max(cfg.AuthCache.TTL)),
 		veto.Field("auth_cache.capacity", cfg.AuthCache.Capacity, veto.Min(1)),
 		cfg.checkPrometheus(),
-		veto.Field("coffer_origin", cfg.CofferOrigin, cofferOrigin),
 		veto.Field("services.token_ttl", cfg.Services.TokenTTL, positive, veto.Max(time.Hour)),
 		veto.Field("machines.token_ttl", cfg.Machines.TokenTTL, veto.Min(time.Minute), veto.Max(24*time.Hour)),
 		veto.Field("machines.enrollment_ttl", cfg.Machines.EnrollmentTTL, veto.Min(time.Minute), veto.Max(7*24*time.Hour)),
@@ -606,18 +633,6 @@ func uniqueNames(hooks []WebhookConfig) error {
 			return veto.Fail("DUPLICATE_NAME", "names "+h.Name+" twice")
 		}
 		seen[h.Name] = true
-	}
-	return nil
-}
-
-// cofferOrigin accepts disc:///<service>, or an origin that ward/authz
-// sends tokens to: HTTPS, or HTTP on loopback.
-func cofferOrigin(s string) error {
-	if _, ok := disc.Target(s); s == "" || ok {
-		return nil
-	}
-	if _, err := authz.NewClient(s); err != nil {
-		return veto.Fail("ORIGIN", "must be disc:///<service>, an HTTPS origin, or HTTP on loopback")
 	}
 	return nil
 }

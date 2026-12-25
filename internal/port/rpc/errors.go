@@ -79,6 +79,10 @@ var (
 	errEnrollment     = ErrorDomain.Error(trans.InvalidArgument, "INVALID_ENROLLMENT_CODE", "Invalid or expired enrollment code.")
 )
 
+// ErrAuthzDisabled is the answer of /v1/authz/ while authz.enabled is off.
+// Its reason is authz.ReasonDisabled, by which the authz client knows it.
+var ErrAuthzDisabled = ErrorDomain.Error(trans.NotFound, "AUTHZ_DISABLED", "Principal lookups are off here. Set authz.enabled in ward's configuration to serve them.")
+
 // toPublic translates domain errors for mw.MapErrors. Validation errors and unexpected
 // failures pass through: trans maps the former to 400 and hides the latter.
 func toPublic(err error) error {

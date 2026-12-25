@@ -4,18 +4,41 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
+	"net/http"
 	"net/netip"
 	"uuid"
 
+	"github.com/luminyra/cask"
+	"github.com/luminyra/ioc"
 	"github.com/luminyra/seal/workload"
+	"github.com/luminyra/trans"
 	"github.com/luminyra/ward/authz"
 	"github.com/luminyra/ward/internal/adapter/jwt"
 	"github.com/luminyra/ward/internal/domain/machine"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/port/rpc"
+	"github.com/luminyra/ward/pkg/clock"
 )
 
-// authenticateAuthz authenticates the callers of the delegation API: people
+// newAuthz returns what serves /v1/authz/: the principal lookups, or, while
+// authz.enabled is off, an answer that says so, whoever asks.
+func newAuthz(c *ioc.Container, users *rpc.Rejections, id *workload.Identity) http.Handler {
+	cfg := c.Need[Config]()
+	if !cfg.Authz.Enabled {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { trans.WriteError(w, r, rpc.ErrAuthzDisabled) })
+	}
+	db, l := c.Need[*cask.DB]().Pool(), c.Need[limits]()
+	machines := jwt.NewVerifier(cfg.Issuer, c.Need[jwt.Keys](), c.Need[clock.Clock]())
+	// With an identity, only the services that look principals up may ask.
+	var callers []string
+	if id != nil {
+		callers = []string{"coffer", "atoll"}
+	}
+	return authz.NewHandler(db, authenticateAuthz(db, users, machines, l.client, l.services), c.Need[*slog.Logger](), callers...)
+}
+
+// authenticateAuthz authenticates whose tokens /v1/authz/ is given: people
 // by their live session, and machines, which have none, by their token. The
 // handler reads whether the machine, its key and its owner are still good.
 //
@@ -60,7 +83,7 @@ func authenticateAuthz(db *sql.DB, users *rpc.Rejections, machines *jwt.Verifier
 	}
 }
 
-// authzActor returns the delegation API's actor of who, an authenticated
+// authzActor returns the actor of who, an authenticated
 // access token, from its live session. The token's organization must match
 // the session's, so that a token from before a switch gives no access to
 // the new organization; a session that ended since who was authenticated
@@ -81,5 +104,5 @@ func authzActor(ctx context.Context, db *sql.DB, who session.Identity) (authz.Ac
 	if tokenOrg != org {
 		return authz.Actor{}, authz.ErrDenied
 	}
-	return authz.Actor{App: who.AppID.String(), User: who.UserID.String(), Org: org, Session: who.SessionID.String()}, nil
+	return authz.Actor{App: who.AppID.String(), User: who.UserID.String(), Org: org}, nil
 }
