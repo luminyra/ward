@@ -160,6 +160,36 @@ service AppService {
     option (trans.v1.access) = {scopes: ["ward.admin"]};
   }
 
+  // SetAppIcon gives the app the icon that a PNG, JPEG or WebP image makes, in
+  // place of the one it had. Ward cuts the middle of it into a square and
+  // encodes it anew in three sizes, and keeps nothing else of the file. Every
+  // place that shows the app takes its icon from ward: App.icon_url, ward's
+  // login page, and GET /oauth2/apps, which tells anyone the name and icon of
+  // the apps it is asked about by ID.
+  rpc SetAppIcon(SetAppIconRequest) returns (App) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}:setIcon"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // RemoveAppIcon takes the app's icon away. Without one, the app is shown by
+  // the first letters of its name.
+  rpc RemoveAppIcon(RemoveAppIconRequest) returns (App) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}:removeIcon"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // ListAppEvents lists who changed the app's icon, and when.
+  rpc ListAppEvents(ListAppEventsRequest) returns (ListAppEventsResponse) {
+    option (google.api.http) = {get: "/v1/apps/{app_id}/events"};
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
   // DeleteApp removes the app with its sessions and keys for good, and with
   // its users unless another app shares them. confirm_name must be the app's
   // name.
@@ -333,6 +363,11 @@ message App {
   // The URL of a picture that a user has by key, with {key} in its place, as
   // SetPictureURL takes it. Empty when unset.
   string picture_url = 18;
+  // The URL of the app's icon, a square PNG image 128 pixels wide, or empty
+  // for an app without one. Anyone may read it. It ends in /128.png; the same
+  // URL with /64.png or /256.png there is the icon in that size. Another icon
+  // has another URL, so an image may be kept for good.
+  string icon_url = 19;
 }
 
 message IdentityProvider {
@@ -414,6 +449,45 @@ message SetPictureURLRequest {
   // in its path or query, such as https://cdn.example.com/{key}. Empty clears
   // it.
   string picture_url = 2;
+}
+
+message SetAppIconRequest {
+  string app_id = 1;
+  // The file: a PNG, JPEG or WebP image, not animated, of at most 2 MB and
+  // from 128 to 2048 pixels wide and high.
+  bytes image = 2;
+}
+
+message RemoveAppIconRequest {
+  string app_id = 1;
+}
+
+// AppEvent is one thing an operator did to an app.
+message AppEvent {
+  // icon_set or icon_removed. More may be added.
+  string type = 1;
+  google.protobuf.Timestamp time = 2;
+  // The user who did it. Empty for the holder of the admin token, and for a
+  // user who is deleted since.
+  string user_id = 3;
+  // As reported by the browser or the caller; either may be empty.
+  string ip_address = 4;
+  string user_agent = 5;
+}
+
+message ListAppEventsRequest {
+  string app_id = 1;
+  // At most how many events, 50 when zero and never more than 200.
+  int32 page_size = 2;
+  // The next_page_token of the previous page, or empty.
+  string page_token = 3;
+}
+
+message ListAppEventsResponse {
+  // Newest first. They are kept as long as users' security events.
+  repeated AppEvent events = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
 }
 
 message SetPasskeysRequest {

@@ -33,6 +33,9 @@ const (
 	AppService_RemoveIdentityProvider_FullMethodName = "/ward.app.v1.AppService/RemoveIdentityProvider"
 	AppService_SetPictureURL_FullMethodName          = "/ward.app.v1.AppService/SetPictureURL"
 	AppService_RenameApp_FullMethodName              = "/ward.app.v1.AppService/RenameApp"
+	AppService_SetAppIcon_FullMethodName             = "/ward.app.v1.AppService/SetAppIcon"
+	AppService_RemoveAppIcon_FullMethodName          = "/ward.app.v1.AppService/RemoveAppIcon"
+	AppService_ListAppEvents_FullMethodName          = "/ward.app.v1.AppService/ListAppEvents"
 	AppService_DeleteApp_FullMethodName              = "/ward.app.v1.AppService/DeleteApp"
 	AppService_ListMailTemplates_FullMethodName      = "/ward.app.v1.AppService/ListMailTemplates"
 	AppService_SetMailTemplate_FullMethodName        = "/ward.app.v1.AppService/SetMailTemplate"
@@ -112,6 +115,18 @@ type AppServiceClient interface {
 	SetPictureURL(ctx context.Context, in *SetPictureURLRequest, opts ...grpc.CallOption) (*App, error)
 	// RenameApp changes the name that emails show.
 	RenameApp(ctx context.Context, in *RenameAppRequest, opts ...grpc.CallOption) (*App, error)
+	// SetAppIcon gives the app the icon that a PNG, JPEG or WebP image makes, in
+	// place of the one it had. Ward cuts the middle of it into a square and
+	// encodes it anew in three sizes, and keeps nothing else of the file. Every
+	// place that shows the app takes its icon from ward: App.icon_url, ward's
+	// login page, and GET /oauth2/apps, which tells anyone the name and icon of
+	// the apps it is asked about by ID.
+	SetAppIcon(ctx context.Context, in *SetAppIconRequest, opts ...grpc.CallOption) (*App, error)
+	// RemoveAppIcon takes the app's icon away. Without one, the app is shown by
+	// the first letters of its name.
+	RemoveAppIcon(ctx context.Context, in *RemoveAppIconRequest, opts ...grpc.CallOption) (*App, error)
+	// ListAppEvents lists who changed the app's icon, and when.
+	ListAppEvents(ctx context.Context, in *ListAppEventsRequest, opts ...grpc.CallOption) (*ListAppEventsResponse, error)
 	// DeleteApp removes the app with its sessions and keys for good, and with
 	// its users unless another app shares them. confirm_name must be the app's
 	// name.
@@ -316,6 +331,36 @@ func (c *appServiceClient) RenameApp(ctx context.Context, in *RenameAppRequest, 
 	return out, nil
 }
 
+func (c *appServiceClient) SetAppIcon(ctx context.Context, in *SetAppIconRequest, opts ...grpc.CallOption) (*App, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(App)
+	err := c.cc.Invoke(ctx, AppService_SetAppIcon_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *appServiceClient) RemoveAppIcon(ctx context.Context, in *RemoveAppIconRequest, opts ...grpc.CallOption) (*App, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(App)
+	err := c.cc.Invoke(ctx, AppService_RemoveAppIcon_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *appServiceClient) ListAppEvents(ctx context.Context, in *ListAppEventsRequest, opts ...grpc.CallOption) (*ListAppEventsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListAppEventsResponse)
+	err := c.cc.Invoke(ctx, AppService_ListAppEvents_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *appServiceClient) DeleteApp(ctx context.Context, in *DeleteAppRequest, opts ...grpc.CallOption) (*DeleteAppResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(DeleteAppResponse)
@@ -510,6 +555,18 @@ type AppServiceServer interface {
 	SetPictureURL(context.Context, *SetPictureURLRequest) (*App, error)
 	// RenameApp changes the name that emails show.
 	RenameApp(context.Context, *RenameAppRequest) (*App, error)
+	// SetAppIcon gives the app the icon that a PNG, JPEG or WebP image makes, in
+	// place of the one it had. Ward cuts the middle of it into a square and
+	// encodes it anew in three sizes, and keeps nothing else of the file. Every
+	// place that shows the app takes its icon from ward: App.icon_url, ward's
+	// login page, and GET /oauth2/apps, which tells anyone the name and icon of
+	// the apps it is asked about by ID.
+	SetAppIcon(context.Context, *SetAppIconRequest) (*App, error)
+	// RemoveAppIcon takes the app's icon away. Without one, the app is shown by
+	// the first letters of its name.
+	RemoveAppIcon(context.Context, *RemoveAppIconRequest) (*App, error)
+	// ListAppEvents lists who changed the app's icon, and when.
+	ListAppEvents(context.Context, *ListAppEventsRequest) (*ListAppEventsResponse, error)
 	// DeleteApp removes the app with its sessions and keys for good, and with
 	// its users unless another app shares them. confirm_name must be the app's
 	// name.
@@ -615,6 +672,15 @@ func (UnimplementedAppServiceServer) SetPictureURL(context.Context, *SetPictureU
 }
 func (UnimplementedAppServiceServer) RenameApp(context.Context, *RenameAppRequest) (*App, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RenameApp not implemented")
+}
+func (UnimplementedAppServiceServer) SetAppIcon(context.Context, *SetAppIconRequest) (*App, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetAppIcon not implemented")
+}
+func (UnimplementedAppServiceServer) RemoveAppIcon(context.Context, *RemoveAppIconRequest) (*App, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RemoveAppIcon not implemented")
+}
+func (UnimplementedAppServiceServer) ListAppEvents(context.Context, *ListAppEventsRequest) (*ListAppEventsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListAppEvents not implemented")
 }
 func (UnimplementedAppServiceServer) DeleteApp(context.Context, *DeleteAppRequest) (*DeleteAppResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteApp not implemented")
@@ -928,6 +994,60 @@ func _AppService_RenameApp_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AppService_SetAppIcon_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetAppIconRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AppServiceServer).SetAppIcon(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AppService_SetAppIcon_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AppServiceServer).SetAppIcon(ctx, req.(*SetAppIconRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AppService_RemoveAppIcon_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RemoveAppIconRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AppServiceServer).RemoveAppIcon(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AppService_RemoveAppIcon_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AppServiceServer).RemoveAppIcon(ctx, req.(*RemoveAppIconRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AppService_ListAppEvents_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListAppEventsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AppServiceServer).ListAppEvents(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AppService_ListAppEvents_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AppServiceServer).ListAppEvents(ctx, req.(*ListAppEventsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AppService_DeleteApp_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(DeleteAppRequest)
 	if err := dec(in); err != nil {
@@ -1224,6 +1344,18 @@ var AppService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RenameApp",
 			Handler:    _AppService_RenameApp_Handler,
+		},
+		{
+			MethodName: "SetAppIcon",
+			Handler:    _AppService_SetAppIcon_Handler,
+		},
+		{
+			MethodName: "RemoveAppIcon",
+			Handler:    _AppService_RemoveAppIcon_Handler,
+		},
+		{
+			MethodName: "ListAppEvents",
+			Handler:    _AppService_ListAppEvents_Handler,
 		},
 		{
 			MethodName: "DeleteApp",
