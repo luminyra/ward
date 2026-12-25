@@ -1,6 +1,8 @@
-// Package authz defines Ward's online, resource-scoped delegation protocol.
-// Callers present a Ward access token. The server derives the actor from
-// that session and loads current roles, even when the token predates a change.
+// Package authz is how the platform's services ask Ward who the holder of an
+// access token is, and what is true of that principal and others at this
+// moment: their state, their organization and their roles, even when the
+// token predates a change. What anyone may do is for the asking service to
+// decide.
 package authz
 
 import (
@@ -17,23 +19,12 @@ import (
 	"uuid"
 )
 
-const (
-	// Prefix is the path under which the delegation API is served.
-	Prefix = "/v1/authz/"
-	// Allow is the effect of a Decision that permits the operation.
-	Allow = "allow"
-	// Deny is the effect of a Decision that refuses the operation.
-	Deny = "deny"
-	// NeedsApproval is the effect of a Decision that permits the operation
-	// once its grantor approves it.
-	NeedsApproval = "needs_approval"
-	// Issues is the action of listing a repository's GitHub issues with a
-	// Coffer credential.
-	Issues = "github.issues.list"
-	// CreateSandbox is the action of creating an Atoll sandbox from a
-	// template.
-	CreateSandbox = "sandbox.create"
-)
+// Prefix is the path under which Ward serves the API.
+const Prefix = "/v1/authz/"
+
+// ReasonDisabled is the reason, in the details of a 404's problem, of a Ward
+// that has the API turned off. The client returns it as ErrDisabled.
+const ReasonDisabled = "AUTHZ_DISABLED"
 
 // The kinds of principals.
 const (
@@ -47,32 +38,19 @@ const (
 // MaxPrincipals is how many principals one request may ask about.
 const MaxPrincipals = 16
 
-// MaxLifetime is the longest a delegation may last: Request.Expires must
-// be no later than this from its creation.
-const MaxLifetime = 90 * 24 * time.Hour
-
-// Actor is the caller of the delegation API, as the server derives it from
-// the access token's live session and the user's current roles. Agent,
-// Manager and Builder say what the roles allow: acting under delegations,
-// issuing them, and creating sandboxes without one.
-//
-// The caller may be a machine: User is then its ID, machine_ and a UUID, and
-// Session is empty. A machine is always an Agent and never a Manager,
-// whatever roles it holds.
+// Actor is whom an access token is of, as Authenticate finds it in the token
+// and, for a user, its live session.
 type Actor struct {
-	App     string `json:"app_id"`
-	User    string `json:"user_id"`
-	Session string `json:"session_id"`
-	Kind    string `json:"kind,omitempty"`
-	Owner   string `json:"owner_id,omitempty"`
-	Org     string `json:"organization_id,omitempty"`
-	Agent   bool   `json:"agent"`
-	Manager bool   `json:"manager"`
-	Builder bool   `json:"builder"`
-
-	// Key is the key a machine's token was issued for. Authenticate sets it
-	// for the handler to check; it is not part of the protocol.
-	Key string `json:"-"`
+	// Kind is KindMachine for a machine; anything else is a user.
+	Kind string
+	// App and Org are the app and the organization the token speaks for. Org
+	// is empty without one.
+	App, Org string
+	// User is the user's ID or the machine's, machine_ and a UUID.
+	User string
+	// Key is the key a machine's token was issued for, for the handler to
+	// check that the machine still has it.
+	Key string
 }
 
 // Principal is a user or machine as ward knows it now, not as a token
@@ -98,8 +76,11 @@ type Principal struct {
 	// Roles are those in the app and OrgRoles those in Org.
 	Roles    []string `json:"roles,omitempty"`
 	OrgRoles []string `json:"organization_roles,omitempty"`
-	// Agent, Manager and Builder are as in Actor. All are false for a
-	// principal that is not active.
+	// Agent, Manager and Builder say what the roles make of the principal: a
+	// workload that acts for others, one who may manage an organization's
+	// credentials, or their own outside organizations, and one who may create
+	// sandboxes. A machine is always an Agent and never a Manager, whatever
+	// roles it holds. All are false for a principal that is not active.
 	Agent   bool `json:"agent"`
 	Manager bool `json:"manager"`
 	Builder bool `json:"builder"`
@@ -123,69 +104,22 @@ type Principals struct {
 	Principals map[string]Principal `json:"principals"`
 }
 
-// Scope identifies exactly one operation. Resource is the credential ID
-// for Coffer and the template name for Atoll.
-type Scope struct {
-	Target     string `json:"target"`
-	Resource   string `json:"resource"`
-	Action     string `json:"action"`
-	Repository string `json:"repository_id,omitempty"`
-}
-
-// Request asks for a delegation of Scope to Subject, an agent user of the
-// same app and organization, until Expires, which is in the future and at
-// most MaxLifetime away. With Approval, each use needs the grantor's
-// approval.
-type Request struct {
-	Scope
-	Subject  string    `json:"subject"`
-	Expires  time.Time `json:"expires_at"`
-	Approval bool      `json:"approval_required"`
-}
-
-// Grant is a delegation that a manager, its Grantor, issued. Version
-// changes with each change, such as a revocation, which sets Revoked.
-type Grant struct {
-	Request
-	ID      string     `json:"id"`
-	App     string     `json:"app_id"`
-	Org     string     `json:"organization_id,omitempty"`
-	Grantor string     `json:"grantor"`
-	Version int64      `json:"version"`
-	Revoked *time.Time `json:"revoked_at,omitempty"`
-}
-
-// Check asks whether the caller may perform Scope, under the delegation
-// GrantID when it acts for a grantor.
-type Check struct {
-	Scope
-	GrantID string `json:"grant_id,omitempty"`
-}
-
-// Decision answers a Check. Effect is Allow, Deny or NeedsApproval, and
-// Reason says why, such as delegated, revoked or expired. Version is that
-// of the grant decided on, for consumers to detect later changes.
-type Decision struct {
-	ID      string `json:"decision_id"`
-	Actor   Actor  `json:"actor"`
-	Grantor string `json:"grantor,omitempty"`
-	Version int64  `json:"version"`
-	Effect  string `json:"effect"`
-	Reason  string `json:"reason"`
-}
-
 var (
-	// ErrDenied is a missing or invalid session, or a refused operation.
+	// ErrDenied is a token that is not good now, or a service that Ward does
+	// not serve.
 	ErrDenied = errors.New("ward: permission denied")
 	// ErrInvalid is a malformed request.
-	ErrInvalid = errors.New("ward: invalid delegation")
-	// ErrUnavailable is a failure to reach a decision, such as an
+	ErrInvalid = errors.New("ward: invalid request")
+	// ErrUnavailable is a failure to get an answer, such as from an
 	// unreachable server; consumers stop rather than proceed.
 	ErrUnavailable = errors.New("ward: authorization unavailable")
 	// ErrRateLimited is a caller over its request budget, answered with 429.
 	// It matches ErrUnavailable too, so that consumers that stop on
 	// ErrUnavailable stop on it.
 	ErrRateLimited = fmt.Errorf("%w: rate limited", ErrUnavailable)
+	// ErrDisabled is a Ward that has the API turned off, whoever asks. It
+	// matches ErrUnavailable too: the setting is wrong, not the caller.
+	ErrDisabled = fmt.Errorf("%w: the principal lookups are off; set authz.enabled in ward's configuration", ErrUnavailable)
 )
 
 // Client sends access tokens only to the configured Ward origin.
@@ -246,13 +180,37 @@ func (c *Client) send(ctx context.Context, token, method, path string, in, out a
 		return nil
 	case http.StatusBadRequest:
 		return ErrInvalid
-	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
+	case http.StatusUnauthorized, http.StatusForbidden:
 		return ErrDenied
+	case http.StatusNotFound:
+		if disabled(res.Body) {
+			return ErrDisabled
+		}
+		return fmt.Errorf("%w: the server has no %s", ErrUnavailable, Prefix+path)
 	case http.StatusTooManyRequests:
 		return ErrRateLimited
 	default:
 		return ErrUnavailable
 	}
+}
+
+// disabled reports whether the body of a 404 is Ward's word that the API is
+// off, rather than, say, that of a server that is no Ward.
+func disabled(body io.Reader) bool {
+	var problem struct {
+		Details []struct {
+			Reason string `json:"reason"`
+		} `json:"details"`
+	}
+	if json.NewDecoder(io.LimitReader(body, maxBody)).Decode(&problem) != nil {
+		return false
+	}
+	for _, d := range problem.Details {
+		if d.Reason == ReasonDisabled {
+			return true
+		}
+	}
+	return false
 }
 
 // maxBody bounds the bodies read and written by the API.
@@ -263,13 +221,6 @@ const maxBody = 16384
 func drain(body io.ReadCloser) {
 	_, _ = io.Copy(io.Discard, io.LimitReader(body, maxBody))
 	_ = body.Close()
-}
-
-// Current returns the actor of token.
-func (c *Client) Current(ctx context.Context, token string) (Actor, error) {
-	var a Actor
-	err := c.send(ctx, token, http.MethodGet, "identity", nil, &a)
-	return a, err
 }
 
 // Principals returns the caller of token and the principals ids as they are
@@ -283,44 +234,6 @@ func (c *Client) Principals(ctx context.Context, token string, ids ...string) (P
 	}
 	err := c.send(ctx, token, http.MethodPost, "principals", PrincipalsRequest{Principals: append([]string{}, ids...)}, &p)
 	return p, err
-}
-
-// Create issues the delegation r as the manager of token, after Coffer
-// confirms that the manager may use the credential.
-func (c *Client) Create(ctx context.Context, token string, r Request) (Grant, error) {
-	var g Grant
-	err := c.send(ctx, token, http.MethodPost, "grants", r, &g)
-	return g, err
-}
-
-// Get returns the delegation id, which the manager of token issued or may
-// manage.
-func (c *Client) Get(ctx context.Context, token, id string) (Grant, error) {
-	var g Grant
-	if !validID(id) {
-		return g, ErrInvalid
-	}
-	err := c.send(ctx, token, http.MethodGet, "grants/"+id, nil, &g)
-	return g, err
-}
-
-// Revoke revokes the delegation id and returns it; revoking it again
-// changes nothing.
-func (c *Client) Revoke(ctx context.Context, token, id string) (Grant, error) {
-	var g Grant
-	if !validID(id) {
-		return g, ErrInvalid
-	}
-	err := c.send(ctx, token, http.MethodDelete, "grants/"+id, nil, &g)
-	return g, err
-}
-
-// Check decides whether the caller of token may perform q. Consumers check
-// the Effect on every request.
-func (c *Client) Check(ctx context.Context, token string, q Check) (Decision, error) {
-	var d Decision
-	err := c.send(ctx, token, http.MethodPost, "check", q, &d)
-	return d, err
 }
 
 func validID(id string) bool {
