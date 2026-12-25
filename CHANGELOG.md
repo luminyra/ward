@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+
+### Changed
+
+- The web console is blue until another color is picked, so that one sees which console it is. The crumbs stand in the top bar.
+- In the web console users, machines and organizations are disabled, deleted or renamed from their row.
+
 ## [0.27.0] - 2026-12-24
 
 Released as `v0.27.0`.

@@ -9,14 +9,15 @@ import { PageHeader } from "@luminyra/console/page-header";
 import { TagInput } from "@luminyra/console/tag-input";
 import { Tags } from "@luminyra/console/tags";
 import { Badge } from "@luminyra/console/ui/badge";
+import { RowMenu } from "@luminyra/console/row-menu";
 import { Button } from "@luminyra/console/ui/button";
 import { Card } from "@luminyra/console/ui/card";
 import { Input } from "@luminyra/console/ui/input";
 import { When } from "@luminyra/console/when";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import i18next from "i18next";
-import { Ban, CircleCheck, Clock, KeyRound, type LucideIcon, Plus, X } from "lucide-react";
+import { Ban, CircleCheck, Clock, KeyRound, type LucideIcon, Plus, Power, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -24,7 +25,7 @@ import { z } from "zod";
 
 import { MachineIcon } from "@/components/icons";
 import { UserName, UserPicker } from "@/components/user-name";
-import { api, type Machine } from "@/lib/api";
+import { api, enc, type Machine } from "@/lib/api";
 import { splitList } from "@/lib/lines";
 import { lastKey, machineState, machineStates, type MachineStanding } from "@/lib/machine-state";
 import { machinesQuery, organizationsQuery, usePages } from "@/lib/queries";
@@ -41,6 +42,7 @@ export function Machines() {
   const [only, setOnly] = useState<MachineStanding | null>(null);
   const all = list.cursor.pages.flat();
   const count = (s: MachineStanding) => all.filter((m) => machineState(m) === s).length;
+  const act = useMutation({ mutationFn: ({ id, verb }: { id: string; verb: "enable" | "disable" }) => api.post(`/v1/machines/${enc(id)}:${verb}`, {}, app) });
   const col = columns<Machine>();
   const cols = col.columns([
     col.accessor("displayName", {
@@ -63,6 +65,21 @@ export function Machines() {
     col.display({ id: "keys", header: t("machines.lasts"), cell: ({ row: { original: m } }) => <Lasts machine={m} /> }),
     col.display({ id: "state", header: t("common.state"), meta: { aside: true }, cell: ({ row: { original: m } }) => <Standing machine={m} /> }),
     col.accessor("createTime", { header: t("common.created"), meta: { align: "right", className: "max-sm:hidden" }, cell: ({ getValue }) => <When value={getValue()} ago /> }),
+    col.display({
+      id: "actions",
+      header: "",
+      meta: { align: "right" },
+      cell: ({ row: { original: m } }) => {
+        const verb = m.disabled ? "enable" : "disable";
+        return (
+          <RowMenu
+            name={m.displayName}
+            actions={[{ label: t(`common.${verb}`), icon: m.disabled ? <Power /> : <Ban />, disabled: act.isPending, onSelect: () => act.mutate({ id: m.machineId, verb }) }]}
+            danger={{ label: t("common.delete"), icon: <Trash2 />, confirm: t("machines.deleteConfirm", { name: m.displayName }), onSelect: () => api.post(`/v1/machines/${enc(m.machineId)}:delete`, {}, app) }}
+          />
+        );
+      },
+    }),
   ]);
   return (
     <>

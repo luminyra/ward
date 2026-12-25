@@ -6,6 +6,8 @@ import { columns } from "@luminyra/console/lib/table";
 import { MemberAvatar } from "@luminyra/console/member-avatar";
 import { PageHeader } from "@luminyra/console/page-header";
 import { Badge } from "@luminyra/console/ui/badge";
+import { ConfirmDialog } from "@luminyra/console/confirm-dialog";
+import { RowMenu } from "@luminyra/console/row-menu";
 import { Button } from "@luminyra/console/ui/button";
 import { Card } from "@luminyra/console/ui/card";
 import { Field, FieldLabel } from "@luminyra/console/ui/field";
@@ -13,15 +15,17 @@ import { Input } from "@luminyra/console/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@luminyra/console/ui/input-group";
 import { Switch } from "@luminyra/console/ui/switch";
 import { When } from "@luminyra/console/when";
+import { useMutation } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import i18next from "i18next";
-import { Search, UserPlus } from "lucide-react";
+import { Ban, Power, Search, Trash2, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
-import { api, appPath, nameOf, type User } from "@/lib/api";
+import { useSession } from "@/context/session";
+import { api, appPath, enc, nameOf, type User } from "@/lib/api";
 import { usePages, usersQuery } from "@/lib/queries";
 import { password } from "@/lib/schemas";
 
@@ -35,6 +39,10 @@ export function Users() {
   const { q = "" } = page.useSearch();
   const navigate = page.useNavigate();
   const list = usePages(usersQuery(app, q));
+  const { me } = useSession();
+  const [disabling, setDisabling] = useState<User | null>(null);
+  const act = (id: string, verb: string) => api.post(appPath(app, `/users/${enc(id)}:${verb}`));
+  const enable = useMutation({ mutationFn: (id: string) => act(id, "enable") });
   const col = columns<User>();
   const cols = col.columns([
     col.display({ id: "name", header: t("users.user"), meta: { className: "w-[36%] max-w-0" }, cell: ({ row: { original: u } }) => <Who app={app} user={u} /> }),
@@ -42,6 +50,21 @@ export function Users() {
     col.accessor("phone", { header: t("users.phone"), meta: { className: "max-sm:hidden @max-3xl/table:hidden" }, cell: ({ row: { original: u } }) => <Known value={u.phone} verified={u.phoneVerified} /> }),
     col.accessor("disabled", { header: t("common.state"), meta: { aside: true }, cell: ({ getValue }) => <UserState disabled={getValue()} /> }),
     col.accessor("createTime", { header: t("common.created"), meta: { align: "right", className: "max-sm:hidden" }, cell: ({ getValue }) => <When value={getValue()} ago /> }),
+    col.display({
+      id: "actions",
+      header: "",
+      meta: { align: "right" },
+      cell: ({ row: { original: u } }) => {
+        const self = u.userId === me.userId;
+        return (
+          <RowMenu
+            name={nameOf(u)}
+            actions={[u.disabled ? { label: t("common.enable"), icon: <Power />, disabled: enable.isPending, onSelect: () => enable.mutate(u.userId) } : { label: t("common.disable"), icon: <Ban />, disabled: self, onSelect: () => setDisabling(u) }]}
+            danger={{ label: t("common.delete"), icon: <Trash2 />, disabled: self, confirm: t("users.deleteConfirm", { name: nameOf(u) }), onSelect: () => act(u.userId, "delete") }}
+          />
+        );
+      },
+    }),
   ]);
   return (
     <>
@@ -58,6 +81,7 @@ export function Users() {
           toolbar={<FindUser key={q} value={q} onFind={(q) => void navigate({ to: "/apps/$app/users", params: { app }, search: q ? { q } : {}, replace: true })} />}
         />
       </Card>
+      <ConfirmDialog open={disabling !== null} onOpenChange={(open) => !open && setDisabling(null)} description={t("users.disableConfirm", { name: disabling ? nameOf(disabling) : "" })} confirmLabel={t("common.disable")} onConfirm={() => act(disabling!.userId, "disable")} />
     </>
   );
 }

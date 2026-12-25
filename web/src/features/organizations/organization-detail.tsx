@@ -84,7 +84,7 @@ export function OrganizationDetail() {
   );
 }
 
-function Rename({ app, organization: o, open, onOpenChange }: { app: string; organization: Organization; open: boolean; onOpenChange: (open: boolean) => void }) {
+export function Rename({ app, organization: o, open, onOpenChange }: { app: string; organization: Organization; open: boolean; onOpenChange: (open: boolean) => void }) {
   const { t } = useTranslation();
   const form = useForm({ resolver: zodResolver(z.object({ name: required.max(100) })), defaultValues: { name: o.name } });
   useResetOn(open, () => form.reset({ name: o.name }));
