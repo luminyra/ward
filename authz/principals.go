@@ -11,7 +11,7 @@ import (
 
 const machinePrefix = "machine_"
 
-// The role of accounts that act under delegations, that of an organization's
+// The role of accounts that are workloads, that of an organization's
 // credential administrators and that of those who may create sandboxes.
 const (
 	roleAgent   = "agent"
