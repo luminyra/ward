@@ -17,13 +17,12 @@ import { UserName } from "@/components/user-name";
 import { useSession } from "@/context/session";
 import { api, type App, type AppEvent, appPath } from "@/lib/api";
 import { iconTypes, readIcon } from "@/lib/icon-file";
-import { appEventsQuery, useAppMark } from "@/lib/queries";
+import { appEventsQuery, markOf } from "@/lib/queries";
 
 // Icon is the app's icon: a file is picked or dropped, looked at in the sizes
 // that the consoles show, and saved.
 export function Icon({ app }: { app: App }) {
   const { t } = useTranslation();
-  const mark = useAppMark();
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
@@ -57,7 +56,7 @@ export function Icon({ app }: { app: App }) {
       window.removeEventListener("drop", stay);
     };
   }, []);
-  const shown = { ...mark(app), ...(picked && { icon: picked }) };
+  const shown = { ...markOf(app), ...(picked && { icon: picked }) };
   return (
     <Row title={t("settings.icon")} description={t("settings.iconHint")}>
       <div className="flex flex-col gap-4">

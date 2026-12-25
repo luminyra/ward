@@ -14,7 +14,7 @@ import { useTranslation } from "react-i18next";
 import { useWayName, WayIcon, Ways } from "@/components/icons";
 import type { App } from "@/lib/api";
 import { hints } from "@/lib/attention";
-import { useAppMark } from "@/lib/queries";
+import { markOf } from "@/lib/queries";
 import { type Pool, poolsOf, type Way } from "@/lib/sign-in-flow";
 
 import { MethodsEdit } from "./methods-edit";
@@ -29,7 +29,6 @@ const few = 8;
 export function SignInFlow({ apps }: { apps: App[] }) {
   const { t } = useTranslation();
   const wayName = useWayName();
-  const mark = useAppMark();
   const pools = useMemo(() => poolsOf(apps), [apps]);
   const { nodes, links } = useMemo(() => {
     const nodes: FlowNode[] = [];
@@ -38,7 +37,7 @@ export function SignInFlow({ apps }: { apps: App[] }) {
       const ink = color(p.slot);
       for (const a of p.apps) {
         const [hint] = hints(a);
-        nodes.push({ id: `a:${a.appId}`, column: 0, group: `a:${p.id}`, label: a.name, sub: t(a.signUp.length > 0 ? "overview.signUpOpen" : "overview.signUpClosed"), icon: <AppMark {...mark(a)} size="sm" beside />, tone: hint ? "warn" : "ok", state: hint && t(`overview.hintsShort.${hint}`) });
+        nodes.push({ id: `a:${a.appId}`, column: 0, group: `a:${p.id}`, label: a.name, sub: t(a.signUp.length > 0 ? "overview.signUpOpen" : "overview.signUpClosed"), icon: <AppMark {...markOf(a)} size="sm" beside />, tone: hint ? "warn" : "ok", state: hint && t(`overview.hintsShort.${hint}`) });
       }
       for (const { way, apps: by } of p.ways) {
         const id = `w:${p.id} ${way.id}`;
@@ -49,7 +48,7 @@ export function SignInFlow({ apps }: { apps: App[] }) {
       nodes.push({ id: `p:${p.id}`, column: 2, label: t("ways.pool", { name: p.name }), sub: p.apps.length > 1 ? t("ways.shared", { count: p.apps.length }) : t("ways.own"), icon: <EntityIcon kind="segment" color={ink} />, keywords: p.apps.map((a) => a.name).join(" ") });
     }
     return { nodes, links };
-  }, [pools, t, wayName, mark]);
+  }, [pools, t, wayName]);
   const groups = Object.fromEntries(
     pools.flatMap((p) => [
       [`a:${p.id}`, { label: t("ways.appsOf", { name: p.name }), sub: t("ways.apps", { count: p.apps.length }), icon: <EntityIcon kind="application" color={color(p.slot)} /> }],
@@ -133,7 +132,6 @@ function AppDetail({ app, pool, onDone }: { app: App; pool: Pool; onDone: () => 
 
 function WayDetail({ way, apps }: { way: Way; apps: App[] }) {
   const { t } = useTranslation();
-  const mark = useAppMark();
   return (
     <>
       {way.provider?.issuer && <p className="text-xs break-all text-muted-foreground">{way.provider.issuer}</p>}
@@ -141,7 +139,7 @@ function WayDetail({ way, apps }: { way: Way; apps: App[] }) {
       <ul className="flex flex-col gap-1.5 text-sm">
         {apps.map((a) => (
           <li key={a.appId} className="flex items-center gap-2">
-            <AppMark {...mark(a)} size="xs" beside />
+            <AppMark {...markOf(a)} size="xs" beside />
             <Link to={way.kind === "provider" ? "/apps/$app/providers" : "/apps/$app/sign-in"} params={{ app: a.appId }} className="text-link min-w-0 truncate font-medium">
               {a.name}
             </Link>
@@ -154,14 +152,13 @@ function WayDetail({ way, apps }: { way: Way; apps: App[] }) {
 
 function PoolDetail({ pool }: { pool: Pool }) {
   const { t } = useTranslation();
-  const mark = useAppMark();
   return (
     <>
       <p className="text-sm text-pretty text-muted-foreground">{t(pool.apps.length > 1 ? "ways.sharedHint" : "ways.ownHint")}</p>
       <ul className="flex flex-col gap-1.5 text-sm">
         {pool.apps.map((a) => (
           <li key={a.appId} className="flex items-center gap-2">
-            <AppMark {...mark(a)} size="xs" beside />
+            <AppMark {...markOf(a)} size="xs" beside />
             <span className="min-w-0 truncate">{a.name}</span>
           </li>
         ))}
@@ -176,7 +173,6 @@ function PoolDetail({ pool }: { pool: Pool }) {
 // AppsTable is the same as rows, which a phone shows.
 function AppsTable({ apps, pools }: { apps: App[]; pools: Pool[] }) {
   const { t } = useTranslation();
-  const mark = useAppMark();
   return (
     <Table>
       <TableHeader>
@@ -191,7 +187,7 @@ function AppsTable({ apps, pools }: { apps: App[]; pools: Pool[] }) {
           <TableRow key={a.appId}>
             <TableCell className="w-1/2 max-w-0 whitespace-normal">
               <span className="flex min-w-0 items-center gap-3">
-                <AppMark {...mark(a)} size="sm" beside />
+                <AppMark {...markOf(a)} size="sm" beside />
                 <span className="flex min-w-0 flex-col">
                   <Link to="/apps/$app/sign-in" params={{ app: a.appId }} className="text-link font-medium break-words">
                     {a.name}

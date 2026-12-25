@@ -10,7 +10,7 @@ import { useTranslation } from "react-i18next";
 import { nav, within } from "@/components/layout/nav";
 import { useCurrentApp } from "@/hooks/use-current-app";
 import type { App } from "@/lib/api";
-import { appsQuery, useAppMark } from "@/lib/queries";
+import { appsQuery, markOf } from "@/lib/queries";
 
 // AppSwitcher picks the app whose pages follow it. It stays on the same
 // page of the other app, or on its list when an item of it is open.
@@ -18,7 +18,6 @@ function AppSwitcher({ current }: { current: App }) {
   const { t } = useTranslation();
   const { setOpenMobile } = useSidebar();
   const apps = useQuery(appsQuery).data ?? [];
-  const mark = useAppMark();
   const navigate = useNavigate();
   const pathname = useLocation({ select: (l) => l.pathname });
   const page = /^\/apps\/[^/]+\/([^/]+)/.exec(pathname)?.[1] ?? "users";
@@ -29,7 +28,7 @@ function AppSwitcher({ current }: { current: App }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger aria-label={t("nav.switchApp", { name: current.name })} className={switcherTrigger}>
-        <AppMark {...mark(current)} size="sm" beside />
+        <AppMark {...markOf(current)} size="sm" beside />
         <span className="min-w-0 flex-1 truncate font-medium group-data-[collapsible=icon]:hidden">{current.name}</span>
         <ChevronsUpDown className="size-4 shrink-0 text-sidebar-muted group-data-[collapsible=icon]:hidden" />
       </DropdownMenuTrigger>
@@ -38,7 +37,7 @@ function AppSwitcher({ current }: { current: App }) {
           <DropdownMenuLabel>{t("nav.pages.apps")}</DropdownMenuLabel>
           {apps.map((a) => (
             <DropdownMenuItem key={a.appId} onClick={() => open(`/apps/${a.appId}/${page}`)}>
-              <AppMark {...mark(a)} size="xs" beside />
+              <AppMark {...markOf(a)} size="xs" beside />
               <span className="truncate">{a.name}</span>
               {a.appId === current.appId && <Check className="ml-auto" />}
             </DropdownMenuItem>

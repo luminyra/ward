@@ -1,7 +1,5 @@
 import type { Cursor } from "@luminyra/console/data-table/data-table";
-import { tintAt, tintOf } from "@luminyra/console/lib/avatar";
 import { infiniteQueryOptions, queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
 
 import { api, type App, type AppEvent, appPath, enc, type Event, type Machine, type Member, type Organization, type User } from "@/lib/api";
 import { qk } from "@/lib/query-keys";
@@ -16,18 +14,8 @@ export function useApp(id: string): App | undefined {
   return useQuery(appsQuery).data?.find((a) => a.appId === id);
 }
 
-// useAppMark is how an app is drawn everywhere in the console, for AppMark:
-// its icon, and the tint of its letters. Apps take the tints in the order they
-// were created, so that the first eight all differ and a new one changes none
-// of the others.
-export function useAppMark() {
-  const { data } = useQuery(appsQuery);
-  return useMemo(() => {
-    const order = [...(data ?? [])].sort((a, b) => a.createTime.localeCompare(b.createTime) || a.appId.localeCompare(b.appId));
-    const tints = new Map(order.map((a, place) => [a.appId, tintAt(place)]));
-    return (a: App) => ({ id: a.appId, name: a.name, icon: a.iconUrl, tint: tints.get(a.appId) ?? tintOf(a.appId) });
-  }, [data]);
-}
+// markOf is how an app is drawn everywhere in the console, for AppMark.
+export const markOf = (a: App) => ({ id: a.appId, name: a.name, icon: a.iconUrl });
 
 // appEventsQuery is what operators did to the app of late, newest first.
 export const appEventsQuery = (app: string) => queryOptions({ queryKey: qk.appEvents(app), queryFn: () => api.get<{ events: AppEvent[] }>(appPath(app, "/events"), { pageSize: 5 }).then((r) => r.events ?? []) });
