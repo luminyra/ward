@@ -92,7 +92,7 @@ An HTTP-to-gRPC gateway in front of a gRPC service forwards `ward.GatewayHeaders
 
 The identity must name a user of one of `Apps`. List the old and the new secret while rotating.
 
-**Secret keys.** `Dial` takes each app's `sk_` key, and `Client.App(appID)` returns the gRPC clients of that app, which send its key unless the context carries a user's token from `AsUser`. An app without a key is an error matching `ErrUnknownApp`.
+**Secret keys.** `Dial` takes each app's `sk_` key, or, for a service that only looks users up, its `rk_` key, [which only reads](https://github.com/luminyra/ward#calling-ward-from-a-backend), and `Client.App(appID)` returns the gRPC clients of that app, which send its key unless the context carries a user's token from `AsUser`. An app without a key is an error matching `ErrUnknownApp`.
 
 ```go
 client, err := ward.Dial(ward.ClientConfig{

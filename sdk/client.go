@@ -33,7 +33,9 @@ var ErrUnknownApp = errors.New("ward: no secret key for the app")
 type ClientConfig struct {
 	// Address is ward's gRPC address: host:port, or disc:///ward with a discoverer.
 	Address string `toml:"address" json:"address" env:"ADDRESS" required:"true" usage:"ward's gRPC address, host:port or disc:///ward"`
-	// SecretKeys are the sk_ secret keys of the apps, by app ID. A backend
+	// SecretKeys are the secret keys of the apps, by app ID: sk_ keys, or, for
+	// a service that looks users up and changes nothing, rk_ keys, which only
+	// read. A backend
 	// of one app has one.
 	SecretKeys map[string]string `toml:"secret_keys" json:"secret_keys" env:"SECRET_KEYS" secret:"true" required:"true" usage:"the apps' sk_ secret keys, by app ID"`
 	// Insecure connects without TLS, inside a private network only: the
@@ -88,8 +90,8 @@ func Connect(cfg ClientConfig, opts rpc.ClientOptions) (*Client, error) {
 		return nil, errors.New("ward: SecretKeys is required")
 	}
 	for id, key := range cfg.SecretKeys {
-		if id == "" || !strings.HasPrefix(key, "sk_") {
-			return nil, fmt.Errorf("ward: the secret key of app %q must be one that ward issued, starting with sk_", id)
+		if id == "" || !strings.HasPrefix(key, "sk_") && !strings.HasPrefix(key, "rk_") {
+			return nil, fmt.Errorf("ward: the secret key of app %q must be one that ward issued, starting with sk_ or rk_", id)
 		}
 	}
 	conn, err := rpc.DialTLS(cfg.Address, cfg.Insecure, opts)

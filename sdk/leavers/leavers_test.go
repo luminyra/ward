@@ -445,3 +445,40 @@ func TestArgs(t *testing.T) {
 		}
 	}
 }
+
+// A key that only reads authenticates nobody at the OAuth endpoints, so ward is
+// asked what it is.
+func TestConfirmAKeyThatOnlyReads(t *testing.T) {
+	const reader = "rk_right"
+	answer := with(http.StatusOK, `{"appId":"`+app+`","readOnly":true}`)
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/v1/access/key" || r.Header.Get("Authorization") != "Bearer "+reader {
+			t.Errorf("%s %s", r.Method, r.URL.Path)
+		}
+		answer(w)
+	}))
+	defer s.Close()
+	c := Checker{Ward: s.URL, App: app, Key: reader}
+	if err := c.Confirm(t.Context()); err != nil {
+		t.Error(err)
+	}
+	for _, tc := range []struct {
+		answer func(http.ResponseWriter)
+		want   error
+	}{
+		{with(http.StatusOK, `{"appId":"`+id(9)+`"}`), ErrKey},
+		{with(http.StatusUnauthorized, `{}`), ErrKey},
+		{with(http.StatusOK, `<html>`), ErrUnsettled},
+		{with(http.StatusNotFound, `{}`), ErrUnsettled}, // a ward without such keys.
+		{with(http.StatusInternalServerError, ``), ErrUnsettled},
+	} {
+		answer = tc.answer
+		if err := c.Confirm(t.Context()); !errors.Is(err, tc.want) {
+			t.Errorf("got %v, want %v", err, tc.want)
+		}
+	}
+	s.Close()
+	if err := c.Confirm(t.Context()); !errors.Is(err, ErrUnsettled) {
+		t.Error(err)
+	}
+}

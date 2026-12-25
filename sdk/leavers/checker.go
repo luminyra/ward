@@ -47,7 +47,8 @@ const (
 type Checker struct {
 	// Ward is where ward serves HTTP, such as https://auth.example.com.
 	Ward string
-	// App is the ID of the app at ward, and Key one of its sk_ secret keys.
+	// App is the ID of the app at ward, and Key one of its secret keys: an rk_
+	// key, which only reads, is enough.
 	App, Key string
 	// Client is for a ward behind mutual TLS or service discovery; nil uses
 	// http.DefaultTransport. A copy of it is used that follows no redirects,
@@ -92,6 +93,9 @@ func (c Checker) Confirm(ctx context.Context) error {
 	if err := c.validate(); err != nil {
 		return err
 	}
+	if strings.HasPrefix(c.Key, "rk_") {
+		return c.confirmReader(ctx)
+	}
 	// Ward authenticates the app before it looks at the token, which is none.
 	form := url.Values{"client_id": {c.App}, "client_secret": {c.Key}, "token": {"none"}}
 	code, body, err := c.ask(ctx, http.MethodPost, "/oauth2/revoke", form.Encode())
@@ -103,6 +107,23 @@ func (c Checker) Confirm(ctx context.Context) error {
 	case code == http.StatusOK:
 		return nil
 	case code == http.StatusUnauthorized && problem.Error == "invalid_client":
+		return fmt.Errorf("%w %q", ErrKey, c.App)
+	}
+	return fmt.Errorf("%w about the key: HTTP %d", ErrUnsettled, code)
+}
+
+// confirmReader is Confirm for a key that only reads, which authenticates no app
+// at the OAuth endpoints.
+func (c Checker) confirmReader(ctx context.Context) error {
+	code, body, err := c.ask(ctx, http.MethodGet, "/v1/access/key", "")
+	if err != nil {
+		return fmt.Errorf("%w about the key: %w", ErrUnsettled, err)
+	}
+	var key struct{ AppID string }
+	switch _ = json.Unmarshal(body, &key); {
+	case code == http.StatusOK && key.AppID == c.App:
+		return nil
+	case code == http.StatusOK && key.AppID != "", code == http.StatusUnauthorized:
 		return fmt.Errorf("%w %q", ErrKey, c.App)
 	}
 	return fmt.Errorf("%w about the key: HTTP %d", ErrUnsettled, code)

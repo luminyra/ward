@@ -662,6 +662,11 @@ func TestClient(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
+	reader, err := ward.Dial(ward.ClientConfig{Address: "ward:9090", SecretKeys: map[string]string{"shop": "rk_test"}})
+	if err != nil {
+		t.Fatalf("a key that only reads: %v", err)
+	}
+	_ = reader.Close()
 	// Without Insecure the connection is TLS.
 	secure, err := ward.Dial(ward.ClientConfig{Address: listener.Addr().String(), SecretKeys: map[string]string{"shop": "sk_test"}})
 	if err != nil {
