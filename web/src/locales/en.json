@@ -1,4 +1,7 @@
 {
+  "roles": {
+    "admin": "Administrator"
+  },
   "common": {
     "disable": "Disable",
     "editTitle": "Edit {{name}}",

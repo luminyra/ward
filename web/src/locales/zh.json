@@ -1,4 +1,7 @@
 {
+  "roles": {
+    "admin": "管理员"
+  },
   "common": {
     "disable": "禁用",
     "editTitle": "编辑 {{name}}",

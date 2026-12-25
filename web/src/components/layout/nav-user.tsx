@@ -14,7 +14,7 @@ export function NavUser() {
   const { me, config, signOut } = useSession();
   const host = new URL(config.issuer).host;
   return (
-    <UserMenu who={{ name: nameOf(me), line: host, details: [me.email || host] }} onSignOut={signOut}>
+    <UserMenu who={{ name: nameOf(me), line: t("roles.admin"), details: [...new Set([me.email || host, host])] }} onSignOut={signOut}>
       <DropdownMenuItem render={<Link to="/me" />}>
         <UserRound />
         {t("nav.pages.me")}

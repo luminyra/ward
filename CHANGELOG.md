@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- The web console leads to the other consoles of the deployment, from a menu beside its name and from the search, where its `config.json` names them in `consoles` (`CONSOLES` in the image).
+
+### Changed
+
+- The web console is blue until another color is picked, so that one sees which console it is. The crumbs stand in the top bar.
+
 ## [0.27.0] - 2026-12-24
 
 Released as `v0.27.0`.

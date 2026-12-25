@@ -3,7 +3,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { useSidebar } from "@luminyra/console/ui/sidebar";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { cn } from "cn";
 import { Check, ChevronsUpDown, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -28,7 +27,7 @@ function AppSwitcher({ current }: { current: App }) {
   };
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger aria-label={t("nav.switchApp", { name: current.name })} className={cn(switcherTrigger, "mb-1.5 border bg-card hover:bg-background")}>
+      <DropdownMenuTrigger aria-label={t("nav.switchApp", { name: current.name })} className={switcherTrigger}>
         <AppMark app={current} size="sm" />
         <span className="min-w-0 flex-1 truncate font-medium group-data-[collapsible=icon]:hidden">{current.name}</span>
         <ChevronsUpDown className="size-4 shrink-0 text-sidebar-muted group-data-[collapsible=icon]:hidden" />
@@ -63,5 +62,5 @@ export function AppSidebar() {
     head: group.title === "app" && app && <AppSwitcher current={app} />,
     items: group.items.map((item) => ({ to: item.path, label: t(`nav.pages.${item.label}`), icon: item.icon, active: within(pathname, item.path) })),
   }));
-  return <Sidebar tagline={t("nav.tagline")} groups={groups} roomy />;
+  return <Sidebar tagline={t("nav.tagline")} groups={groups} />;
 }
