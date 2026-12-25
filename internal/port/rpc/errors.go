@@ -28,6 +28,7 @@ var (
 	errUnknownApp     = ErrorDomain.Error(trans.InvalidArgument, "UNKNOWN_APP", "Unknown app.")
 	errCredentials    = ErrorDomain.Error(trans.Unauthenticated, "INVALID_CREDENTIALS", "Invalid credentials.")
 	errNotOperator    = ErrorDomain.Error(trans.PermissionDenied, "NOT_AN_OPERATOR", "Only the operator may act for another app.")
+	errReadOnlyKey    = ErrorDomain.Error(trans.PermissionDenied, "READ_ONLY_KEY", "This secret key only reads users and their roles.")
 	errAppNotFound    = ErrorDomain.Error(trans.NotFound, "APP_NOT_FOUND", "App not found.")
 	errSecretNotFound = ErrorDomain.Error(trans.NotFound, "SECRET_KEY_NOT_FOUND", "Secret key not found.")
 	errNoWebhook      = ErrorDomain.Error(trans.NotFound, "WEBHOOK_NOT_FOUND", "Webhook not found.")

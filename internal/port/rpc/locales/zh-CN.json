@@ -2,6 +2,7 @@
   "ward.luminyra.dev/UNKNOWN_APP": "未知的应用。",
   "ward.luminyra.dev/INVALID_CREDENTIALS": "凭证无效。",
   "ward.luminyra.dev/NOT_AN_OPERATOR": "只有管理员才能代其他应用操作。",
+  "ward.luminyra.dev/READ_ONLY_KEY": "这个密钥只能读取用户和角色。",
   "ward.luminyra.dev/APP_NOT_FOUND": "找不到该应用。",
   "ward.luminyra.dev/SECRET_KEY_NOT_FOUND": "找不到该密钥。",
   "ward.luminyra.dev/WEBHOOK_NOT_FOUND": "找不到该 Webhook。",

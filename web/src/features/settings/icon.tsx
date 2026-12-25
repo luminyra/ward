@@ -134,7 +134,7 @@ const told = { icon_set: "settings.iconSet", icon_removed: "settings.iconRemoved
 function Changes({ app }: { app: string }) {
   const { t } = useTranslation();
   const { config } = useSession();
-  const events = (useQuery(appEventsQuery(app)).data ?? []).filter((e): e is AppEvent & { type: keyof typeof told } => e.type in told);
+  const events = (useQuery(appEventsQuery(app)).data ?? []).filter((e): e is AppEvent & { type: keyof typeof told } => e.type in told).slice(0, 5);
   if (events.length === 0) return null;
   return (
     <ul aria-label={t("settings.iconChanges")} className="flex flex-col gap-1.5 text-xs text-muted-foreground">

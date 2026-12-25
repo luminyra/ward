@@ -43,10 +43,10 @@ require (
 	github.com/luminyra/trans/rest v0.7.1
 	github.com/luminyra/trans/rpc v0.8.1
 	github.com/luminyra/veto v0.4.0
-	github.com/luminyra/ward/api v0.8.1-0.20261225164145-8738c18ddc94
+	github.com/luminyra/ward/api v0.8.1-0.20261225195141-c57844e23734
 	github.com/luminyra/ward/authz v0.2.1-0.20261225141324-01c162e0fea8
 	github.com/luminyra/ward/event v0.4.1-0.20261225145814-eff957b56131
-	github.com/luminyra/ward/sdk v0.10.1-0.20261225154741-823902fe611b
+	github.com/luminyra/ward/sdk v0.10.1-0.20261225195141-cb3f24ef2e99
 	github.com/luminyra/writ v0.5.0
 	github.com/luminyra/writ/otelwrit v0.3.0
 	github.com/luminyra/writ/writsql v0.7.0

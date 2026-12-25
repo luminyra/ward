@@ -7,8 +7,9 @@ import (
 	"github.com/luminyra/ward/internal/domain/app"
 )
 
-// RevokeSecretKey stops the key KeyID of the app AppID from authenticating.
-type RevokeSecretKey struct{ AppID, KeyID uuid.UUID }
+// RevokeSecretKey stops the key KeyID of the app AppID from authenticating. By
+// is the user who does it, or zero for the holder of the admin token.
+type RevokeSecretKey struct{ AppID, KeyID, By uuid.UUID }
 
 type revokeSecretKey struct{ m *Manager }
 
@@ -24,10 +25,17 @@ func (h revokeSecretKey) Handle(ctx context.Context, c RevokeSecretKey) (*app.Se
 			m.Cache.ForgetSecretKey(revoked.Digest())
 		}
 	}()
-	err = m.Keys.Update(ctx, a.ID(), c.KeyID, func(k *app.SecretKey) error {
-		k.Revoke(m.Clock.Now())
-		revoked = k
-		return nil
+	err = m.Tx.Tx(ctx, func(ctx context.Context) error {
+		var news bool
+		if err := m.Keys.Update(ctx, a.ID(), c.KeyID, func(k *app.SecretKey) error {
+			news = k.RevokedAt() == nil
+			k.Revoke(m.Clock.Now())
+			revoked = k
+			return nil
+		}); err != nil || !news {
+			return err
+		}
+		return m.Events.Add(ctx, m.keyEvent(ctx, revoked, c.By, app.SecretKeyRevoked))
 	})
 	if err != nil {
 		return nil, err

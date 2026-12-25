@@ -118,6 +118,8 @@ export interface AppEvent {
   type: string;
   time: string;
   userId: string;
+  // keyHint is how the secret key ends that it is about, if it is about one.
+  keyHint?: string;
 }
 
 export interface LoginPolicy {
@@ -139,6 +141,8 @@ export interface SecretKey {
   hint: string;
   createTime: string;
   revokeTime?: string;
+  // readOnly is a key that only reads, which begins with rk_.
+  readOnly?: boolean;
 }
 
 export interface Webhook {

@@ -190,6 +190,9 @@ func (s *UserServer) ListPushTargets(ctx context.Context, req *userv1.ListPushTa
 			SessionId: t.Session.ID().String(), Device: deviceToProto(t.Session.Device()), Provider: string(t.Provider),
 			Token: t.Token, Environment: string(t.Environment), UpdateTime: timestamppb.New(t.SetAt),
 		}
+		if onlyReads(ctx) {
+			resp.PushTargets[i].SessionId = ""
+		}
 	}
 	return resp, nil
 }

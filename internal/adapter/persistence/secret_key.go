@@ -17,10 +17,11 @@ type secretKeyPO struct {
 	Hint      string     `db:"hint"`
 	CreatedAt time.Time  `db:"created_at"`
 	RevokedAt *time.Time `db:"revoked_at"`
+	ReadOnly  bool       `db:"read_only"`
 }
 
 func (po secretKeyPO) toDomain() *app.SecretKey {
-	return app.RestoreSecretKey(po.ID, po.AppID, app.Digest(po.Digest), po.Hint, po.CreatedAt, po.RevokedAt)
+	return app.RestoreSecretKey(po.ID, po.AppID, app.Digest(po.Digest), po.Hint, po.CreatedAt, po.RevokedAt, po.ReadOnly)
 }
 
 // SecretKeyRepository implements app.SecretKeyRepository.
@@ -38,7 +39,7 @@ func (r *SecretKeyRepository) Add(ctx context.Context, k *app.SecretKey) error {
 	digest := k.Digest()
 	return r.keys.Insert(ctx, &secretKeyPO{
 		ID: k.ID(), AppID: k.AppID(), Digest: digest[:], Hint: k.Hint(),
-		CreatedAt: k.CreatedAt(), RevokedAt: k.RevokedAt(),
+		CreatedAt: k.CreatedAt(), RevokedAt: k.RevokedAt(), ReadOnly: k.ReadOnly(),
 	})
 }
 

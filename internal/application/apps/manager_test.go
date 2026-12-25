@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/ward/internal/application/apps"
+	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/pkg/clock"
@@ -102,7 +103,8 @@ func TestManager(t *testing.T) {
 	s := newStore()
 	ctx := t.Context()
 	c := &cache{}
-	manager := &apps.Manager{Apps: s, Keys: keyStore{s}, Cache: c, Clock: clock.Fixed(now)}
+	audit := &iconStore{}
+	manager := &apps.Manager{Apps: s, Keys: keyStore{s}, Cache: c, Clock: clock.Fixed(now), Tx: audit, Events: eventStore{iconStore: audit}}
 	forgot := func(what ...string) {
 		t.Helper()
 		if got := c.forgot(); !slices.Equal(got, what) {
@@ -159,7 +161,7 @@ func TestManager(t *testing.T) {
 	}
 	c.forgot()
 
-	created, err := manager.CreateSecretKey(ctx, a.ID())
+	created, err := manager.CreateSecretKey(ctx, a.ID(), false, uuid.UUID{})
 	if err != nil || created.Key.AppID() != a.ID() {
 		t.Fatalf("create key: %v", err)
 	}
@@ -168,7 +170,7 @@ func TestManager(t *testing.T) {
 	}
 	forgot()
 
-	revoked, err := manager.RevokeSecretKey(ctx, a.ID(), created.Key.ID())
+	revoked, err := manager.RevokeSecretKey(ctx, a.ID(), created.Key.ID(), uuid.UUID{})
 	if err != nil || revoked.RevokedAt() == nil || !revoked.RevokedAt().Equal(now) {
 		t.Fatalf("revoke: %v", err)
 	}
@@ -178,16 +180,16 @@ func TestManager(t *testing.T) {
 	other, _ := manager.Create(ctx, apps.NewApp{Name: "Blog"})
 	for name, err := range map[string]error{
 		"origins of unknown app": second(manager.SetAllowedOrigins(ctx, unknown, nil)),
-		"key for unknown app":    second(manager.CreateSecretKey(ctx, unknown)),
-		"revoke for unknown app": second(manager.RevokeSecretKey(ctx, unknown, created.Key.ID())),
+		"key for unknown app":    second(manager.CreateSecretKey(ctx, unknown, false, uuid.UUID{})),
+		"revoke for unknown app": second(manager.RevokeSecretKey(ctx, unknown, created.Key.ID(), uuid.UUID{})),
 	} {
 		if !errors.Is(err, app.ErrNotFound) {
 			t.Errorf("%s: got %v, want ErrNotFound", name, err)
 		}
 	}
 	for name, err := range map[string]error{
-		"unknown key":        second(manager.RevokeSecretKey(ctx, a.ID(), uuid.NewV7())),
-		"key of another app": second(manager.RevokeSecretKey(ctx, other.ID(), created.Key.ID())),
+		"unknown key":        second(manager.RevokeSecretKey(ctx, a.ID(), uuid.NewV7(), uuid.UUID{})),
+		"key of another app": second(manager.RevokeSecretKey(ctx, other.ID(), created.Key.ID(), uuid.UUID{})),
 	} {
 		if !errors.Is(err, app.ErrSecretKeyNotFound) {
 			t.Errorf("%s: got %v, want ErrSecretKeyNotFound", name, err)
@@ -198,7 +200,7 @@ func TestManager(t *testing.T) {
 	if _, err := manager.Create(ctx, apps.NewApp{Name: "Shop"}); !errors.Is(err, s.err) {
 		t.Fatal("a store failure was hidden from Create")
 	}
-	if _, err := manager.CreateSecretKey(ctx, a.ID()); !errors.Is(err, s.err) {
+	if _, err := manager.CreateSecretKey(ctx, a.ID(), false, uuid.UUID{}); !errors.Is(err, s.err) {
 		t.Fatal("a store failure was hidden from CreateSecretKey")
 	}
 }
@@ -226,9 +228,10 @@ func TestRenameAndDelete(t *testing.T) {
 	s := newStore()
 	ctx := t.Context()
 	c := &cache{}
-	manager := &apps.Manager{Apps: s, Keys: keyStore{s}, Reads: reads{store: s}, Cache: c, Clock: clock.Fixed(now)}
+	audit := &iconStore{}
+	manager := &apps.Manager{Apps: s, Keys: keyStore{s}, Reads: reads{store: s}, Cache: c, Clock: clock.Fixed(now), Tx: audit, Events: eventStore{iconStore: audit}}
 	a, _ := manager.Create(ctx, apps.NewApp{Name: "Shop"})
-	created, err := manager.CreateSecretKey(ctx, a.ID())
+	created, err := manager.CreateSecretKey(ctx, a.ID(), false, uuid.UUID{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -378,5 +381,50 @@ func TestManagerWebhooks(t *testing.T) {
 	hooks.err = errors.New("database down")
 	if _, err := manager.CreateWebhook(ctx, a.ID(), app.WebhookSpec{URL: "https://shop.example.com/hooks"}, false); !errors.Is(err, hooks.err) {
 		t.Fatalf("a store failure: %v", err)
+	}
+}
+
+// Who made and revoked which key is kept with it, or neither is.
+func TestSecretKeysAreRecorded(t *testing.T) {
+	s, audit := newStore(), &iconStore{}
+	m := &apps.Manager{Apps: s, Keys: keyStore{s}, Cache: &cache{}, Clock: clock.Fixed(now), Tx: audit, Events: eventStore{iconStore: audit}}
+	from := activity.NewClient("192.0.2.7", "test")
+	ctx, by := activity.WithClient(t.Context(), from), uuid.NewV7()
+	a, _ := m.Create(ctx, apps.NewApp{Name: "Shop"})
+	full, err := m.CreateSecretKey(ctx, a.ID(), false, by)
+	if err != nil || full.Key.ReadOnly() {
+		t.Fatalf("a full key: %v", err)
+	}
+	reads, err := m.CreateSecretKey(ctx, a.ID(), true, uuid.UUID{})
+	if err != nil || !reads.Key.ReadOnly() {
+		t.Fatalf("a key that only reads: %v", err)
+	}
+	if digest, _ := app.ReadOnlyDigestOf(reads.Secret); digest != reads.Key.Digest() {
+		t.Fatal("the returned secret does not match the stored digest")
+	}
+	for range 2 { // again is no news.
+		if _, err := m.RevokeSecretKey(ctx, a.ID(), reads.Key.ID(), by); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []app.Event{
+		{Kind: app.SecretKeyCreated, UserID: by, KeyHint: full.Key.Hint()},
+		{Kind: app.ReadOnlyKeyCreated, KeyHint: reads.Key.Hint()},
+		{Kind: app.SecretKeyRevoked, UserID: by, KeyHint: reads.Key.Hint()},
+	}
+	if len(audit.events) != len(want) {
+		t.Fatalf("%d events", len(audit.events))
+	}
+	for i, e := range audit.events {
+		if e.Kind != want[i].Kind || e.UserID != want[i].UserID || e.KeyHint != want[i].KeyHint || e.AppID != a.ID() || !e.At.Equal(now) || e.Client != from {
+			t.Errorf("event %d: %+v", i, e)
+		}
+	}
+	audit.err = errors.New("no room")
+	if _, err := m.CreateSecretKey(ctx, a.ID(), false, by); !errors.Is(err, audit.err) {
+		t.Errorf("a key without its event: %v", err)
+	}
+	if _, err := m.RevokeSecretKey(ctx, a.ID(), full.Key.ID(), by); !errors.Is(err, audit.err) {
+		t.Errorf("a revocation without its event: %v", err)
 	}
 }

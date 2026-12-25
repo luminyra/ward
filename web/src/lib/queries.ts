@@ -17,8 +17,9 @@ export function useApp(id: string): App | undefined {
 // markOf is how an app is drawn everywhere in the console, for AppMark.
 export const markOf = (a: App) => ({ id: a.appId, name: a.name, icon: a.iconUrl });
 
-// appEventsQuery is what operators did to the app of late, newest first.
-export const appEventsQuery = (app: string) => queryOptions({ queryKey: qk.appEvents(app), queryFn: () => api.get<{ events: AppEvent[] }>(appPath(app, "/events"), { pageSize: 5 }).then((r) => r.events ?? []) });
+// appEventsQuery is what operators did to the app of late, newest first: enough
+// that its icon and its keys do not crowd each other out.
+export const appEventsQuery = (app: string) => queryOptions({ queryKey: qk.appEvents(app), queryFn: () => api.get<{ events: AppEvent[] }>(appPath(app, "/events"), { pageSize: 50 }).then((r) => r.events ?? []) });
 
 // ward's lists come in pages, each with the token of the next.
 function pages<T>(key: readonly unknown[], path: string, name: string, app?: string, query?: Record<string, string>) {

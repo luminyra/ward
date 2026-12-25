@@ -18,6 +18,7 @@ type appEventPO struct {
 	At        time.Time     `db:"at"`
 	IP        string        `db:"ip"`
 	UserAgent string        `db:"user_agent"`
+	KeyHint   string        `db:"key_hint"`
 }
 
 // AppEventRepository implements app.EventRepository.
@@ -32,7 +33,7 @@ func NewAppEventRepository(db *cask.DB) *AppEventRepository {
 }
 
 func (r *AppEventRepository) Add(ctx context.Context, e *app.Event) error {
-	po := &appEventPO{ID: e.ID, AppID: e.AppID, Kind: e.Kind, At: e.At, IP: e.Client.IP, UserAgent: e.Client.UserAgent}
+	po := &appEventPO{ID: e.ID, AppID: e.AppID, Kind: e.Kind, At: e.At, IP: e.Client.IP, UserAgent: e.Client.UserAgent, KeyHint: e.KeyHint}
 	if e.UserID != (uuid.UUID{}) {
 		po.UserID = &e.UserID
 	}
@@ -51,7 +52,7 @@ func (r *AppEventRepository) ListOfApp(ctx context.Context, appID uuid.UUID, pag
 	events := make([]*app.Event, len(pos))
 	for i, po := range pos {
 		events[i] = &app.Event{
-			ID: po.ID, AppID: po.AppID, Kind: po.Kind, At: po.At,
+			ID: po.ID, AppID: po.AppID, Kind: po.Kind, At: po.At, KeyHint: po.KeyHint,
 			Client: activity.Client{IP: po.IP, UserAgent: po.UserAgent},
 		}
 		if po.UserID != nil {

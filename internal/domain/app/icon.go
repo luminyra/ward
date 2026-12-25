@@ -72,6 +72,14 @@ const (
 	IconSet EventKind = "icon_set"
 	// IconRemoved: the app has no icon any more.
 	IconRemoved EventKind = "icon_removed"
+	// SecretKeyCreated: the app has another secret key, which may do all that
+	// a backend may.
+	SecretKeyCreated EventKind = "secret_key_created"
+	// ReadOnlyKeyCreated: the app has another secret key, which only reads.
+	ReadOnlyKeyCreated EventKind = "read_only_key_created"
+	// SecretKeyRevoked: one of the app's secret keys, of either sort, works no
+	// more.
+	SecretKeyRevoked EventKind = "secret_key_revoked"
 )
 
 // Event is one thing an operator did to an app. It goes when the app does.
@@ -84,6 +92,8 @@ type Event struct {
 	UserID uuid.UUID
 	At     time.Time
 	Client activity.Client
+	// KeyHint is how the secret key ends that it is about, if it is about one.
+	KeyHint string
 }
 
 // EventRepository stores what operators did to apps.

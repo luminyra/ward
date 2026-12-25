@@ -154,10 +154,10 @@ function answer(method: string, url: URL, forApp: string): unknown {
     return { users: q ? users.filter((u) => [u.email, u.username, u.phone].includes(q)) : users };
   }
   if (/^\/users\/[^/]+$/.test(rest)) return [...users, me].find((u) => rest.endsWith(u.userId));
-  if (rest === "/events") return { events: m?.[0].includes(shop) ? [{ type: "icon_set", time: at(3), userId: me.userId }, { type: "icon_removed", time: at(4), userId: "" }] : [] };
+  if (rest === "/events") return { events: m?.[0].includes(shop) ? [{ type: "icon_set", time: at(3), userId: me.userId }, { type: "icon_removed", time: at(4), userId: "" }, { type: "read_only_key_created", time: at(20), userId: me.userId, keyHint: "m4Zt" }, { type: "secret_key_revoked", time: at(60), userId: "", keyHint: "p9Lc" }] : [] };
   if (rest.endsWith("/events")) return { events: userEvents };
   if (rest.endsWith("/identities")) return { identities: [{ identityId: "1", provider: "GitHub", issuer: "", subject: "583231", email: "yanqiu.zhou@example.com", createTime: at(120) }] };
-  if (rest === "/secretKeys") return { secretKeys: [{ keyId: "1", hint: "x7Qa", createTime: at(140) }] };
+  if (rest === "/secretKeys") return { secretKeys: [{ keyId: "1", hint: "x7Qa", createTime: at(140) }, { keyId: "2", hint: "p9Lc", createTime: at(120), revokeTime: at(60) }, { keyId: "3", hint: "m4Zt", createTime: at(20), readOnly: true }] };
   if (rest === "/webhooks") return { webhooks: m?.[0].includes(shop) ? webhooks : [] };
   if (rest === "/mailTemplates") return { templates };
   return undefined;

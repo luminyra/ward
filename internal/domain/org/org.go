@@ -80,6 +80,12 @@ type Membership struct {
 	Roles        []string
 }
 
+// UserRoles is a user with the roles they hold in an app.
+type UserRoles struct {
+	UserID uuid.UUID
+	Roles  []string
+}
+
 // ParseRoles checks and sorts role names, dropping repeats: up to 20, each a
 // lowercase word such as admin or billing:read. Its violations name the field
 // roles.
@@ -134,6 +140,9 @@ type Repository interface {
 	// LockAppRoles returns the roles in the app of each of its users who may
 	// sign in, and holds off other callers until the transaction ends.
 	LockAppRoles(ctx context.Context, appID uuid.UUID) (map[uuid.UUID][]string, error)
+	// UsersWithRoles returns up to limit of the app's users who may sign in and
+	// hold any of the roles in it, ordered by user ID, after that of the ID.
+	UsersWithRoles(ctx context.Context, appID uuid.UUID, roles []string, after uuid.UUID, limit int) ([]UserRoles, error)
 	// AppRoles returns the user's roles in the app, which may be none.
 	AppRoles(ctx context.Context, appID, userID uuid.UUID) ([]string, error)
 }

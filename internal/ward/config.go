@@ -645,8 +645,8 @@ func adminToken(token string) error {
 	if token == "" {
 		return nil
 	}
-	if strings.HasPrefix(token, "sk_") {
-		return veto.Fail("RESERVED_PREFIX", "must not start with sk_")
+	if strings.HasPrefix(token, "sk_") || strings.HasPrefix(token, app.ReadOnlyKeyPrefix) {
+		return veto.Fail("RESERVED_PREFIX", "must not start with sk_ or rk_")
 	}
 	return veto.MinRunes(32)(token)
 }

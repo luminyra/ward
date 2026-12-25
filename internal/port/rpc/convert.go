@@ -81,6 +81,7 @@ func webhookToProto(w *app.Webhook) *appv1.Webhook {
 func secretKeyToProto(k *app.SecretKey) *appv1.SecretKey {
 	return &appv1.SecretKey{
 		KeyId: k.ID().String(), Hint: k.Hint(), CreateTime: timestamppb.New(k.CreatedAt()), RevokeTime: optionalTime(k.RevokedAt()),
+		ReadOnly: k.ReadOnly(),
 	}
 }
 

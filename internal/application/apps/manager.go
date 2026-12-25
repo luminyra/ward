@@ -33,8 +33,8 @@ type Cache interface {
 // once in usecase.Chain's layers; the methods that change something run
 // them. A change is one write of a repository, which runs its own
 // transaction, so the commands run in none of their own, and the cache
-// forgets after that transaction ends; an icon takes several writes, in a
-// transaction of Tx. Reads call the repositories
+// forgets after that transaction ends; an icon, and a secret key with its
+// event, take several writes, in a transaction of Tx. Reads call the repositories
 // directly.
 type Manager struct {
 	Apps app.Repository
@@ -53,7 +53,7 @@ type Manager struct {
 	// it deletes.
 	Webhooks app.WebhookRepository
 	// IconMaker makes the icons that Icons keeps, and Events what was done to
-	// them, each change in a transaction of Tx.
+	// them and to secret keys, each change in a transaction of Tx.
 	IconMaker IconMaker
 	Icons     app.IconRepository
 	Events    app.EventRepository
@@ -286,8 +286,8 @@ type CreatedSecretKey struct {
 // CreateSecretKey issues a backend credential for an app. It fails with
 // app.ErrNotFound for an unknown app. The cache has nothing to forget: no
 // one could have looked up the new key before.
-func (m *Manager) CreateSecretKey(ctx context.Context, appID uuid.UUID) (CreatedSecretKey, error) {
-	return m.commands().createSecretKey.Handle(ctx, CreateSecretKey{AppID: appID})
+func (m *Manager) CreateSecretKey(ctx context.Context, appID uuid.UUID, readOnly bool, by uuid.UUID) (CreatedSecretKey, error) {
+	return m.commands().createSecretKey.Handle(ctx, CreateSecretKey{AppID: appID, ReadOnly: readOnly, By: by})
 }
 
 // ListSecretKeys lists an app's keys, revoked ones included. It fails with
@@ -303,8 +303,8 @@ func (m *Manager) ListSecretKeys(ctx context.Context, appID uuid.UUID) ([]*app.S
 // RevokeSecretKey stops one of an app's keys from authenticating. Revoking
 // twice is not an error. It fails with app.ErrNotFound for an unknown app,
 // and with app.ErrSecretKeyNotFound for a key the app does not have.
-func (m *Manager) RevokeSecretKey(ctx context.Context, appID, keyID uuid.UUID) (*app.SecretKey, error) {
-	return m.commands().revokeSecretKey.Handle(ctx, RevokeSecretKey{AppID: appID, KeyID: keyID})
+func (m *Manager) RevokeSecretKey(ctx context.Context, appID, keyID, by uuid.UUID) (*app.SecretKey, error) {
+	return m.commands().revokeSecretKey.Handle(ctx, RevokeSecretKey{AppID: appID, KeyID: keyID, By: by})
 }
 
 // CreateWebhook subscribes an endpoint to the app's events, sent nothing

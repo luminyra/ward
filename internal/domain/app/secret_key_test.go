@@ -1,6 +1,7 @@
 package app
 
 import (
+	"crypto/sha256"
 	"errors"
 	"strings"
 	"testing"
@@ -42,8 +43,8 @@ func TestSecretKeys(t *testing.T) {
 	if k.RevokedAt() == nil || !k.RevokedAt().Equal(later) {
 		t.Fatal("Revoke did not keep the first revocation time")
 	}
-	restored := RestoreSecretKey(id, appID, digest, "abcd", now, nil)
-	if restored.Hint() != "abcd" || restored.RevokedAt() != nil {
+	restored := RestoreSecretKey(id, appID, digest, "abcd", now, nil, true)
+	if restored.Hint() != "abcd" || restored.RevokedAt() != nil || !restored.ReadOnly() || k.ReadOnly() {
 		t.Fatal("Restore did not keep its inputs")
 	}
 }
@@ -55,5 +56,34 @@ func TestParseSecretKeyID(t *testing.T) {
 	}
 	if _, err := ParseSecretKeyID("nope"); !errors.Is(err, ErrSecretKeyNotFound) {
 		t.Fatal("a malformed key ID was accepted")
+	}
+}
+
+// A key that only reads is never taken for a full one, however it is spelled
+// or whatever is stored of it.
+func TestReadOnlyKeys(t *testing.T) {
+	plain := GenerateReadOnlyKey()
+	if !strings.HasPrefix(plain, "rk_") || len(plain) != 46 || plain == GenerateReadOnlyKey() {
+		t.Fatalf("GenerateReadOnlyKey returned %d characters", len(plain))
+	}
+	k, err := NewSecretKey(uuid.NewV7(), uuid.NewV7(), plain, time.Now())
+	if err != nil || !k.ReadOnly() || k.Hint() != plain[len(plain)-4:] {
+		t.Fatalf("NewSecretKey: %v", err)
+	}
+	if digest, err := ReadOnlyDigestOf(plain); err != nil || digest != k.Digest() {
+		t.Fatalf("ReadOnlyDigestOf: %v", err)
+	}
+	full := "sk_" + plain[3:]
+	if digest, err := DigestOf(full); err != nil || digest == k.Digest() {
+		t.Fatal("the same key as a full one has its digest")
+	}
+	if sha256.Sum256([]byte(plain)) == k.Digest() {
+		t.Fatal("the digest is one that a ward without read-only keys would make")
+	}
+	if _, err := DigestOf(plain); !errors.Is(err, ErrMalformedSecretKey) {
+		t.Fatal("a key that only reads passed for a full one")
+	}
+	if _, err := ReadOnlyDigestOf(full); !errors.Is(err, ErrMalformedSecretKey) {
+		t.Fatal("a full key passed for one that only reads")
 	}
 }

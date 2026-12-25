@@ -23,6 +23,7 @@ type AccessUseCases interface {
 	SetMember(ctx context.Context, appID, orgID, userID uuid.UUID, roles []string) (org.Member, error)
 	RemoveMember(ctx context.Context, appID, orgID, userID uuid.UUID) error
 	SetRoles(ctx context.Context, appID, userID uuid.UUID, roles []string) ([]string, error)
+	WithRoles(ctx context.Context, appID uuid.UUID, roles []string, after uuid.UUID, size int) ([]org.UserRoles, uuid.UUID, error)
 	Of(ctx context.Context, appID, userID uuid.UUID) (access.Access, error)
 }
 
@@ -177,6 +178,34 @@ func (s *AccessServer) GetAccess(ctx context.Context, req *accessv1.GetAccessReq
 		return nil, err
 	}
 	return &accessv1.Access{Roles: found.Roles, Organizations: membershipsToProto(found.Organizations)}, nil
+}
+
+func (s *AccessServer) ListUsersWithRoles(ctx context.Context, req *accessv1.ListUsersWithRolesRequest) (*accessv1.ListUsersWithRolesResponse, error) {
+	appID, err := CallerApp(ctx)
+	if err != nil {
+		return nil, err
+	}
+	after, err := pageToken(req.GetPageToken())
+	if err != nil {
+		return nil, err
+	}
+	found, next, err := s.access.WithRoles(ctx, appID, req.GetRoles(), after, int(req.GetPageSize()))
+	if err != nil {
+		return nil, err
+	}
+	resp := &accessv1.ListUsersWithRolesResponse{Users: make([]*accessv1.UserRoles, len(found)), NextPageToken: nextToken(next)}
+	for i, u := range found {
+		resp.Users[i] = &accessv1.UserRoles{UserId: u.UserID.String(), Roles: u.Roles}
+	}
+	return resp, nil
+}
+
+func (s *AccessServer) GetCallingKey(ctx context.Context, _ *accessv1.GetCallingKeyRequest) (*accessv1.CallingKey, error) {
+	appID, err := CallerApp(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &accessv1.CallingKey{AppId: appID.String(), ReadOnly: onlyReads(ctx)}, nil
 }
 
 func (s *AccessServer) ListMyOrganizations(ctx context.Context, _ *accessv1.ListMyOrganizationsRequest) (*accessv1.ListMyOrganizationsResponse, error) {

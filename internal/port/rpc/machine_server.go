@@ -116,7 +116,11 @@ func (s *MachineServer) GetMachine(ctx context.Context, req *machinev1.GetMachin
 	if err != nil {
 		return nil, err
 	}
-	return machineToProto(m), nil
+	out := machineToProto(m)
+	if onlyReads(ctx) {
+		out.Keys = nil
+	}
+	return out, nil
 }
 
 func (s *MachineServer) UpdateMachine(ctx context.Context, req *machinev1.UpdateMachineRequest) (*machinev1.Machine, error) {

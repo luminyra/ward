@@ -64,14 +64,17 @@ CREATE TABLE app_origins (
 );
 CREATE INDEX app_origins_origin ON app_origins (origin);
 
--- Backend credentials. Only the SHA-256 digest of each key is stored.
+-- Backend credentials. Only a SHA-256 digest of each key is stored. That of one
+-- that only reads is made in another way, so that neither this column nor a ward
+-- that does not know it turns it into a full one: read_only says what it is.
 CREATE TABLE secret_keys (
     id         uuid        PRIMARY KEY,
     app_id     uuid        NOT NULL REFERENCES apps (id) ON DELETE CASCADE,
     digest     bytea       NOT NULL UNIQUE CHECK (octet_length(digest) = 32),
     hint       text        NOT NULL,
     created_at timestamptz NOT NULL,
-    revoked_at timestamptz
+    revoked_at timestamptz,
+    read_only  boolean     NOT NULL DEFAULT false
 );
 CREATE INDEX secret_keys_app ON secret_keys (app_id, created_at);
 
@@ -308,7 +311,9 @@ CREATE TABLE app_events (
     user_id    uuid        REFERENCES users (id) ON DELETE SET NULL,
     at         timestamptz NOT NULL,
     ip         text        NOT NULL,
-    user_agent text        NOT NULL
+    user_agent text        NOT NULL,
+    -- How the secret key ends that it is about, if it is about one.
+    key_hint   text        NOT NULL DEFAULT ''
 );
 CREATE INDEX app_events_app ON app_events (app_id, id);
 CREATE INDEX app_events_age ON app_events (at);

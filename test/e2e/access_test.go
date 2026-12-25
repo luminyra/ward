@@ -62,6 +62,50 @@ func TestOrganizationsAndRoles(t *testing.T) {
 	ok("POST", "/v1/organizations/"+acme+"/members/"+grace+":set", shopKey, `{}`)
 	ok("POST", "/v1/users/"+ada+":setRoles", shopKey, `{"roles":["editor"]}`)
 
+	// Whom to tell of what waits for an editor: those who hold the role in the
+	// app itself and may sign in, a page at a time.
+	ok("POST", "/v1/users/"+grace+":setRoles", shopKey, `{"roles":["editor:draft","viewer"]}`)
+	holders := func(headers map[string]string, query string) []string {
+		t.Helper()
+		var ids []string
+		for next := ""; ; {
+			r := ok("GET", "/v1/access/users?page_size=1&page_token="+url.QueryEscape(next)+query, headers, "")
+			users, _ := r.body["users"].([]any)
+			for _, u := range users {
+				id, _ := u.(map[string]any)["userId"].(string)
+				ids = append(ids, id)
+			}
+			if next, _ = r.body["nextPageToken"].(string); next == "" {
+				slices.Sort(ids)
+				return ids
+			}
+		}
+	}
+	both := slices.Sorted(slices.Values([]string{ada, grace}))
+	for _, tc := range []struct {
+		headers map[string]string
+		query   string
+		want    []string
+	}{
+		{shopKey, "&roles=editor", []string{ada}},
+		{shopKey, "&roles=editor&roles=viewer", both},
+		{shopKey, "&roles=owner", nil}, // of an organization
+		{blogKey, "&roles=editor", nil},
+		{otherKey, "&roles=editor", nil},
+	} {
+		if got := holders(tc.headers, tc.query); !slices.Equal(got, tc.want) {
+			t.Fatalf("%s: %v, want %v", tc.query, got, tc.want)
+		}
+	}
+	want(c.do("GET", "/v1/access/users", shopKey, ""), http.StatusBadRequest, "")
+	want(c.do("GET", "/v1/access/users?roles=Not+A+Role", shopKey, ""), http.StatusBadRequest, "")
+	want(c.do("GET", "/v1/access/users?roles=editor", map[string]string{rpc.AppHeader: shop.id}, ""), http.StatusUnauthorized, "")
+	ok("POST", "/v1/apps/"+shop.id+"/users/"+grace+":disable", admin(), `{}`)
+	if got := holders(shopKey, "&roles=viewer"); got != nil {
+		t.Fatalf("who may not sign in: %v", got)
+	}
+	ok("POST", "/v1/apps/"+shop.id+"/users/"+grace+":enable", admin(), `{}`)
+
 	// The apps of a pool share its organizations; another pool sees none.
 	if got := ok("GET", "/v1/organizations/"+acme, blogKey, "").body["name"]; got != "Acme" {
 		t.Fatalf("name: %v", got)

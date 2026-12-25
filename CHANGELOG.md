@@ -17,6 +17,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   BEGIN;
   DROP TABLE ward_delegations;
   ALTER TABLE apps ADD COLUMN icon text NOT NULL DEFAULT '';
+  ALTER TABLE secret_keys ADD COLUMN read_only boolean NOT NULL DEFAULT false;
   CREATE TABLE app_icons (
       app_id uuid    NOT NULL REFERENCES apps (id) ON DELETE CASCADE,
       size   integer NOT NULL,
@@ -31,14 +32,27 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
       user_id    uuid        REFERENCES users (id) ON DELETE SET NULL,
       at         timestamptz NOT NULL,
       ip         text        NOT NULL,
-      user_agent text        NOT NULL
+      user_agent text        NOT NULL,
+      key_hint   text        NOT NULL DEFAULT ''
   );
   CREATE INDEX app_events_app ON app_events (app_id, id);
   CREATE INDEX app_events_age ON app_events (at);
   CREATE INDEX app_events_user ON app_events (user_id);
-  UPDATE cask_migrations SET checksum = '8733109bd681bd62b0049d18ba5d98b498b9a91d139849f8ad821db0bdd15185' WHERE version = 1;
+  UPDATE cask_migrations SET checksum = 'e279521e4a95916e684c9178220019f4588ca76398458a0bbc35b35fd7d56411' WHERE version = 1;
   COMMIT;
   ```
+
+  A database of a ward built from main before keys that only read, whose checksum is `8733109b…`, takes this instead:
+
+  ```sql
+  BEGIN;
+  ALTER TABLE secret_keys ADD COLUMN read_only boolean NOT NULL DEFAULT false;
+  ALTER TABLE app_events ADD COLUMN key_hint text NOT NULL DEFAULT '';
+  UPDATE cask_migrations SET checksum = 'e279521e4a95916e684c9178220019f4588ca76398458a0bbc35b35fd7d56411' WHERE version = 1;
+  COMMIT;
+  ```
+
+  That ward runs on the new columns too. To go back to it and keep what was written since, stop ward and set the checksum back to `8733109bd681bd62b0049d18ba5d98b498b9a91d139849f8ad821db0bdd15185`; it refuses keys that only read, and so do the services that were given one. Leave the columns, and when you upgrade again run the last statement alone.
 
   A database of a ward built from main in between, whose checksum is `73c4f61d…`, has no `ward_delegations` anymore: leave out the line that drops it.
 
@@ -49,6 +63,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   DROP TABLE app_events;
   DROP TABLE app_icons;
   ALTER TABLE apps DROP COLUMN icon;
+  DELETE FROM secret_keys WHERE read_only;
+  ALTER TABLE secret_keys DROP COLUMN read_only;
   CREATE TABLE ward_delegations (
       id uuid PRIMARY KEY,
       app_id uuid NOT NULL REFERENCES apps(id) ON DELETE CASCADE,
@@ -75,6 +91,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Secret keys that only read.** `CreateSecretKey` with `readOnly`, and the console, make a key, beginning with `rk_`, that looks up an app's users, roles, organizations, push targets and single machines, and can do nothing else: not sign in, trade a token, or change anything. ward holds it to a list of methods, which a new method is not on. What a key may do is fixed when it is made, and existing keys keep doing everything. `GET /v1/access/key` tells a service which kind it was given. The sdk and `leavers` take both.
+- Making and revoking a secret key is recorded: `GET /v1/apps/{app_id}/events` has `secret_key_created`, `read_only_key_created` and `secret_key_revoked`, with `keyHint`, and the console shows them.
+- `AccessService.ListUsersWithRoles`, `GET /v1/access/users?roles=…`, lists for an app's backend the users who hold any of some roles in the app and may sign in, such as those to tell of something that waits for an administrator. No database change is needed.
 - **Icons of apps.** `POST /v1/apps/{app_id}:setIcon` takes a PNG, JPEG or WebP image, from which ward makes square PNG images of 64, 128 and 256 pixels, without the metadata, and keeps them in its database; `:removeIcon` takes the icon away. The console has both in an app's settings. The login pages show the icon, or the letters of the app's name, and `App` has `icon_url`. See [Names and icons of apps](README.md#names-and-icons-of-apps).
 - `GET /oauth2/apps?app_id=…` tells anyone the names and icons of up to 50 apps whose IDs they have, and `ward.AppProfiles` of the sdk reads it. Set a name or an icon at ward, and Luminyra's consoles show it.
 - `GET /v1/apps/{app_id}/events` lists who set and removed an app's icon, for `events.retention`.

@@ -430,7 +430,21 @@ Issue a secret key for the app and keep it in the backend's secret store:
 curl -s "${admin[@]}" -d '{}' "$base/v1/apps/${app}/secretKeys"  # {"secretKey":{...},"secret":"sk_..."}
 ```
 
-Send it as a bearer token, and pass the end user's address in `X-Ward-Client-IP` so that ward applies end-user limits separately. Before it trusts the forwarded address, ward counts credential lookups against the backend address. Pass their User-Agent in `X-Ward-Client-User-Agent`, for their list of sessions and security events. ward believes those headers only from callers with a secret key.
+**Give a service that only looks users up a key that only reads.** It is made with `{"readOnly":true}`, or in the console, begins with `rk_`, and stays what it is: no key is made more or less later.
+
+```sh
+curl -s "${admin[@]}" -d '{"readOnly":true}' "$base/v1/apps/${app}/secretKeys"  # {"secretKey":{…,"readOnly":true},"secret":"rk_..."}
+```
+
+- **What it may call** is a list in ward, which a new method is not on: `GetUser`, `ListUserIdentities`, `ListPushTargets`, `GetAccess`, `ListUsersWithRoles`, `ListOrganizations`, `GetOrganization`, `ListMembers`, `GetMachine` and `GetCallingKey`. Everything else, public methods such as signing in included, answers 403 with `READ_ONLY_KEY`. The OAuth endpoints do not know it: it trades no code or refresh token and ends no session.
+- **What it does not see.** Push targets come without the `sessionId`, and machines without their public keys.
+- **What it still sees** are users' addresses, phone numbers, identities and push tokens, which are what such a service is for. Keep it as secret as a full key.
+- **Who made it.** `GET /v1/apps/{app_id}/events` lists `secret_key_created`, `read_only_key_created` and `secret_key_revoked`, with how the key ends, `keyHint`, who did it, and from where, for `events.retention`.
+- **Which one is it?** `GET /v1/access/key` tells the holder of a key the app and whether it only reads, so that a service can refuse a full one.
+
+It suits bell, which finds people's addresses and devices, and the [`leavers`](sdk/README.md#users-deleted-unheard) commands of other services. A service that also tells ward of push tokens that no longer work, with `UnregisterPushToken`, needs a full key for that; without it, a dead token stays until its session ends.
+
+Send a key as a bearer token, and pass the end user's address in `X-Ward-Client-IP` so that ward applies end-user limits separately. Before it trusts the forwarded address, ward counts credential lookups against the backend address. Pass their User-Agent in `X-Ward-Client-User-Agent`, for their list of sessions and security events. ward believes those headers only from callers with a full secret key.
 
 ```sh
 curl -s -H "Authorization: Bearer $secret" -H "X-Ward-Client-IP: 203.0.113.7" -H 'Content-Type: application/json' \
@@ -560,6 +574,13 @@ curl -s "${backend[@]}" "$base/v1/users/${user}:setRoles" -d '{"roles":["editor"
 curl -s "${backend[@]}" "$base/v1/organizations" -d '{"name":"Acme"}'
 # {"organizationId":"…","name":"Acme","createTime":"…"}
 curl -s "${backend[@]}" "$base/v1/organizations/${org}/members/${user}:set" -d '{"roles":["owner"]}'
+```
+
+To find who holds a role in the app, such as whom to tell of something that waits for an administrator, ask for the roles, any of which will do. Only users who may sign in are listed:
+
+```sh
+curl -s "${backend[@]}" "$base/v1/access/users?roles=admin&roles=support"
+# {"users":[{"userId":"…","roles":["admin"]}],"nextPageToken":""}
 ```
 
 A token speaks for one organization at a time. A signed-in user reads theirs from `GET /v1/me/organizations`, and the client switches by refreshing with the one it wants:
@@ -841,7 +862,7 @@ printf '{"image":"%s"}' "$(base64 < icon.png | tr -d '\n')" |
 - **What ward takes.** A PNG, JPEG or WebP image that is not animated, by its content and not by what it is said to be, of at most 2 MB and 128 to 2048 pixels wide and high. It takes no SVG, and fetches nothing from an address. ward reads the size before it decodes the image, decodes one at a time, refuses a JPEG of more than 100 scans, turns a photo as its camera says, cuts it to a square around the middle and encodes it anew as PNG images of 64, 128 and 256 pixels. Nothing else of the file is kept, its metadata included. A proxy in front of ward has to let a body of 3 MB through.
 - **Where it is.** ward serves the images itself, without a sign-in, at `/oauth2/apps/{app_id}/icon/{digest}/{size}.png`, with `nosniff`, a `Content-Security-Policy` that allows nothing, and `Cache-Control: public, max-age=31536000, immutable`, so that browsers and a CDN in front of ward keep them. Another icon has another digest, and so another URL; the old one leads to the new icon where it is not cached. A cache may keep an icon that was removed.
 - **Reading them.** `GET /oauth2/apps?app_id=<id>&app_id=<id>` answers anyone, from any origin, with the names and icons of up to 50 apps, `{"apps":[{"app_id":"…","name":"Shop","icon_url":"…"}]}`; `icon_url` is empty without an icon, and an ID that is no app's is left out. It lists no apps by itself. It may be cached for a minute, and an instance of ward keeps apps for `auth_cache.ttl`, so that a change shows within a minute or two. Both addresses count against `rate_limits.client_ip`, except the current icon of an app that the instance has in its cache, as the first of the two leaves it there. In Go, `ward.AppProfiles` of the [sdk](sdk/README.md) reads it; Luminyra's consoles do from the browser.
-- **Who changed it.** `GET /v1/apps/{app_id}/events` lists `icon_set` and `icon_removed`, newest first, with the time, the operator's user ID, empty for the admin token, and their address and User-Agent. They are kept for `events.retention`, and go with the app.
+- **Who changed it.** `GET /v1/apps/{app_id}/events` lists `icon_set` and `icon_removed`, among the events of [secret keys](#calling-ward-from-a-backend), newest first, with the time, the operator's user ID, empty for the admin token, and their address and User-Agent. They are kept for `events.retention`, and go with the app.
 
 ## The web console
 
@@ -857,7 +878,7 @@ Then [deploy the console](web/README.md#deploy). ward knows the app by its ID, s
 
 - **What an operator may do.** With an access token of the console app, everything the admin token may, for as long as they hold a role of `console.roles`: roles are read at each call, so taking one away works at once. Operators are not held to `rate_limits.client_ip` once ward knows them. Their calls stay in the access log, with the user's ID.
 - **Acting for an app.** Roles, organizations and machines belong to an app's backend, which calls with the app's secret key. An operator, by either credential, reaches the same methods by naming the app in the `X-Ward-For-App` header, as the last command does.
-- **Keep it apart.** Whoever holds a secret key of the console app can make operators, so issue none. Anyone in its pool can sign in to it, and is then told they have no access.
+- **Keep it apart.** Whoever holds a full secret key of the console app can make operators, so issue none. One that [only reads](#calling-ward-from-a-backend) cannot, and lets bell find the operators to tell of what waits for them. Anyone in its pool can sign in to it, and is then told they have no access.
 
 ## Managing users and apps
 
@@ -952,6 +973,8 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `GET /v1/users/{user_id}/pushTargets` | Backend | List the push tokens of a user's open sessions. |
 | `POST /v1/users:unregisterPushToken` | Backend | Clear a token its provider no longer accepts. |
 | `POST /v1/users/{user_id}:setRoles`, `GET /v1/users/{user_id}/access` | Backend | Set a user's roles in the app, and read them with the user's organizations. |
+| `GET /v1/access/users` | Backend | List the users who hold any of `roles` in the app and may sign in. |
+| `GET /v1/access/key` | Backend | Tell what the key of the call is: its app, and whether it only reads. |
 | `POST /v1/organizations`, `GET /v1/organizations`, `GET /v1/organizations/{organization_id}` | Backend | Create, list and read organizations. |
 | `POST /v1/organizations/{organization_id}:rename`, `:delete` | Backend | Rename or delete one. |
 | `GET /v1/organizations/{organization_id}/members` | Backend | List its members. |
@@ -1017,7 +1040,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/apps/{app_id}:setLoginPolicy` | Operator | Set what a sign-in on another device does to the user's other sessions. |
 | `GET /v1/apps/{app_id}/mailTemplates` | Operator | List the app's emails as it sends them. |
 | `POST /v1/apps/{app_id}/mailTemplates/{name}:set`, `:reset` | Operator | Replace an email's wording, or return to ward's. |
-| `POST /v1/apps/{app_id}/secretKeys`, `GET` the same path | Operator | Issue and list secret keys. |
+| `POST /v1/apps/{app_id}/secretKeys`, `GET` the same path | Operator | Issue and list secret keys; with `readOnly`, one that [only reads](#calling-ward-from-a-backend). |
 | `POST /v1/apps/{app_id}/secretKeys/{key_id}:revoke` | Operator | Revoke a secret key: locally and by invalidation broadcast to peers. |
 | `GET /.well-known/jwks.json` | Anyone | The public keys of access tokens. ID tokens have theirs at `/oauth2/jwks.json`. |
 | `GET /livez`, `GET /readyz` | Anyone | Liveness, and readiness including the database. |
@@ -1054,6 +1077,7 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 401 | `INVALID_REFRESH_TOKEN` | The refresh token is unknown, used, expired, or its session ended. |
 | 401 | `INVALID_ACCESS_TOKEN` | The access token is not ward's or has expired, its session ended, or the account may not be used. |
 | 401 | `INVALID_CREDENTIALS` | A method needs a credential that is missing, or the bearer token is not a valid secret key or admin token. |
+| 403 | `READ_ONLY_KEY` | The secret key [only reads](#calling-ward-from-a-backend), and the method is not one for such keys. |
 | 403 | `ORIGIN_NOT_ALLOWED`, `CREDENTIAL_NOT_ALLOWED`, or none | A browser's origin is not one of the app's, it sent a credential that is not a user's access token, or the caller may not use the method. |
 | 404 | `APP_NOT_FOUND`, `SECRET_KEY_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND`, `PASSKEY_NOT_FOUND`, `MAIL_TEMPLATE_NOT_FOUND`, `ORGANIZATION_NOT_FOUND`, `IDENTITY_NOT_FOUND`, `IDENTITY_PROVIDER_NOT_FOUND`, `MACHINE_NOT_FOUND`, `MACHINE_KEY_NOT_FOUND` | The request names something that does not exist, or is not the caller's. |
 | 409 | `USERNAME_TAKEN` | The username of a sign-up, a new name or a created user has an account. |

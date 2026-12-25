@@ -2,6 +2,7 @@
   "ward.luminyra.dev/UNKNOWN_APP": "Unknown app.",
   "ward.luminyra.dev/INVALID_CREDENTIALS": "Invalid credentials.",
   "ward.luminyra.dev/NOT_AN_OPERATOR": "Only the operator may act for another app.",
+  "ward.luminyra.dev/READ_ONLY_KEY": "This secret key only reads users and their roles.",
   "ward.luminyra.dev/APP_NOT_FOUND": "App not found.",
   "ward.luminyra.dev/SECRET_KEY_NOT_FOUND": "Secret key not found.",
   "ward.luminyra.dev/WEBHOOK_NOT_FOUND": "Webhook not found.",

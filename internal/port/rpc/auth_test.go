@@ -59,6 +59,17 @@ func (directory) CachedSecretKey(secret string) (*app.App, bool) {
 	return nil, false
 }
 
+func (directory) CachedReadOnlyKey(secret string) (*app.App, bool) {
+	return backendApp, secret == "rk_cached"
+}
+
+func (directory) ByReadOnlyKey(_ context.Context, secret string) (*app.App, error) {
+	if secret == "rk_reader" {
+		return backendApp, nil
+	}
+	return nil, app.ErrNotFound
+}
+
 func (directory) BySecretKey(_ context.Context, secret string) (*app.App, error) {
 	switch secret {
 	case "sk_backend":

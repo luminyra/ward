@@ -8,6 +8,7 @@ import (
 	"sync"
 	"uuid"
 
+	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/application/usecase"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/org"
@@ -176,6 +177,21 @@ func (s *Service) Of(ctx context.Context, appID, userID uuid.UUID) (Access, erro
 	}
 	memberships, err := s.Orgs.OfUser(ctx, userID)
 	return Access{Roles: roles, Organizations: memberships}, err
+}
+
+// WithRoles returns a page of the app's users who may sign in and hold any of
+// the roles in the app, ordered by user ID, and the ID to continue after.
+func (s *Service) WithRoles(ctx context.Context, appID uuid.UUID, roles []string, after uuid.UUID, size int) ([]org.UserRoles, uuid.UUID, error) {
+	roles, err := org.ParseRoles(roles)
+	if err == nil && len(roles) == 0 {
+		err = veto.Field("roles", roles, veto.MinItems[string](1))
+	}
+	if err != nil {
+		return nil, uuid.UUID{}, err
+	}
+	return page.Fetch(size, func(u org.UserRoles) uuid.UUID { return u.UserID }, func(limit int) ([]org.UserRoles, error) {
+		return s.Orgs.UsersWithRoles(ctx, appID, roles, after, limit)
+	})
 }
 
 // inPool fails with user.ErrNotFound unless the user is of the pool.

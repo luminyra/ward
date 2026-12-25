@@ -17,9 +17,13 @@ import (
 	"github.com/luminyra/seal"
 	"github.com/luminyra/sl"
 	"github.com/luminyra/trans/rpc/mw"
+	accessv1 "github.com/luminyra/ward/api/gen/go/ward/access/v1"
+	machinev1 "github.com/luminyra/ward/api/gen/go/ward/machine/v1"
+	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
 )
@@ -27,7 +31,8 @@ import (
 // A request carries one of four credentials:
 //
 //   - Authorization: Bearer sk_... from an app's backend, which acts for
-//     that app.
+//     that app, or Bearer rk_... from a service that only looks up the app's
+//     users, which readOnlyMethods hold.
 //   - Authorization: Bearer <admin_token> from the operator, who
 //     manages apps and their users.
 //   - Authorization: Bearer <access token> from a signed-in user, who
@@ -71,6 +76,27 @@ const (
 // scopeCallers is who holds each scope.
 var scopeCallers = map[string]callerKind{ScopeAdmin: operator, ScopeBackend: backend, ScopeUser: signedIn}
 
+// readOnlyMethods are all that a key that only reads may call, of every method
+// that ward serves, public ones included. A new method is not among them until
+// somebody adds it, here and in TestReadOnlyKeys, which knows each method.
+//
+// They change nothing and tell no secret, key or session: what a full key learns
+// of those, they leave out of their answers to one that only reads, as
+// onlyReads tells them.
+var readOnlyMethods = map[string]bool{
+	userv1.UserService_GetUser_FullMethodName:                true,
+	userv1.UserService_ListUserIdentities_FullMethodName:     true,
+	userv1.UserService_ListPushTargets_FullMethodName:        true,
+	accessv1.AccessService_ListOrganizations_FullMethodName:  true,
+	accessv1.AccessService_GetOrganization_FullMethodName:    true,
+	accessv1.AccessService_ListMembers_FullMethodName:        true,
+	accessv1.AccessService_GetAccess_FullMethodName:          true,
+	accessv1.AccessService_ListUsersWithRoles_FullMethodName: true,
+	accessv1.AccessService_GetCallingKey_FullMethodName:      true,
+	// By which a service finds that a machine was deleted.
+	machinev1.MachineService_GetMachine_FullMethodName: true,
+}
+
 // secretKeyPrefix tells an app's key from the admin token.
 const secretKeyPrefix = "sk_"
 
@@ -83,6 +109,9 @@ const (
 	backend
 	operator
 	signedIn
+	// reader is a service with a key that only reads. It is no backend, so
+	// that what asks for one refuses it.
+	reader
 )
 
 // caller is who sent a request. The zero caller is anonymous.
@@ -113,8 +142,13 @@ type Directory interface {
 	App(ctx context.Context, id uuid.UUID) (*app.App, error)
 	// CachedSecretKey never loads missing keys.
 	CachedSecretKey(secret string) (*app.App, bool)
-	// BySecretKey fails with app.ErrNotFound for a key no app has.
+	// BySecretKey fails with app.ErrNotFound for a key no app has, and for
+	// one that only reads.
 	BySecretKey(ctx context.Context, secret string) (*app.App, error)
+	// CachedReadOnlyKey and ByReadOnlyKey are the same for keys that only
+	// read, and know no other.
+	CachedReadOnlyKey(secret string) (*app.App, bool)
+	ByReadOnlyKey(ctx context.Context, secret string) (*app.App, error)
 }
 
 // Authenticator identifies the user of an access token.
@@ -165,8 +199,8 @@ func (a *Auth) SetAdminToken(token string) {
 
 // Middleware returns ward's RPC middleware in the order the server must
 // run it: identify the caller, on public methods too, which need the
-// caller's app and address; log the call, with the caller known; check
-// access; limit the client; note the language of the call; and turn domain errors into ward's public ones,
+// caller's app and address; log the call, with the caller known; hold a key
+// that only reads to reading; check access; limit the client; note the language of the call; and turn domain errors into ward's public ones,
 // so the servers return them as they are.
 func Middleware(auth *Auth, clients Limiter, logger *slog.Logger, logs mw.LogConfig, messages *glot.Bundle) []mw.Server {
 	return []mw.Server{
@@ -174,12 +208,41 @@ func Middleware(auth *Auth, clients Limiter, logger *slog.Logger, logs mw.LogCon
 			return auth.identify(ctx, authorization, clients)
 		}),
 		mw.Log(logger, logs),
+		readOnlyKeys(),
 		mw.Authorize(auth.authorize),
 		ClientLimit(clients),
 		Language(messages),
 		mw.MapErrors(toPublic),
 	}
 }
+
+// readOnlyKeys refuses a key that only reads all but readOnlyMethods. Public
+// methods, such as Login, do not come by authorize, so this stands before it.
+func readOnlyKeys() mw.Server {
+	check := func(ctx context.Context, method string) error {
+		if callerOf(ctx).kind == reader && !readOnlyMethods[method] {
+			return errReadOnlyKey
+		}
+		return nil
+	}
+	return mw.Server{
+		Unary: func(ctx context.Context, req any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
+			if err := check(ctx, info.FullMethod); err != nil {
+				return nil, err
+			}
+			return next(ctx, req)
+		},
+		Stream: func(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, next grpc.StreamHandler) error {
+			if err := check(ss.Context(), info.FullMethod); err != nil {
+				return err
+			}
+			return next(srv, ss)
+		},
+	}
+}
+
+// onlyReads reports whether the caller has a key that only reads.
+func onlyReads(ctx context.Context) bool { return callerOf(ctx).kind == reader }
 
 // identify stores the caller in the context. A request without credentials
 // passes through anonymous; a bad credential fails even on a public method.
@@ -215,20 +278,10 @@ func (a *Auth) caller(ctx context.Context, authorization string, clients Limiter
 			return caller{}, errs.Wrap(errCredentials, "malformed authorization header")
 		}
 		if strings.HasPrefix(token, secretKeyPrefix) {
-			if cached, ok := a.apps.CachedSecretKey(token); ok {
-				return caller{kind: backend, AppID: cached.ID()}, nil
-			}
-			if err := CheckLookup(clients, clientIP(ctx, caller{})); err != nil {
-				return caller{}, err
-			}
-			found, err := a.apps.BySecretKey(ctx, token)
-			if errors.Is(err, app.ErrNotFound) {
-				return caller{}, errs.Wrap(errCredentials, "unknown secret key")
-			}
-			if err != nil {
-				return caller{}, err
-			}
-			return caller{kind: backend, AppID: found.ID()}, nil
+			return a.key(ctx, token, clients, backend, a.apps.CachedSecretKey, a.apps.BySecretKey)
+		}
+		if strings.HasPrefix(token, app.ReadOnlyKeyPrefix) {
+			return a.key(ctx, token, clients, reader, a.apps.CachedReadOnlyKey, a.apps.ByReadOnlyKey)
 		}
 		given := sha256.Sum256([]byte(token))
 		if admin := a.admin.Load(); admin.enabled && subtle.ConstantTimeCompare(given[:], admin.hash[:]) == 1 {
@@ -254,6 +307,24 @@ func (a *Auth) caller(ctx context.Context, authorization string, clients Limiter
 		return caller{}, err
 	}
 	return caller{kind: browser, AppID: found.ID()}, nil
+}
+
+// key identifies the app of a secret key, whose bearer is a caller of kind.
+func (a *Auth) key(ctx context.Context, token string, clients Limiter, kind callerKind, cached func(string) (*app.App, bool), load func(context.Context, string) (*app.App, error)) (caller, error) {
+	if found, ok := cached(token); ok {
+		return caller{kind: kind, AppID: found.ID()}, nil
+	}
+	if err := CheckLookup(clients, clientIP(ctx, caller{})); err != nil {
+		return caller{}, err
+	}
+	found, err := load(ctx, token)
+	if errors.Is(err, app.ErrNotFound) {
+		return caller{}, errs.Wrap(errCredentials, "unknown secret key")
+	}
+	if err != nil {
+		return caller{}, err
+	}
+	return caller{kind: kind, AppID: found.ID()}, nil
 }
 
 // user identifies the signed-in user of an access token. An app named in
@@ -369,6 +440,9 @@ func isJWT(token string) bool { return strings.Count(token, ".") == 2 }
 // its users. Any zone is dropped: it names a network interface of the
 // sender, not the user, and a reported one is as long as the header.
 func clientIP(ctx context.Context, c caller) netip.Addr {
+	if c.kind == reader {
+		return netip.Addr{} // it speaks for no end user, whatever it reports.
+	}
 	if c.kind == backend {
 		return singleIP(ctx, ClientIPHeader)
 	}
@@ -428,13 +502,14 @@ func (a *Auth) authorize(ctx context.Context, scopes ...string) error {
 		return errCredentials
 	}
 	// mw.Authorize answers PermissionDenied for seal.ErrForbidden.
-	if len(scopes) == 0 && c.kind == signedIn {
+	if len(scopes) == 0 && (c.kind == signedIn || c.kind == reader) {
 		return seal.ErrForbidden
 	}
 	for _, s := range scopes {
 		holder, ok := scopeCallers[s]
 		switch {
 		case ok && c.kind == holder:
+		case s == ScopeBackend && c.kind == reader: // readOnlyKeys let it this far.
 		case s == ScopeBackend && c.kind == operator && c.AppID != (uuid.UUID{}):
 		case s == ScopeAdmin && c.kind == signedIn && c.admin:
 		default:
@@ -450,7 +525,7 @@ func (a *Auth) authorize(ctx context.Context, scopes ...string) error {
 func LogAttrs(ctx context.Context) []slog.Attr {
 	c := callerOf(ctx)
 	switch c.kind {
-	case browser, backend:
+	case browser, backend, reader:
 		return []slog.Attr{slog.String("app.id", c.AppID.String())}
 	case operator:
 		var attrs []slog.Attr

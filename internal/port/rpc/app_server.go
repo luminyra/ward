@@ -35,9 +35,9 @@ type Apps interface {
 	MailTemplates(ctx context.Context, appID uuid.UUID) ([]apps.MailTemplate, error)
 	SetMailTemplate(ctx context.Context, appID uuid.UUID, t app.MailTemplate) (apps.MailTemplate, error)
 	ResetMailTemplate(ctx context.Context, appID uuid.UUID, name string) (apps.MailTemplate, error)
-	CreateSecretKey(ctx context.Context, appID uuid.UUID) (apps.CreatedSecretKey, error)
+	CreateSecretKey(ctx context.Context, appID uuid.UUID, readOnly bool, by uuid.UUID) (apps.CreatedSecretKey, error)
 	ListSecretKeys(ctx context.Context, appID uuid.UUID) ([]*app.SecretKey, error)
-	RevokeSecretKey(ctx context.Context, appID, keyID uuid.UUID) (*app.SecretKey, error)
+	RevokeSecretKey(ctx context.Context, appID, keyID, by uuid.UUID) (*app.SecretKey, error)
 	CreateWebhook(ctx context.Context, appID uuid.UUID, spec app.WebhookSpec, enabled bool) (*app.Webhook, error)
 	ListWebhooks(ctx context.Context, appID uuid.UUID) ([]*app.Webhook, error)
 	GetWebhook(ctx context.Context, appID, id uuid.UUID) (*app.Webhook, error)
@@ -287,7 +287,7 @@ func (s *AppServer) ListAppEvents(ctx context.Context, req *appv1.ListAppEventsR
 	resp := &appv1.ListAppEventsResponse{Events: make([]*appv1.AppEvent, len(events)), NextPageToken: nextToken(next)}
 	for i, e := range events {
 		resp.Events[i] = &appv1.AppEvent{
-			Type: string(e.Kind), Time: timestamppb.New(e.At), IpAddress: e.Client.IP, UserAgent: e.Client.UserAgent,
+			Type: string(e.Kind), Time: timestamppb.New(e.At), IpAddress: e.Client.IP, UserAgent: e.Client.UserAgent, KeyHint: e.KeyHint,
 		}
 		if e.UserID != (uuid.UUID{}) {
 			resp.Events[i].UserId = e.UserID.String()
@@ -324,7 +324,7 @@ func (s *AppServer) CreateSecretKey(ctx context.Context, req *appv1.CreateSecret
 	if err != nil {
 		return nil, err
 	}
-	created, err := s.apps.CreateSecretKey(ctx, id)
+	created, err := s.apps.CreateSecretKey(ctx, id, req.GetReadOnly(), callerOf(ctx).UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -356,7 +356,7 @@ func (s *AppServer) RevokeSecretKey(ctx context.Context, req *appv1.RevokeSecret
 	if err != nil {
 		return nil, err
 	}
-	k, err := s.apps.RevokeSecretKey(ctx, appID, keyID)
+	k, err := s.apps.RevokeSecretKey(ctx, appID, keyID, callerOf(ctx).UserID)
 	if err != nil {
 		return nil, err
 	}

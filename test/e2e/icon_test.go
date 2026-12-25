@@ -136,7 +136,8 @@ func TestAppIcons(t *testing.T) {
 		t.Fatalf("recorded %v", newest)
 	}
 	rest, _ := c.do("GET", path+"/events?pageToken="+token, admin(), "").body["events"].([]any)
-	if len(rest) != 1 || rest[0].(map[string]any)["type"] != "icon_set" {
+	// Before it, the app got the secret key that the test calls with.
+	if len(rest) != 2 || rest[0].(map[string]any)["type"] != "icon_set" || rest[1].(map[string]any)["type"] != "secret_key_created" {
 		t.Fatalf("the second page: %v", rest)
 	}
 

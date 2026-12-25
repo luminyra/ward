@@ -459,7 +459,18 @@
     "empty": "Here you will see which events go to which address. Add the address of your backend to be told when users, sessions or machines change."
   },
   "keys": {
-    "description": "Credentials of the app's backend. Whoever holds one can read users and change roles.",
+    "description": "Credentials with which backends call ward for this app. Give a service that only looks users up a key that only reads.",
+    "may": "Permission",
+    "readOnly": "Read-only",
+    "full": "Full access",
+    "readOnlyHint": "Reads users, their roles, organizations and push addresses. It changes nothing and signs nobody in.",
+    "fullHint": "Does all that the app's backend may: signs users in, changes them and their roles.",
+    "consoleHint": "This is the console's own app. Whoever holds a full key of it can make anyone an operator of ward.",
+    "fixed": "What a key may do cannot be changed later.",
+    "changes": "Keys created and revoked",
+    "toldCreated": "Created the full key …{{hint}}",
+    "toldReadOnly": "Created the read-only key …{{hint}}",
+    "toldRevoked": "Revoked the key …{{hint}}",
     "create": "Create key",
     "none": "No keys yet.",
     "key": "Key",
@@ -467,8 +478,7 @@
     "revoke": "Revoke",
     "revokeConfirm": "Whatever uses the key ending in {{hint}} stops working at once. This cannot be undone.",
     "created": "Key created",
-    "createdHint": "Keep it in the backend's configuration, never in a web page or an app.",
-    "consoleConfirm": "This is the console's own app. Whoever holds a key of it can make anyone an operator of ward."
+    "createdHint": "Keep it in the backend's configuration, never in a web page or an app."
   },
   "settings": {
     "name": "App name",

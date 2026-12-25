@@ -186,6 +186,42 @@ describe("from the row of a list", () => {
   });
 });
 
+describe("a secret key", () => {
+  test("only reads unless a full one is picked, and is shown once", async () => {
+    const { page, problems, close } = await open(`/#/${app}/keys`);
+    const sent: unknown[] = [];
+    page.on("request", (r) => r.method() === "POST" && r.url().endsWith("/secretKeys") && sent.push(r.postDataJSON()));
+    await page.getByRole("row", { name: /rk_…m4Zt/ }).getByText("Read-only").waitFor();
+    await page.getByRole("row", { name: /sk_…x7Qa/ }).getByText("Full access").waitFor();
+    await page.getByRole("list", { name: "Keys created and revoked" }).getByText("Created the read-only key …m4Zt").waitFor();
+    for (const full of [false, true]) {
+      await page.getByRole("button", { name: "Create key" }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.waitFor();
+      if (full) await dialog.getByRole("button", { name: "Full access" }).click();
+      await dialog.getByText(full ? "Does all that the app's backend may" : "It changes nothing and signs nobody in").waitFor();
+      assert.deepEqual(await audit(page), []);
+      await dialog.getByRole("button", { name: "Create", exact: true }).click();
+      await page.getByText("Key created").waitFor();
+      await page.locator("code", { hasText: "look_" }).waitFor();
+      await page.getByRole("dialog").getByRole("button").last().click();
+      await page.getByText("Key created").waitFor({ state: "hidden" });
+    }
+    assert.deepEqual(sent, [{ readOnly: true }, { readOnly: false }]);
+    assert.deepEqual(problems, []);
+    await close();
+  });
+
+  test("of the console's own app warns of what a full one can do", async () => {
+    const { page, close } = await open(`/#/apps/${consoleApp}/keys`);
+    await page.getByRole("button", { name: "Create key" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Full access" }).click();
+    await dialog.getByText("can make anyone an operator of ward").waitFor();
+    await close();
+  });
+});
+
 describe("the icon of an app", () => {
   // drawn is a PNG image of one color, made in the page.
   const drawn = (page: Page, width: number, height: number) =>

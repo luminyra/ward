@@ -48,23 +48,47 @@ func (d Directory) CachedApp(id uuid.UUID) (*app.App, bool) {
 // CachedSecretKey lets known backends authenticate without spending a
 // database lookup. Misses and expired entries must pass the lookup limit.
 func (d Directory) CachedSecretKey(secret string) (*app.App, bool) {
+	digest, err := app.DigestOf(secret)
+	if err != nil {
+		return nil, false
+	}
+	return d.cachedKey(digest)
+}
+
+func (d Directory) cachedKey(digest app.Digest) (*app.App, bool) {
 	cache, ok := d.Reads.(interface {
 		CachedSecretKey(app.Digest) (*app.App, bool)
 	})
 	if !ok {
 		return nil, false
 	}
-	digest, err := app.DigestOf(secret)
-	if err != nil {
-		return nil, false
-	}
 	return cache.CachedSecretKey(digest)
 }
 
-// BySecretKey returns the app that owns an active key. It treats a
-// malformed or revoked key as unknown.
+// BySecretKey returns the app that owns an active full key. It treats a
+// malformed or revoked key, and one that only reads, as unknown.
 func (d Directory) BySecretKey(ctx context.Context, secret string) (*app.App, error) {
 	digest, err := app.DigestOf(secret)
+	if err != nil {
+		return nil, app.ErrNotFound
+	}
+	return d.Reads.AppBySecretKey(ctx, digest)
+}
+
+// CachedReadOnlyKey is CachedSecretKey for a key that only reads, which is
+// unknown to CachedSecretKey.
+func (d Directory) CachedReadOnlyKey(secret string) (*app.App, bool) {
+	digest, err := app.ReadOnlyDigestOf(secret)
+	if err != nil {
+		return nil, false
+	}
+	return d.cachedKey(digest)
+}
+
+// ByReadOnlyKey is BySecretKey for a key that only reads, which is unknown to
+// BySecretKey: whoever asks for it has to hold its bearer to reading.
+func (d Directory) ByReadOnlyKey(ctx context.Context, secret string) (*app.App, error) {
+	digest, err := app.ReadOnlyDigestOf(secret)
 	if err != nil {
 		return nil, app.ErrNotFound
 	}

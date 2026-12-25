@@ -76,6 +76,12 @@ func (w ward) App(_ context.Context, id uuid.UUID) (*app.App, error) {
 	return nil, app.ErrNotFound
 }
 
+// CachedApp knows both apps: nothing here takes a lookup.
+func (w ward) CachedApp(id uuid.UUID) (*app.App, bool) {
+	a, err := w.App(context.Background(), id)
+	return a, err == nil
+}
+
 // Image finds the shop's icon, and Stored too.
 func (w ward) Image(_ context.Context, id uuid.UUID, digest string, size int) ([]byte, error) {
 	if id != w.shop.ID() || digest != w.icon.Digest() {
