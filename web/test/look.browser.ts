@@ -150,6 +150,42 @@ for (const look of looks) {
   });
 }
 
+describe("from the row of a list", () => {
+  // asked opens the menu of a row, picks an action, and returns what was sent for it.
+  const asked = async (address: string, name: string, action: string, confirm?: string) => {
+    const { page, problems, close } = await open(`/#/${address}`, {});
+    const sent: string[] = [];
+    page.on("request", (r) => r.method() === "POST" && sent.push(new URL(r.url()).pathname));
+    await page.getByRole("button", { name: `Actions for ${name}` }).click();
+    await page.getByRole("menuitem", { name: action }).click();
+    if (confirm) {
+      const dialog = page.getByRole("alertdialog");
+      await dialog.waitFor();
+      assert.deepEqual(await audit(page), []);
+      assert.deepEqual(sent, [], "nothing is sent before it is confirmed");
+      await dialog.getByRole("button", { name: confirm }).click();
+    }
+    for (let i = 0; i < 50 && sent.length === 0; i++) await page.waitForTimeout(50);
+    assert.deepEqual(problems, []);
+    await close();
+    return sent;
+  };
+
+  test("a user is disabled and deleted, each once confirmed", async () => {
+    const [disabled] = await asked(`${app}/users`, "周砚秋", "Disable", "Disable");
+    assert.match(disabled, /\/users\/[^/]+:disable$/);
+    const [deleted] = await asked(`${app}/users`, "周砚秋", "Delete", "Delete");
+    assert.match(deleted, /\/users\/[^/]+:delete$/);
+  });
+
+  test("a machine is disabled at once, and an organization deleted once confirmed", async () => {
+    const [disabled] = await asked(`${app}/machines`, "客服排班助手", "Disable");
+    assert.match(disabled, /\/v1\/machines\/[^/]+:disable$/);
+    const [deleted] = await asked(`${app}/organizations`, "Winter Catalogue Editorial Board", "Delete", "Delete");
+    assert.match(deleted, /\/v1\/organizations\/org_2:delete$/);
+  });
+});
+
 describe("the look of a sign-in", { concurrency: 3 }, () => {
   const menu = async (page: Page, id: string, value: string) => {
     await page.locator(`[popovertarget=${id}]`).click();
