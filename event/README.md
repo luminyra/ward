@@ -10,14 +10,14 @@ The module depends on the standard library and [dove/envelope](https://github.co
 
 | Type | Data |
 |---|---|
-| `user.created`, `user.updated`, `user.deleted` | `UserData`: `appId` and the `user` as it is after the change, or was before being deleted |
+| `user.created`, `user.updated`, `user.deleted` | `UserData`: `appId`, `userId` and the `user` as it is after the change, or was before being deleted |
 | `session.ended` | `SessionData`: `appId`, `userId`, `sessionId`, `reason`, `endTime`, `device` |
 | `session.push_tokens_changed` | `PushTokensData`: `appId`, `userId`, `sessionId`, `providers` |
-| `machine.created`, `machine.updated`, `machine.deleted` | `MachineData`: `appId` and the `machine` (`machineId`, `kind`, `displayName`, `ownerUserId`, `organizationId`, `disabled`) as it is after the change; disabling or enabling one is an update |
+| `machine.created`, `machine.updated`, `machine.deleted` | `MachineData`: `appId`, `userId`, which is the machine's ID, and the `machine` (`machineId`, `kind`, `displayName`, `ownerUserId`, `organizationId`, `disabled`) as it is after the change; disabling or enabling one is an update |
 
 `Message[D]` is the body: `type`, `timestamp` and `data`. Its `ID` is not in the body: it is the `Webhook-Id` header of a webhook and the dove message ID (`Dove-Id`) of a NATS message, the same for one event either way. ward may add types; acknowledge and ignore those you do not know. `TypeOf(body)` and `Decode[D](id, body)` decode by hand; a body that is not an event fails with an error matching `ErrMalformed`, which a dove consumer should mark `dove.Permanent`.
 
-**NATS.** ward publishes each event on `Subject(prefix, type)`, `<prefix>.<type>`, with `DefaultSubjectPrefix` `ward.events`, such as `ward.events.session.ended`; subscribe to `ward.events.>` for all of them. The headers `HeaderType` (`Ward-Event-Type`) and `HeaderApp` (`Ward-App-Id`) carry the type and the app.
+**NATS.** ward publishes each event on `Subject(prefix, app, type)`, `<prefix>.<app>.<type>`, with `DefaultSubjectPrefix` `ward.events`, such as `ward.events.<app ID>.session.ended`. `Subjects(prefix, app)` filters one app's events, or every app's without one, and `Filter(prefix, app, types)` some types: `Filter("", "", "user.deleted")` is `ward.events.*.user.deleted`. Every app of a user's pool gets an event of its own. The headers `HeaderType` (`Ward-Event-Type`) and `HeaderApp` (`Ward-App-Id`) carry the type and the app.
 
 **Machines.** A machine is a principal that is not a person, such as an AI agent, a bot or an executor. Its ID, the `sub` of its access tokens, is `MachinePrefix` (`machine_`) and a UUID, where a user's is a bare UUID; `IsMachine(id)` tells them apart.
 
