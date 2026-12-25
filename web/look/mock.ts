@@ -17,7 +17,7 @@ const uid = (n: number) => `01a2a202-8db2-72e1-b280-${(0x2527dc3780 + n * 7919).
 const consoleApp = "77617264-0000-8000-8000-636f6e736f6c";
 
 const app = (appId: string, name: string, days: number, rest: object) => ({
-  appId, name, createTime: at(days), allowedOrigins: [], verifyEmailUrl: "", resetPasswordUrl: "", changeEmailUrl: "", poolId: appId, signUp: ["email"], signIn: ["password"],
+  appId, name, createTime: at(days), allowedOrigins: [], verifyEmailUrl: "", resetPasswordUrl: "", changeEmailUrl: "", poolId: appId, iconUrl: "", signUp: ["email"], signIn: ["password"],
   passkeyRpId: "", passkeyOrigins: [], redirectUris: ["https://app.example.com/callback"], postLogoutRedirectUris: [], identityProviders: [], ...rest,
 });
 const provider = (id: string, name: string) => ({ id, name, issuer: `https://${id}.example.com`, clientId: "ward", kind: "oidc" });
@@ -30,6 +30,11 @@ const apps = [
   app("01a2a202-8d65-7045-88f4-0e773daed076", "内部实验台", 41, { redirectUris: [] }),
   app(consoleApp, "ward", 230, { signUp: [], redirectUris: ["http://localhost/"] }),
 ];
+
+// The shop's icon is login.go's, which any digest leads to; that of the second
+// app cannot be had.
+const icon = (origin: string, id: string) => `${origin}/oauth2/apps/${id}/icon/${"0".repeat(32)}/128.png`;
+const iconic = (origin: string) => apps.map((a, i) => (i < 2 ? { ...a, iconUrl: icon(origin, a.appId) } : a));
 
 const people: [string, string, string, string, number, boolean?, boolean?][] = [
   ["周砚秋", "yanqiu.zhou@example.com", "zhouyanqiu", "+8613800138001", 288],
@@ -134,7 +139,7 @@ function answer(method: string, url: URL, forApp: string): unknown {
   if (p === "/me/factors") return { totp: true, recoveryCodesLeft: 8 };
   if (p === "/me/passkeys") return { passkeys: [] };
   if (p === "/me/identities") return { identities: [] };
-  if (p === "/apps") return { apps };
+  if (p === "/apps") return { apps: iconic(url.origin) };
   if (p === "/machines") return { machines: machines[forApp] ?? [] };
   if (/^\/machines\/[^/]+$/.test(p)) return allMachines.find((m) => p.endsWith(m.machineId));
   if (/^\/machines\/[^/]+\/events$/.test(p)) return { events: userEvents.slice(0, 2).map((e) => ({ ...e, type: "enrolled", userAgent: "ward-sdk-go/0.25" })) };
@@ -149,6 +154,7 @@ function answer(method: string, url: URL, forApp: string): unknown {
     return { users: q ? users.filter((u) => [u.email, u.username, u.phone].includes(q)) : users };
   }
   if (/^\/users\/[^/]+$/.test(rest)) return [...users, me].find((u) => rest.endsWith(u.userId));
+  if (rest === "/events") return { events: m?.[0].includes(shop) ? [{ type: "icon_set", time: at(3), userId: me.userId }, { type: "icon_removed", time: at(4), userId: "" }] : [] };
   if (rest.endsWith("/events")) return { events: userEvents };
   if (rest.endsWith("/identities")) return { identities: [{ identityId: "1", provider: "GitHub", issuer: "", subject: "583231", email: "yanqiu.zhou@example.com", createTime: at(120) }] };
   if (rest === "/secretKeys") return { secretKeys: [{ keyId: "1", hint: "x7Qa", createTime: at(140) }] };

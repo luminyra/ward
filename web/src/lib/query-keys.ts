@@ -5,6 +5,7 @@ export const qk = {
   wardCallback: () => ["ward-callback"] as const,
   me: (session: string) => ["me", session] as const,
   apps: () => ["apps"] as const,
+  appEvents: (app: string) => ["app-events", app] as const,
   secretKeys: (app: string) => ["secret-keys", app] as const,
   webhooks: (app: string) => ["webhooks", app] as const,
   mail: (app: string) => ["mail", app] as const,

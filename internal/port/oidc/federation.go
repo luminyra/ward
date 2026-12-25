@@ -155,7 +155,8 @@ func (p *Provider) ask(w http.ResponseWriter, r *http.Request, req *request, use
 		p.failPage(w, r, err)
 		return
 	}
-	v.Step, v.Title, v.App = stepConnect, "page/connect_title", req.app.Name()
+	v.Step, v.Title = stepConnect, "page/connect_title"
+	v.App, v.AppID = req.app.Name(), req.app.ID().String()
 	v.Identifier, v.UserID = handle, userID.String()
 	v.Action = p.issuer + loginPath + "?" + req.query.Encode()
 	p.render(w, r, http.StatusOK, v)
@@ -191,7 +192,7 @@ func (p *Provider) answerHeld(w http.ResponseWriter, r *http.Request, req *reque
 			return
 		}
 		p.render(w, r, http.StatusOK, view{
-			Step: stepMessage, Title: "page/connect_title", App: req.app.Name(), ContinueURL: p.onward(req),
+			Step: stepMessage, Title: "page/connect_title", App: req.app.Name(), AppID: req.app.ID().String(), ContinueURL: p.onward(req),
 			Message: p.say("page/link_gone"),
 		})
 		return
@@ -241,7 +242,7 @@ func (p *Provider) linkProblem(r *http.Request, err error) words {
 // connected, and why, before going on.
 func (p *Provider) unlinked(w http.ResponseWriter, r *http.Request, req *request, problem words) {
 	p.render(w, r, http.StatusOK, view{
-		Step: stepMessage, Title: "page/not_connected", App: req.app.Name(), Error: problem, ContinueURL: p.onward(req),
+		Step: stepMessage, Title: "page/not_connected", App: req.app.Name(), AppID: req.app.ID().String(), Error: problem, ContinueURL: p.onward(req),
 	})
 }
 

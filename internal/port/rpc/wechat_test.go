@@ -31,7 +31,7 @@ func (o operatorUsers) ListIdentities(_ context.Context, appID, userID uuid.UUID
 
 func TestAppServerSetsAWeChatProvider(t *testing.T) {
 	used := &spy{}
-	s := NewAppServer(appsSpy{spy: used})
+	s := NewAppServer(appsSpy{spy: used}, noIcon)
 	set, err := s.SetIdentityProvider(t.Context(), &appv1.SetIdentityProviderRequest{
 		AppId: shop.ID().String(),
 		Provider: &appv1.IdentityProvider{Id: "wechat", Name: "WeChat", Kind: "wechat", Wechat: &appv1.WeChatApps{

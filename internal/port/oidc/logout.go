@@ -91,7 +91,7 @@ func (p *Provider) logout(w http.ResponseWriter, r *http.Request) {
 		p.failPage(w, r, err)
 		return
 	case !confirmed && signOn.UserID() != req.who.UserID:
-		p.render(w, r, http.StatusOK, view{Step: stepLogout, Title: "page/sign_out", App: req.app.Name(), Action: p.issuer + logoutPath + "?" + query.Encode()})
+		p.render(w, r, http.StatusOK, view{Step: stepLogout, Title: "page/sign_out", App: req.app.Name(), AppID: req.app.ID().String(), Action: p.issuer + logoutPath + "?" + query.Encode()})
 		return
 	default:
 		if err := p.SignIns.SignOut(r.Context(), req.app, token); err != nil {

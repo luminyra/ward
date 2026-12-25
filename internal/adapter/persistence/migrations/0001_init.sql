@@ -38,9 +38,22 @@ CREATE TABLE apps (
     -- The URL of a picture that a user has by key, with {key} in its place;
     -- empty when unset.
     picture_url               text        NOT NULL DEFAULT '',
+    -- The digest of the app's icon, whose images are in app_icons; empty
+    -- without one.
+    icon                      text        NOT NULL DEFAULT '',
     created_at                timestamptz NOT NULL
 );
 CREATE INDEX apps_pool ON apps (pool_id);
+
+-- The apps' icons, as square PNG images that ward encoded itself, by their
+-- width in pixels.
+CREATE TABLE app_icons (
+    app_id uuid    NOT NULL REFERENCES apps (id) ON DELETE CASCADE,
+    size   integer NOT NULL,
+    digest text    NOT NULL,
+    image  bytea   NOT NULL,
+    PRIMARY KEY (app_id, size)
+);
 
 -- Browser origins allowed to call ward for an app, normalized as
 -- scheme://host[:port].
@@ -285,6 +298,21 @@ CREATE TABLE user_events (
 );
 CREATE INDEX user_events_user ON user_events (user_id, id);
 CREATE INDEX user_events_age ON user_events (at);
+
+-- What operators did to apps, for operators to read. user_id is who did it;
+-- null for the holder of the admin token, and once that user is deleted.
+CREATE TABLE app_events (
+    id         uuid        PRIMARY KEY,
+    app_id     uuid        NOT NULL REFERENCES apps (id) ON DELETE CASCADE,
+    kind       text        NOT NULL,
+    user_id    uuid        REFERENCES users (id) ON DELETE SET NULL,
+    at         timestamptz NOT NULL,
+    ip         text        NOT NULL,
+    user_agent text        NOT NULL
+);
+CREATE INDEX app_events_app ON app_events (app_id, id);
+CREATE INDEX app_events_age ON app_events (at);
+CREATE INDEX app_events_user ON app_events (user_id);
 
 CREATE TABLE sessions (
     id               uuid        PRIMARY KEY,

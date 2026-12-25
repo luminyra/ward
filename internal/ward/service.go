@@ -46,6 +46,7 @@ import (
 	"github.com/luminyra/ward/internal/application/federation"
 	"github.com/luminyra/ward/internal/application/machines"
 	"github.com/luminyra/ward/internal/application/sessions"
+	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/port/gateway"
 	"github.com/luminyra/ward/internal/port/oidc"
 	"github.com/luminyra/ward/internal/port/rpc"
@@ -283,7 +284,7 @@ func newServer(c *ioc.Container, lifecycle *srv.App, id *workload.Identity) (*re
 		User:      rpc.NewUserServer(account, operator, signIns),
 		Account:   rpc.NewAccountServer(account, signIns),
 		Session:   rpc.NewSessionServer(signIns),
-		App:       rpc.NewAppServer(c.Need[*apps.Manager]()),
+		App:       rpc.NewAppServer(c.Need[*apps.Manager](), func(a *app.App) string { return oidc.IconURL(cfg.Issuer, a) }),
 		UserAdmin: rpc.NewUserAdminServer(operator),
 		Access:    rpc.NewAccessServer(c.Need[*access.Service]()),
 		Machine:   rpc.NewMachineServer(c.Need[*machines.Service]()),
@@ -310,7 +311,7 @@ func newProvider(c *ioc.Container, directory apps.Directory, messages *glot.Bund
 		return nil, err
 	}
 	provider, err := oidc.New(oidc.Config{
-		Issuer: cfg.Issuer, LookDomain: cfg.LookDomain, Apps: directory, SignIns: c.Need[*sessions.Service](),
+		Issuer: cfg.Issuer, LookDomain: cfg.LookDomain, Apps: directory, Icons: c.Need[*appcache.Icons](), SignIns: c.Need[*sessions.Service](),
 		Accounts:   c.Need[*accounts.Service](),
 		Federation: c.Need[*federation.Service](),
 		Hints:      jwt.NewVerifier(cfg.Issuer, keys, clk), PublicKeys: published, Lifetime: cfg.Tokens.SessionTTL,
@@ -393,7 +394,7 @@ const expiredBatch = 500
 
 // newHousekeeping ends the sessions whose refresh token expired, telling
 // apps of each, and deletes expired sessions, one-time tokens and codes,
-// waiting sign-ins, passkey challenges, authorization codes, sign-ins with providers, machines' enrollment codes and used assertions, rate limit counts, security and machine events past their retention, and webhooks and
+// waiting sign-ins, passkey challenges, authorization codes, sign-ins with providers, machines' enrollment codes and used assertions, rate limit counts, security, machine and app events past their retention, and webhooks and
 // text messages long past theirs, hourly.
 func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.Scheduler {
 	sessions, tokens := c.Need[*persistence.SessionRepository](), c.Need[*persistence.LinkTokenRepository]()
@@ -406,6 +407,7 @@ func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.S
 	codes := c.Need[*persistence.CodeRepository]()
 	flows := c.Need[*persistence.FlowRepository]()
 	machineStore := c.Need[*persistence.MachineRepository]()
+	appEvents := c.Need[*persistence.AppEventRepository]()
 	ins := c.Need[*telemetry.Instruments]()
 	s := &tick.Scheduler{Logger: c.Need[*slog.Logger](), Observe: oteltick.Observe(ins, nil)}
 	s.Add(oteltick.Job(ins, tick.Job{
@@ -425,8 +427,9 @@ func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.S
 			_, flowErr := flows.DeleteExpired(ctx, clk.Now())
 			_, machineErr := machineStore.DeleteExpired(ctx, clk.Now())
 			_, machineEventErr := machineStore.DeleteEventsBefore(ctx, clk.Now().Add(-retention))
+			_, appEventErr := appEvents.DeleteBefore(ctx, clk.Now().Add(-retention))
 			return errors.Join(sessionErr, tokenErr, limitErr, eventErr, codeErr, pendingErr, passkeyErr, grantErr, flowErr,
-				machineErr, machineEventErr,
+				machineErr, machineEventErr, appEventErr,
 				webhooks.Sweep(ctx), texts.Sweep(ctx))
 		},
 	}))

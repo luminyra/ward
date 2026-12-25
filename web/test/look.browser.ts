@@ -186,6 +186,95 @@ describe("from the row of a list", () => {
   });
 });
 
+describe("the icon of an app", () => {
+  // drawn is a PNG image of one color, made in the page.
+  const drawn = (page: Page, width: number, height: number) =>
+    page.evaluate(([width, height]) => {
+      const canvas = Object.assign(document.createElement("canvas"), { width, height });
+      canvas.getContext("2d")!.fillRect(0, 0, width, height);
+      return canvas.toDataURL("image/png").split(",")[1];
+    }, [width, height]);
+  const file = (base64: string, name = "icon.png", mimeType = "image/png") => ({ name, mimeType, buffer: Buffer.from(base64, "base64") });
+  const settings = async (id: string) => {
+    const opened = await open(`/#/apps/${id}/settings`);
+    const box = opened.page.getByRole("group", { name: "App icon" });
+    await box.waitFor();
+    const sent: { path: string; image?: string }[] = [];
+    opened.page.on("request", (r) => r.method() === "POST" && sent.push({ path: new URL(r.url()).pathname, image: (r.postDataJSON() as { image?: string }).image }));
+    return { ...opened, box, sent, input: box.locator("input[type=file]") };
+  };
+
+  test("is looked at before it is saved, and may be dropped", async () => {
+    const { page, box, sent, input, problems, close } = await settings("01a2a202-8d60-7a76-a67e-cdc8c056fd12");
+    const image = await drawn(page, 300, 200);
+    await input.setInputFiles(file(image));
+    await box.locator("[data-icon=shown]").first().waitFor();
+    assert.equal(await box.locator("[data-icon=shown]").count(), 3);
+    assert.deepEqual(await audit(page), []);
+    await box.getByRole("button", { name: "Discard" }).click();
+    await box.getByRole("button", { name: "Choose an image" }).waitFor();
+    assert.equal(await box.locator("[data-icon]").count(), 0);
+    assert.deepEqual(sent, []);
+    const dropped = await page.evaluateHandle((image) => {
+      const data = new DataTransfer();
+      data.items.add(new File([Uint8Array.from(atob(image), (c) => c.charCodeAt(0))], "icon.png", { type: "image/png" }));
+      return data;
+    }, image);
+    await box.dispatchEvent("drop", { dataTransfer: dropped });
+    await box.getByRole("button", { name: "Save" }).click();
+    await page.getByText("Saved", { exact: true }).waitFor();
+    assert.deepEqual(sent, [{ path: "/v1/apps/01a2a202-8d60-7a76-a67e-cdc8c056fd12:setIcon", image }]);
+    assert.deepEqual(problems, []);
+    await close();
+  });
+
+  test("says what is wrong with a file, and sends none of it", async () => {
+    const { page, box, sent, input, close } = await settings(shop);
+    const says = (text: string) => page.getByRole("alert").getByText(text).waitFor();
+    await input.setInputFiles(file(await drawn(page, 100, 300)));
+    await says("The image must be at least 128 pixels wide and high.");
+    await input.setInputFiles(file(await drawn(page, 300, 2100)));
+    await says("The image must be at most 2048 pixels wide and high.");
+    await input.setInputFiles(file("AAAA", "icon.svg", "image/svg+xml"));
+    await says("Choose a PNG, JPEG or WebP image.");
+    await input.setInputFiles(file("AAAA"));
+    await says("The image cannot be read.");
+    assert.equal(await box.getByRole("button", { name: "Save" }).count(), 0);
+    assert.deepEqual(sent, []);
+    await close();
+  });
+
+  test("is removed once that is confirmed", async () => {
+    const { page, box, sent, close } = await settings(shop);
+    await box.locator("[data-icon=shown]").first().waitFor();
+    await page.getByRole("list", { name: "Changes to the icon" }).getByText("Admin token").waitFor();
+    await box.getByRole("button", { name: "Remove" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await dialog.waitFor();
+    assert.deepEqual(sent, []);
+    await dialog.getByRole("button", { name: "Remove" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    assert.deepEqual(sent, [{ path: `/v1/apps/${shop}:removeIcon`, image: undefined }]);
+    await close();
+  });
+
+  test("stands on the login page and in lists, or its letters when it cannot be had", async () => {
+    const { page: at, close: shut } = await open(login({}, shop));
+    await at.locator(".mark.shown").waitFor();
+    assert.equal(await at.locator(".mark img").evaluate((i: HTMLImageElement) => i.naturalWidth > 0), true);
+    await at.route("**/icon/**", (r) => r.abort());
+    await at.reload();
+    await at.locator(".mark:not(.shown)").waitFor();
+    await shut();
+    const { page, close } = await open("/#/apps");
+    const mark = (name: string) => page.locator("tr", { has: page.getByRole("link", { name, exact: true }) }).locator("[data-icon]").first();
+    await page.locator("[role=row] [data-icon=shown], tr [data-icon=shown]").first().waitFor();
+    assert.equal(await mark("山隅书店").getAttribute("data-icon"), "shown");
+    assert.deepEqual([await mark("Fieldnotes").getAttribute("data-icon"), await mark("Fieldnotes").innerText()], ["missing", "F"]);
+    await close();
+  });
+});
+
 describe("the look of a sign-in", { concurrency: 3 }, () => {
   const menu = async (page: Page, id: string, value: string) => {
     await page.locator(`[popovertarget=${id}]`).click();

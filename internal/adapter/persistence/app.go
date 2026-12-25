@@ -37,6 +37,7 @@ type appPO struct {
 	// Providers is a JSON array of providerPO.
 	Providers  string    `db:"providers"`
 	PictureURL string    `db:"picture_url"`
+	Icon       string    `db:"icon"`
 	CreatedAt  time.Time `db:"created_at"`
 }
 
@@ -102,7 +103,7 @@ func newAppPO(a *app.App) (appPO, error) {
 		return appPO{}, err
 	}
 	return appPO{
-		Providers: string(stored), PictureURL: string(a.PictureURL()),
+		Providers: string(stored), PictureURL: string(a.PictureURL()), Icon: a.Icon(),
 		ID: a.ID(), PoolID: a.PoolID(), SignIn: join(a.SignIn()), SignUp: join(a.SignUp()), Name: a.Name(), VerifyEmailURL: string(links.VerifyEmail),
 		ResetPasswordURL: string(links.ResetPassword), ChangeEmailURL: string(links.ChangeEmail), CreatedAt: a.CreatedAt(),
 		PlatformRules: string(encoded), MaxSessions: policy.MaxSessions,
@@ -200,6 +201,7 @@ func (po appPO) toDomain(origins []appOriginPO) (*app.App, error) {
 	if err := a.SetPictureURL(po.PictureURL); err != nil {
 		return nil, err
 	}
+	a.SetIcon(po.Icon)
 	return a, nil
 }
 
@@ -286,7 +288,7 @@ func (r *AppRepository) Update(ctx context.Context, id uuid.UUID, fn func(*app.A
 		}
 		if err := r.apps.Update(ctx, &po, &po.SignIn, &po.SignUp, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL, &po.ChangeEmailURL,
 			&po.PlatformRules, &po.MaxSessions, &po.PasskeyRPID, &po.PasskeyOrigins, &po.RedirectURIs, &po.PostLogoutRedirectURIs,
-			&po.Providers, &po.PictureURL); err != nil {
+			&po.Providers, &po.PictureURL, &po.Icon); err != nil {
 			return err
 		}
 		if _, err := r.origins.DeleteWhere(ctx, cask.Args{"app_id": a.ID()}); err != nil {

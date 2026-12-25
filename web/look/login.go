@@ -12,9 +12,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
 	"io"
 	"log"
 	"log/slog"
@@ -27,6 +32,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/ward/internal/adapter/icon"
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/application/federation"
@@ -55,6 +61,7 @@ type ward struct {
 
 	console, shop *app.App
 	person        *session.Session
+	icon          app.Icon
 }
 
 func (ward) Allow(string) bool { return true }
@@ -68,6 +75,39 @@ func (w ward) App(_ context.Context, id uuid.UUID) (*app.App, error) {
 	}
 	return nil, app.ErrNotFound
 }
+
+// Image finds the shop's icon, and Stored too.
+func (w ward) Image(_ context.Context, id uuid.UUID, digest string, size int) ([]byte, error) {
+	if id != w.shop.ID() || digest != w.icon.Digest() {
+		return nil, app.ErrNoIcon
+	}
+	return w.icon.Image(size), nil
+}
+
+func (w ward) Stored(ctx context.Context, id uuid.UUID, digest string, size int) ([]byte, error) {
+	return w.Image(ctx, id, digest, size)
+}
+
+// book draws the icon: an open book on teal.
+func book() app.Icon {
+	const side = 512
+	m := image.NewRGBA(image.Rect(0, 0, side, side))
+	draw.Draw(m, m.Bounds(), image.NewUniform(color.RGBA{0x0f, 0x76, 0x6e, 0xff}), image.Point{}, draw.Src)
+	for x := 96; x < 416; x++ {
+		// Each page sinks towards the fold.
+		sink := 40 - abs(x-256)/4
+		if abs(x-256) > 8 {
+			draw.Draw(m, image.Rect(x, 150+sink, x+1, 350+sink), image.White, image.Point{}, draw.Src)
+		}
+	}
+	var file bytes.Buffer
+	must(png.Encode(&file, m))
+	made, err := icon.New().Make(context.Background(), file.Bytes())
+	must(err)
+	return made
+}
+
+func abs(n int) int { return max(n, -n) }
 
 func (w ward) Login(_ context.Context, c sessions.Credentials) (sessions.Tokens, error) {
 	switch {
@@ -190,17 +230,19 @@ func provider(origin string) http.Handler {
 	for id, name := range map[string]string{"github": "GitHub", "staff": "员工统一登录"} {
 		must(shop.SetProvider(app.Provider{ID: id, Name: name, Issuer: "https://" + id + ".example.com", ClientID: "ward", ClientSecret: "look"}))
 	}
+	drawn := book()
+	shop.SetIcon(drawn.Digest())
 	person, _ := session.Start(uuid.NewV7(), console.ID(), uuid.NewV7(), now, session.Policy{Idle: 24 * time.Hour, Lifetime: 24 * time.Hour})
 	messages, err := rpc.Translations()
 	must(err)
-	w := ward{console: console, shop: shop, person: person}
+	w := ward{console: console, shop: shop, person: person, icon: drawn}
 	// As the mock's config.json has it.
 	domain := ""
 	if u, err := url.Parse(origin); err == nil && strings.HasSuffix(u.Hostname(), ".look.test") {
 		domain = "look.test"
 	}
 	p, err := oidc.New(oidc.Config{
-		Issuer: origin, LookDomain: domain, Apps: w, SignIns: w, Accounts: w, Federation: w, Hints: w, PublicKeys: []byte(`{"keys":[]}`),
+		Issuer: origin, LookDomain: domain, Apps: w, SignIns: w, Accounts: w, Federation: w, Hints: w, Icons: w, PublicKeys: []byte(`{"keys":[]}`),
 		Lifetime: 24 * time.Hour, Messages: messages, Clients: w, Clock: clock.System{}, Logger: slog.Default(),
 	})
 	must(err)

@@ -27,8 +27,8 @@ type view struct {
 	Step string
 	// Title is the key of the page's heading, or "" for signing in.
 	Title string
-	// App names the app being signed in to or out of.
-	App string
+	// App names the app being signed in to or out of, and AppID is its ID.
+	App, AppID string
 	// Action is where the page's forms post.
 	Action      string
 	Identifier  string
@@ -69,6 +69,8 @@ type view struct {
 	L              *glot.Localizer `json:"-"`
 	Nonce, Picture string          `json:"-"`
 	Look           lookMenus       `json:"-"`
+	// Mark stands for the app; nil on a page about none.
+	Mark *appMark `json:"-"`
 }
 
 // choice is a provider to sign in with.
@@ -113,6 +115,7 @@ func (p *Provider) render(w http.ResponseWriter, r *http.Request, status int, v 
 		return
 	}
 	v.Look = menus
+	v.Mark = p.mark(r.Context(), v.AppID, v.App)
 	var body bytes.Buffer
 	if err := page.ExecuteTemplate(&body, "page.html", v); err != nil {
 		p.fail(w, r, err)

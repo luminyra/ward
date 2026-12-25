@@ -27,7 +27,9 @@ type App struct {
 	redirects      Redirects
 	providers      []Provider
 	pictureURL     PictureURL
-	createdAt      time.Time
+	// icon is the Digest of its Icon, or empty.
+	icon      string
+	createdAt time.Time
 }
 
 // ParseID reads an app ID as clients send it. A malformed ID names no app,

@@ -33,7 +33,8 @@ type Cache interface {
 // once in usecase.Chain's layers; the methods that change something run
 // them. A change is one write of a repository, which runs its own
 // transaction, so the commands run in none of their own, and the cache
-// forgets after that transaction ends. Reads call the repositories
+// forgets after that transaction ends; an icon takes several writes, in a
+// transaction of Tx. Reads call the repositories
 // directly.
 type Manager struct {
 	Apps app.Repository
@@ -51,6 +52,12 @@ type Manager struct {
 	// Webhooks keeps the apps' webhooks, and drops what was queued for one
 	// it deletes.
 	Webhooks app.WebhookRepository
+	// IconMaker makes the icons that Icons keeps, and Events what was done to
+	// them, each change in a transaction of Tx.
+	IconMaker IconMaker
+	Icons     app.IconRepository
+	Events    app.EventRepository
+	Tx        usecase.Transactor
 	// Layers are the outermost layers of every command, such as otelwrit's
 	// middleware and writ.Log; nil adds none.
 	Layers []writ.Layer
@@ -80,6 +87,8 @@ type commands struct {
 	updateWebhook       writ.Command[UpdateWebhook, *app.Webhook]
 	rotateWebhookSecret writ.Command[RotateWebhookSecret, RotatedSecret]
 	deleteWebhook       writ.Command[DeleteWebhook, struct{}]
+	setIcon             writ.Command[SetIcon, *app.App]
+	removeIcon          writ.Command[RemoveIcon, *app.App]
 	setMailTemplate     writ.Command[SetMailTemplate, MailTemplate]
 	resetMailTemplate   writ.Command[ResetMailTemplate, MailTemplate]
 }
@@ -109,6 +118,8 @@ func (m *Manager) commands() *commands {
 			updateWebhook:       writ.NewCommand("apps.UpdateWebhook", updateWebhook{m}, layers...),
 			rotateWebhookSecret: writ.NewCommand("apps.RotateWebhookSecret", rotateWebhookSecret{m}, layers...),
 			deleteWebhook:       writ.NewCommand("apps.DeleteWebhook", deleteWebhook{m}, layers...),
+			setIcon:             writ.NewCommand("apps.SetIcon", setIcon{m}, layers...),
+			removeIcon:          writ.NewCommand("apps.RemoveIcon", removeIcon{m}, layers...),
 			setMailTemplate:     writ.NewCommand("apps.SetMailTemplate", setMailTemplate{m}, layers...),
 			resetMailTemplate:   writ.NewCommand("apps.ResetMailTemplate", resetMailTemplate{m}, layers...),
 		}
