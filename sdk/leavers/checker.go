@@ -23,6 +23,9 @@ var (
 	ErrKey = fmt.Errorf("%w: ward does not take the secret key as one of the app's", ErrIncomplete)
 	// ErrNobody says that ward knows none of those it was asked about.
 	ErrNobody = fmt.Errorf("%w: ward knows nobody of the app, so this may be the wrong ward", ErrIncomplete)
+	// ErrOldWard says that somebody whom ward does not have was made after
+	// everyone whom it has.
+	ErrOldWard = fmt.Errorf("%w: ward does not have those who were made last, as when it runs on old data", ErrIncomplete)
 	// ErrUnsettled says that ward's answer about somebody, or about the key,
 	// was neither yes nor no.
 	ErrUnsettled = fmt.Errorf("%w: ward did not give a clear answer", ErrIncomplete)
@@ -68,6 +71,20 @@ var uuid = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-
 // hyphens, or machine_ and one. Ward reads other spellings of a UUID, too, but
 // they are somebody else to a service that compares IDs as text.
 func IsID(id string) bool { return uuid.MatchString(strings.TrimPrefix(id, machine)) }
+
+// madeAt returns when ward made id: its IDs are UUIDs of version 7, which begin
+// with the time in milliseconds. It returns the zero time for any other.
+func madeAt(id string) time.Time {
+	id = strings.TrimPrefix(id, machine)
+	if id[14] != '7' {
+		return time.Time{}
+	}
+	ms, err := strconv.ParseInt(id[:8]+id[9:13], 16, 64)
+	if err != nil {
+		return time.Time{}
+	}
+	return time.UnixMilli(ms).UTC()
+}
 
 // Confirm asks ward whether the key is one of the app's. The error matches
 // [ErrKey] when it is not, and [ErrUnsettled] when ward did not say.

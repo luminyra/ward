@@ -208,6 +208,67 @@ func TestSweepNamed(t *testing.T) {
 	check(t, s.sweep(f, &out, false).Run(t.Context()), nil, &out, "Total: 0 to delete, 0 still at ward. Nothing to delete.")
 }
 
+// made returns an ID that ward made on a day of May 2026.
+func made(day, n int) string {
+	ms := time.Date(2026, 5, day, 8, 0, 0, 0, time.UTC).UnixMilli()
+	return fmt.Sprintf("%08x-%04x-7aaa-8aaa-%012d", ms>>16, ms&0xffff, n)
+}
+
+// Ward was restored from the backup of 10 May: who registered later is unknown
+// to it, and is not deleted.
+func TestOldWard(t *testing.T) {
+	old, oldGone, newUser, newMachine := made(1, 1), made(2, 2), made(11, 3), "machine_"+made(12, 4)
+	f := newWard(t, old, made(9, 5))
+	all := map[string]string{old: "a", made(9, 5): "b", oldGone: "c", newUser: "d", newMachine: "e"}
+	s := &service{has: maps.Clone(all)}
+	listed := []string{
+		oldGone + "  deleted at ward, made 2026-05-02 08:00 UTC, would delete c",
+		newUser + "  deleted at ward, made 2026-05-11 08:00 UTC after everyone whom ward has, would delete d",
+		newMachine + "  deleted at ward, made 2026-05-12 08:00 UTC after everyone whom ward has, would delete e",
+		"Total: 3 to delete, 2 still at ward. Nothing was deleted.",
+	}
+	var out strings.Builder
+	for _, yes := range []bool{false, true} {
+		out.Reset()
+		err := s.sweep(f, &out, yes).Run(t.Context())
+		check(t, err, ErrOldWard, &out, listed...)
+		if !errors.Is(err, ErrIncomplete) || !strings.Contains(err.Error(), "backup") || !strings.Contains(err.Error(), "name the IDs") {
+			t.Error(err)
+		}
+	}
+	if len(s.handled) != 0 || s.finished != 0 {
+		t.Fatalf("deleted %v", s.handled)
+	}
+
+	// Ward's data is up to date, and they did leave: the operator names them.
+	out.Reset()
+	check(t, s.sweep(f, &out, true, newUser, newMachine).Run(t.Context()), nil, &out,
+		newUser+"  deleted at ward, made 2026-05-11 08:00 UTC, deleted d",
+		newMachine+"  deleted at ward, made 2026-05-12 08:00 UTC, deleted e",
+		"Total: 2 deleted, 0 still at ward.")
+	// Then nothing keeps the others.
+	out.Reset()
+	check(t, s.sweep(f, &out, true).Run(t.Context()), nil, &out,
+		oldGone+"  deleted at ward, made 2026-05-02 08:00 UTC, deleted c", "Total: 1 deleted, 2 still at ward.")
+
+	// The newest is still at ward, and one who left came just before.
+	f = newWard(t, old, newMachine)
+	s = &service{has: maps.Clone(all)}
+	out.Reset()
+	if err := s.sweep(f, &out, true).Run(t.Context()); err != nil || len(s.handled) != 3 {
+		t.Errorf("%v, deleted %v", err, s.handled)
+	}
+	// One about whom ward does not answer proves nothing.
+	f.set(newMachine, with(http.StatusInternalServerError, ""))
+	s = &service{has: maps.Clone(all)}
+	if err := s.sweep(f, &out, true).Run(t.Context()); !errors.Is(err, ErrOldWard) || len(s.handled) != 0 {
+		t.Errorf("%v, deleted %v", err, s.handled)
+	}
+	if !madeAt(id(1)).IsZero() || !madeAt(newUser).Equal(time.Date(2026, 5, 11, 8, 0, 0, 0, time.UTC)) {
+		t.Error(madeAt(id(1)), madeAt(newUser))
+	}
+}
+
 func TestUnsettled(t *testing.T) {
 	f := newWard(t, id(1))
 	for i, a := range []func(http.ResponseWriter){
