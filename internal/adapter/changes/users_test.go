@@ -64,8 +64,9 @@ type body struct {
 	Type      string
 	Timestamp time.Time
 	Data      struct {
-		AppID uuid.UUID
-		User  struct {
+		AppID  uuid.UUID
+		UserID uuid.UUID
+		User   struct {
 			UserID        uuid.UUID
 			Email         string
 			EmailVerified bool
@@ -124,7 +125,7 @@ func TestUsersStagesWhatAnAppCanSee(t *testing.T) {
 			kinds = append(kinds, b.Type)
 		}
 		if m.Topic != webhook.Topic || m.Key != u.ID().String() || m.Headers["ward-app-id"] != appID.String() ||
-			!b.Timestamp.Equal(now) || b.Data.AppID != appID || b.Data.User.UserID != u.ID() ||
+			!b.Timestamp.Equal(now) || b.Data.AppID != appID || b.Data.User.UserID != u.ID() || b.Data.UserID != u.ID() ||
 			b.Data.User.Email != "ada@example.test" || b.Data.User.DisplayName != "Ada" {
 			t.Fatalf("%s: %+v %+v", b.Type, m, b)
 		}

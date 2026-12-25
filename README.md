@@ -802,16 +802,16 @@ With `nats.url` set, ward also publishes every event to NATS JetStream, whatever
 
 | | |
 |---|---|
-| Subject | `<nats.subject_prefix>.<type>`, such as `ward.events.session.ended`; subscribe to `ward.events.>` for all, or `ward.events.user.*` |
+| Subject | `<nats.subject_prefix>.<app ID>.<type>`, such as `ward.events.0193….session.ended`. Subscribe to `ward.events.<app ID>.>` for one app's events, `ward.events.>` for all, or `ward.events.*.user.>` for the users of every app |
 | Stream | `nats.stream`, `WARD_EVENTS`, which ward creates over `<prefix>.>` when it is missing, also when it is deleted while ward runs, keeping events `nats.max_age`, 7 days; an existing stream is left as it is |
-| Headers | `Ward-Event-Type`, the type; `Ward-App-Id`, the app; `Dove-Id`, the event's ID; `Dove-Key`, the user ID, which orders a user's events |
+| Headers | `Ward-Event-Type`, the type; `Ward-App-Id`, the app; `Dove-Id`, the event's ID; `Dove-Key`, the user or machine ID, which orders their events; `content-type`, `application/json` |
 | Body | Exactly a webhook's body: `type`, `timestamp` and `data` |
 
 In Go, consume them with [dove](https://github.com/luminyra/dove) and the same `ward.Events`:
 
 ```go
 src, err := nats.NewSubscription(nats.Config{JS: js, Stream: "WARD_EVENTS"},
-    nats.Subscription{Topic: ward.Subjects(""), Group: "gateway"}) // ward.events.>
+    nats.Subscription{Topic: ward.Subjects("", appID), Group: "gateway"}) // ward.events.<app ID>.>
 if err != nil {
     return err
 }
@@ -819,7 +819,9 @@ consumer := ward.NewConsumer(src, events, dove.ConsumerConfig{})
 // Start it, or run it with srv.
 ```
 
-A function's error has dove deliver the event again; a body that is not an event, or whose data does not match its type, is dropped as permanent. The subjects, headers and types are constants of `github.com/luminyra/ward/event`: `event.Subject`, `event.HeaderType`, `event.HeaderApp`.
+A function's error has dove deliver the event again; a body that is not an event, or whose data does not match its type, is dropped as permanent. The subjects, headers and types are in `github.com/luminyra/ward/event`: `event.Subject`, `event.Subjects`, `event.Filter`, `event.HeaderType`, `event.HeaderApp`. An empty app takes every app's events, and `event.Filter("", "", "user.deleted")` the deleted users of all.
+
+Every event says its app in `data.appId` and whom it is about, a user or a machine, in `data.userId`. Apps that share their users each get an event of their own, with an `appId` and an ID of its own, so a service that reads the events of all of them hears of one change once per app. To let an app read its own events alone, give its NATS account the permissions that [dove describes](https://github.com/luminyra/dove#let-an-app-read-its-own-events-alone).
 
 ## The web console
 

@@ -132,7 +132,7 @@ func TestMachinesTellWhatTheirAppCanSee(t *testing.T) {
 			t.Fatal(err)
 		}
 		if msg.Topic != webhook.Topic || msg.Key != m.PublicID() || msg.Headers["ward-app-id"] != shop.String() ||
-			!b.Timestamp.Equal(now) || b.Data.AppID != shop.String() || b.Data.Machine.MachineID != m.PublicID() ||
+			!b.Timestamp.Equal(now) || b.Data.AppID != shop.String() || b.Data.Machine.MachineID != m.PublicID() || b.Data.UserID != m.PublicID() ||
 			b.Data.Machine.OwnerUserID != owner.String() || b.Data.Machine.OrganizationID != "" || b.Data.Machine.DisplayName != "Helper" {
 			t.Fatalf("%+v %+v", msg, b)
 		}

@@ -119,7 +119,7 @@ type NATSConfig struct {
 	// when it is missing, over <subject_prefix>.>.
 	Stream string `toml:"stream" env:"STREAM" default:"WARD_EVENTS" usage:"JetStream stream of the events, created when missing"`
 	// SubjectPrefix starts every subject: an event of type session.ended
-	// goes to <subject_prefix>.session.ended.
+	// of app goes to <subject_prefix>.<app>.session.ended.
 	SubjectPrefix string `toml:"subject_prefix" env:"SUBJECT_PREFIX" default:"ward.events" usage:"start of every event's subject"`
 	// MaxAge is how long a stream that ward creates keeps an event.
 	MaxAge time.Duration `toml:"max_age" env:"MAX_AGE" default:"168h" usage:"how long a stream ward creates keeps events"`
