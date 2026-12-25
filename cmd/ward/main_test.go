@@ -119,7 +119,7 @@ from = "no-reply@example.test"
 		"an empty coffer_origin":    {[]string{"-config", file(`coffer_origin = ""`, key)}, noEnv, "coffer_origin is gone"},
 		"WARD_COFFER_ORIGIN":        {[]string{"-config", good}, cofferEnv, "WARD_COFFER_ORIGIN: coffer_origin is gone"},
 		"what only startup reports": {[]string{"-config", file("", "SECRET")}, noEnv, "tokens.signing_keys"},
-		"a secret without quotes":   {[]string{"-config", file("admin_token = SECRET", key)}, noEnv, "line 1: invalid number"},
+		"a secret without quotes":   {[]string{"-config", file("admin_token = SECRET", key)}, noEnv, "line 1: invalid value; put strings in quotes"},
 	} {
 		out.Reset()
 		err := run(t.Context(), append([]string{"check"}, tc.args...), &out, tc.lookup)

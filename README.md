@@ -1077,7 +1077,7 @@ ward reloads its configuration on `SIGHUP` and whenever the Consul key changes. 
 
 So a configuration that passes can still fail to start or to work, for what only the machine or a server could tell: whether a server answers and takes the credentials, whether the database needs an upgrade or knows every parameter in its URL, which a misspelled one such as `sslmod` makes PostgreSQL refuse; whether another program has the port, whether the machine has the IP address that a listener names, and what address a host name stands for.
 
-Problems name the setting, and quote neither a URL nor a key or password, with one case left: a secret that is a decimal or hexadecimal number or a date and lacks its quotation marks is a value of another type to TOML, and the error quotes it. Keep the output of a failed check to those who may read the configuration.
+Problems name the setting, and quote neither a URL nor a key or password, also where one lacks its quotation marks.
 
 A setting that cannot be read, such as an unknown key, is reported before the rest is looked at: check again once it is fixed.
 
