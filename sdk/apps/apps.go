@@ -197,11 +197,23 @@ func (notServed) Forbidden() bool { return true }
 // Authenticate is ward.Verifier.Authenticate for the apps that are served, or
 // fails with [ErrNotServed].
 func (v *Verifier) Authenticate(ctx context.Context, authorization string) (context.Context, error) {
+	return v.authenticate(ctx, func(now *ward.Verifier) (context.Context, error) { return now.Authenticate(ctx, authorization) })
+}
+
+// AuthenticateRequest is ward.Verifier.AuthenticateRequest for the apps that
+// are served, or fails with [ErrNotServed].
+func (v *Verifier) AuthenticateRequest(r *http.Request) (context.Context, error) {
+	return v.authenticate(r.Context(), func(now *ward.Verifier) (context.Context, error) { return now.AuthenticateRequest(r) })
+}
+
+// authenticate returns what check does, for a user of an app that is served,
+// and else ctx.
+func (v *Verifier) authenticate(ctx context.Context, check func(*ward.Verifier) (context.Context, error)) (context.Context, error) {
 	now, err := v.current()
 	if err != nil {
 		return ctx, err
 	}
-	verified, err := now.Authenticate(ctx, authorization)
+	verified, err := check(now)
 	if err != nil {
 		return ctx, err
 	}

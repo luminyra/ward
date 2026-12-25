@@ -217,6 +217,12 @@ func TestVerifier(t *testing.T) {
 		if !errors.Is(err, want) || (err == nil) != ok || ok && (id.AppID != app || id.UserID != "u1") {
 			t.Errorf("%s with %q served: %+v, %v, want %v", app, served, id, err, want)
 		}
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+		r.Header.Set("Authorization", x.token(t, app))
+		ctx, err = v.AuthenticateRequest(r)
+		if other, ok := ward.FromContext(ctx); !errors.Is(err, want) || (err == nil) != ok || other.AppID != id.AppID || other.UserID != id.UserID {
+			t.Errorf("a request of %s with %q served: %+v, %v, want %v", app, served, other, err, want)
+		}
 	}
 	take("shop", apps.ErrNoApps)
 	take("shop", apps.ErrNotServed)
@@ -283,6 +289,13 @@ func TestVerifierBehindGateway(t *testing.T) {
 		}
 		if _, other := v.Authenticate(metadata.NewIncomingContext(t.Context(), md), ""); (other == nil) != (err == nil) || err != nil && errors.Is(other, apps.ErrNotServed) != errors.Is(err, apps.ErrNotServed) {
 			t.Errorf("%s: %v read, and %v authenticated", app, err, other)
+		}
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+		for name, value := range headers {
+			r.Header.Set(name, value)
+		}
+		if _, other := v.AuthenticateRequest(r); (other == nil) != (err == nil) || errors.Is(other, apps.ErrNotServed) != errors.Is(err, apps.ErrNotServed) {
+			t.Errorf("%s: %v read, and %v for the request", app, err, other)
 		}
 		return err
 	}
