@@ -7,6 +7,9 @@ import (
 	"io/fs"
 	"log/slog"
 	"net"
+	"net/netip"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -17,15 +20,17 @@ import (
 	natsgo "github.com/nats-io/nats.go"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/resolver"
 )
 
 // Check reports what would stop ward from starting with cfg, or leave it
 // without a server it needs, that loading the configuration does not see:
 // signing keys that cannot be read, a certificate that is missing or not
 // ward's, addresses that cannot be listened on. It builds the service as a
-// start does, and runs none of it: it opens no listener, contacts neither the
-// database nor any other server, and changes nothing. No error holds a
-// secret's value.
+// start does, and runs none of it: it opens no listener, looks up no name,
+// contacts neither the database nor any other server, and changes nothing.
+// Its errors name settings and files, and leave out the values of settings
+// that may hold a secret.
 func Check(ctx context.Context, cfg Config) error {
 	logger := slog.New(slog.DiscardHandler)
 	_, _, discoveryErr := join(cfg, logger)
@@ -33,8 +38,7 @@ func Check(ctx context.Context, cfg Config) error {
 	return errors.Join(
 		checkDatabase(cfg.Database.URL),
 		checkListeners(ctx, cfg),
-		cfg.NATS.checkConnection(),
-		checkCollector(cfg.Telemetry.Endpoint),
+		cfg.NATS.checkCredentials(),
 		discoveryErr,
 		identityErr,
 		assemble(ctx, cfg, logger),
@@ -46,6 +50,7 @@ func Check(ctx context.Context, cfg Config) error {
 // Check looks at them, and at those that fail apart, on its own.
 func assemble(ctx context.Context, cfg Config, logger *slog.Logger) (err error) {
 	cfg.NATS.URL, cfg.Redis.URL, cfg.Telemetry.Endpoint = "", "", ""
+	cfg.Database.URL = "postgres://database/ward"
 	cfg.Discovery = discovery.ServiceConfig{}
 	cfg.Identity.Enabled = false
 
@@ -77,7 +82,7 @@ func checkDatabase(url string) error {
 }
 
 // checkListeners reports the addresses that cannot be listened on, whatever
-// else runs on the machine.
+// else runs on the machine and whichever addresses it has.
 func checkListeners(ctx context.Context, cfg Config) error {
 	type listener struct{ key, addr string }
 	listeners := []listener{{"grpc.addr", cfg.GRPC.Addr}, {"http.addr", cfg.HTTP.Addr}}
@@ -85,13 +90,17 @@ func checkListeners(ctx context.Context, cfg Config) error {
 		listeners = append(listeners, listener{"internal.addr", cfg.Internal.Addr})
 	}
 	var errs []error
-	taken := map[string]string{}
+	type bound struct {
+		key, host string
+		port      int
+	}
+	var taken []bound
 	for _, l := range listeners {
 		errs = append(errs, veto.Field(l.key, l.addr, func(addr string) error {
 			if addr == "" { // a free port
 				return nil
 			}
-			_, service, err := net.SplitHostPort(addr)
+			host, service, err := net.SplitHostPort(addr)
 			if err != nil {
 				return veto.Fail("ADDRESS", "must be host:port, or :port for every address")
 			}
@@ -99,14 +108,40 @@ func checkListeners(ctx context.Context, cfg Config) error {
 			if err != nil {
 				return veto.Fail("ADDRESS", "must have a port from 0 to 65535")
 			}
-			if other, ok := taken[addr]; ok && port != 0 {
-				return veto.Fail("ADDRESS_TAKEN", "is that of "+other+" too")
+			if port == 0 {
+				return nil
 			}
-			taken[addr] = l.key
+			for _, other := range taken {
+				if port == other.port && overlap(host, other.host) {
+					return veto.Fail("ADDRESS_TAKEN", "has the port of "+other.key+" on the same address")
+				}
+			}
+			taken = append(taken, bound{l.key, host, port})
 			return nil
 		}))
 	}
 	return errors.Join(errs...)
+}
+
+// overlap reports whether listeners on the hosts a and b, with one port, are
+// in each other's way: they are the same, or one of them is every address. A
+// name other than localhost is compared as it is written, as only a name
+// server could tell its address.
+func overlap(a, b string) bool {
+	every := func(host string) bool {
+		ip, err := netip.ParseAddr(host)
+		return host == "" || err == nil && ip.Unmap().IsUnspecified()
+	}
+	same := func(host string) string {
+		if host = strings.ToLower(host); host == "localhost" {
+			return "127.0.0.1"
+		}
+		if ip, err := netip.ParseAddr(host); err == nil {
+			return ip.Unmap().String()
+		}
+		return host
+	}
+	return every(a) || every(b) || same(a) == same(b)
 }
 
 // errOffline is what offline answers a client that dials.
@@ -118,31 +153,34 @@ type offline struct{}
 
 func (offline) InProcessConn() (net.Conn, error) { return nil, errOffline }
 
-// checkConnection reads the URL and the credentials file as the client does.
-// With a file it cannot use, ward starts and never connects.
-func (c NATSConfig) checkConnection() error {
-	if c.URL == "" {
+// natsURL accepts what the NATS client can read, and the empty URL. The
+// client's error may quote the URL, and with it a password.
+func natsURL(url string) error {
+	if url == "" {
 		return nil
 	}
-	conn, err := nats.Connect(nats.Connection{URL: c.URL}, nats.ConnectOptions{
+	conn, err := nats.Connect(nats.Connection{URL: url}, nats.ConnectOptions{
 		Logger: slog.New(slog.DiscardHandler), Options: []natsgo.Option{natsgo.InProcessServer(offline{})},
 	})
 	if err == nil {
 		conn.Close()
 	}
-	var errs []error
 	if err != nil && !errors.Is(err, errOffline) {
-		// The error may quote the URL, and with it a password.
-		errs = append(errs, veto.Field("nats.url", c.URL, func(string) error {
-			return veto.Fail("INVALID_URL", "must be a URL such as nats://nats:4222, or several separated by commas")
-		}))
+		return veto.Fail("INVALID_URL", "must be a URL such as nats://nats:4222, or several separated by commas")
 	}
-	if c.CredsFile != "" {
-		if err := readCredentials(c.CredsFile); err != nil {
-			errs = append(errs, fmt.Errorf("nats.creds_file: %w", err))
-		}
+	return nil
+}
+
+// checkCredentials reads the credentials file as the client does. With one
+// it cannot use, ward starts and never connects.
+func (c NATSConfig) checkCredentials() error {
+	if c.URL == "" || c.CredsFile == "" {
+		return nil
 	}
-	return errors.Join(errs...)
+	if err := readCredentials(c.CredsFile); err != nil {
+		return fmt.Errorf("nats.creds_file: %w", err)
+	}
+	return nil
 }
 
 // readCredentials gets the token and the key from a NATS credentials file.
@@ -158,15 +196,30 @@ func readCredentials(file string) error {
 	return err
 }
 
-// checkCollector parses the endpoint as the exporters do. The client
-// connects only when it is first used.
-func checkCollector(endpoint string) error {
+// collector accepts the endpoints that the exporters reach: host:port, or a
+// gRPC target such as dns:///collector:4317. They take http://collector:4317
+// too, and never send anything. The client connects only when it is first
+// used. No error quotes the endpoint, which may hold a password by mistake.
+func collector(endpoint string) error {
 	if endpoint == "" {
 		return nil
 	}
+	invalid := veto.Fail("INVALID_ENDPOINT", "must be the host:port of an OTLP/gRPC collector, such as collector:4317, without http://")
+	if strings.Contains(endpoint, "@") {
+		return invalid
+	}
+	if scheme, _, _ := strings.Cut(endpoint, ":"); resolver.Get(scheme) == nil {
+		_, port, err := net.SplitHostPort(endpoint)
+		if err != nil || strings.ContainsAny(endpoint, "/?#") {
+			return invalid
+		}
+		if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+			return invalid
+		}
+	}
 	conn, err := grpc.NewClient(endpoint, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		return fmt.Errorf("telemetry.otlp_endpoint: %w", err)
+		return invalid
 	}
 	return conn.Close()
 }

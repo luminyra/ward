@@ -11,9 +11,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/luminyra/srv"
 	"github.com/luminyra/ward/internal/application/bootstrap"
 	"github.com/luminyra/ward/internal/domain/app"
 )
@@ -59,12 +61,17 @@ func TestBootstrapReport(t *testing.T) {
 }
 
 func TestRunRefusesIncompleteConfig(t *testing.T) {
-	if err := run(t.Context(), nil, io.Discard, noEnv); err == nil {
+	if err := run(t.Context(), nil, io.Discard, noEnv); !isUsageError(err) {
 		t.Fatal("ward started without signing keys")
 	}
 	if err := run(t.Context(), []string{"-h"}, io.Discard, noEnv); !errors.Is(err, flag.ErrHelp) {
 		t.Fatalf("-h: %v", err)
 	}
+}
+
+// isUsageError reports whether srv.Main ends the command with exit status 2.
+func isUsageError(err error) bool {
+	return reflect.TypeOf(err) == reflect.TypeOf(srv.UsageError(errors.New("")))
 }
 
 // noEnv is an empty environment.
@@ -119,6 +126,9 @@ from = "no-reply@example.test"
 		if err == nil || !strings.Contains(err.Error(), "invalid configuration:\n") || !strings.Contains(err.Error(), tc.want) ||
 			strings.Contains(err.Error(), "SECRET") || out.Len() > 0 {
 			t.Errorf("%s: %v, printed %q", name, err, out.String())
+		}
+		if !isUsageError(err) {
+			t.Errorf("%s: %T does not end ward with exit status 2", name, err)
 		}
 	}
 	out.Reset()

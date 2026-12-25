@@ -109,7 +109,7 @@ func (c RedisConfig) Validate() error { return redis.Config(c).Validate() }
 // too, through an outbox in ward's database, at least once each. Without a
 // URL, ward publishes nothing to NATS.
 type NATSConfig struct {
-	URL string `toml:"url" env:"URL" usage:"NATS server URL, such as nats://nats:4222; empty publishes no event to NATS"`
+	URL string `toml:"url" env:"URL" secret:"true" usage:"NATS server URL, such as nats://nats:4222; empty publishes no event to NATS"`
 	// CredsFile is a NATS credentials file, for a server that asks for one.
 	CredsFile string `toml:"creds_file" env:"CREDS_FILE" usage:"NATS credentials file; empty connects without"`
 	// Stream is the JetStream stream that keeps the events. ward creates it
@@ -122,9 +122,10 @@ type NATSConfig struct {
 	MaxAge time.Duration `toml:"max_age" env:"MAX_AGE" default:"168h" usage:"how long a stream ward creates keeps events"`
 }
 
-// Validate checks the subject prefix and the stream's name.
+// Validate checks the URL, the subject prefix and the stream's name.
 func (c NATSConfig) Validate() error {
 	return veto.All(
+		veto.Field("url", c.URL, natsURL),
 		veto.Field("stream", c.Stream, veto.Required, veto.Match(streamName)),
 		veto.Field("subject_prefix", c.SubjectPrefix, veto.Required, veto.Match(subjectPrefix)),
 		veto.Field("max_age", c.MaxAge, veto.Min(time.Minute)),
@@ -501,7 +502,9 @@ var errCofferOrigin = errors.New("coffer_origin is gone, as ward calls coffer no
 var unreadable = regexp.MustCompile(`^(toml: line \d+: (?:invalid (?:value|number|date-time)|integer|float)) .*`)
 
 // decode reads TOML, and tells who still sets coffer_origin what to do. Its
-// errors do not quote a value that cannot be read, which may be a secret.
+// errors do not quote a value that cannot be read, which may be a secret. They
+// do quote one that can be and has another type than its setting, such as a
+// secret of digits alone; the toml package is where to change both.
 func decode(data []byte, v any) error {
 	err := toml.Unmarshal(data, v)
 	if err != nil {
@@ -555,6 +558,7 @@ func (cfg Config) Validate() error {
 		veto.Field("auth_cache.secret_key_ttl", cfg.AuthCache.SecretKeyTTL, positive, veto.Max(cfg.AuthCache.TTL)),
 		veto.Field("auth_cache.capacity", cfg.AuthCache.Capacity, veto.Min(1)),
 		cfg.checkPrometheus(),
+		veto.Field("telemetry.otlp_endpoint", cfg.Telemetry.Endpoint, collector),
 		veto.Field("services.token_ttl", cfg.Services.TokenTTL, positive, veto.Max(time.Hour)),
 		veto.Field("machines.token_ttl", cfg.Machines.TokenTTL, veto.Min(time.Minute), veto.Max(24*time.Hour)),
 		veto.Field("machines.enrollment_ttl", cfg.Machines.EnrollmentTTL, veto.Min(time.Minute), veto.Max(7*24*time.Hour)),
