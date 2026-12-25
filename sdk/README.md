@@ -22,6 +22,7 @@ import ward "github.com/luminyra/ward/sdk"
 | Run as a machine, such as an AI agent | `GenerateMachineKey`, `EnrollMachine`, `NewMachineTokens(MachineConfig)`, `MarshalMachineKey`, `ParseMachineKey`, `MachineKeyID` |
 | Manage machines from the backend | `App.Machines` (`ward.machine.v1.MachineService`) |
 | Receive events | `Events` with `Webhook` (HTTP) or `Events.Dove`, `NewConsumer`, `Subjects` (NATS) |
+| Find whom ward deleted without the service hearing of it, and delete what it keeps of them | [`leavers`](leavers): `Sweep`, `Args`, or `Checker` alone |
 | Call ward with the apps' secret keys | `Dial`, `Connect`, `Client.App`, `ForEndUser`, `AsUser` |
 | Send push notifications | `Client.PushTargets`, `Client.UnregisterPushToken`, or the same on `App` |
 | Charge a WeChat user with WeChat Pay | `App.WeChatOpenID`, their openid in a WeChat app, from the WeChat identities ward keeps |
@@ -134,3 +135,31 @@ err = consumer.Start(ctx) // or run it with srv
 ## Events
 
 `Events` holds a function per kind: `User` for `user.created`, `user.updated` and `user.deleted`, `SessionEnded` and `PushTokensChanged`. A nil function drops its events, and so are types ward adds later. A function that returns an error has the event sent again. Delivery is at least once on both ways, and an event sent both ways has the same ID on each (`Message.ID`, the `Webhook-Id` or the dove message ID): drop one already handled.
+
+## Users deleted unheard
+
+The event of a deletion is lost to a service that did not listen yet, or was down for longer than ward's stream keeps events. [`leavers`](leavers) gives such a service a command that all of Luminyra's word alike, `SERVICE user delete APP [ID...] [-yes] [flags]`:
+
+```go
+app, ids, yes, flags, err := leavers.Args(args) // what comes after "user delete"
+…
+err = leavers.Sweep{
+	Ward: "https://auth.example.com", App: app, Key: secretKey, // and Client, for mutual TLS
+	IDs: ids, Yes: yes, Out: os.Stdout,
+	Known:    store.UsersOf,      // every user and machine of the app but those already handled
+	Describe: store.WhatIsKeptOf, // "3 orders, 1 subscription", or leavers.ErrUnknown
+	Delete:   store.Forget,       // what the event would have done
+}.Run(ctx)
+```
+
+Ward keeps no list of whom it deleted, so the sweep asks it about everyone the service has, or about the IDs that the operator named, by the same rules:
+
+- Without `-yes` it only says who would go and what they would lose. With it, it looks from the start again, and deletes.
+- The key must be of the app, which ward confirms at `/oauth2/revoke`: to the key of another app, everybody would be deleted.
+- Only a UUID in lower case with hyphens, or `machine_` and one, is asked about.
+- Deleted is only whom ward answers 404 about with the domain `ward.luminyra.dev` and the reason `USER_NOT_FOUND`, or `MACHINE_NOT_FOUND` of a machine. A disabled user is still there. Any other answer, a redirect included, leaves the ID unsettled and untouched. Ward is asked again when it answers 429 or 503.
+- Ward must know somebody of the app. When it knows none of the named IDs, the sweep goes on through the others that the service has until it finds one.
+- Everything is asked before anything is deleted, and it stops at 20 unsettled answers. Each ID is asked about once more right before it is deleted.
+- An ID that the service has no record of is skipped, and nothing is noted down for it.
+
+Each ID to delete has a line, and the last line is the sum. An error that matches `leavers.ErrIncomplete` means that somebody was left unsettled or that it stopped, for which a command ends with 1; `leavers.ErrUsage` is a mistake in the arguments, for which it ends with 2. The flags that `Args` returns are for the service's own parser, which must refuse arguments that belong to no flag.
