@@ -157,6 +157,8 @@ func registerAdapters(c *ioc.Container) {
 	repository(c, persistence.NewLinkTokenRepository)
 	repository(c, persistence.NewEventRepository)
 	repository(c, persistence.NewMailTemplateRepository)
+	repository(c, persistence.NewIconRepository)
+	repository(c, persistence.NewAppEventRepository)
 	repository(c, persistence.NewMachineRepository)
 }
 

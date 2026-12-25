@@ -21,9 +21,11 @@ import { api, type App, appPath } from "@/lib/api";
 import { appsQuery, useApp } from "@/lib/queries";
 import { required } from "@/lib/schemas";
 
+import { Icon } from "./icon";
+
 const page = getRouteApi("/apps/$app/settings");
 
-// General is an app's name, whom it shares users with, and its deletion.
+// General is an app's name and icon, whom it shares users with, and its deletion.
 export function General() {
   const { t } = useTranslation();
   const app = useApp(page.useParams().app);
@@ -37,6 +39,7 @@ export function General() {
       <PageHeader title={t("nav.pages.settings")} description={app.name} />
       <Settings>
         <Name app={app} />
+        <Icon app={app} />
         <Row title={t("settings.about")}>
           <Facts
             items={[

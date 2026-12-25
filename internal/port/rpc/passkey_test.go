@@ -169,7 +169,7 @@ func TestAccountServerManagesPasskeys(t *testing.T) {
 
 func TestAppServerSetsPasskeys(t *testing.T) {
 	used := &spy{}
-	s := NewAppServer(appsSpy{spy: used})
+	s := NewAppServer(appsSpy{spy: used}, noIcon)
 	set, err := s.SetPasskeys(t.Context(), &appv1.SetPasskeysRequest{
 		AppId: shop.ID().String(), RpId: "example.com", Origins: []string{"https://shop.example.com"},
 	})

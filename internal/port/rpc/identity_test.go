@@ -22,7 +22,7 @@ func (r appsSpy) SetSignUp(_ context.Context, id uuid.UUID, kinds []user.Kind) (
 
 func TestAppServerSetsSignUp(t *testing.T) {
 	used := &spy{}
-	s := NewAppServer(appsSpy{spy: used})
+	s := NewAppServer(appsSpy{spy: used}, noIcon)
 	set, err := s.SetSignUp(t.Context(), &appv1.SetSignUpRequest{AppId: shop.ID().String(), Identifiers: []string{"username", "email"}})
 	expect(t, used, "SetSignUp", err)
 	if !slices.Equal(set.GetSignUp(), []string{"username", "email"}) || set.GetPoolId() != shop.ID().String() {

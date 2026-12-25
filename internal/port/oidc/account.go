@@ -50,7 +50,7 @@ func (p *Provider) posted(w http.ResponseWriter, r *http.Request) bool {
 // done says that the page's work is over, by the key of its message.
 func (p *Provider) done(w http.ResponseWriter, r *http.Request, v view, key string) {
 	message := p.say(key, "app", v.App, "identifier", v.Identifier)
-	p.render(w, r, http.StatusOK, view{Step: stepMessage, Title: v.Title, App: v.App, Message: message, BackURL: v.BackURL})
+	p.render(w, r, http.StatusOK, view{Step: stepMessage, Title: v.Title, App: v.App, AppID: v.AppID, Message: message, BackURL: v.BackURL})
 }
 
 // reject shows the form again with why it was not taken, by the key of its
@@ -79,7 +79,7 @@ func (p *Provider) signUpView(w http.ResponseWriter, r *http.Request) (*request,
 	}
 	query := "?" + req.query.Encode()
 	v := view{
-		Step: stepSignUp, Title: "page/sign_up_title", App: req.app.Name(), IdentifierLabel: label,
+		Step: stepSignUp, Title: "page/sign_up_title", App: req.app.Name(), AppID: req.app.ID().String(), IdentifierLabel: label,
 		Action: p.issuer + signUpPath + query, BackURL: p.issuer + loginPath + query,
 	}
 	// Signing up signs on as signing in does, which links who waits.
@@ -150,7 +150,7 @@ func (p *Provider) forgotView(w http.ResponseWriter, r *http.Request) (*request,
 	}
 	query := "?" + req.query.Encode()
 	return req, view{
-		Step: stepForgot, Title: "page/forgot_title", App: req.app.Name(),
+		Step: stepForgot, Title: "page/forgot_title", App: req.app.Name(), AppID: req.app.ID().String(),
 		Action: p.issuer + forgotPath + query, BackURL: p.issuer + loginPath + query,
 	}
 }
@@ -194,7 +194,7 @@ func (p *Provider) linkView(w http.ResponseWriter, r *http.Request, path string,
 	case a == nil:
 		p.errorPage(w, r, http.StatusBadRequest, "page/invalid_request")
 	default:
-		v.App = a.Name()
+		v.App, v.AppID = a.Name(), a.ID().String()
 		v.Action = p.issuer + path + "?" + url.Values{"client_id": {a.ID().String()}}.Encode()
 		return a, v
 	}

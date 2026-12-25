@@ -319,9 +319,10 @@ Then give any OpenID Connect library the `issuer`, the `client_id` and one of th
 | `POST /oauth2/token` | Trade the `code`, once and within a minute, or a `refresh_token`. |
 | `GET /oauth2/userinfo` | The account of an access token. |
 | `POST /oauth2/revoke` | Sign out the app's session of a refresh token. |
+| `GET /oauth2/apps`, `GET /oauth2/apps/{app_id}/icon/{digest}/{size}.png` | The [names and icons of apps](#names-and-icons-of-apps), for anyone. |
 | `GET /oauth2/logout` | Sign the browser out of ward, with `id_token_hint` or `client_id`, and optionally `post_logout_redirect_uri` and `state`. |
 
-- **The page** offers what the app takes: a password, a [code](#signing-in-with-codes), which also signs up a new address or number that the app signs up, and a [passkey](#passkeys) when ward's own domain is the app's `rp_id` or below it. It asks for the second factor of accounts that have one. It names the host the user goes back to.
+- **The page** shows the app's [icon and name](#names-and-icons-of-apps), and offers what the app takes: a password, a [code](#signing-in-with-codes), which also signs up a new address or number that the app signs up, and a [passkey](#passkeys) when ward's own domain is the app's `rp_id` or below it. It asks for the second factor of accounts that have one. It names the host the user goes back to.
 - **Language and scheme.** The page is in the browser's language and follows its light or dark scheme until the user picks otherwise in the corner of the page; a cookie on ward remembers that for a year, on every page of ward's and for every app, and the request, what was typed and any error stay as they were. With [`look_domain`](#configuration), the web consoles share the pick, before that cookie. An app may set either for a request, before both cookies: `ui_locales` names languages in order of preference, such as `zh-CN en`, and `ui_theme` is `light`, `dark` or `system`. An app that sends `ui_theme`, even empty, gets what was picked back with the `code`, as `ui_locales` and `ui_theme`, so that it can go on in the same look. Values ward does not have are ignored, as are `ui_locales` of more than 256 bytes. Any registered app may learn the two picks in this way, also with `prompt=none`.
 - **Accounts.** For an app that takes passwords, the page links to one that asks for a reset link and, when the app signs up email addresses or usernames, to one that signs up. A new username signs straight in; a new address is told to read its mail, which says the same whether or not the address had an account. Where the app has set no [email link](#how-it-works) of its own, the verification, reset and new-address emails open ward's pages, whose work waits for a button, so that a mail scanner opening the link uses nothing up.
 - **Single sign-on.** Signing in leaves a cookie on ward for the pool. While it lasts, every app of the pool that asks gets its code at once, without the page. It lasts as a session does: `tokens.refresh_ttl` after its last use, up to `tokens.session_ttl`; the apps' own sessions may go on after it. `prompt=login` or `max_age` ask for the sign-in again, and `prompt=none` for none, answering `login_required` if there is no sign-on.
@@ -827,6 +828,21 @@ A function's error has dove deliver the event again; a body that is not an event
 
 Every event says its app in `data.appId` and whom it is about, a user or a machine, in `data.userId`. Apps that share their users each get an event of their own, with an `appId` and an ID of its own, so a service that reads the events of all of them hears of one change once per app. To let an app read its own events alone, give it a NATS account of its own and make its consumer, as [dove describes](https://github.com/luminyra/dove#let-an-app-read-its-own-events-alone): permissions in ward's account are not enough.
 
+## Names and icons of apps
+
+An app's name and icon are set at ward, and shown on its login page and wherever another service names the app. The console has both in the app's settings; by the API:
+
+```sh
+printf '{"image":"%s"}' "$(base64 < icon.png | tr -d '\n')" |
+  curl -s "${admin[@]}" "$base/v1/apps/${app}:setIcon" -d @-
+# {"appId":"…","name":"Shop","iconUrl":"https://auth.example.com/oauth2/apps/…/icon/6c9ced…/128.png",…}
+```
+
+- **What ward takes.** A PNG, JPEG or WebP image that is not animated, by its content and not by what it is said to be, of at most 2 MB and 128 to 2048 pixels wide and high. It takes no SVG, and fetches nothing from an address. ward reads the size before it decodes the image, decodes one at a time, turns a photo as its camera says, cuts it to a square around the middle and encodes it anew as PNG images of 64, 128 and 256 pixels. Nothing else of the file is kept, its metadata included. A proxy in front of ward has to let a body of 3 MB through.
+- **Where it is.** ward serves the images itself, without a sign-in, at `/oauth2/apps/{app_id}/icon/{digest}/{size}.png`, with `nosniff`, a `Content-Security-Policy` that allows nothing, and `Cache-Control: public, max-age=31536000, immutable`, so that browsers and a CDN in front of ward keep them. Another icon has another digest, and so another URL; the old one leads to the new icon where it is not cached. A cache may keep an icon that was removed.
+- **Reading them.** `GET /oauth2/apps?app_id=<id>&app_id=<id>` answers anyone, from any origin, with the names and icons of up to 50 apps, `{"apps":[{"app_id":"…","name":"Shop","icon_url":"…"}]}`; `icon_url` is empty without an icon, and an ID that is no app's is left out. It lists no apps by itself. It may be cached for a minute, and an instance of ward keeps apps for `auth_cache.ttl`, so that a change shows within a minute or two. Both addresses count against `rate_limits.client_ip`, except the icons that apps have now. In Go, `ward.AppProfiles` of the [sdk](sdk/README.md) reads it; Luminyra's consoles do from the browser.
+- **Who changed it.** `GET /v1/apps/{app_id}/events` lists `icon_set` and `icon_removed`, newest first, with the time, the operator's user ID, empty for the admin token, and their address and User-Agent. They are kept for `events.retention`, and go with the app.
+
 ## The web console
 
 The console in [`web/`](web/README.md) manages every app from the browser: its users, organizations, machines, sign-in, providers, emails, webhooks, secret keys and settings. It is a static site, built and deployed apart from ward, in English and Chinese. It opens at [ward's login page](#signing-in-at-ward), where operators sign in, with their two-factor code if they turned that on, so the admin token never reaches a browser.
@@ -975,6 +991,8 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `GET /v1/me/events` | Signed-in user | List the account's security events. |
 | `POST /v1/apps`, `GET /v1/apps`, `GET /v1/apps/{app_id}` | Operator | Create, list and read apps. |
 | `POST /v1/apps/{app_id}:rename`, `POST /v1/apps/{app_id}:delete` | Operator | Rename an app, or delete it with everything it has. |
+| `POST /v1/apps/{app_id}:setIcon`, `POST /v1/apps/{app_id}:removeIcon` | Operator | Set or remove an app's [icon](#names-and-icons-of-apps). |
+| `GET /v1/apps/{app_id}/events` | Operator | List who changed an app's icon, newest first. |
 | `POST /v1/apps/{app_id}/users` | Operator | Create a user, such as one moved from another system. |
 | `GET /v1/apps/{app_id}/users`, `GET /v1/apps/{app_id}/users/{user_id}` | Operator | List and read an app's users. |
 | `POST /v1/apps/{app_id}/users/{user_id}:update` | Operator | Change a user's display name and [picture](#accounts). |
@@ -1133,7 +1151,7 @@ The file may hold ward's secrets, as before, so make it readable by ward's user 
 | `authz.enabled` | `false` | Whether Coffer and Atoll may [look principals up](#principal-lookups-for-coffer-and-atoll) at `/v1/authz/`. Off, it answers 404 with the reason `AUTHZ_DISABLED`. |
 | `auth_cache.ttl`, `secret_key_ttl`, `capacity` | `30s`, `5s`, `10000` | How long apps and origin checks, and secret keys, are reused to identify callers, and how many entries each cache holds, unknown ones included. Broadcasts invalidate peers after changes. A missed message can leave a revoked key usable for up to `secret_key_ttl`. |
 | `factors.encryption_keys` | Empty | Keys of 32 bytes in base64, separated by spaces, that encrypt authenticator secrets: the first encrypts, any decrypts. Empty lets no one turn one on; those who have one are still asked, and can give only a recovery code. Secret. |
-| `events.retention` | `2160h` | How long security events are kept. |
+| `events.retention` | `2160h` | How long the security events of users and machines, and the changes to the icons of apps, are kept. |
 | `wechat.open_url`, `wechat.api_url` | Empty | Where browsers sign in with [WeChat](#wechat), and the API ward trades their codes at; empty are WeChat's own, `https://open.weixin.qq.com` and `https://api.weixin.qq.com`. Set them only to a fake of WeChat. |
 | `wechat.timeout` | `5s` | Time allowed for each call to WeChat's API. |
 | `passwords.breach_check_url` | Empty | A range API that new passwords are checked with, such as `https://api.pwnedpasswords.com/range`. Empty checks nothing. |
@@ -1158,7 +1176,7 @@ The file may hold ward's secrets, as before, so make it readable by ward's user 
 sudo chown 65532 ward.local.toml && chmod 400 ward.local.toml
 ```
 
-Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' site, and list the proxy in `http.trusted_proxies`. ward applies its database migrations at startup, and every hour ends the sessions that expired, telling of each, and deletes expired sessions, link tokens, one-time and authorization codes, waiting sign-ins, rate limit counts and old security events. Every call gets a deadline of 10 seconds unless the caller asks for less.
+Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' site, and list the proxy in `http.trusted_proxies`. ward applies its database migrations at startup, and every hour ends the sessions that expired, telling of each, and deletes expired sessions, link tokens, one-time and authorization codes, waiting sign-ins, rate limit counts and old events. Every call gets a deadline of 10 seconds unless the caller asks for less.
 
 **Schema.** ward creates its tables at start from one migration, `0001_init`. Until 1.0 that migration changes in place instead of gaining new ones, so drop and recreate the database when you upgrade.
 
@@ -1177,7 +1195,7 @@ curl -u coffer:$SECRET https://ward:8080/oauth2/token \
 
 The token is an RFC 9068 access token signed with ward's access token keys: its `sub` is the service's SPIFFE ID, its `aud` the service called and its `client_id` the service's name. Its audience is never an app's ID, so a service token never passes for a user's, nor a user's for a service's.
 
-**Metrics and probes.** The internal listener, `internal.addr`, serves Prometheus metrics at `/metrics`, among them the durations of HTTP requests, RPCs and SQL statements; the caches of apps, secret keys, origins and rejected tokens (`cache_requests_total` by `cache_name` and `cache_result`, with `cache_entries` and `cache_evictions_total`); each rate limit's decisions (`resil_calls_total` with `resil_policy` such as `login/source`, `resil_outcome` and `resil_reason`) and counter store failures (`resil_store_errors_total`); and the Go runtime (`go_*`); and the probes at `/livez` and `/readyz`, which answer while migrations run: live, and not yet ready. The public listener serves the probes too, once ward has started. Neither asks for credentials, so keep the internal port inside your network.
+**Metrics and probes.** The internal listener, `internal.addr`, serves Prometheus metrics at `/metrics`, among them the durations of HTTP requests, RPCs and SQL statements; the caches of apps, secret keys, origins, rejected tokens and icons (`cache_requests_total` by `cache_name` and `cache_result`, with `cache_entries` and `cache_evictions_total`); each rate limit's decisions (`resil_calls_total` with `resil_policy` such as `login/source`, `resil_outcome` and `resil_reason`) and counter store failures (`resil_store_errors_total`); and the Go runtime (`go_*`); and the probes at `/livez` and `/readyz`, which answer while migrations run: live, and not yet ready. The public listener serves the probes too, once ward has started. Neither asks for credentials, so keep the internal port inside your network.
 
 **The encryption keys.** Back up `factors.encryption_keys` apart from the database: without the key that sealed a secret, its user can sign in by recovery code only, until the operator resets their factor. To rotate:
 

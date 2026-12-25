@@ -94,6 +94,8 @@ export const me = () => api.get<User>("/v1/me");
 export interface App {
   appId: string;
   name: string;
+  // iconUrl is of the app's icon, or empty without one.
+  iconUrl: string;
   allowedOrigins: string[];
   createTime: string;
   verifyEmailUrl: string;
@@ -108,6 +110,14 @@ export interface App {
   redirectUris: string[];
   postLogoutRedirectUris: string[];
   identityProviders: IdentityProvider[];
+}
+
+// AppEvent is something an operator did to an app; userId is empty for the
+// holder of the admin token.
+export interface AppEvent {
+  type: string;
+  time: string;
+  userId: string;
 }
 
 export interface LoginPolicy {

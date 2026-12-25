@@ -42,7 +42,7 @@ require (
 	github.com/luminyra/trans/rest v0.7.1
 	github.com/luminyra/trans/rpc v0.8.1
 	github.com/luminyra/veto v0.4.0
-	github.com/luminyra/ward/api v0.8.1-0.20261225132453-ebb39f879226
+	github.com/luminyra/ward/api v0.8.1-0.20261225164145-8738c18ddc94
 	github.com/luminyra/ward/authz v0.2.1-0.20261225141324-01c162e0fea8
 	github.com/luminyra/ward/event v0.4.1-0.20261225145814-eff957b56131
 	github.com/luminyra/ward/sdk v0.10.1-0.20261225154741-823902fe611b
@@ -55,6 +55,7 @@ require (
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/sdk/metric v1.48.0
 	golang.org/x/crypto v0.62.0
+	golang.org/x/image v0.49.0
 	google.golang.org/genproto/googleapis/api v0.0.0-20261221170044-6871568f69e5
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12

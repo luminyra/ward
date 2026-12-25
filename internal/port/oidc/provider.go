@@ -119,6 +119,7 @@ type Config struct {
 	// Issuer is ward's public URL.
 	Issuer   string
 	Apps     Apps
+	Icons    Icons
 	SignIns  SignIns
 	Accounts Accounts
 	// Federation signs users in with the providers of apps.
@@ -206,6 +207,7 @@ func (p *Provider) Handlers() map[string]http.Handler {
 		"POST " + confirmPath:   p.confirmEmail,
 		"GET " + callbackPath:   p.callback,
 		"POST " + callbackPath:  p.postedBack,
+		"GET " + appsPath:       p.profiles,
 	}
 	apps := map[string]http.HandlerFunc{
 		"POST " + tokenPath:    p.token,
@@ -222,6 +224,8 @@ func (p *Provider) Handlers() map[string]http.Handler {
 	}
 	// Not counted: a page and its picture would take two of an address's calls.
 	handlers["GET "+picturePath] = http.HandlerFunc(p.picturePage)
+	// Not counted either, unless there is no such icon.
+	handlers["GET "+iconPath] = p.withClient(p.icon)
 	for pattern, serve := range apps {
 		handlers[pattern] = p.withClient(serve)
 	}

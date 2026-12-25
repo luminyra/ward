@@ -236,7 +236,7 @@ func TestSessionServer(t *testing.T) {
 
 // Malformed IDs are unknown apps and keys, and never reach a use case.
 func TestAppServerParsesIDs(t *testing.T) {
-	server := NewAppServer(nil)
+	server := NewAppServer(nil, noIcon)
 	id := uuid.NewV7().String()
 	for name, call := range map[string]func() error{
 		"GetApp": func() error { _, err := server.GetApp(t.Context(), &appv1.GetAppRequest{AppId: "nope"}); return err },

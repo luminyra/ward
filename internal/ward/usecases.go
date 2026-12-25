@@ -13,6 +13,7 @@ import (
 	"github.com/luminyra/ward/internal/adapter/appcache"
 	"github.com/luminyra/ward/internal/adapter/breach"
 	"github.com/luminyra/ward/internal/adapter/changes"
+	"github.com/luminyra/ward/internal/adapter/icon"
 	"github.com/luminyra/ward/internal/adapter/jwt"
 	"github.com/luminyra/ward/internal/adapter/mail"
 	"github.com/luminyra/ward/internal/adapter/openid"
@@ -191,6 +192,10 @@ func registerUseCases(c *ioc.Container) {
 		return &apps.Manager{
 			Templates: c.Need[*persistence.MailTemplateRepository](),
 			Layouts:   mail.Layouts{},
+			IconMaker: icon.New(),
+			Icons:     c.Need[*persistence.IconRepository](),
+			Events:    c.Need[*persistence.AppEventRepository](),
+			Tx:        db,
 			Console:   c.Need[*access.Admins]().AppID,
 			// An app or a webhook deleted goes with the webhooks it has yet
 			// to be sent.
@@ -202,6 +207,16 @@ func registerUseCases(c *ioc.Container) {
 			Clock:    c.Need[clock.Clock](),
 			Layers:   c.Need[commandLayers](),
 		}, nil
+	})
+	c.Provide(func(c *ioc.Container) (*appcache.Icons, error) {
+		icons, err := appcache.NewIcons(c.Need[*persistence.IconRepository]())
+		if err != nil {
+			return nil, err
+		}
+		if _, err := otelmemo.Observe(c.Need[*telemetry.Instruments](), "icons", icons); err != nil {
+			return nil, errors.Join(err, icons.Close())
+		}
+		return icons, nil
 	})
 	c.Provide(func(c *ioc.Container) (*appcache.ReadModel, error) {
 		cfg, err := authCaches(c)

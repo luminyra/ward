@@ -1,3 +1,4 @@
+import { AppMark } from "@luminyra/console/app-mark";
 import { CommandPalette, PaletteGroup, PaletteRow } from "@luminyra/console/command-palette";
 import type { CommandMenuProps } from "@luminyra/console/shell";
 import { useQuery } from "@tanstack/react-query";
@@ -6,12 +7,11 @@ import { Plus, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { AppMark } from "@/components/app-mark";
 import { nav } from "@/components/layout/nav";
 import { useSession } from "@/context/session";
 import { useCurrentApp } from "@/hooks/use-current-app";
 import { api, appPath, nameOf, type User } from "@/lib/api";
-import { appsQuery } from "@/lib/queries";
+import { appsQuery, useAppMark } from "@/lib/queries";
 import { qk } from "@/lib/query-keys";
 
 // CommandMenu finds a page, an app, or a user of the current app by their
@@ -23,6 +23,7 @@ export default function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
   const navigate = useNavigate();
   const app = useCurrentApp();
   const apps = useQuery(appsQuery).data ?? [];
+  const mark = useAppMark();
   const [query, setQuery] = useState("");
   const typed = query.trim();
   // A user is looked up once the typing pauses.
@@ -54,7 +55,7 @@ export default function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
 
       <PaletteGroup heading={t("nav.pages.apps")}>
         {apps.map((a) => (
-          <PaletteRow key={a.appId} value={`app ${a.appId}`} keywords={[a.name, a.appId]} mark={<AppMark app={a} size="sm" />} title={a.name} sub={a.appId} opens={{ title: a.name, path: `/apps/${a.appId}/users` }} />
+          <PaletteRow key={a.appId} value={`app ${a.appId}`} keywords={[a.name, a.appId]} mark={<AppMark {...mark(a)} size="sm" beside />} title={a.name} sub={a.appId} opens={{ title: a.name, path: `/apps/${a.appId}/users` }} />
         ))}
         <PaletteRow value="action create app" keywords={[t("apps.create"), "create", "app"]} icon={Plus} title={t("apps.create")} runs={() => navigate({ to: "/apps", search: { create: 1 } })} />
       </PaletteGroup>

@@ -505,6 +505,9 @@ type appsSpy struct {
 	*spy
 }
 
+// noIcon is where the apps' icons are when none has one.
+func noIcon(*app.App) string { return "" }
+
 // hook is the webhook appsSpy answers with, rotated once.
 var hook = func() *app.Webhook {
 	w, _ := app.NewWebhook(uuid.NewV7(), shop.ID(), app.WebhookSpec{URL: "https://shop.example.test/hooks", EventTypes: []string{"user.*"}}, true, time.Now())
@@ -564,7 +567,7 @@ func (r appsSpy) SetLoginPolicy(_ context.Context, id uuid.UUID, p session.Login
 
 func TestAppServerSetsLoginPolicy(t *testing.T) {
 	used := &spy{}
-	s := NewAppServer(appsSpy{spy: used})
+	s := NewAppServer(appsSpy{spy: used}, noIcon)
 	set, err := s.SetLoginPolicy(t.Context(), &appv1.SetLoginPolicyRequest{AppId: shop.ID().String(), MaxSessions: 5,
 		PlatformRules: []*appv1.PlatformRule{{Platform: "windows", Conflict: "reject"}, {Platform: "ios", Conflict: "replace"}}})
 	expect(t, used, "SetLoginPolicy", err)
@@ -585,9 +588,72 @@ func TestAppServerSetsLoginPolicy(t *testing.T) {
 	}
 }
 
+func (r appsSpy) SetIcon(_ context.Context, id uuid.UUID, image []byte, by uuid.UUID) (*app.App, error) {
+	return shop, r.record("SetIcon", id, string(image), by)
+}
+
+func (r appsSpy) RemoveIcon(_ context.Context, id, by uuid.UUID) (*app.App, error) {
+	return shop, r.record("RemoveIcon", id, by)
+}
+
+func (r appsSpy) History(_ context.Context, id, before uuid.UUID, size int) ([]*app.Event, uuid.UUID, error) {
+	return []*app.Event{
+		{Kind: app.IconRemoved, UserID: before, At: time.Unix(9, 0), Client: activity.Client{IP: "203.0.113.7", UserAgent: "test"}},
+		{Kind: app.IconSet, At: time.Unix(8, 0)},
+	}, before, r.record("History", id, before, size)
+}
+
+func TestAppServerIcons(t *testing.T) {
+	used := &spy{}
+	s := NewAppServer(appsSpy{spy: used}, func(a *app.App) string { return "https://auth.test/" + a.ID().String() })
+	id, by := shop.ID().String(), uuid.NewV7()
+	ctx := context.WithValue(t.Context(), callerKey{}, caller{kind: signedIn, admin: true, UserID: by})
+
+	set, err := s.SetAppIcon(ctx, &appv1.SetAppIconRequest{AppId: id, Image: []byte("image")})
+	expect(t, used, "SetIcon", err)
+	if used.args[1] != "image" || used.args[2] != by || set.GetIconUrl() != "https://auth.test/"+id {
+		t.Fatalf("set %v from %v", set, used.args)
+	}
+	_, err = s.RemoveAppIcon(ctx, &appv1.RemoveAppIconRequest{AppId: id})
+	expect(t, used, "RemoveIcon", err)
+	if used.args[1] != by {
+		t.Fatalf("removed by %v", used.args[1])
+	}
+	listed, err := s.ListAppEvents(ctx, &appv1.ListAppEventsRequest{AppId: id, PageSize: 2, PageToken: by.String()})
+	expect(t, used, "History", err)
+	if events := listed.GetEvents(); len(events) != 2 || listed.GetNextPageToken() != by.String() || used.args[2] != 2 ||
+		events[0].GetType() != "icon_removed" || events[0].GetUserId() != by.String() || events[0].GetIpAddress() != "203.0.113.7" ||
+		events[0].GetUserAgent() != "test" || events[0].GetTime().GetSeconds() != 9 || events[1].GetType() != "icon_set" || events[1].GetUserId() != "" {
+		t.Fatalf("listed %v", listed)
+	}
+	if _, err := s.ListAppEvents(ctx, &appv1.ListAppEventsRequest{AppId: id, PageToken: "nope"}); err == nil {
+		t.Fatal("a malformed page token was taken")
+	}
+
+	used.err = errors.New("database down")
+	for name, call := range map[string]func(id string) error{
+		"set": func(id string) error { _, err := s.SetAppIcon(ctx, &appv1.SetAppIconRequest{AppId: id}); return err },
+		"remove": func(id string) error {
+			_, err := s.RemoveAppIcon(ctx, &appv1.RemoveAppIconRequest{AppId: id})
+			return err
+		},
+		"list": func(id string) error {
+			_, err := s.ListAppEvents(ctx, &appv1.ListAppEventsRequest{AppId: id})
+			return err
+		},
+	} {
+		if err := call("nope"); !errors.Is(err, app.ErrNotFound) {
+			t.Errorf("%s of a malformed app: %v", name, err)
+		}
+		if err := call(id); !errors.Is(err, used.err) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 func TestAppServerWebhooks(t *testing.T) {
 	used := &spy{}
-	s := NewAppServer(appsSpy{spy: used})
+	s := NewAppServer(appsSpy{spy: used}, noIcon)
 	ctx, appID, hookID := t.Context(), shop.ID().String(), hook.ID().String()
 
 	created, err := s.CreateWebhook(ctx, &appv1.CreateWebhookRequest{AppId: appID, Url: "https://x.test/hooks", EventTypes: []string{"user.*"}, Description: "d", Enabled: true})
@@ -672,7 +738,7 @@ func TestAppServerWebhooks(t *testing.T) {
 
 func TestAppServerRenamesAndDeletes(t *testing.T) {
 	used := &spy{}
-	s := NewAppServer(appsSpy{spy: used})
+	s := NewAppServer(appsSpy{spy: used}, noIcon)
 	ctx, id := t.Context(), shop.ID().String()
 
 	_, err := s.RenameApp(ctx, &appv1.RenameAppRequest{AppId: id, Name: "Store"})
@@ -806,7 +872,7 @@ var customTemplate = apps.MailTemplate{Name: "verify_email", Subject: "s", Text:
 
 func TestAppServerMailTemplates(t *testing.T) {
 	used := &spy{}
-	s := NewAppServer(appsSpy{spy: used})
+	s := NewAppServer(appsSpy{spy: used}, noIcon)
 	ctx, id := t.Context(), shop.ID().String()
 
 	listed, err := s.ListMailTemplates(ctx, &appv1.ListMailTemplatesRequest{AppId: id})

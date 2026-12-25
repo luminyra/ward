@@ -9,6 +9,7 @@ import (
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // Apps are the operator's use cases; see apps.Manager.
@@ -25,6 +26,9 @@ type Apps interface {
 	RemoveIdentityProvider(ctx context.Context, id uuid.UUID, providerID string) (*app.App, error)
 	SetPictureURL(ctx context.Context, id uuid.UUID, url string) (*app.App, error)
 	Rename(ctx context.Context, id uuid.UUID, name string) (*app.App, error)
+	SetIcon(ctx context.Context, id uuid.UUID, image []byte, by uuid.UUID) (*app.App, error)
+	RemoveIcon(ctx context.Context, id, by uuid.UUID) (*app.App, error)
+	History(ctx context.Context, id, before uuid.UUID, size int) ([]*app.Event, uuid.UUID, error)
 	SetSignUp(ctx context.Context, id uuid.UUID, kinds []user.Kind) (*app.App, error)
 	SetSignIn(ctx context.Context, id uuid.UUID, methods []app.Method) (*app.App, error)
 	Delete(ctx context.Context, id uuid.UUID, confirmName string) error
@@ -46,12 +50,20 @@ type Apps interface {
 // IDs are reported as unknown apps and keys.
 type AppServer struct {
 	appv1.UnimplementedAppServiceServer
-	apps Apps
+	apps    Apps
+	iconURL func(*app.App) string
 }
 
-// NewAppServer serves AppService with the operator's use cases.
-func NewAppServer(apps Apps) *AppServer {
-	return &AppServer{apps: apps}
+// NewAppServer serves AppService with the operator's use cases. iconURL
+// returns where an app's icon is, or an empty string for an app without one.
+func NewAppServer(apps Apps, iconURL func(*app.App) string) *AppServer {
+	return &AppServer{apps: apps, iconURL: iconURL}
+}
+
+func (s *AppServer) toProto(a *app.App) *appv1.App {
+	out := appToProto(a)
+	out.IconUrl = s.iconURL(a)
+	return out
 }
 
 func (s *AppServer) CreateApp(ctx context.Context, req *appv1.CreateAppRequest) (*appv1.App, error) {
@@ -59,7 +71,7 @@ func (s *AppServer) CreateApp(ctx context.Context, req *appv1.CreateAppRequest) 
 	if err != nil {
 		return nil, err
 	}
-	return appToProto(a), nil
+	return s.toProto(a), nil
 }
 
 func (s *AppServer) ListApps(ctx context.Context, _ *appv1.ListAppsRequest) (*appv1.ListAppsResponse, error) {
@@ -69,7 +81,7 @@ func (s *AppServer) ListApps(ctx context.Context, _ *appv1.ListAppsRequest) (*ap
 	}
 	resp := &appv1.ListAppsResponse{Apps: make([]*appv1.App, len(all))}
 	for i, a := range all {
-		resp.Apps[i] = appToProto(a)
+		resp.Apps[i] = s.toProto(a)
 	}
 	return resp, nil
 }
@@ -83,7 +95,7 @@ func (s *AppServer) GetApp(ctx context.Context, req *appv1.GetAppRequest) (*appv
 	if err != nil {
 		return nil, err
 	}
-	return appToProto(a), nil
+	return s.toProto(a), nil
 }
 
 func (s *AppServer) SetEmailLinks(ctx context.Context, req *appv1.SetEmailLinksRequest) (*appv1.App, error) {
@@ -99,7 +111,7 @@ func (s *AppServer) SetEmailLinks(ctx context.Context, req *appv1.SetEmailLinksR
 	if err != nil {
 		return nil, err
 	}
-	return appToProto(a), nil
+	return s.toProto(a), nil
 }
 
 func (s *AppServer) SetSignUp(ctx context.Context, req *appv1.SetSignUpRequest) (*appv1.App, error) {
@@ -115,7 +127,7 @@ func (s *AppServer) SetSignUp(ctx context.Context, req *appv1.SetSignUpRequest) 
 	if err != nil {
 		return nil, err
 	}
-	return appToProto(a), nil
+	return s.toProto(a), nil
 }
 
 func (s *AppServer) SetSignIn(ctx context.Context, req *appv1.SetSignInRequest) (*appv1.App, error) {
@@ -131,7 +143,7 @@ func (s *AppServer) SetSignIn(ctx context.Context, req *appv1.SetSignInRequest) 
 	if err != nil {
 		return nil, err
 	}
-	return appToProto(a), nil
+	return s.toProto(a), nil
 }
 
 func (s *AppServer) SetLoginPolicy(ctx context.Context, req *appv1.SetLoginPolicyRequest) (*appv1.App, error) {
@@ -149,7 +161,7 @@ func (s *AppServer) SetLoginPolicy(ctx context.Context, req *appv1.SetLoginPolic
 	if err != nil {
 		return nil, err
 	}
-	return appToProto(a), nil
+	return s.toProto(a), nil
 }
 
 func (s *AppServer) SetPasskeys(ctx context.Context, req *appv1.SetPasskeysRequest) (*appv1.App, error) {
@@ -161,7 +173,7 @@ func (s *AppServer) SetPasskeys(ctx context.Context, req *appv1.SetPasskeysReque
 	if err != nil {
 		return nil, err
 	}
-	return appToProto(a), nil
+	return s.toProto(a), nil
 }
 
 func (s *AppServer) SetRedirectURIs(ctx context.Context, req *appv1.SetRedirectURIsRequest) (*appv1.App, error) {
@@ -173,7 +185,7 @@ func (s *AppServer) SetRedirectURIs(ctx context.Context, req *appv1.SetRedirectU
 	if err != nil {
 		return nil, err
 	}
-	return appToProto(a), nil
+	return s.toProto(a), nil
 }
 
 func (s *AppServer) SetIdentityProvider(ctx context.Context, req *appv1.SetIdentityProviderRequest) (*appv1.App, error) {
@@ -196,7 +208,7 @@ func (s *AppServer) SetIdentityProvider(ctx context.Context, req *appv1.SetIdent
 	if err != nil {
 		return nil, err
 	}
-	return appToProto(a), nil
+	return s.toProto(a), nil
 }
 
 func (s *AppServer) RemoveIdentityProvider(ctx context.Context, req *appv1.RemoveIdentityProviderRequest) (*appv1.App, error) {
@@ -208,7 +220,7 @@ func (s *AppServer) RemoveIdentityProvider(ctx context.Context, req *appv1.Remov
 	if err != nil {
 		return nil, err
 	}
-	return appToProto(a), nil
+	return s.toProto(a), nil
 }
 
 func (s *AppServer) SetPictureURL(ctx context.Context, req *appv1.SetPictureURLRequest) (*appv1.App, error) {
@@ -220,7 +232,7 @@ func (s *AppServer) SetPictureURL(ctx context.Context, req *appv1.SetPictureURLR
 	if err != nil {
 		return nil, err
 	}
-	return appToProto(a), nil
+	return s.toProto(a), nil
 }
 
 func (s *AppServer) RenameApp(ctx context.Context, req *appv1.RenameAppRequest) (*appv1.App, error) {
@@ -232,7 +244,56 @@ func (s *AppServer) RenameApp(ctx context.Context, req *appv1.RenameAppRequest) 
 	if err != nil {
 		return nil, err
 	}
-	return appToProto(a), nil
+	return s.toProto(a), nil
+}
+
+func (s *AppServer) SetAppIcon(ctx context.Context, req *appv1.SetAppIconRequest) (*appv1.App, error) {
+	id, err := app.ParseID(req.GetAppId())
+	if err != nil {
+		return nil, err
+	}
+	a, err := s.apps.SetIcon(ctx, id, req.GetImage(), callerOf(ctx).UserID)
+	if err != nil {
+		return nil, err
+	}
+	return s.toProto(a), nil
+}
+
+func (s *AppServer) RemoveAppIcon(ctx context.Context, req *appv1.RemoveAppIconRequest) (*appv1.App, error) {
+	id, err := app.ParseID(req.GetAppId())
+	if err != nil {
+		return nil, err
+	}
+	a, err := s.apps.RemoveIcon(ctx, id, callerOf(ctx).UserID)
+	if err != nil {
+		return nil, err
+	}
+	return s.toProto(a), nil
+}
+
+func (s *AppServer) ListAppEvents(ctx context.Context, req *appv1.ListAppEventsRequest) (*appv1.ListAppEventsResponse, error) {
+	id, err := app.ParseID(req.GetAppId())
+	if err != nil {
+		return nil, err
+	}
+	before, err := pageToken(req.GetPageToken())
+	if err != nil {
+		return nil, err
+	}
+	events, next, err := s.apps.History(ctx, id, before, int(req.GetPageSize()))
+	if err != nil {
+		return nil, err
+	}
+	resp := &appv1.ListAppEventsResponse{Events: make([]*appv1.AppEvent, len(events)), NextPageToken: nextToken(next)}
+	for i, e := range events {
+		resp.Events[i] = &appv1.AppEvent{
+			Type: string(e.Kind), Time: timestamppb.New(e.At), IpAddress: e.Client.IP, UserAgent: e.Client.UserAgent,
+		}
+		if e.UserID != (uuid.UUID{}) {
+			resp.Events[i].UserId = e.UserID.String()
+		}
+	}
+	return resp, nil
 }
 
 func (s *AppServer) DeleteApp(ctx context.Context, req *appv1.DeleteAppRequest) (*appv1.DeleteAppResponse, error) {
@@ -255,7 +316,7 @@ func (s *AppServer) SetAllowedOrigins(ctx context.Context, req *appv1.SetAllowed
 	if err != nil {
 		return nil, err
 	}
-	return appToProto(a), nil
+	return s.toProto(a), nil
 }
 
 func (s *AppServer) CreateSecretKey(ctx context.Context, req *appv1.CreateSecretKeyRequest) (*appv1.CreateSecretKeyResponse, error) {

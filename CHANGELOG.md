@@ -11,19 +11,44 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Breaking:** the NATS subjects of events have the app's ID: `ward.events.<app ID>.<type>`, before `ward.events.<type>`. The stream takes both, as it is over `ward.events.>`, and no database change is needed. A consumer with a filter such as `ward.events.user.>` no longer hears of anything: let it finish what waits, then replace it with one whose filter is `ward.events.*.user.>`. One with the filter `ward.events.>` goes on. What waits in `event_outbox` goes out on the subject it was staged with, also from the new ward. So replace ward first; wait until `SELECT count(*) FROM event_outbox WHERE sent IS NULL AND dead IS NULL` has been 0 once since the new one started; let the old consumer finish; and replace it then, within the time that the stream keeps events. NATS permissions that name types after `ward.events.` need the app's token too.
 - **Breaking:** `coffer_origin` (`WARD_COFFER_ORIGIN`) is gone, and `authz.enabled` (`WARD_AUTHZ_ENABLED`), off by default, takes its place: it serves `/v1/authz/` to Coffer and Atoll, whichever you deploy. Remove `coffer_origin` even where it is empty, as it was in `deploy/ward.toml`: ward refuses to start with it, and says so. Where it had a value, add `enabled = true` under `[authz]`. `ward check` of the new version finds it, also in the Consul key and in the environment, before you replace ward.
 - **Breaking:** Coffer up to v0.11.3 and Atoll up to v0.9.0 do not work with this ward, whether `authz.enabled` is on or off. They ask `/v1/authz/check` and `/v1/authz/identity`, which are gone, take the 404 for a refusal, and answer every use of a credential and every new sandbox with a 403. Upgrade them together with ward, to versions that ask `POST /v1/authz/principals`.
-- **Breaking:** `0001_init` changes in place: `ward_delegations` is gone. A database made by v0.27.0 fails cask's checksum check: recreate it, or stop ward, back the database up and run this before the new version starts. It deletes the delegations that ward kept, which only those versions of Coffer and Atoll read; the newer Coffer keeps grants of its own, and they are made anew there:
+- **Breaking:** `0001_init` changes in place: `ward_delegations` is gone, and apps have icons and a record of who changed them. A database made by v0.27.0 fails cask's checksum check: recreate it, or stop ward, back the database up and run this before the new version starts. It deletes the delegations that ward kept, which only those versions of Coffer and Atoll read; the newer Coffer keeps grants of its own, and they are made anew there:
 
   ```sql
   BEGIN;
   DROP TABLE ward_delegations;
-  UPDATE cask_migrations SET checksum = '73c4f61da8bf5037c31c3e9d09f31d486bca5bf8e5f574454fed3f7d10eaa674' WHERE version = 1;
+  ALTER TABLE apps ADD COLUMN icon text NOT NULL DEFAULT '';
+  CREATE TABLE app_icons (
+      app_id uuid    NOT NULL REFERENCES apps (id) ON DELETE CASCADE,
+      size   integer NOT NULL,
+      digest text    NOT NULL,
+      image  bytea   NOT NULL,
+      PRIMARY KEY (app_id, size)
+  );
+  CREATE TABLE app_events (
+      id         uuid        PRIMARY KEY,
+      app_id     uuid        NOT NULL REFERENCES apps (id) ON DELETE CASCADE,
+      kind       text        NOT NULL,
+      user_id    uuid        REFERENCES users (id) ON DELETE SET NULL,
+      at         timestamptz NOT NULL,
+      ip         text        NOT NULL,
+      user_agent text        NOT NULL
+  );
+  CREATE INDEX app_events_app ON app_events (app_id, id);
+  CREATE INDEX app_events_age ON app_events (at);
+  CREATE INDEX app_events_user ON app_events (user_id);
+  UPDATE cask_migrations SET checksum = '8733109bd681bd62b0049d18ba5d98b498b9a91d139849f8ad821db0bdd15185' WHERE version = 1;
   COMMIT;
   ```
 
-- Going back to v0.27.0 takes the database back too, or it refuses to start with `migration checksum mismatch`. Remove `[authz]` from the configuration, and `WARD_AUTHZ_ENABLED` from the environment. Then restore the backup you made before the upgrade, which loses what ward wrote since; or stop ward and run this, which keeps that and brings the table back empty:
+  A database of a ward built from main in between, whose checksum is `73c4f61d…`, has no `ward_delegations` anymore: leave out the line that drops it.
+
+- Going back to v0.27.0 takes the database back too, or it refuses to start with `migration checksum mismatch`. Remove `[authz]` from the configuration, and `WARD_AUTHZ_ENABLED` from the environment. Then restore the backup you made before the upgrade, which loses what ward wrote since; or stop ward and run this, which keeps that, brings the table back empty and deletes the icons of apps:
 
   ```sql
   BEGIN;
+  DROP TABLE app_events;
+  DROP TABLE app_icons;
+  ALTER TABLE apps DROP COLUMN icon;
   CREATE TABLE ward_delegations (
       id uuid PRIMARY KEY,
       app_id uuid NOT NULL REFERENCES apps(id) ON DELETE CASCADE,
@@ -46,7 +71,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   COMMIT;
   ```
 
+- The web console needs ward's origin in `img-src` of its `Content-Security-Policy`, beside `connect-src`, or it shows letters in place of icons. The nginx image does it by itself. Replace ward before the consoles: an older ward knows nothing of icons, and a new console shows letters with it.
+
 ### Added
+
+- **Icons of apps.** `POST /v1/apps/{app_id}:setIcon` takes a PNG, JPEG or WebP image, from which ward makes square PNG images of 64, 128 and 256 pixels, without the metadata, and keeps them in its database; `:removeIcon` takes the icon away. The console has both in an app's settings. The login pages show the icon, or the letters of the app's name, and `App` has `icon_url`. See [Names and icons of apps](README.md#names-and-icons-of-apps).
+- `GET /oauth2/apps?app_id=…` tells anyone the names and icons of up to 50 apps whose IDs they have, and `ward.AppProfiles` of the sdk reads it. Set a name or an icon at ward, and Luminyra's consoles show it.
+- `GET /v1/apps/{app_id}/events` lists who set and removed an app's icon, for `events.retention`.
 
 - sdk: `leavers`, with which a service finds whom ward deleted without its hearing of it, and deletes what it keeps of them, by a command of its own. It asks ward about everyone the service has, and is careful about what counts as deleted. It stops when the newest of them are missing at ward, as after a restore from a backup.
 - `ward check -config ward.toml` validates the configuration and exits, as `quay check`, `mast check`, `bell check` and `till check` do. Besides what loading reports, a leftover `coffer_origin` included, it finds what only a start did: signing keys that cannot be read, missing or foreign certificates under `[identity]`, a malformed database URL or listen address, two listeners on one port, a NATS credentials file that cannot be used. It contacts no server but Consul, when the configuration comes from there, and changes nothing.

@@ -44,7 +44,7 @@ func (p *Provider) loginRequest(w http.ResponseWriter, r *http.Request) *request
 // newView is the login page of a request at its first step.
 func (p *Provider) newView(r *http.Request, req *request) view {
 	v := view{
-		Step: stepIdentify, App: req.app.Name(), Action: p.issuer + loginPath + "?" + req.query.Encode(),
+		Step: stepIdentify, App: req.app.Name(), AppID: req.app.ID().String(), Action: p.issuer + loginPath + "?" + req.query.Encode(),
 		Identifier: req.query.Get("login_hint"),
 		Password:   req.app.SignsIn(app.Password), Code: req.app.SignsIn(app.Code),
 		// The browser uses passkeys only of the page's own domain.

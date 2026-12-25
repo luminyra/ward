@@ -24,6 +24,7 @@ import ward "github.com/luminyra/ward/sdk"
 | Receive events | `Events` with `Webhook` (HTTP) or `Events.Dove`, `NewConsumer`, `Subjects` (NATS) |
 | Find whom ward deleted without the service hearing of it, and delete what it keeps of them | [`leavers`](leavers): `Sweep`, `Args`, or `Checker` alone |
 | Call ward with the apps' secret keys | `Dial`, `Connect`, `Client.App`, `ForEndUser`, `AsUser` |
+| Show an app by its name and icon at ward | [`AppProfiles`](#names-and-icons-of-apps) |
 | Send push notifications | `Client.PushTargets`, `Client.UnregisterPushToken`, or the same on `App` |
 | Charge a WeChat user with WeChat Pay | `App.WeChatOpenID`, their openid in a WeChat app, from the WeChat identities ward keeps |
 
@@ -48,6 +49,18 @@ func orders(w http.ResponseWriter, r *http.Request) {
 Only access tokens pass: the verifier requires the `at+jwt` type and takes ward's keys from `<issuer>/.well-known/jwks.json`, which holds no ID-token key. `JWKSURL` fetches them from another address instead, such as ward's inside the cluster (`http://ward.auth.svc:8080/.well-known/jwks.json`; a plain http URL other than loopback needs `JWKS.AllowHTTP`); the tokens' issuer must still be `Issuer`. `Verify(ctx, token)` returns the `Identity` of a token, `Authenticate(ctx, authorization)` fits `mw.Authenticate` of trans/rpc, and `AuthenticateRequest` makes the verifier a `seal.RequestAuthenticator`. `VerifierConfig` carries conf tags (`issuer`, `apps`, `jwks_url`, `jwks`, `leeway`, `gateway_secrets`).
 
 `Identity` is built one way everywhere, by `pass.FromClaims` of [seal/pass](https://github.com/luminyra/seal) plus the user's address, number and username: `AppID` is the audience, `SessionID` the `sid`, `DeviceID` the `device_id` or else the `sid`, `Roles` and `OrganizationRoles` an array or a space-separated string. A claim of the wrong JSON type makes the token invalid.
+
+## Names and icons of apps
+
+A service that knows apps by their IDs shows them as they are at ward, without a secret key:
+
+```go
+profiles, err := ward.AppProfiles(ctx, httpClient, "https://auth.example.com", shopID, blogID)
+profiles[shopID].Name    // "Shop"
+profiles[shopID].IconURL // …/128.png, empty without an icon; /64.png and /256.png are there too
+```
+
+An ID that ward does not know is missing from the answer. ward limits how often one address may ask: keep an answer for a minute or longer, with a deadline in `ctx`, and go on with the ID while ward cannot be reached.
 
 ## Machines
 

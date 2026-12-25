@@ -122,7 +122,7 @@ func TestAccountServerChangesThePhone(t *testing.T) {
 
 func TestAppServerSetsSignIn(t *testing.T) {
 	used := &spy{}
-	s := NewAppServer(appsSpy{spy: used})
+	s := NewAppServer(appsSpy{spy: used}, noIcon)
 	set, err := s.SetSignIn(t.Context(), &appv1.SetSignInRequest{AppId: shop.ID().String(), Methods: []string{"code", "password"}})
 	expect(t, used, "SetSignIn", err)
 	if !slices.Equal(set.GetSignIn(), []string{"code", "password"}) {

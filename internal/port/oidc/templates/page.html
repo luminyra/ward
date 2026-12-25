@@ -43,6 +43,21 @@
   .wall img { display: block; width: 100%; height: auto; border-radius: 12px; outline: 1px solid light-dark(rgb(16 24 40 / .08), rgb(255 255 255 / .1)); outline-offset: -1px; }
   :root.dark .wall img { filter: brightness(.86) saturate(.92); }
   @media (prefers-color-scheme: dark) { :root:not(.light) .wall img { filter: brightness(.86) saturate(.92); } }
+  /* The app's icon, or its letters on its tint, as the consoles draw them. */
+  .app { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; font-weight: 500; overflow-wrap: anywhere; }
+  .mark { position: relative; flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; overflow: hidden;
+    font-size: 1.125rem; font-weight: 600; color: light-dark(oklch(0.330 0.020 265), oklch(0.905 0.006 265)); }
+  .t1 { background: light-dark(oklch(0.920 0.036 30), oklch(0.320 0.036 30)); }
+  .t2 { background: light-dark(oklch(0.865 0.045 255), oklch(0.385 0.045 255)); }
+  .t3 { background: light-dark(oklch(0.920 0.036 120), oklch(0.320 0.036 120)); }
+  .t4 { background: light-dark(oklch(0.865 0.045 345), oklch(0.385 0.045 345)); }
+  .t5 { background: light-dark(oklch(0.920 0.036 300), oklch(0.320 0.036 300)); }
+  .t6 { background: light-dark(oklch(0.865 0.045 75), oklch(0.385 0.045 75)); }
+  .t7 { background: light-dark(oklch(0.920 0.036 210), oklch(0.320 0.036 210)); }
+  .t8 { background: light-dark(oklch(0.865 0.045 165), oklch(0.385 0.045 165)); }
+  .mark img { position: absolute; inset: 0; width: 100%; height: 100%; background: #fff; visibility: hidden; }
+  .mark.shown img { visibility: visible; }
+  .mark.shown::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px light-dark(rgb(16 24 40 / .1), rgb(255 255 255 / .14)); }
   h1 { margin: 0 0 24px; font-size: 1.5rem; font-weight: 600; line-height: 1.4; letter-spacing: -.01em; text-wrap: balance; overflow-wrap: anywhere; }
   .returns { margin: -18px 0 24px; overflow-wrap: anywhere; }
   form { display: grid; gap: 16px; }
@@ -111,6 +126,22 @@
 <body>
 <div class="card{{if and (eq .Step "identify") (not .Error)}} enter{{end}}">
 <main>
+{{- with .Mark}}
+<div class="app"><span class="mark t{{.Tint}}{{if .Icon}} shown{{end}}" aria-hidden="true">{{.Letters}}{{if .Icon}}<img src="{{.Icon}}" srcset="{{.Set}}" sizes="48px" width="48" height="48" alt="">{{end}}</span>{{if $.Title}}{{$.App}}{{end}}</div>
+{{- if .Icon}}
+<script nonce="{{$.Nonce}}">
+  "use strict";
+  // The letters stand in until the icon is there, and when it cannot be had.
+  {
+    const icon = document.querySelector(".mark img");
+    const show = () => icon.parentElement.classList.toggle("shown", icon.complete && icon.naturalWidth > 0);
+    icon.addEventListener("load", show);
+    icon.addEventListener("error", show);
+    show();
+  }
+</script>
+{{- end}}
+{{- end}}
 <h1>{{template "heading" .}}</h1>
 {{- if .ReturnsTo}}<p class="returns">{{.L.T "page/returns_to" "host" .ReturnsTo}}</p>{{end}}
 <p role="alert" id="error">{{.Error.In .L}}</p>
