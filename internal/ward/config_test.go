@@ -9,7 +9,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -599,6 +602,16 @@ func TestConfigAuthz(t *testing.T) {
 		_, err = LoadConfig([]string{"-config", file}, env(map[string]string{"WARD_COFFER_ORIGIN": value, "WARD_ADMIN_TOKEN": "short"}))
 		if err == nil || !strings.Contains(err.Error(), "WARD_COFFER_ORIGIN: ") || !strings.Contains(err.Error(), told) || !strings.Contains(err.Error(), "admin_token") {
 			t.Errorf("variable, %q: %v", value, err)
+		}
+	}
+	for _, value := range []string{"", "disc:///coffer"} {
+		consul := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = io.WriteString(w, testTOML(t, "coffer_origin = \""+value+"\"\n", ""))
+		}))
+		defer consul.Close()
+		_, err := LoadConfig(nil, env(map[string]string{"WARD_CONSUL_KEY": "ward/config", "WARD_CONSUL_ADDR": consul.URL}))
+		if err == nil || !strings.Contains(err.Error(), "ward/config") || !strings.Contains(err.Error(), told) {
+			t.Errorf("Consul, %q: %v", value, err)
 		}
 	}
 	if _, err := load(t, testTOML(t, "nonsense = 1\n", "")); err == nil || strings.Contains(err.Error(), "authz") {
