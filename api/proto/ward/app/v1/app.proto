@@ -184,7 +184,8 @@ service AppService {
     option (trans.v1.access) = {scopes: ["ward.admin"]};
   }
 
-  // ListAppEvents lists who changed the app's icon, and when.
+  // ListAppEvents lists who changed the app's icon and who made and revoked
+  // its secret keys, and when.
   rpc ListAppEvents(ListAppEventsRequest) returns (ListAppEventsResponse) {
     option (google.api.http) = {get: "/v1/apps/{app_id}/events"};
     option (trans.v1.access) = {scopes: ["ward.admin"]};
@@ -227,8 +228,9 @@ service AppService {
     option (trans.v1.access) = {scopes: ["ward.admin"]};
   }
 
-  // CreateSecretKey issues a backend credential. The response is the only
-  // place the key appears: ward stores a digest.
+  // CreateSecretKey issues a backend credential, a full one or one that may
+  // only read, which it stays for good. The response is the only place the key
+  // appears: ward stores a digest.
   rpc CreateSecretKey(CreateSecretKeyRequest) returns (CreateSecretKeyResponse) {
     option (google.api.http) = {
       post: "/v1/apps/{app_id}/secretKeys"
@@ -464,7 +466,8 @@ message RemoveAppIconRequest {
 
 // AppEvent is one thing an operator did to an app.
 message AppEvent {
-  // icon_set or icon_removed. More may be added.
+  // icon_set, icon_removed, secret_key_created, read_only_key_created or
+  // secret_key_revoked. More may be added.
   string type = 1;
   google.protobuf.Timestamp time = 2;
   // The user who did it. Empty for the holder of the admin token, and for a
@@ -473,6 +476,8 @@ message AppEvent {
   // As reported by the browser or the caller; either may be empty.
   string ip_address = 4;
   string user_agent = 5;
+  // The last four characters of the secret key, of the events of one.
+  string key_hint = 6;
 }
 
 message ListAppEventsRequest {
@@ -527,6 +532,9 @@ message SecretKey {
   google.protobuf.Timestamp create_time = 3;
   // Unset while the key is active.
   google.protobuf.Timestamp revoke_time = 4;
+  // The key only reads users, their roles, organizations, push targets, and
+  // single machines. It begins with rk_ in place of sk_.
+  bool read_only = 5;
 }
 
 message CreateAppRequest {
@@ -581,11 +589,14 @@ message DeleteAppResponse {}
 
 message CreateSecretKeyRequest {
   string app_id = 1;
+  // Make a key that only reads: for a service that looks users up and changes
+  // nothing. It cannot sign anybody in, trade a token, or change anything.
+  bool read_only = 2;
 }
 
 message CreateSecretKeyResponse {
   SecretKey secret_key = 1;
-  // The key itself, such as sk_.... Store it in the app's backend.
+  // The key itself, such as sk_..., or rk_... of one that only reads. Store it in the app's backend.
   string secret = 2;
 }
 

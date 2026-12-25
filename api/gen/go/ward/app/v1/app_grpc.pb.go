@@ -125,7 +125,8 @@ type AppServiceClient interface {
 	// RemoveAppIcon takes the app's icon away. Without one, the app is shown by
 	// the first letters of its name.
 	RemoveAppIcon(ctx context.Context, in *RemoveAppIconRequest, opts ...grpc.CallOption) (*App, error)
-	// ListAppEvents lists who changed the app's icon, and when.
+	// ListAppEvents lists who changed the app's icon and who made and revoked
+	// its secret keys, and when.
 	ListAppEvents(ctx context.Context, in *ListAppEventsRequest, opts ...grpc.CallOption) (*ListAppEventsResponse, error)
 	// DeleteApp removes the app with its sessions and keys for good, and with
 	// its users unless another app shares them. confirm_name must be the app's
@@ -139,8 +140,9 @@ type AppServiceClient interface {
 	SetMailTemplate(ctx context.Context, in *SetMailTemplateRequest, opts ...grpc.CallOption) (*MailTemplate, error)
 	// ResetMailTemplate returns one of the app's emails to ward's wording.
 	ResetMailTemplate(ctx context.Context, in *ResetMailTemplateRequest, opts ...grpc.CallOption) (*MailTemplate, error)
-	// CreateSecretKey issues a backend credential. The response is the only
-	// place the key appears: ward stores a digest.
+	// CreateSecretKey issues a backend credential, a full one or one that may
+	// only read, which it stays for good. The response is the only place the key
+	// appears: ward stores a digest.
 	CreateSecretKey(ctx context.Context, in *CreateSecretKeyRequest, opts ...grpc.CallOption) (*CreateSecretKeyResponse, error)
 	// ListSecretKeys returns the app's keys, revoked ones included.
 	ListSecretKeys(ctx context.Context, in *ListSecretKeysRequest, opts ...grpc.CallOption) (*ListSecretKeysResponse, error)
@@ -565,7 +567,8 @@ type AppServiceServer interface {
 	// RemoveAppIcon takes the app's icon away. Without one, the app is shown by
 	// the first letters of its name.
 	RemoveAppIcon(context.Context, *RemoveAppIconRequest) (*App, error)
-	// ListAppEvents lists who changed the app's icon, and when.
+	// ListAppEvents lists who changed the app's icon and who made and revoked
+	// its secret keys, and when.
 	ListAppEvents(context.Context, *ListAppEventsRequest) (*ListAppEventsResponse, error)
 	// DeleteApp removes the app with its sessions and keys for good, and with
 	// its users unless another app shares them. confirm_name must be the app's
@@ -579,8 +582,9 @@ type AppServiceServer interface {
 	SetMailTemplate(context.Context, *SetMailTemplateRequest) (*MailTemplate, error)
 	// ResetMailTemplate returns one of the app's emails to ward's wording.
 	ResetMailTemplate(context.Context, *ResetMailTemplateRequest) (*MailTemplate, error)
-	// CreateSecretKey issues a backend credential. The response is the only
-	// place the key appears: ward stores a digest.
+	// CreateSecretKey issues a backend credential, a full one or one that may
+	// only read, which it stays for good. The response is the only place the key
+	// appears: ward stores a digest.
 	CreateSecretKey(context.Context, *CreateSecretKeyRequest) (*CreateSecretKeyResponse, error)
 	// ListSecretKeys returns the app's keys, revoked ones included.
 	ListSecretKeys(context.Context, *ListSecretKeysRequest) (*ListSecretKeysResponse, error)

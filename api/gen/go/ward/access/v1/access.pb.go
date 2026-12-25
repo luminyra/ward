@@ -980,6 +980,264 @@ func (x *GetAccessRequest) GetUserId() string {
 	return ""
 }
 
+type ListUsersWithRolesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Any of these, at least one.
+	Roles []string `protobuf:"bytes,1,rep,name=roles,proto3" json:"roles,omitempty"`
+	// At most this many; 50 when zero, and never more than 200.
+	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// The next_page_token of the previous page.
+	PageToken     string `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListUsersWithRolesRequest) Reset() {
+	*x = ListUsersWithRolesRequest{}
+	mi := &file_ward_access_v1_access_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListUsersWithRolesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListUsersWithRolesRequest) ProtoMessage() {}
+
+func (x *ListUsersWithRolesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_access_v1_access_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListUsersWithRolesRequest.ProtoReflect.Descriptor instead.
+func (*ListUsersWithRolesRequest) Descriptor() ([]byte, []int) {
+	return file_ward_access_v1_access_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *ListUsersWithRolesRequest) GetRoles() []string {
+	if x != nil {
+		return x.Roles
+	}
+	return nil
+}
+
+func (x *ListUsersWithRolesRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListUsersWithRolesRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+type ListUsersWithRolesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Users []*UserRoles           `protobuf:"bytes,1,rep,name=users,proto3" json:"users,omitempty"`
+	// Empty on the last page.
+	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListUsersWithRolesResponse) Reset() {
+	*x = ListUsersWithRolesResponse{}
+	mi := &file_ward_access_v1_access_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListUsersWithRolesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListUsersWithRolesResponse) ProtoMessage() {}
+
+func (x *ListUsersWithRolesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_access_v1_access_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListUsersWithRolesResponse.ProtoReflect.Descriptor instead.
+func (*ListUsersWithRolesResponse) Descriptor() ([]byte, []int) {
+	return file_ward_access_v1_access_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *ListUsersWithRolesResponse) GetUsers() []*UserRoles {
+	if x != nil {
+		return x.Users
+	}
+	return nil
+}
+
+func (x *ListUsersWithRolesResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+// UserRoles is a user with every role they hold in the app.
+type UserRoles struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	Roles         []string               `protobuf:"bytes,2,rep,name=roles,proto3" json:"roles,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UserRoles) Reset() {
+	*x = UserRoles{}
+	mi := &file_ward_access_v1_access_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UserRoles) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UserRoles) ProtoMessage() {}
+
+func (x *UserRoles) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_access_v1_access_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UserRoles.ProtoReflect.Descriptor instead.
+func (*UserRoles) Descriptor() ([]byte, []int) {
+	return file_ward_access_v1_access_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *UserRoles) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *UserRoles) GetRoles() []string {
+	if x != nil {
+		return x.Roles
+	}
+	return nil
+}
+
+type GetCallingKeyRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetCallingKeyRequest) Reset() {
+	*x = GetCallingKeyRequest{}
+	mi := &file_ward_access_v1_access_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetCallingKeyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetCallingKeyRequest) ProtoMessage() {}
+
+func (x *GetCallingKeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_access_v1_access_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetCallingKeyRequest.ProtoReflect.Descriptor instead.
+func (*GetCallingKeyRequest) Descriptor() ([]byte, []int) {
+	return file_ward_access_v1_access_proto_rawDescGZIP(), []int{22}
+}
+
+type CallingKey struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	AppId string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	// It may only read; see CreateSecretKey.
+	ReadOnly      bool `protobuf:"varint,2,opt,name=read_only,json=readOnly,proto3" json:"read_only,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CallingKey) Reset() {
+	*x = CallingKey{}
+	mi := &file_ward_access_v1_access_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CallingKey) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CallingKey) ProtoMessage() {}
+
+func (x *CallingKey) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_access_v1_access_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CallingKey.ProtoReflect.Descriptor instead.
+func (*CallingKey) Descriptor() ([]byte, []int) {
+	return file_ward_access_v1_access_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *CallingKey) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+func (x *CallingKey) GetReadOnly() bool {
+	if x != nil {
+		return x.ReadOnly
+	}
+	return false
+}
+
 type ListMyOrganizationsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -988,7 +1246,7 @@ type ListMyOrganizationsRequest struct {
 
 func (x *ListMyOrganizationsRequest) Reset() {
 	*x = ListMyOrganizationsRequest{}
-	mi := &file_ward_access_v1_access_proto_msgTypes[19]
+	mi := &file_ward_access_v1_access_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1000,7 +1258,7 @@ func (x *ListMyOrganizationsRequest) String() string {
 func (*ListMyOrganizationsRequest) ProtoMessage() {}
 
 func (x *ListMyOrganizationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_access_v1_access_proto_msgTypes[19]
+	mi := &file_ward_access_v1_access_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1013,7 +1271,7 @@ func (x *ListMyOrganizationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMyOrganizationsRequest.ProtoReflect.Descriptor instead.
 func (*ListMyOrganizationsRequest) Descriptor() ([]byte, []int) {
-	return file_ward_access_v1_access_proto_rawDescGZIP(), []int{19}
+	return file_ward_access_v1_access_proto_rawDescGZIP(), []int{24}
 }
 
 type ListMyOrganizationsResponse struct {
@@ -1025,7 +1283,7 @@ type ListMyOrganizationsResponse struct {
 
 func (x *ListMyOrganizationsResponse) Reset() {
 	*x = ListMyOrganizationsResponse{}
-	mi := &file_ward_access_v1_access_proto_msgTypes[20]
+	mi := &file_ward_access_v1_access_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1037,7 +1295,7 @@ func (x *ListMyOrganizationsResponse) String() string {
 func (*ListMyOrganizationsResponse) ProtoMessage() {}
 
 func (x *ListMyOrganizationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_access_v1_access_proto_msgTypes[20]
+	mi := &file_ward_access_v1_access_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1050,7 +1308,7 @@ func (x *ListMyOrganizationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMyOrganizationsResponse.ProtoReflect.Descriptor instead.
 func (*ListMyOrganizationsResponse) Descriptor() ([]byte, []int) {
-	return file_ward_access_v1_access_proto_rawDescGZIP(), []int{20}
+	return file_ward_access_v1_access_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ListMyOrganizationsResponse) GetOrganizations() []*Membership {
@@ -1120,10 +1378,26 @@ const file_ward_access_v1_access_proto_rawDesc = "" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x14\n" +
 	"\x05roles\x18\x02 \x03(\tR\x05roles\"+\n" +
 	"\x10GetAccessRequest\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\"\x1c\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\"m\n" +
+	"\x19ListUsersWithRolesRequest\x12\x14\n" +
+	"\x05roles\x18\x01 \x03(\tR\x05roles\x12\x1b\n" +
+	"\tpage_size\x18\x02 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x03 \x01(\tR\tpageToken\"u\n" +
+	"\x1aListUsersWithRolesResponse\x12/\n" +
+	"\x05users\x18\x01 \x03(\v2\x19.ward.access.v1.UserRolesR\x05users\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\":\n" +
+	"\tUserRoles\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x14\n" +
+	"\x05roles\x18\x02 \x03(\tR\x05roles\"\x16\n" +
+	"\x14GetCallingKeyRequest\"@\n" +
+	"\n" +
+	"CallingKey\x12\x15\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x1b\n" +
+	"\tread_only\x18\x02 \x01(\bR\breadOnly\"\x1c\n" +
 	"\x1aListMyOrganizationsRequest\"_\n" +
 	"\x1bListMyOrganizationsResponse\x12@\n" +
-	"\rorganizations\x18\x01 \x03(\v2\x1a.ward.access.v1.MembershipR\rorganizations2\xc1\r\n" +
+	"\rorganizations\x18\x01 \x03(\v2\x1a.ward.access.v1.MembershipR\rorganizations2\xd8\x0f\n" +
 	"\rAccessService\x12\x8d\x01\n" +
 	"\x12CreateOrganization\x12).ward.access.v1.CreateOrganizationRequest\x1a\x1c.ward.access.v1.Organization\".\x9a\xff\x1a\x0e\x12\fward.backend\x82\xd3\xe4\x93\x02\x16:\x01*\"\x11/v1/organizations\x12\x95\x01\n" +
 	"\x11ListOrganizations\x12(.ward.access.v1.ListOrganizationsRequest\x1a).ward.access.v1.ListOrganizationsResponse\"+\x9a\xff\x1a\x0e\x12\fward.backend\x82\xd3\xe4\x93\x02\x13\x12\x11/v1/organizations\x12\x96\x01\n" +
@@ -1134,7 +1408,9 @@ const file_ward_access_v1_access_proto_rawDesc = "" +
 	"\tSetMember\x12 .ward.access.v1.SetMemberRequest\x1a\x16.ward.access.v1.Member\"V\x9a\xff\x1a\x0e\x12\fward.backend\x82\xd3\xe4\x93\x02>:\x01*\"9/v1/organizations/{organization_id}/members/{user_id}:set\x12\xb4\x01\n" +
 	"\fRemoveMember\x12#.ward.access.v1.RemoveMemberRequest\x1a$.ward.access.v1.RemoveMemberResponse\"Y\x9a\xff\x1a\x0e\x12\fward.backend\x82\xd3\xe4\x93\x02A:\x01*\"</v1/organizations/{organization_id}/members/{user_id}:remove\x12}\n" +
 	"\bSetRoles\x12\x1f.ward.access.v1.SetRolesRequest\x1a\x15.ward.access.v1.Roles\"9\x9a\xff\x1a\x0e\x12\fward.backend\x82\xd3\xe4\x93\x02!:\x01*\"\x1c/v1/users/{user_id}:setRoles\x12{\n" +
-	"\tGetAccess\x12 .ward.access.v1.GetAccessRequest\x1a\x16.ward.access.v1.Access\"4\x9a\xff\x1a\x0e\x12\fward.backend\x82\xd3\xe4\x93\x02\x1c\x12\x1a/v1/users/{user_id}/access\x12\x9b\x01\n" +
+	"\tGetAccess\x12 .ward.access.v1.GetAccessRequest\x1a\x16.ward.access.v1.Access\"4\x9a\xff\x1a\x0e\x12\fward.backend\x82\xd3\xe4\x93\x02\x1c\x12\x1a/v1/users/{user_id}/access\x12\x97\x01\n" +
+	"\x12ListUsersWithRoles\x12).ward.access.v1.ListUsersWithRolesRequest\x1a*.ward.access.v1.ListUsersWithRolesResponse\"*\x9a\xff\x1a\x0e\x12\fward.backend\x82\xd3\xe4\x93\x02\x12\x12\x10/v1/access/users\x12{\n" +
+	"\rGetCallingKey\x12$.ward.access.v1.GetCallingKeyRequest\x1a\x1a.ward.access.v1.CallingKey\"(\x9a\xff\x1a\x0e\x12\fward.backend\x82\xd3\xe4\x93\x02\x10\x12\x0e/v1/access/key\x12\x9b\x01\n" +
 	"\x13ListMyOrganizations\x12*.ward.access.v1.ListMyOrganizationsRequest\x1a+.ward.access.v1.ListMyOrganizationsResponse\"+\x9a\xff\x1a\v\x12\tward.user\x82\xd3\xe4\x93\x02\x16\x12\x14/v1/me/organizationsB=Z;github.com/luminyra/ward/api/gen/go/ward/access/v1;accessv1b\x06proto3"
 
 var (
@@ -1149,7 +1425,7 @@ func file_ward_access_v1_access_proto_rawDescGZIP() []byte {
 	return file_ward_access_v1_access_proto_rawDescData
 }
 
-var file_ward_access_v1_access_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_ward_access_v1_access_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_ward_access_v1_access_proto_goTypes = []any{
 	(*Organization)(nil),                // 0: ward.access.v1.Organization
 	(*Member)(nil),                      // 1: ward.access.v1.Member
@@ -1170,45 +1446,55 @@ var file_ward_access_v1_access_proto_goTypes = []any{
 	(*RemoveMemberResponse)(nil),        // 16: ward.access.v1.RemoveMemberResponse
 	(*SetRolesRequest)(nil),             // 17: ward.access.v1.SetRolesRequest
 	(*GetAccessRequest)(nil),            // 18: ward.access.v1.GetAccessRequest
-	(*ListMyOrganizationsRequest)(nil),  // 19: ward.access.v1.ListMyOrganizationsRequest
-	(*ListMyOrganizationsResponse)(nil), // 20: ward.access.v1.ListMyOrganizationsResponse
-	(*timestamppb.Timestamp)(nil),       // 21: google.protobuf.Timestamp
+	(*ListUsersWithRolesRequest)(nil),   // 19: ward.access.v1.ListUsersWithRolesRequest
+	(*ListUsersWithRolesResponse)(nil),  // 20: ward.access.v1.ListUsersWithRolesResponse
+	(*UserRoles)(nil),                   // 21: ward.access.v1.UserRoles
+	(*GetCallingKeyRequest)(nil),        // 22: ward.access.v1.GetCallingKeyRequest
+	(*CallingKey)(nil),                  // 23: ward.access.v1.CallingKey
+	(*ListMyOrganizationsRequest)(nil),  // 24: ward.access.v1.ListMyOrganizationsRequest
+	(*ListMyOrganizationsResponse)(nil), // 25: ward.access.v1.ListMyOrganizationsResponse
+	(*timestamppb.Timestamp)(nil),       // 26: google.protobuf.Timestamp
 }
 var file_ward_access_v1_access_proto_depIdxs = []int32{
-	21, // 0: ward.access.v1.Organization.create_time:type_name -> google.protobuf.Timestamp
-	21, // 1: ward.access.v1.Member.join_time:type_name -> google.protobuf.Timestamp
+	26, // 0: ward.access.v1.Organization.create_time:type_name -> google.protobuf.Timestamp
+	26, // 1: ward.access.v1.Member.join_time:type_name -> google.protobuf.Timestamp
 	0,  // 2: ward.access.v1.Membership.organization:type_name -> ward.access.v1.Organization
 	2,  // 3: ward.access.v1.Access.organizations:type_name -> ward.access.v1.Membership
 	0,  // 4: ward.access.v1.ListOrganizationsResponse.organizations:type_name -> ward.access.v1.Organization
 	1,  // 5: ward.access.v1.ListMembersResponse.members:type_name -> ward.access.v1.Member
-	2,  // 6: ward.access.v1.ListMyOrganizationsResponse.organizations:type_name -> ward.access.v1.Membership
-	5,  // 7: ward.access.v1.AccessService.CreateOrganization:input_type -> ward.access.v1.CreateOrganizationRequest
-	6,  // 8: ward.access.v1.AccessService.ListOrganizations:input_type -> ward.access.v1.ListOrganizationsRequest
-	8,  // 9: ward.access.v1.AccessService.GetOrganization:input_type -> ward.access.v1.GetOrganizationRequest
-	9,  // 10: ward.access.v1.AccessService.RenameOrganization:input_type -> ward.access.v1.RenameOrganizationRequest
-	10, // 11: ward.access.v1.AccessService.DeleteOrganization:input_type -> ward.access.v1.DeleteOrganizationRequest
-	12, // 12: ward.access.v1.AccessService.ListMembers:input_type -> ward.access.v1.ListMembersRequest
-	14, // 13: ward.access.v1.AccessService.SetMember:input_type -> ward.access.v1.SetMemberRequest
-	15, // 14: ward.access.v1.AccessService.RemoveMember:input_type -> ward.access.v1.RemoveMemberRequest
-	17, // 15: ward.access.v1.AccessService.SetRoles:input_type -> ward.access.v1.SetRolesRequest
-	18, // 16: ward.access.v1.AccessService.GetAccess:input_type -> ward.access.v1.GetAccessRequest
-	19, // 17: ward.access.v1.AccessService.ListMyOrganizations:input_type -> ward.access.v1.ListMyOrganizationsRequest
-	0,  // 18: ward.access.v1.AccessService.CreateOrganization:output_type -> ward.access.v1.Organization
-	7,  // 19: ward.access.v1.AccessService.ListOrganizations:output_type -> ward.access.v1.ListOrganizationsResponse
-	0,  // 20: ward.access.v1.AccessService.GetOrganization:output_type -> ward.access.v1.Organization
-	0,  // 21: ward.access.v1.AccessService.RenameOrganization:output_type -> ward.access.v1.Organization
-	11, // 22: ward.access.v1.AccessService.DeleteOrganization:output_type -> ward.access.v1.DeleteOrganizationResponse
-	13, // 23: ward.access.v1.AccessService.ListMembers:output_type -> ward.access.v1.ListMembersResponse
-	1,  // 24: ward.access.v1.AccessService.SetMember:output_type -> ward.access.v1.Member
-	16, // 25: ward.access.v1.AccessService.RemoveMember:output_type -> ward.access.v1.RemoveMemberResponse
-	3,  // 26: ward.access.v1.AccessService.SetRoles:output_type -> ward.access.v1.Roles
-	4,  // 27: ward.access.v1.AccessService.GetAccess:output_type -> ward.access.v1.Access
-	20, // 28: ward.access.v1.AccessService.ListMyOrganizations:output_type -> ward.access.v1.ListMyOrganizationsResponse
-	18, // [18:29] is the sub-list for method output_type
-	7,  // [7:18] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	21, // 6: ward.access.v1.ListUsersWithRolesResponse.users:type_name -> ward.access.v1.UserRoles
+	2,  // 7: ward.access.v1.ListMyOrganizationsResponse.organizations:type_name -> ward.access.v1.Membership
+	5,  // 8: ward.access.v1.AccessService.CreateOrganization:input_type -> ward.access.v1.CreateOrganizationRequest
+	6,  // 9: ward.access.v1.AccessService.ListOrganizations:input_type -> ward.access.v1.ListOrganizationsRequest
+	8,  // 10: ward.access.v1.AccessService.GetOrganization:input_type -> ward.access.v1.GetOrganizationRequest
+	9,  // 11: ward.access.v1.AccessService.RenameOrganization:input_type -> ward.access.v1.RenameOrganizationRequest
+	10, // 12: ward.access.v1.AccessService.DeleteOrganization:input_type -> ward.access.v1.DeleteOrganizationRequest
+	12, // 13: ward.access.v1.AccessService.ListMembers:input_type -> ward.access.v1.ListMembersRequest
+	14, // 14: ward.access.v1.AccessService.SetMember:input_type -> ward.access.v1.SetMemberRequest
+	15, // 15: ward.access.v1.AccessService.RemoveMember:input_type -> ward.access.v1.RemoveMemberRequest
+	17, // 16: ward.access.v1.AccessService.SetRoles:input_type -> ward.access.v1.SetRolesRequest
+	18, // 17: ward.access.v1.AccessService.GetAccess:input_type -> ward.access.v1.GetAccessRequest
+	19, // 18: ward.access.v1.AccessService.ListUsersWithRoles:input_type -> ward.access.v1.ListUsersWithRolesRequest
+	22, // 19: ward.access.v1.AccessService.GetCallingKey:input_type -> ward.access.v1.GetCallingKeyRequest
+	24, // 20: ward.access.v1.AccessService.ListMyOrganizations:input_type -> ward.access.v1.ListMyOrganizationsRequest
+	0,  // 21: ward.access.v1.AccessService.CreateOrganization:output_type -> ward.access.v1.Organization
+	7,  // 22: ward.access.v1.AccessService.ListOrganizations:output_type -> ward.access.v1.ListOrganizationsResponse
+	0,  // 23: ward.access.v1.AccessService.GetOrganization:output_type -> ward.access.v1.Organization
+	0,  // 24: ward.access.v1.AccessService.RenameOrganization:output_type -> ward.access.v1.Organization
+	11, // 25: ward.access.v1.AccessService.DeleteOrganization:output_type -> ward.access.v1.DeleteOrganizationResponse
+	13, // 26: ward.access.v1.AccessService.ListMembers:output_type -> ward.access.v1.ListMembersResponse
+	1,  // 27: ward.access.v1.AccessService.SetMember:output_type -> ward.access.v1.Member
+	16, // 28: ward.access.v1.AccessService.RemoveMember:output_type -> ward.access.v1.RemoveMemberResponse
+	3,  // 29: ward.access.v1.AccessService.SetRoles:output_type -> ward.access.v1.Roles
+	4,  // 30: ward.access.v1.AccessService.GetAccess:output_type -> ward.access.v1.Access
+	20, // 31: ward.access.v1.AccessService.ListUsersWithRoles:output_type -> ward.access.v1.ListUsersWithRolesResponse
+	23, // 32: ward.access.v1.AccessService.GetCallingKey:output_type -> ward.access.v1.CallingKey
+	25, // 33: ward.access.v1.AccessService.ListMyOrganizations:output_type -> ward.access.v1.ListMyOrganizationsResponse
+	21, // [21:34] is the sub-list for method output_type
+	8,  // [8:21] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_ward_access_v1_access_proto_init() }
@@ -1222,7 +1508,7 @@ func file_ward_access_v1_access_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ward_access_v1_access_proto_rawDesc), len(file_ward_access_v1_access_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   21,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

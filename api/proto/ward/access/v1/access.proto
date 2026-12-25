@@ -95,6 +95,22 @@ service AccessService {
     option (trans.v1.access) = {scopes: ["ward.backend"]};
   }
 
+  // ListUsersWithRoles lists the app's users who may sign in and hold any of
+  // the roles in the app, such as those to tell of something that waits for an
+  // administrator. Roles in organizations do not count: ListMembers has those.
+  rpc ListUsersWithRoles(ListUsersWithRolesRequest) returns (ListUsersWithRolesResponse) {
+    option (google.api.http) = {get: "/v1/access/users"};
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
+  // GetCallingKey tells what the secret key that the call is made with is:
+  // whose, and whether it only reads. A service that needs to look users up
+  // and no more can refuse a key that does more.
+  rpc GetCallingKey(GetCallingKeyRequest) returns (CallingKey) {
+    option (google.api.http) = {get: "/v1/access/key"};
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
+
   // ListMyOrganizations returns the organizations the caller belongs to, any
   // of which Refresh can switch the session to.
   rpc ListMyOrganizations(ListMyOrganizationsRequest) returns (ListMyOrganizationsResponse) {
@@ -197,6 +213,35 @@ message SetRolesRequest {
 
 message GetAccessRequest {
   string user_id = 1;
+}
+
+message ListUsersWithRolesRequest {
+  // Any of these, at least one.
+  repeated string roles = 1;
+  // At most this many; 50 when zero, and never more than 200.
+  int32 page_size = 2;
+  // The next_page_token of the previous page.
+  string page_token = 3;
+}
+
+message ListUsersWithRolesResponse {
+  repeated UserRoles users = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+// UserRoles is a user with every role they hold in the app.
+message UserRoles {
+  string user_id = 1;
+  repeated string roles = 2;
+}
+
+message GetCallingKeyRequest {}
+
+message CallingKey {
+  string app_id = 1;
+  // It may only read; see CreateSecretKey.
+  bool read_only = 2;
 }
 
 message ListMyOrganizationsRequest {}

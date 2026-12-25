@@ -29,6 +29,8 @@ func RegisterAccessServiceTrans(gw *rest.Gateway, impl AccessServiceServer) erro
 			rest.Unary("POST /v1/organizations/{organization_id}/members/{user_id}:remove", client.RemoveMember, rest.Body("*")),
 			rest.Unary("POST /v1/users/{user_id}:setRoles", client.SetRoles, rest.Body("*")),
 			rest.Unary("GET /v1/users/{user_id}/access", client.GetAccess),
+			rest.Unary("GET /v1/access/users", client.ListUsersWithRoles),
+			rest.Unary("GET /v1/access/key", client.GetCallingKey),
 			rest.Unary("GET /v1/me/organizations", client.ListMyOrganizations),
 		},
 	})

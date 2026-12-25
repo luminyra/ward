@@ -790,15 +790,18 @@ func (x *RemoveAppIconRequest) GetAppId() string {
 // AppEvent is one thing an operator did to an app.
 type AppEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// icon_set or icon_removed. More may be added.
+	// icon_set, icon_removed, secret_key_created, read_only_key_created or
+	// secret_key_revoked. More may be added.
 	Type string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
 	Time *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=time,proto3" json:"time,omitempty"`
 	// The user who did it. Empty for the holder of the admin token, and for a
 	// user who is deleted since.
 	UserId string `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	// As reported by the browser or the caller; either may be empty.
-	IpAddress     string `protobuf:"bytes,4,opt,name=ip_address,json=ipAddress,proto3" json:"ip_address,omitempty"`
-	UserAgent     string `protobuf:"bytes,5,opt,name=user_agent,json=userAgent,proto3" json:"user_agent,omitempty"`
+	IpAddress string `protobuf:"bytes,4,opt,name=ip_address,json=ipAddress,proto3" json:"ip_address,omitempty"`
+	UserAgent string `protobuf:"bytes,5,opt,name=user_agent,json=userAgent,proto3" json:"user_agent,omitempty"`
+	// The last four characters of the secret key, of the events of one.
+	KeyHint       string `protobuf:"bytes,6,opt,name=key_hint,json=keyHint,proto3" json:"key_hint,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -864,6 +867,13 @@ func (x *AppEvent) GetIpAddress() string {
 func (x *AppEvent) GetUserAgent() string {
 	if x != nil {
 		return x.UserAgent
+	}
+	return ""
+}
+
+func (x *AppEvent) GetKeyHint() string {
+	if x != nil {
+		return x.KeyHint
 	}
 	return ""
 }
@@ -1169,7 +1179,10 @@ type SecretKey struct {
 	Hint       string                 `protobuf:"bytes,2,opt,name=hint,proto3" json:"hint,omitempty"`
 	CreateTime *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// Unset while the key is active.
-	RevokeTime    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=revoke_time,json=revokeTime,proto3" json:"revoke_time,omitempty"`
+	RevokeTime *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=revoke_time,json=revokeTime,proto3" json:"revoke_time,omitempty"`
+	// The key only reads users, their roles, organizations, push targets, and
+	// single machines. It begins with rk_ in place of sk_.
+	ReadOnly      bool `protobuf:"varint,5,opt,name=read_only,json=readOnly,proto3" json:"read_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1230,6 +1243,13 @@ func (x *SecretKey) GetRevokeTime() *timestamppb.Timestamp {
 		return x.RevokeTime
 	}
 	return nil
+}
+
+func (x *SecretKey) GetReadOnly() bool {
+	if x != nil {
+		return x.ReadOnly
+	}
+	return false
 }
 
 type CreateAppRequest struct {
@@ -1734,8 +1754,11 @@ func (*DeleteAppResponse) Descriptor() ([]byte, []int) {
 }
 
 type CreateSecretKeyRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AppId         string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	AppId string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	// Make a key that only reads: for a service that looks users up and changes
+	// nothing. It cannot sign anybody in, trade a token, or change anything.
+	ReadOnly      bool `protobuf:"varint,2,opt,name=read_only,json=readOnly,proto3" json:"read_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1777,10 +1800,17 @@ func (x *CreateSecretKeyRequest) GetAppId() string {
 	return ""
 }
 
+func (x *CreateSecretKeyRequest) GetReadOnly() bool {
+	if x != nil {
+		return x.ReadOnly
+	}
+	return false
+}
+
 type CreateSecretKeyResponse struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	SecretKey *SecretKey             `protobuf:"bytes,1,opt,name=secret_key,json=secretKey,proto3" json:"secret_key,omitempty"`
-	// The key itself, such as sk_.... Store it in the app's backend.
+	// The key itself, such as sk_..., or rk_... of one that only reads. Store it in the app's backend.
 	Secret        string `protobuf:"bytes,2,opt,name=secret,proto3" json:"secret,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3094,7 +3124,7 @@ const file_ward_app_v1_app_proto_rawDesc = "" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x14\n" +
 	"\x05image\x18\x02 \x01(\fR\x05image\"-\n" +
 	"\x14RemoveAppIconRequest\x12\x15\n" +
-	"\x06app_id\x18\x01 \x01(\tR\x05appId\"\xa5\x01\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\"\xc0\x01\n" +
 	"\bAppEvent\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12.\n" +
 	"\x04time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x17\n" +
@@ -3102,7 +3132,8 @@ const file_ward_app_v1_app_proto_rawDesc = "" +
 	"\n" +
 	"ip_address\x18\x04 \x01(\tR\tipAddress\x12\x1d\n" +
 	"\n" +
-	"user_agent\x18\x05 \x01(\tR\tuserAgent\"i\n" +
+	"user_agent\x18\x05 \x01(\tR\tuserAgent\x12\x19\n" +
+	"\bkey_hint\x18\x06 \x01(\tR\akeyHint\"i\n" +
 	"\x14ListAppEventsRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x1b\n" +
 	"\tpage_size\x18\x02 \x01(\x05R\bpageSize\x12\x1d\n" +
@@ -3120,14 +3151,15 @@ const file_ward_app_v1_app_proto_rawDesc = "" +
 	"\fmax_sessions\x18\x02 \x01(\x05R\vmaxSessions\"F\n" +
 	"\fPlatformRule\x12\x1a\n" +
 	"\bplatform\x18\x01 \x01(\tR\bplatform\x12\x1a\n" +
-	"\bconflict\x18\x02 \x01(\tR\bconflict\"\xb0\x01\n" +
+	"\bconflict\x18\x02 \x01(\tR\bconflict\"\xcd\x01\n" +
 	"\tSecretKey\x12\x15\n" +
 	"\x06key_id\x18\x01 \x01(\tR\x05keyId\x12\x12\n" +
 	"\x04hint\x18\x02 \x01(\tR\x04hint\x12;\n" +
 	"\vcreate_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vrevoke_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"revokeTime\"P\n" +
+	"revokeTime\x12\x1b\n" +
+	"\tread_only\x18\x05 \x01(\bR\breadOnly\"P\n" +
 	"\x10CreateAppRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12(\n" +
 	"\x10share_users_with\x18\x02 \x01(\tR\x0eshareUsersWith\"\x11\n" +
@@ -3154,9 +3186,10 @@ const file_ward_app_v1_app_proto_rawDesc = "" +
 	"\x10DeleteAppRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12!\n" +
 	"\fconfirm_name\x18\x02 \x01(\tR\vconfirmName\"\x13\n" +
-	"\x11DeleteAppResponse\"/\n" +
+	"\x11DeleteAppResponse\"L\n" +
 	"\x16CreateSecretKeyRequest\x12\x15\n" +
-	"\x06app_id\x18\x01 \x01(\tR\x05appId\"h\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x1b\n" +
+	"\tread_only\x18\x02 \x01(\bR\breadOnly\"h\n" +
 	"\x17CreateSecretKeyResponse\x125\n" +
 	"\n" +
 	"secret_key\x18\x01 \x01(\v2\x16.ward.app.v1.SecretKeyR\tsecretKey\x12\x16\n" +

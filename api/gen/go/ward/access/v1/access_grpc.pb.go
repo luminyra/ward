@@ -29,6 +29,8 @@ const (
 	AccessService_RemoveMember_FullMethodName        = "/ward.access.v1.AccessService/RemoveMember"
 	AccessService_SetRoles_FullMethodName            = "/ward.access.v1.AccessService/SetRoles"
 	AccessService_GetAccess_FullMethodName           = "/ward.access.v1.AccessService/GetAccess"
+	AccessService_ListUsersWithRoles_FullMethodName  = "/ward.access.v1.AccessService/ListUsersWithRoles"
+	AccessService_GetCallingKey_FullMethodName       = "/ward.access.v1.AccessService/GetCallingKey"
 	AccessService_ListMyOrganizations_FullMethodName = "/ward.access.v1.AccessService/ListMyOrganizations"
 )
 
@@ -65,6 +67,14 @@ type AccessServiceClient interface {
 	// GetAccess returns a user's roles in the app and the organizations they
 	// belong to.
 	GetAccess(ctx context.Context, in *GetAccessRequest, opts ...grpc.CallOption) (*Access, error)
+	// ListUsersWithRoles lists the app's users who may sign in and hold any of
+	// the roles in the app, such as those to tell of something that waits for an
+	// administrator. Roles in organizations do not count: ListMembers has those.
+	ListUsersWithRoles(ctx context.Context, in *ListUsersWithRolesRequest, opts ...grpc.CallOption) (*ListUsersWithRolesResponse, error)
+	// GetCallingKey tells what the secret key that the call is made with is:
+	// whose, and whether it only reads. A service that needs to look users up
+	// and no more can refuse a key that does more.
+	GetCallingKey(ctx context.Context, in *GetCallingKeyRequest, opts ...grpc.CallOption) (*CallingKey, error)
 	// ListMyOrganizations returns the organizations the caller belongs to, any
 	// of which Refresh can switch the session to.
 	ListMyOrganizations(ctx context.Context, in *ListMyOrganizationsRequest, opts ...grpc.CallOption) (*ListMyOrganizationsResponse, error)
@@ -178,6 +188,26 @@ func (c *accessServiceClient) GetAccess(ctx context.Context, in *GetAccessReques
 	return out, nil
 }
 
+func (c *accessServiceClient) ListUsersWithRoles(ctx context.Context, in *ListUsersWithRolesRequest, opts ...grpc.CallOption) (*ListUsersWithRolesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListUsersWithRolesResponse)
+	err := c.cc.Invoke(ctx, AccessService_ListUsersWithRoles_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accessServiceClient) GetCallingKey(ctx context.Context, in *GetCallingKeyRequest, opts ...grpc.CallOption) (*CallingKey, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CallingKey)
+	err := c.cc.Invoke(ctx, AccessService_GetCallingKey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *accessServiceClient) ListMyOrganizations(ctx context.Context, in *ListMyOrganizationsRequest, opts ...grpc.CallOption) (*ListMyOrganizationsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListMyOrganizationsResponse)
@@ -221,6 +251,14 @@ type AccessServiceServer interface {
 	// GetAccess returns a user's roles in the app and the organizations they
 	// belong to.
 	GetAccess(context.Context, *GetAccessRequest) (*Access, error)
+	// ListUsersWithRoles lists the app's users who may sign in and hold any of
+	// the roles in the app, such as those to tell of something that waits for an
+	// administrator. Roles in organizations do not count: ListMembers has those.
+	ListUsersWithRoles(context.Context, *ListUsersWithRolesRequest) (*ListUsersWithRolesResponse, error)
+	// GetCallingKey tells what the secret key that the call is made with is:
+	// whose, and whether it only reads. A service that needs to look users up
+	// and no more can refuse a key that does more.
+	GetCallingKey(context.Context, *GetCallingKeyRequest) (*CallingKey, error)
 	// ListMyOrganizations returns the organizations the caller belongs to, any
 	// of which Refresh can switch the session to.
 	ListMyOrganizations(context.Context, *ListMyOrganizationsRequest) (*ListMyOrganizationsResponse, error)
@@ -263,6 +301,12 @@ func (UnimplementedAccessServiceServer) SetRoles(context.Context, *SetRolesReque
 }
 func (UnimplementedAccessServiceServer) GetAccess(context.Context, *GetAccessRequest) (*Access, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetAccess not implemented")
+}
+func (UnimplementedAccessServiceServer) ListUsersWithRoles(context.Context, *ListUsersWithRolesRequest) (*ListUsersWithRolesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListUsersWithRoles not implemented")
+}
+func (UnimplementedAccessServiceServer) GetCallingKey(context.Context, *GetCallingKeyRequest) (*CallingKey, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetCallingKey not implemented")
 }
 func (UnimplementedAccessServiceServer) ListMyOrganizations(context.Context, *ListMyOrganizationsRequest) (*ListMyOrganizationsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListMyOrganizations not implemented")
@@ -468,6 +512,42 @@ func _AccessService_GetAccess_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AccessService_ListUsersWithRoles_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListUsersWithRolesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccessServiceServer).ListUsersWithRoles(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccessService_ListUsersWithRoles_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccessServiceServer).ListUsersWithRoles(ctx, req.(*ListUsersWithRolesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccessService_GetCallingKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetCallingKeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccessServiceServer).GetCallingKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccessService_GetCallingKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccessServiceServer).GetCallingKey(ctx, req.(*GetCallingKeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AccessService_ListMyOrganizations_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListMyOrganizationsRequest)
 	if err := dec(in); err != nil {
@@ -532,6 +612,14 @@ var AccessService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetAccess",
 			Handler:    _AccessService_GetAccess_Handler,
+		},
+		{
+			MethodName: "ListUsersWithRoles",
+			Handler:    _AccessService_ListUsersWithRoles_Handler,
+		},
+		{
+			MethodName: "GetCallingKey",
+			Handler:    _AccessService_GetCallingKey_Handler,
 		},
 		{
 			MethodName: "ListMyOrganizations",
