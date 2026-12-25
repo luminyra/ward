@@ -188,6 +188,7 @@ func TestConfigURLs(t *testing.T) {
 	}{
 		{"nats", "url", "nats://nats:4222", true},
 		{"nats", "url", "nats:4222,tls://ward:pw@nats-2:4222", true},
+		{"nats", "url", "SECRET", false},
 		{"nats", "url", "nats://ward:SECRET%zz@nats:4222", false},
 		{"nats", "url", "nats://ward:SECRET@nats:port", false},
 		{"nats", "url", "nats://ward:SEC/RET@nats:4222", false},

@@ -19,6 +19,7 @@ import (
 	"github.com/luminyra/conf"
 	"github.com/luminyra/conf/consul"
 	discovery "github.com/luminyra/disc/consul"
+	dovenats "github.com/luminyra/dove/nats"
 	"github.com/luminyra/dove/smtp"
 	"github.com/luminyra/hail"
 	"github.com/luminyra/obs/telemetry"
@@ -125,7 +126,7 @@ type NATSConfig struct {
 // Validate checks the URL, the subject prefix and the stream's name.
 func (c NATSConfig) Validate() error {
 	return veto.All(
-		veto.Field("url", c.URL, natsURL),
+		veto.Field("url", c.URL, dovenats.CheckURL),
 		veto.Field("stream", c.Stream, veto.Required, veto.Match(streamName)),
 		veto.Field("subject_prefix", c.SubjectPrefix, veto.Required, veto.Match(subjectPrefix)),
 		veto.Field("max_age", c.MaxAge, veto.Min(time.Minute)),

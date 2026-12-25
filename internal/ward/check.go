@@ -14,7 +14,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/luminyra/cask"
 	discovery "github.com/luminyra/disc/consul"
-	"github.com/luminyra/dove/nats"
 	"github.com/luminyra/ioc"
 	"github.com/luminyra/veto"
 	natsgo "github.com/nats-io/nats.go"
@@ -147,33 +146,6 @@ func overlap(a, b string) bool {
 		return host
 	}
 	return every(a) || every(b) || same(a) == same(b)
-}
-
-// errOffline is what offline answers a client that dials.
-var errOffline = errors.New("offline")
-
-// offline stands in for the NATS server, so that the client reads its URL as
-// it does at startup and dials nothing.
-type offline struct{}
-
-func (offline) InProcessConn() (net.Conn, error) { return nil, errOffline }
-
-// natsURL accepts what the NATS client can read, and the empty URL. The
-// client's error may quote the URL, and with it a password.
-func natsURL(url string) error {
-	if url == "" {
-		return nil
-	}
-	conn, err := nats.Connect(nats.Connection{URL: url}, nats.ConnectOptions{
-		Logger: slog.New(slog.DiscardHandler), Options: []natsgo.Option{natsgo.InProcessServer(offline{})},
-	})
-	if err == nil {
-		conn.Close()
-	}
-	if err != nil && !errors.Is(err, errOffline) {
-		return veto.Fail("INVALID_URL", "must be a URL such as nats://nats:4222, or several separated by commas")
-	}
-	return nil
 }
 
 // checkCredentials reads the credentials file as the client does. With one
