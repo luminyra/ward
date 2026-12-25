@@ -80,6 +80,14 @@ token, err := tokens.Token(ctx) // renewed at four fifths of its lifetime withou
 
 One verifier takes the tokens of every app it lists; `Identity.AppID` says whose a request is.
 
+**Apps that come and go.** Where operators choose the apps while the service runs, `apps.Verifier` asks for the list at each call. It fetches ward's keys once for all of them, so that turning an app on needs no answer of ward's. A token of an app that is served no longer is refused with an error that matches `apps.ErrNotServed`, so a service that forgets to look the app up lets nobody in:
+
+```go
+verifier := &apps.Verifier{Apps: settings.On, Config: ward.VerifierConfig{Issuer: issuer}}
+ctx, err := verifier.Authenticate(ctx, authorization)            // or ReadIdentity
+if errors.Is(err, apps.ErrNotServed) { … }                       // also when none is served, apps.ErrNoApps
+```
+
 **Behind a gateway.** A gateway that verified the token passes the identity on in `Identity-*` headers signed with an HMAC secret (`pass.Signer`; `Identity.Pass()` gives what to sign). Give the services the same secret, base64 (standard or URL-safe, padded or not) of at least 32 bytes such as `openssl rand -base64 32` makes, and they take a signed request as the gateway says, without the token, and still accept bearer tokens. The decoded bytes are the HMAC key, so the string is the one that [quay](https://github.com/luminyra/quay)'s and [pier](https://github.com/luminyra/pier)'s `auth.identity.secret` take; a gateway of your own signs with `pass.NewSigner` and the decoded bytes:
 
 ```go

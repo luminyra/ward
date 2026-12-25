@@ -2,6 +2,7 @@ package apps_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -12,8 +13,10 @@ import (
 	"time"
 
 	"github.com/luminyra/seal"
+	"github.com/luminyra/seal/pass"
 	ward "github.com/luminyra/ward/sdk"
 	"github.com/luminyra/ward/sdk/apps"
+	"google.golang.org/grpc/metadata"
 )
 
 // fake is a ward with the app shop, whose key is sk_shop.
@@ -110,7 +113,65 @@ func TestHasAndCheckKey(t *testing.T) {
 	}
 }
 
-func TestVerifier(t *testing.T) {
+// Who asks while somebody else does waits for the names that nobody knows yet,
+// and for no others.
+func TestProfilesAtOnce(t *testing.T) {
+	asked, answer := make(chan struct{}, 10), make(chan struct{})
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked <- struct{}{}
+		<-answer
+		all := []ward.AppProfile{}
+		for _, id := range r.URL.Query()["app_id"] {
+			all = append(all, ward.AppProfile{AppID: id, Name: "The " + id})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"apps": all})
+	}))
+	defer s.Close()
+	var clock atomic.Int64
+	d := &apps.Directory{URL: s.URL, Now: func() time.Time { return time.Unix(clock.Load(), 0) }}
+	got := make(chan string, 10)
+	ask := func(ctx context.Context, id string) { go func() { got <- d.Profiles(ctx, id)[id].Name }() }
+
+	ask(t.Context(), "shop")
+	<-asked
+	ask(t.Context(), "shop")
+	ask(t.Context(), "blog")
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	ask(gone, "shop") // who gives up gets the ID.
+	if name := <-got; name != "shop" {
+		t.Errorf("who gave up: %q", name)
+	}
+	close(answer)
+	names := []string{<-got, <-got, <-got}
+	slices.Sort(names)
+	if !slices.Equal(names, []string{"The blog", "The shop", "The shop"}) || len(asked) != 1 {
+		t.Errorf("%q after %d more questions", names, len(asked))
+	}
+
+	// What is known, if old, is there at once.
+	<-asked
+	answer = make(chan struct{})
+	clock.Store(1000)
+	ask(t.Context(), "shop")
+	<-asked
+	if name := d.Profiles(t.Context(), "shop")["shop"].Name; name != "The shop" {
+		t.Errorf("old: %q", name)
+	}
+	close(answer)
+	<-got
+}
+
+// issuer is a ward that signs tokens and serves its keys.
+type issuer struct {
+	*httptest.Server
+	signer *seal.Signer
+	asked  atomic.Int64
+	down   atomic.Bool
+}
+
+func newIssuer(t *testing.T) *issuer {
+	t.Helper()
 	key, err := seal.GenerateKey("EdDSA")
 	if err != nil {
 		t.Fatal(err)
@@ -119,44 +180,116 @@ func TestVerifier(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	signer, err := seal.NewSigner(seal.SignerConfig{Issuer: "https://ward.test", Keys: ring, Type: seal.AccessTokenType})
+	x := &issuer{}
+	if x.signer, err = seal.NewSigner(seal.SignerConfig{Issuer: "https://ward.test", Keys: ring, Type: seal.AccessTokenType}); err != nil {
+		t.Fatal(err)
+	}
+	keys := ring.Handler(time.Minute)
+	x.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		x.asked.Add(1)
+		if x.down.Load() {
+			http.Error(w, "down", http.StatusBadGateway)
+			return
+		}
+		keys.ServeHTTP(w, r)
+	}))
+	t.Cleanup(x.Close)
+	return x
+}
+
+func (x *issuer) token(t *testing.T, app string) string {
+	t.Helper()
+	s, err := x.signer.Sign(t.Context(), seal.Token{Subject: "u1", Audience: []string{app}, TTL: time.Minute})
 	if err != nil {
 		t.Fatal(err)
 	}
-	keys := httptest.NewServer(ring.Handler(time.Minute))
-	defer keys.Close()
-	token := func(app string) string {
-		s, err := signer.Sign(t.Context(), seal.Token{Subject: "u1", Audience: []string{app}, TTL: time.Minute})
-		if err != nil {
+	return "Bearer " + s
+}
+
+func TestVerifier(t *testing.T) {
+	x := newIssuer(t)
+	var served []string
+	v := &apps.Verifier{Apps: func() []string { return served }, Config: ward.VerifierConfig{Issuer: "https://ward.test", JWKSURL: x.URL}}
+	take := func(app string, want error) {
+		t.Helper()
+		ctx, err := v.Authenticate(t.Context(), x.token(t, app))
+		id, ok := ward.FromContext(ctx)
+		if !errors.Is(err, want) || (err == nil) != ok || ok && (id.AppID != app || id.UserID != "u1") {
+			t.Errorf("%s with %q served: %+v, %v, want %v", app, served, id, err, want)
+		}
+	}
+	take("shop", apps.ErrNoApps)
+	take("shop", apps.ErrNotServed)
+	served = []string{"shop"}
+	take("shop", nil)
+	take("blog", seal.ErrUnauthenticated)
+
+	// Ward goes away. Whatever is turned on and off, its keys stay.
+	x.down.Store(true)
+	for _, served = range [][]string{{"blog", "shop"}, {"shop"}, {"news", "shop"}, {"blog"}, {"shop", "blog", "news"}} {
+		for _, app := range []string{"shop", "blog", "news"} {
+			switch {
+			case slices.Contains(served, app):
+				take(app, nil)
+			case app != "news": // news was not served before.
+				take(app, apps.ErrNotServed)
+			}
+		}
+	}
+	served = nil
+	take("shop", apps.ErrNoApps)
+	if n := x.asked.Load(); n != 1 {
+		t.Errorf("asked ward for its keys %d times", n)
+	}
+
+	served = []string{"shop"}
+	v = &apps.Verifier{Apps: func() []string { return served }}
+	if _, err := v.Authenticate(t.Context(), x.token(t, "shop")); err == nil {
+		t.Error("a verifier without an issuer")
+	}
+}
+
+// The identities that a gateway signed are held to the same.
+func TestVerifierBehindGateway(t *testing.T) {
+	secret := []byte("0123456789abcdef0123456789abcdef")
+	gateway, err := pass.NewSigner(pass.SignerConfig{Secret: secret})
+	if err != nil {
+		t.Fatal(err)
+	}
+	served := []string{"shop"}
+	v := &apps.Verifier{Apps: func() []string { return served }, Config: ward.VerifierConfig{
+		Issuer: "https://ward.test", GatewaySecrets: []string{base64.StdEncoding.EncodeToString(secret)},
+	}}
+	read := func(app string) error {
+		headers := pass.MapCarrier{}
+		if err := gateway.Write(headers, pass.Identity{Issuer: "https://ward.test", Subject: "u1", App: app}); err != nil {
 			t.Fatal(err)
 		}
-		return "Bearer " + s
+		id, err := v.ReadIdentity(headers)
+		if err == nil && (id.AppID != app || id.UserID != "u1") {
+			t.Errorf("read %+v", id)
+		}
+		md := metadata.MD{}
+		for name, value := range headers {
+			md.Set(name, value)
+		}
+		if _, other := v.Authenticate(metadata.NewIncomingContext(t.Context(), md), ""); (other == nil) != (err == nil) || err != nil && errors.Is(other, apps.ErrNotServed) != errors.Is(err, apps.ErrNotServed) {
+			t.Errorf("%s: %v read, and %v authenticated", app, err, other)
+		}
+		return err
 	}
-
-	var served []string
-	v := &apps.Verifier{Apps: func() []string { return served }, Config: ward.VerifierConfig{Issuer: "https://ward.test", JWKSURL: keys.URL}}
-	if _, err := v.Authenticate(t.Context(), token("shop")); !errors.Is(err, apps.ErrNoApps) {
-		t.Errorf("without an app: %v", err)
+	if err := read("shop"); err != nil {
+		t.Error(err)
 	}
-	served = []string{"shop"}
-	ctx, err := v.Authenticate(t.Context(), token("shop"))
-	if id, _ := ward.FromContext(ctx); err != nil || id.AppID != "shop" || id.UserID != "u1" {
-		t.Errorf("shop: %+v, %v", id, err)
+	if err := read("blog"); !errors.Is(err, seal.ErrUnauthenticated) {
+		t.Errorf("another app: %v", err)
 	}
-	if _, err := v.Authenticate(t.Context(), token("blog")); err == nil {
-		t.Error("took a token of an app that is not served")
+	served = []string{"blog"}
+	if err := read("shop"); !errors.Is(err, apps.ErrNotServed) {
+		t.Errorf("an app that was turned off: %v", err)
 	}
-	first, _ := v.Current()
-	if again, _ := v.Current(); again != first {
-		t.Error("a new verifier for the same apps")
-	}
-	served = []string{"blog", "shop"}
-	if _, err := v.Authenticate(t.Context(), token("blog")); err != nil {
-		t.Errorf("an app that was added: %v", err)
-	}
-
-	v = &apps.Verifier{Apps: func() []string { return served }}
-	if _, err := v.Current(); err == nil {
-		t.Error("a verifier without an issuer")
+	served = nil
+	if err := read("shop"); !errors.Is(err, apps.ErrNoApps) {
+		t.Errorf("no app: %v", err)
 	}
 }

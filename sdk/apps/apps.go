@@ -8,11 +8,13 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"sync"
 	"time"
 
+	"github.com/luminyra/seal/pass"
 	ward "github.com/luminyra/ward/sdk"
 	"github.com/luminyra/ward/sdk/leavers"
 )
@@ -42,6 +44,9 @@ type Directory struct {
 	mu    sync.Mutex
 	known map[string]profile
 	down  time.Time // when ward may be asked again.
+	// asking is closed once the question that is under way is answered, and nil
+	// while there is none.
+	asking chan struct{}
 }
 
 type profile struct {
@@ -61,38 +66,7 @@ func (d *Directory) now() time.Time {
 // They may be a minute old. It fails for none: an app that ward does not have,
 // or does not tell of while it does not answer, is there with its ID for a name.
 func (d *Directory) Profiles(ctx context.Context, ids ...string) map[string]ward.AppProfile {
-	now := d.now()
-	d.mu.Lock()
-	var ask []string
-	for _, id := range ids {
-		if x, ok := d.known[id]; !ok || now.Sub(x.at) > profileTTL {
-			ask = append(ask, id)
-		}
-	}
-	asks := len(ask) > 0 && !now.Before(d.down)
-	if asks {
-		// Whoever comes meanwhile takes what is known, and does not wait too.
-		d.down = now.Add(cmp.Or(d.Timeout, 5*time.Second))
-	}
-	d.mu.Unlock()
-	if asks {
-		found, err := d.ask(ctx, ask)
-		d.mu.Lock()
-		switch {
-		case err == nil:
-			d.down = time.Time{}
-			if d.known == nil || len(d.known)+len(ask) > maxKnown {
-				d.known = map[string]profile{}
-			}
-			for _, id := range ask {
-				d.known[id] = profile{found[id], now}
-			}
-		case ctx.Err() != nil:
-			d.down = time.Time{} // it was the caller who gave up.
-		default:
-			d.down = now.Add(profileRetry)
-		}
-		d.mu.Unlock()
+	for d.refresh(ctx, ids) {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -103,6 +77,59 @@ func (d *Directory) Profiles(ctx context.Context, ids ...string) map[string]ward
 		out[id] = p
 	}
 	return out
+}
+
+// refresh asks ward about those of ids that are not known, or not lately. It
+// reports whether to call it again: when somebody else was asking, whom it
+// waited for because some of ids were not known at all.
+func (d *Directory) refresh(ctx context.Context, ids []string) (again bool) {
+	now, unknown := d.now(), false
+	d.mu.Lock()
+	var ask []string
+	for _, id := range ids {
+		x, ok := d.known[id]
+		if !ok || now.Sub(x.at) > profileTTL {
+			ask = append(ask, id)
+		}
+		unknown = unknown || !ok
+	}
+	if len(ask) == 0 || now.Before(d.down) {
+		d.mu.Unlock()
+		return false
+	}
+	if others := d.asking; others != nil {
+		d.mu.Unlock()
+		if !unknown {
+			return false // what is known is good enough.
+		}
+		select {
+		case <-others:
+			return true
+		case <-ctx.Done():
+			return false
+		}
+	}
+	done := make(chan struct{})
+	d.asking = done
+	d.mu.Unlock()
+
+	found, err := d.ask(ctx, ask)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.asking = nil
+	close(done)
+	switch {
+	case err == nil:
+		if d.known == nil || len(d.known)+len(ask) > maxKnown {
+			d.known = map[string]profile{}
+		}
+		for _, id := range ask {
+			d.known[id] = profile{found[id], now}
+		}
+	case ctx.Err() == nil: // else it was the caller who gave up.
+		d.down = now.Add(profileRetry)
+	}
+	return false
 }
 
 // Has reports whether ward has an app now.
@@ -132,12 +159,11 @@ func (d *Directory) ask(ctx context.Context, ids []string) (map[string]ward.AppP
 }
 
 // Verifier checks the access tokens, and the identities that a gateway signed,
-// of the apps that a service serves at the moment. Set the fields before the
-// first call. It is safe for concurrent use.
+// of the apps that a service serves at the moment, and refuses those of any
+// other. Set the fields before the first call. It is safe for concurrent use.
 //
-// A token of an app that is served no longer may pass for a while: ask whether
-// the service serves the app of the ward.Identity, which it has to look up
-// anyway.
+// Ward's keys are fetched and cached once for all apps: one that is added or
+// turned on needs no answer of ward's.
 type Verifier struct {
 	// Apps returns the IDs of the apps that are served. It is called for each
 	// token.
@@ -145,40 +171,93 @@ type Verifier struct {
 	// Config is all but the Apps.
 	Config ward.VerifierConfig
 
-	mu   sync.Mutex
-	apps []string
-	now  *ward.Verifier
+	mu    sync.Mutex
+	known []string // every app that was served since the start.
+	now   *ward.Verifier
 }
 
-// ErrNoApps says that the service serves no app, so that no token is for it.
-var ErrNoApps = errors.New("ward: no app is served")
+var (
+	// ErrNotServed says that a token, or an identity that a gateway signed, is
+	// right, and of an app that the service serves no longer. One of an app that
+	// it has not served since it started is seal.ErrUnauthenticated instead.
+	ErrNotServed = errors.New("ward: the app is not served")
+	// ErrNoApps says that the service serves no app at all, so that no token
+	// is for it. It matches ErrNotServed.
+	ErrNoApps = fmt.Errorf("%w: there is none", ErrNotServed)
+)
 
-// Authenticate is ward.Verifier.Authenticate, or fails with [ErrNoApps].
+// Authenticate is ward.Verifier.Authenticate for the apps that are served, or
+// fails with [ErrNotServed].
 func (v *Verifier) Authenticate(ctx context.Context, authorization string) (context.Context, error) {
-	now, err := v.Current()
+	now, err := v.current()
 	if err != nil {
 		return ctx, err
 	}
-	return now.Authenticate(ctx, authorization)
+	verified, err := now.Authenticate(ctx, authorization)
+	if err != nil {
+		return ctx, err
+	}
+	id, _ := ward.FromContext(verified)
+	if err := v.served(id); err != nil {
+		return ctx, err
+	}
+	return verified, nil
 }
 
-// Current returns a verifier of the apps that are served now, or fails with
-// [ErrNoApps]. It is the same one until an app is added.
-func (v *Verifier) Current() (*ward.Verifier, error) {
+// ReadIdentity is ward.Verifier.ReadIdentity for the apps that are served, or
+// fails with [ErrNotServed].
+func (v *Verifier) ReadIdentity(c pass.Carrier) (ward.Identity, error) {
+	now, err := v.current()
+	if err != nil {
+		return ward.Identity{}, err
+	}
+	id, err := now.ReadIdentity(c)
+	if err == nil {
+		err = v.served(id)
+	}
+	if err != nil {
+		return ward.Identity{}, err
+	}
+	return id, nil
+}
+
+func (v *Verifier) served(id ward.Identity) error {
+	if !slices.Contains(v.Apps(), id.AppID) {
+		return ErrNotServed
+	}
+	return nil
+}
+
+// current returns a verifier that takes the apps that are served now, and those
+// that were, which served refuses by name.
+func (v *Verifier) current() (*ward.Verifier, error) {
 	apps := v.Apps()
+	if len(apps) == 0 {
+		return nil, ErrNoApps
+	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if v.now == nil || slices.ContainsFunc(apps, func(app string) bool { return !slices.Contains(v.apps, app) }) {
-		if len(apps) == 0 {
-			return nil, ErrNoApps
+	known := slices.Clone(v.known)
+	for _, app := range apps {
+		if !slices.Contains(known, app) {
+			known = append(known, app)
 		}
-		cfg := v.Config
-		cfg.Apps = apps
-		now, err := ward.NewVerifier(cfg)
-		if err != nil {
-			return nil, err
-		}
-		v.now, v.apps = now, slices.Clone(apps)
 	}
-	return v.now, nil
+	if v.now != nil && len(known) == len(v.known) {
+		return v.now, nil
+	}
+	var now *ward.Verifier
+	var err error
+	if v.now == nil {
+		cfg := v.Config
+		cfg.Apps = known
+		now, err = ward.NewVerifier(cfg)
+	} else {
+		now, err = v.now.ForApps(known...)
+	}
+	if err != nil {
+		return nil, err
+	}
+	v.now, v.known = now, known
+	return now, nil
 }

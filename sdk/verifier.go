@@ -53,6 +53,8 @@ type Verifier struct {
 	tokens  *seal.Verifier
 	gateway *pass.Verifier // nil without gateway secrets
 	apps    []string
+	// config is what tokens was made of, with the keys that it fetched.
+	config seal.VerifierConfig
 }
 
 // NewVerifier returns a verifier of what cfg names. Only access tokens pass,
@@ -69,17 +71,18 @@ func NewVerifier(cfg VerifierConfig) (*Verifier, error) {
 	} else if u, err := url.Parse(keysURL); err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
 		return nil, fmt.Errorf("ward: JWKSURL %q is not an http or https URL", keysURL)
 	}
-	tokens, err := seal.NewVerifier(seal.VerifierConfig{
+	config := seal.VerifierConfig{
 		Issuer:   cfg.Issuer,
 		Audience: slices.Clone(cfg.Apps),
 		Leeway:   cfg.Leeway,
 		Types:    []string{seal.AccessTokenType},
 		Keys:     seal.JWKS(keysURL, cfg.JWKS),
-	})
+	}
+	tokens, err := seal.NewVerifier(config)
 	if err != nil {
 		return nil, err
 	}
-	v := &Verifier{tokens: tokens, apps: slices.Clone(cfg.Apps)}
+	v := &Verifier{tokens: tokens, apps: slices.Clone(cfg.Apps), config: config}
 	if len(cfg.GatewaySecrets) > 0 {
 		secrets := make([][]byte, len(cfg.GatewaySecrets))
 		for i, s := range cfg.GatewaySecrets {
@@ -92,6 +95,19 @@ func NewVerifier(cfg VerifierConfig) (*Verifier, error) {
 		}
 	}
 	return v, nil
+}
+
+// ForApps returns a verifier like v of the users of other apps. The two share
+// ward's keys, those that are cached already among them, so that it needs no
+// answer of ward's that v does not need.
+func (v *Verifier) ForApps(apps ...string) (*Verifier, error) {
+	config := v.config
+	config.Audience = slices.Clone(apps)
+	tokens, err := seal.NewVerifier(config)
+	if err != nil {
+		return nil, err
+	}
+	return &Verifier{tokens: tokens, gateway: v.gateway, apps: config.Audience, config: config}, nil
 }
 
 // Verify returns who an access token is of. Errors match
