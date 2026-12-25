@@ -17,8 +17,18 @@
 //   - Somebody of the app must still be there. When ward knows none of those
 //     it was asked about, it is more likely the wrong ward than an app whose
 //     every user left.
+//   - Nobody whom ward does not have may be newer than everyone whom it has.
+//     Ward's IDs tell when they were made, and those who registered last are
+//     missing when ward runs on old data: restored from a backup, or a copy of
+//     production for tests. The sweep then lists and stops, and deletes them
+//     only when the operator names their IDs, as when it was just the newest
+//     user who left.
 //   - Everything is asked before anything is deleted, and each ID again right
 //     before its turn.
+//
+// The last of these does not see it any more once somebody registered at the
+// ward with the old data. After ward was restored from a backup, do not delete
+// anybody made between the backup and the restore: each line says when that was.
 //
 // A service gives a command of the same form to its operator, who sees first
 // what would go:

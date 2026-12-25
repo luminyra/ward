@@ -1150,6 +1150,8 @@ Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' sit
 
 **Schema.** ward creates its tables at start from one migration, `0001_init`. Until 1.0 that migration changes in place instead of gaining new ones, so drop and recreate the database when you upgrade.
 
+**Restoring a backup.** Whoever registered after the backup is unknown to the restored ward, as if they had been deleted. So do not run the `user delete … -yes` commands of the services that keep data of ward's users before you compared whom they list: see [Users deleted unheard](sdk/README.md#users-deleted-unheard).
+
 **Redis.** ward needs none: PostgreSQL counts the rate limits that instances share. Every sign-in attempt, code and message then writes a row, so give ward a Redis through `redis.url` when that traffic weighs on the database. Only the counts move there, each expiring by itself; accounts and sessions stay in PostgreSQL. ward starts and stays ready without Redis: while it does not answer, each instance counts on its own, admitting up to the number of instances times each limit, and logs a warning.
 
 **Service discovery.** With `discovery.enabled` and `discovery.address`, such as `ward:9090`, ward registers its gRPC listener in Consul through [disc](https://github.com/luminyra/disc) while it is ready, renewing a TTL check, and withdraws it before it drains. bell, lark and weir then set `ward.address = "disc:///ward"` and balance their calls over the instances that pass their checks; quay finds ward the same way with `discovery = { discoverer = "consul", service = "ward" }`. With `http.announce`, such as `ward:8080`, it also registers its HTTP listener as `ward-http`, which coffer, atoll and the gateway reach as `disc:///ward-http`.

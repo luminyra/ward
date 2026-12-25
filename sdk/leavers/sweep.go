@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 // ErrUnknown is what Sweep.Describe returns of an ID that the service has no
@@ -79,11 +80,15 @@ func (s Sweep) Run(ctx context.Context) error {
 		return err
 	}
 	var gone []string
+	var newest time.Time // of those whom ward has
 	for _, a := range answers {
 		switch {
 		case !a.asked:
 		case a.state == Present:
 			t.present++
+			if made := madeAt(a.id); made.After(newest) {
+				newest = made
+			}
 			if named {
 				t.line(a.id, "is still at ward, left alone")
 			}
@@ -104,6 +109,15 @@ func (s Sweep) Run(ctx context.Context) error {
 		if !found {
 			return t.stop(fmt.Errorf("%w; nothing was deleted", ErrNobody))
 		}
+	}
+	if !named && slices.ContainsFunc(gone, func(id string) bool { return madeAt(id).After(newest) }) {
+		// The rest is only listed, for the operator to compare and to name.
+		s.Yes, t.s.Yes = false, false
+		t.newest = newest
+		if err := s.delete(ctx, &t, gone); err != nil {
+			return err
+		}
+		return t.stop(fmt.Errorf("%w, such as a backup; nothing was deleted. If ward's data is up to date, name the IDs that are to be deleted", ErrOldWard))
 	}
 	if err := s.delete(ctx, &t, gone); err != nil {
 		return err
@@ -149,7 +163,7 @@ func (s Sweep) delete(ctx context.Context, t *tally, gone []string) error {
 			return errors.Join(err, s.finish(ctx, t))
 		case !s.Yes:
 			t.deleted++
-			t.line(id, "deleted at ward, would delete "+what)
+			t.line(id, t.gone(id)+", would delete "+what)
 			continue
 		}
 		state, err := s.Look(ctx, id)
@@ -173,7 +187,7 @@ func (s Sweep) delete(ctx context.Context, t *tally, gone []string) error {
 			continue
 		}
 		t.deleted++
-		t.line(id, "deleted at ward, deleted "+what)
+		t.line(id, t.gone(id)+", deleted "+what)
 	}
 	return s.finish(ctx, t)
 }
@@ -263,6 +277,22 @@ type tally struct {
 	failed                                        int
 	failures                                      []error
 	write                                         error
+	// newest is when the last of those whom ward has was made, set when
+	// somebody whom it does not have came later.
+	newest time.Time
+}
+
+// gone says that ward does not have id, and when it made it.
+func (t *tally) gone(id string) string {
+	made := madeAt(id)
+	if made.IsZero() {
+		return "deleted at ward"
+	}
+	what := "deleted at ward, made " + made.Format("2006-01-02 15:04 UTC")
+	if !t.newest.IsZero() && made.After(t.newest) {
+		what += " after everyone whom ward has"
+	}
+	return what
 }
 
 // onlyWards drops the IDs that ward did not make.

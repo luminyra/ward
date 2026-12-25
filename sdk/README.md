@@ -159,7 +159,10 @@ Ward keeps no list of whom it deleted, so the sweep asks it about everyone the s
 - Only a UUID in lower case with hyphens, or `machine_` and one, is asked about.
 - Deleted is only whom ward answers 404 about with the domain `ward.luminyra.dev` and the reason `USER_NOT_FOUND`, or `MACHINE_NOT_FOUND` of a machine. A disabled user is still there. Any other answer, a redirect included, leaves the ID unsettled and untouched. Ward is asked again when it answers 429 or 503.
 - Ward must know somebody of the app. When it knows none of the named IDs, the sweep goes on through the others that the service has until it finds one.
+- Nobody whom ward does not have may be newer than everyone whom it has: ward's IDs tell when they were made, and the last to register are missing when ward was restored from a backup, or is a test ward with a copy of production. The sweep then lists, stops with `leavers.ErrOldWard`, and deletes them only when their IDs are named, as when it was only the newest user who left.
 - Everything is asked before anything is deleted, and it stops at 20 unsettled answers. Each ID is asked about once more right before it is deleted.
 - An ID that the service has no record of is skipped, and nothing is noted down for it.
+
+**After ward was restored from a backup, do not use `-yes`** before you compared the lines, which say when each ID was made: whoever registered between the backup and the restore is unknown to ward, and not deleted. As soon as somebody registers at the restored ward, the check above no longer notices. Nor use it with an address that is not production's ward. When every user of an app was deleted, ward knows nobody and the sweep stops, also for named IDs: have the service handle those by other means.
 
 Each ID to delete has a line, and the last line is the sum. An error that matches `leavers.ErrIncomplete` means that somebody was left unsettled or that it stopped, for which a command ends with 1; `leavers.ErrUsage` is a mistake in the arguments, for which it ends with 2. The flags that `Args` returns are for the service's own parser, which must refuse arguments that belong to no flag.
