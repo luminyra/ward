@@ -262,7 +262,7 @@ type ServiceAccountConfig struct {
 	Name string `toml:"name" usage:"service name, the client ID"`
 	// SecretHash is the hex SHA-256 of the service's secret, which ward
 	// never stores.
-	SecretHash string `toml:"secret_hash" usage:"hex SHA-256 of the service's secret"`
+	SecretHash string `toml:"secret_hash" secret:"true" usage:"hex SHA-256 of the service's secret"`
 	// Audiences are the services it may call, the first by default.
 	Audiences []string `toml:"audiences" usage:"services it may get tokens for, the first by default"`
 	// Scopes are those it may ask for.
@@ -497,21 +497,9 @@ var program = conf.Program{Name: "ward", Decode: decode, Keys: "toml"}
 // errCofferOrigin says what became of coffer_origin. Empty, it was off.
 var errCofferOrigin = errors.New("coffer_origin is gone, as ward calls coffer no more: remove it, and to serve /v1/authz/ to coffer or atoll set enabled = true under [authz] (WARD_AUTHZ_ENABLED)")
 
-// unreadable matches the errors that quote a value which is no TOML, such as
-// a secret without its quotation marks, up to the value.
-var unreadable = regexp.MustCompile(`^(toml: line \d+: (?:invalid (?:value|number|date-time)|integer|float)) .*`)
-
-// decode reads TOML, and tells who still sets coffer_origin what to do. Its
-// errors do not quote a value that cannot be read, which may be a secret. They
-// do quote one that can be and has another type than its setting, such as a
-// secret of digits alone; the toml package is where to change both.
+// decode reads TOML, and tells who still sets coffer_origin what to do.
 func decode(data []byte, v any) error {
 	err := toml.Unmarshal(data, v)
-	if err != nil {
-		if m := unreadable.FindStringSubmatch(err.Error()); m != nil {
-			return errors.New(m[1] + ": not a TOML value; a string needs quotation marks")
-		}
-	}
 	if err != nil && strings.Contains(err.Error(), `unknown key "coffer_origin"`) {
 		return errors.Join(err, errCofferOrigin)
 	}
@@ -558,7 +546,6 @@ func (cfg Config) Validate() error {
 		veto.Field("auth_cache.secret_key_ttl", cfg.AuthCache.SecretKeyTTL, positive, veto.Max(cfg.AuthCache.TTL)),
 		veto.Field("auth_cache.capacity", cfg.AuthCache.Capacity, veto.Min(1)),
 		cfg.checkPrometheus(),
-		veto.Field("telemetry.otlp_endpoint", cfg.Telemetry.Endpoint, collector),
 		veto.Field("services.token_ttl", cfg.Services.TokenTTL, positive, veto.Max(time.Hour)),
 		veto.Field("machines.token_ttl", cfg.Machines.TokenTTL, veto.Min(time.Minute), veto.Max(24*time.Hour)),
 		veto.Field("machines.enrollment_ttl", cfg.Machines.EnrollmentTTL, veto.Min(time.Minute), veto.Max(7*24*time.Hour)),

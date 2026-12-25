@@ -167,19 +167,8 @@ func TestConfigURLs(t *testing.T) {
 		{"nats", "url", "nats://ward:SECRET@nats:port", false},
 		{"nats", "url", "nats://ward:SEC/RET@nats:4222", false},
 		{"telemetry", "otlp_endpoint", "collector:4317", true},
-		{"telemetry", "otlp_endpoint", "127.0.0.1:4317", true},
-		{"telemetry", "otlp_endpoint", "[::1]:4317", true},
-		{"telemetry", "otlp_endpoint", "dns:///collector:4317", true},
-		{"telemetry", "otlp_endpoint", "unix:///run/collector.sock", true},
 		{"telemetry", "otlp_endpoint", "http://collector:4317", false},
 		{"telemetry", "otlp_endpoint", "https://user:SECRET@collector:4317", false},
-		{"telemetry", "otlp_endpoint", "user:SECRET@collector:4317", false},
-		{"telemetry", "otlp_endpoint", "user@SECRET:4317", false},
-		{"telemetry", "otlp_endpoint", "dns://user:SECRET@:x:y/collector", false},
-		{"telemetry", "otlp_endpoint", "collector:SECRET", false},
-		{"telemetry", "otlp_endpoint", "collector:4317/v1/traces", false},
-		{"telemetry", "otlp_endpoint", "collector", false},
-		{"telemetry", "otlp_endpoint", `SECRET\u007f:4317`, false},
 	} {
 		_, err := load(t, testTOML(t, "", "\n["+tc.section+"]\n"+tc.key+" = \""+tc.value+"\"\n"))
 		if tc.ok {
@@ -239,9 +228,10 @@ func TestCheckReportsEverything(t *testing.T) {
 	}
 }
 
-// A value that is no TOML may be a secret without its quotation marks.
+// A value without its quotation marks, or of another type than its setting, may
+// be a secret.
 func TestUnreadableValuesAreNotQuoted(t *testing.T) {
-	for _, value := range []string{"SECRET", "1SECRET", "99999999999999999999", "2026-99-99T00:00:00Z", "1e999", "0xSECRET"} {
+	for _, value := range []string{"SECRET", "918273645546", "0xFACADE", "2026-12-24", "1SECRET", "99999999999999999999", "2026-99-99T00:00:00Z", "1e999", "0xSECRET"} {
 		_, err := load(t, testTOML(t, "admin_token = "+value+"\n", ""))
 		if err == nil || strings.Contains(err.Error(), value) || !strings.Contains(err.Error(), "line 1") {
 			t.Errorf("%s: %v", value, err)

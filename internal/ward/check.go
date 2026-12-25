@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
-	"strconv"
 	"strings"
 	"time"
 
@@ -18,9 +17,6 @@ import (
 	"github.com/luminyra/ioc"
 	"github.com/luminyra/veto"
 	natsgo "github.com/nats-io/nats.go"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/resolver"
 )
 
 // Check reports what would stop ward from starting with cfg, or leave it
@@ -194,32 +190,4 @@ func readCredentials(file string) error {
 	}
 	_, err := o.SignatureCB(nil)
 	return err
-}
-
-// collector accepts the endpoints that the exporters reach: host:port, or a
-// gRPC target such as dns:///collector:4317. They take http://collector:4317
-// too, and never send anything. The client connects only when it is first
-// used. No error quotes the endpoint, which may hold a password by mistake.
-func collector(endpoint string) error {
-	if endpoint == "" {
-		return nil
-	}
-	invalid := veto.Fail("INVALID_ENDPOINT", "must be the host:port of an OTLP/gRPC collector, such as collector:4317, without http://")
-	if strings.Contains(endpoint, "@") {
-		return invalid
-	}
-	if scheme, _, _ := strings.Cut(endpoint, ":"); resolver.Get(scheme) == nil {
-		_, port, err := net.SplitHostPort(endpoint)
-		if err != nil || strings.ContainsAny(endpoint, "/?#") {
-			return invalid
-		}
-		if _, err := strconv.ParseUint(port, 10, 16); err != nil {
-			return invalid
-		}
-	}
-	conn, err := grpc.NewClient(endpoint, grpc.WithTransportCredentials(insecure.NewCredentials()))
-	if err != nil {
-		return invalid
-	}
-	return conn.Close()
 }
