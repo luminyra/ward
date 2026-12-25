@@ -107,6 +107,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `event.Subjects(prefix, app)` and `event.Filter(prefix, app, types)`.
 - Events on NATS say their `content-type`.
 - `authz.enabled`. While it is off, `/v1/authz/` answers whoever asks with a 404 whose reason is `AUTHZ_DISABLED`, and the authz client returns `authz.ErrDisabled`, which matches `authz.ErrUnavailable`. It returned `authz.ErrDenied`, so that Coffer and Atoll refused everyone with a 403.
+- The web console can be embedded in [bridge](https://github.com/luminyra/bridge), one console for all services: `web/` is a package that exports its pages, a card for bridge's first page, and what ward knows of one user. By itself it works as before.
 
 ### Changed
 

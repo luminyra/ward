@@ -24,6 +24,10 @@ The console and ward's login page share the [console look](https://github.com/lu
 
 `src/features` holds a folder per page, `src/components` the parts pages share, and `src/lib` the API client, signing in, the queries and the logic that `pnpm test` covers.
 
+## In bridge
+
+[bridge](https://github.com/luminyra/bridge), the console of all services, shows these pages too. It installs this directory from git as `ward-console` and imports `ward-console/embed` (`src/embed.tsx`): the whole console without its frame, a card for its first page, and what ward knows of one user (`src/features/embed`). bridge signs the operator in and picks the app. [Embedding a console](https://github.com/luminyra/theme/blob/main/console/README.md#embedding-a-console) says how the two fit together. `src/app.tsx` and `src/main.tsx` are of the console that stands alone. For bridge's preview, which has no Go, `look/mock.ts` exports the admin API and what ward tells anyone of its apps.
+
 ## Configure
 
 `config.json`, beside `index.html`, names ward and the console's app:

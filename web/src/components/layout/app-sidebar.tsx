@@ -1,4 +1,5 @@
 import { AppMark } from "@luminyra/console/app-mark";
+import { useHost } from "@luminyra/console/embed";
 import { Sidebar, switcherTrigger } from "@luminyra/console/sidebar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@luminyra/console/ui/dropdown-menu";
 import { useSidebar } from "@luminyra/console/ui/sidebar";
@@ -55,11 +56,12 @@ function AppSwitcher({ current }: { current: App }) {
 
 export function AppSidebar() {
   const { t } = useTranslation();
+  const hosted = !!useHost();
   const app = useCurrentApp();
   const pathname = useLocation({ select: (l) => l.pathname });
   const groups = nav(app?.appId).map((group) => ({
     title: group.title && t(`nav.groups.${group.title}`),
-    head: group.title === "app" && app && <AppSwitcher current={app} />,
+    head: group.title === "app" && app && !hosted && <AppSwitcher current={app} />,
     items: group.items.map((item) => ({ to: item.path, label: t(`nav.pages.${item.label}`), icon: item.icon, active: within(pathname, item.path) })),
   }));
   return <Sidebar tagline={t("nav.tagline")} groups={groups} />;

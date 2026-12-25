@@ -2,18 +2,20 @@ import { Booting, Leaving } from "@luminyra/console/booting";
 import { ErrorAlert } from "@luminyra/console/error-alert";
 import { outlivesSession } from "@luminyra/console/lib/cache";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RouterProvider } from "@tanstack/react-router";
+import { createHashHistory, RouterProvider } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { type Session, SessionContext } from "@/context/session";
 import { Login } from "@/features/auth/login";
 import { NoAccess } from "@/features/auth/no-access";
-import { ApiError, config as loadConfig, me as whoami } from "@/lib/api";
-import { appsQuery } from "@/lib/queries";
+import { ApiError, config as loadConfig } from "@/lib/api";
+import { signedIn } from "@/lib/queries";
 import { qk } from "@/lib/query-keys";
 import { callback, ward } from "@/lib/ward";
-import { router } from "@/router";
+import { makeRouter } from "@/router";
+
+const router = makeRouter({ history: createHashHistory() });
 
 // expire ends a session that ward no longer accepts; App sets it while
 // someone is signed in.
@@ -57,11 +59,7 @@ export function App() {
   }, [back.data]);
   const me = useQuery({
     queryKey: qk.me(session),
-    queryFn: async () => {
-      const who = await whoami();
-      await queryClient.fetchQuery(appsQuery);
-      return who;
-    },
+    queryFn: () => signedIn(queryClient),
     enabled: config.isSuccess && session !== "",
     staleTime: Infinity,
     retry: false,

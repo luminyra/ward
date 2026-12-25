@@ -17,7 +17,6 @@ import { Switch } from "@luminyra/console/ui/switch";
 import { When } from "@luminyra/console/when";
 import { useMutation } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import i18next from "i18next";
 import { Ban, Power, Search, Trash2, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -28,6 +27,7 @@ import { useSession } from "@/context/session";
 import { api, appPath, enc, nameOf, type User } from "@/lib/api";
 import { usePages, usersQuery } from "@/lib/queries";
 import { password } from "@/lib/schemas";
+import { i18n } from "@/lib/text";
 
 const page = getRouteApi("/apps/$app/users");
 
@@ -141,8 +141,8 @@ export function Known({ value, verified }: { value: string; verified: boolean })
 
 const schema = z
   .object({ displayName: z.string().trim(), email: z.union([z.literal(""), z.email()]), username: z.string().trim(), phone: z.string().trim(), password: z.union([z.literal(""), password]), verified: z.boolean() })
-  .refine((v) => v.email || v.username || v.phone, { path: ["email"], error: () => i18next.t("users.oneOf") })
-  .refine((v) => v.password || v.email || v.phone, { path: ["password"], error: () => i18next.t("users.needsPassword") });
+  .refine((v) => v.email || v.username || v.phone, { path: ["email"], error: () => i18n.t("users.oneOf") })
+  .refine((v) => v.password || v.email || v.phone, { path: ["password"], error: () => i18n.t("users.needsPassword") });
 
 const blank = { displayName: "", email: "", username: "", phone: "", password: "", verified: true };
 

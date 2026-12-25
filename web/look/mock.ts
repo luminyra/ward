@@ -9,7 +9,8 @@ import type { Connect, Plugin } from "vite";
 // without a ward. Changes are accepted and forgotten. The login pages are
 // ward's real ones, which login.go serves; without Go, signing in is a page
 // with one button. The cookie "look" shows the console's other states: empty,
-// error, slow or denied.
+// error, slow or denied. bridge's preview answers with api and open alone, and
+// signs in by itself, so it needs no Go.
 
 const day = 86_400_000;
 const at = (days: number, hours = 0) => new Date(Date.now() - days * day - hours * 3_600_000).toISOString();
@@ -31,8 +32,9 @@ const apps = [
   app(consoleApp, "ward", 230, { signUp: [], redirectUris: ["http://localhost/"] }),
 ];
 
-// The shop's icon is login.go's, which any digest leads to; that of the second
-// app cannot be had.
+// The shop's icon is login.go's, or drawn here without it, which any digest
+// leads to; that of the second app cannot be had.
+const drawn = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#0f766e"/><path d="M12 20l18 5v24l-18-5zM52 20l-18 5v24l18-5z" fill="#fff"/></svg>';
 const icon = (origin: string, id: string) => `${origin}/oauth2/apps/${id}/icon/${"0".repeat(32)}/128.png`;
 const iconic = (origin: string) => apps.map((a, i) => (i < 2 ? { ...a, iconUrl: icon(origin, a.appId) } : a));
 
@@ -57,6 +59,20 @@ const people: [string, string, string, string, number, boolean?, boolean?][] = [
 const users = people.map(([displayName, email, username, phone, days, disabled = false, unverified = false], i) => ({
   userId: uid(i), displayName, email, emailVerified: !!email && !unverified, username, phone, phoneVerified: !!phone, disabled, createTime: at(days, 3.2),
 }));
+// The first two apps share the users above; the next two have a few of their own.
+// The operator is in the console's app, and in bridge's, which is not listed.
+const others: Record<string, typeof users> = {
+  [apps[2].appId]: [
+    { ...users[4], userId: uid(20), displayName: "许拾光", email: "guang@studio.example.com", username: "shiguang", phone: "+8613800138020" },
+    { ...users[11], userId: uid(21), displayName: "Noor Haddad", email: "noor@studio.example.com", username: "noor", phone: "" },
+  ],
+  [apps[3].appId]: [{ ...users[6], userId: uid(30), displayName: "Henrik Dahl", email: "henrik@harbor.example", username: "", phone: "" }],
+};
+const usersOf = (appId: string) => {
+  const of = apps.find((a) => a.appId === appId);
+  if (!of || appId === consoleApp) return [me];
+  return of.poolId === shop ? users : (others[appId] ?? []);
+};
 const me = { ...users[0], userId: uid(99), displayName: "林夏", email: "linxia@example.com", username: "linxia", phone: "" };
 
 const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
@@ -80,15 +96,15 @@ const myEvents = [
 ];
 
 const key = (name: string, made: number, expires?: number, used?: number) => ({ keyId: name, algorithm: "EdDSA", name, createTime: at(made), expireTime: expires === undefined ? undefined : at(-expires), lastUseTime: used === undefined ? undefined : at(used) });
-const machine = (id: number, displayName: string, kind: string, keys: object[], disabled = false) => ({
-  machineId: `machine_01a2a202-c074-7560-9414-be9${id}`, kind, displayName, ownerUserId: users[0].userId, organizationId: "", roles: [], organizationRoles: [], scopes: ["orders.read"], disabled, keys, createTime: at(60 - id), updateTime: at(20),
+const machine = (id: number, displayName: string, kind: string, keys: object[], disabled = false, ownerUserId = users[0].userId) => ({
+  machineId: `machine_01a2a202-c074-7560-9414-be9${id}`, kind, displayName, ownerUserId, organizationId: "", roles: [], organizationRoles: [], scopes: ["orders.read"], disabled, keys, createTime: at(60 - id), updateTime: at(20),
 });
-const machines: Record<string, object[]> = {
+const machines: Record<string, ReturnType<typeof machine>[]> = {
   [shop]: [machine(1, "客服排班助手", "agent", [key("night-shift-runner", 51, 9, 0.2)]), machine(2, "库存同步", "service", [key("stock-2026", 30, 150, 0.1)])],
-  [apps[2].appId]: [machine(3, "底片归档", "service", [key("archive", 80, 100, 1)])],
-  [apps[3].appId]: [machine(4, "报关单解析", "agent", [], false), machine(5, "旧版对账", "service", [key("legacy", 90, 60)], true)],
+  [apps[2].appId]: [machine(3, "底片归档", "service", [key("archive", 80, 100, 1)], false, uid(20))],
+  [apps[3].appId]: [machine(4, "报关单解析", "agent", [], false, uid(30)), machine(5, "旧版对账", "service", [key("legacy", 90, 60)], true, uid(30))],
 };
-const allMachines = Object.values(machines).flat() as { machineId: string }[];
+const allMachines = Object.values(machines).flat();
 const session = (id: number, appId: string, days: number, ipAddress: string, userAgent: string, rest: object = {}) => ({
   sessionId: `s${id}`, appId, createTime: at(days, 3), lastUsedTime: at(days / 9, 0.4), expireTime: at(days - 90), current: false, singleSignOn: false, ipAddress, userAgent, ...rest,
 });
@@ -140,25 +156,30 @@ function answer(method: string, url: URL, forApp: string): unknown {
   if (p === "/me/passkeys") return { passkeys: [] };
   if (p === "/me/identities") return { identities: [] };
   if (p === "/apps") return { apps: iconic(url.origin) };
-  if (p === "/machines") return { machines: machines[forApp] ?? [] };
+  if (p === "/machines") {
+    const owner = url.searchParams.get("ownerUserId");
+    return { machines: (machines[forApp] ?? []).filter((m) => !owner || m.ownerUserId === owner) };
+  }
   if (/^\/machines\/[^/]+$/.test(p)) return allMachines.find((m) => p.endsWith(m.machineId));
   if (/^\/machines\/[^/]+\/events$/.test(p)) return { events: userEvents.slice(0, 2).map((e) => ({ ...e, type: "enrolled", userAgent: "ward-sdk-go/0.25" })) };
   if (p === "/organizations") return { organizations: forApp === shop ? organizations : [] };
   if (/^\/organizations\/[^/]+\/members$/.test(p)) return { members: users.slice(0, 5).map((u, i) => ({ userId: u.userId, roles: [["owner", "buyer"], ["buyer"], [], ["editor"], ["buyer", "refund.approve"]][i], joinTime: at(170 - i * 23) })) };
   if (/^\/organizations\/[^/]+$/.test(p)) return organizations.find((o) => p.endsWith(o.organizationId));
-  if (/^\/users\/[^/]+\/access$/.test(p)) return { roles: ["refund.approve", "shop.admin"], organizations: [{ organization: organizations[0], roles: ["buyer", "owner"] }, { organization: organizations[1], roles: ["editor"] }] };
-  const m = /^\/apps\/[^/]+(\/.*)?$/.exec(p);
-  const rest = m?.[1] ?? "";
+  const [, whose] = /^\/users\/([^/]+)\/access$/.exec(p) ?? [];
+  if (whose && !users.slice(0, 5).some((u) => u.userId === whose)) return { roles: whose === me.userId ? ["ward.admin"] : [], organizations: [] };
+  if (whose) return { roles: ["refund.approve", "shop.admin"], organizations: [{ organization: organizations[0], roles: ["buyer", "owner"] }, { organization: organizations[1], roles: ["editor"] }] };
+  const [, of = "", rest = ""] = /^\/apps\/([^/]+)(\/.*)?$/.exec(p) ?? [];
   if (rest === "/users") {
-    const q = url.searchParams.get("identifier");
-    return { users: q ? users.filter((u) => [u.email, u.username, u.phone].includes(q)) : users };
+    // ward compares ignoring case.
+    const q = url.searchParams.get("identifier")?.toLowerCase();
+    return { users: usersOf(of).filter((u) => !q || [u.email, u.username, u.phone].some((x) => x.toLowerCase() === q)) };
   }
-  if (/^\/users\/[^/]+$/.test(rest)) return [...users, me].find((u) => rest.endsWith(u.userId));
-  if (rest === "/events") return { events: m?.[0].includes(shop) ? [{ type: "icon_set", time: at(3), userId: me.userId }, { type: "icon_removed", time: at(4), userId: "" }, { type: "read_only_key_created", time: at(20), userId: me.userId, keyHint: "m4Zt" }, { type: "secret_key_revoked", time: at(60), userId: "", keyHint: "p9Lc" }] : [] };
-  if (rest.endsWith("/events")) return { events: userEvents };
+  if (/^\/users\/[^/]+$/.test(rest)) return usersOf(of).find((u) => rest === `/users/${u.userId}`);
+  if (rest === "/events") return { events: of === shop ? [{ type: "icon_set", time: at(3), userId: me.userId }, { type: "icon_removed", time: at(4), userId: "" }, { type: "read_only_key_created", time: at(20), userId: me.userId, keyHint: "m4Zt" }, { type: "secret_key_revoked", time: at(60), userId: "", keyHint: "p9Lc" }] : [] };
+  if (rest.endsWith("/events")) return { events: userEvents.slice(0, Number(url.searchParams.get("pageSize") ?? 50)) };
   if (rest.endsWith("/identities")) return { identities: [{ identityId: "1", provider: "GitHub", issuer: "", subject: "583231", email: "yanqiu.zhou@example.com", createTime: at(120) }] };
   if (rest === "/secretKeys") return { secretKeys: [{ keyId: "1", hint: "x7Qa", createTime: at(140) }, { keyId: "2", hint: "p9Lc", createTime: at(120), revokeTime: at(60) }, { keyId: "3", hint: "m4Zt", createTime: at(20), readOnly: true }] };
-  if (rest === "/webhooks") return { webhooks: m?.[0].includes(shop) ? webhooks : [] };
+  if (rest === "/webhooks") return { webhooks: of === shop ? webhooks : [] };
   if (rest === "/mailTemplates") return { templates };
   return undefined;
 }
@@ -206,47 +227,66 @@ class Login {
 
 const b64 = (v: object) => Buffer.from(JSON.stringify(v)).toString("base64url");
 
+const json = (res: ServerResponse, v: unknown, status = 200) => {
+  res.statusCode = status;
+  res.setHeader("Content-Type", "application/json");
+  res.end(JSON.stringify(v));
+};
+const originOf = (req: IncomingMessage) => `${req.headers["x-forwarded-proto"] === "https" ? "https" : "http"}://${req.headers.host}`;
+
+// open is what ward tells anyone of its apps, their names and icons.
+export const open: Connect.NextHandleFunction = (req, res, next) => {
+  const url = new URL(req.url ?? "/", originOf(req));
+  if (url.pathname === "/oauth2/apps") return json(res, { apps: iconic(url.origin).filter((a) => url.searchParams.getAll("app_id").includes(a.appId)).map((a) => ({ app_id: a.appId, name: a.name, icon_url: a.iconUrl })) });
+  if (url.pathname.startsWith(`/oauth2/apps/${shop}/icon/`)) return void res.writeHead(200, { "Content-Type": "image/svg+xml" }).end(drawn);
+  if (url.pathname.startsWith("/oauth2/apps/")) return void res.writeHead(404).end();
+  next();
+};
+
+// api is ward's admin API alone. A state other than the usual is in the
+// address, as /look-error/v1/apps.
+export const api: Connect.NextHandleFunction = (req, res, next) => {
+  const url = new URL(req.url ?? "/", originOf(req));
+  const [, state, rest] = /^(?:\/look-(\w+))?(\/v1\/.*)$/.exec(url.pathname) ?? [];
+  if (!rest) return next();
+  url.pathname = rest;
+  // What the console starts with is answered, so that its pages open.
+  const starts = rest === "/v1/me" || rest === "/v1/apps";
+  if (state === "slow" && !starts) return;
+  if (state === "denied") return json(res, { title: "Forbidden", status: 403, detail: "This account may not administer ward." }, 403);
+  if (state === "error" && !starts) return json(res, { title: "Internal Server Error", status: 500, detail: "The database does not answer. Try again in a moment." }, 500);
+  const found = answer(req.method ?? "GET", url, String(req.headers["x-ward-for-app"] ?? ""));
+  if (found === undefined) return json(res, { title: "Not Found", status: 404, detail: "There is nothing of this ID." }, 404);
+  json(res, state === "empty" ? empty(found) : found);
+};
+
 export function mock(): Plugin {
   const login = new Login();
   const handle: Connect.NextHandleFunction = async (req, res, next) => {
-    const origin = `${req.headers["x-forwarded-proto"] === "https" ? "https" : "http"}://${req.headers.host}`;
+    const origin = originOf(req);
     const url = new URL(req.url ?? "/", origin);
-    const json = (v: unknown, status = 200) => {
-      res.statusCode = status;
-      res.setHeader("Content-Type", "application/json");
-      res.end(JSON.stringify(v));
-    };
     // The API's requests carry no cookies: the state goes in their address.
     const picked = /(?:^|; )look=(\w+)/.exec(req.headers.cookie ?? "")?.[1];
-    if (url.pathname === "/config.json") return json({ issuer: origin, client_id: consoleApp, server: picked ? `/look-${picked}/` : "/", ...(/\.look\.test(:|$)/.test(req.headers.host ?? "") && { look_domain: "look.test" }) });
+    if (url.pathname === "/config.json") return json(res, { issuer: origin, client_id: consoleApp, server: picked ? `/look-${picked}/` : "/", ...(/\.look\.test(:|$)/.test(req.headers.host ?? "") && { look_domain: "look.test" }) });
     if (url.pathname === "/oauth2/token") {
       let form = "";
       for await (const chunk of req) form += chunk;
       const nonce = Buffer.from(new URLSearchParams(form).get("code") ?? "", "base64url").toString().replace(/^look:/, "");
       const exp = Math.floor(Date.now() / 1000) + 86_400;
-      return json({ access_token: "mock", token_type: "Bearer", expires_in: 86_400, id_token: `${b64({ alg: "none" })}.${b64({ iss: origin, aud: consoleApp, nonce, sub: me.userId, exp })}.` });
+      return json(res, { access_token: "mock", token_type: "Bearer", expires_in: 86_400, id_token: `${b64({ alg: "none" })}.${b64({ iss: origin, aud: consoleApp, nonce, sub: me.userId, exp })}.` });
     }
     if (url.pathname === "/.well-known/openid-configuration" || url.pathname.startsWith("/oauth2/")) {
       if (await login.pass(req, res, origin)) return;
+      if (url.pathname.startsWith("/oauth2/apps")) return open(req, res, next);
       const at = (p: string) => `${origin}/oauth2/${p}`;
-      if (!url.pathname.startsWith("/oauth2/")) return json({ issuer: origin, authorization_endpoint: at("authorize"), token_endpoint: at("token"), end_session_endpoint: at("logout") });
+      if (!url.pathname.startsWith("/oauth2/")) return json(res, { issuer: origin, authorization_endpoint: at("authorize"), token_endpoint: at("token"), end_session_endpoint: at("logout") });
       const to = new URL(url.searchParams.get(url.pathname.endsWith("logout") ? "post_logout_redirect_uri" : "redirect_uri") ?? "/", origin);
       to.searchParams.set("code", Buffer.from(`look:${url.searchParams.get("nonce")}`).toString("base64url"));
       to.searchParams.set("state", url.searchParams.get("state") ?? "");
       res.setHeader("Content-Type", "text/html; charset=utf-8");
-      return res.end(`<!doctype html><title>ward</title><p>ward's login pages need Go. <a href="${to.href.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}">Go on</a>`);
+      return void res.end(`<!doctype html><title>ward</title><p>ward's login pages need Go. <a href="${to.href.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}">Go on</a>`);
     }
-    const [, state, rest] = /^(?:\/look-(\w+))?(\/v1\/.*)$/.exec(url.pathname) ?? [];
-    if (!rest) return next();
-    url.pathname = rest;
-    // What the console starts with is answered, so that its pages open.
-    const starts = rest === "/v1/me" || rest === "/v1/apps";
-    if (state === "slow" && !starts) return;
-    if (state === "denied") return json({ title: "Forbidden", status: 403, detail: "This account may not administer ward." }, 403);
-    if (state === "error" && !starts) return json({ title: "Internal Server Error", status: 500, detail: "The database does not answer. Try again in a moment." }, 500);
-    const found = answer(req.method ?? "GET", url, String(req.headers["x-ward-for-app"] ?? ""));
-    if (found === undefined) return json({ title: "Not Found", status: 404, detail: "There is nothing of this ID." }, 404);
-    json(state === "empty" ? empty(found) : found);
+    api(req, res, next);
   };
   return {
     name: "ward-mock",

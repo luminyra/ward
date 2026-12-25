@@ -1,5 +1,6 @@
 import { AppMark } from "@luminyra/console/app-mark";
 import { CommandPalette, PaletteGroup, PaletteRow } from "@luminyra/console/command-palette";
+import { useHost } from "@luminyra/console/embed";
 import type { CommandMenuProps } from "@luminyra/console/shell";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -16,11 +17,13 @@ import { qk } from "@/lib/query-keys";
 
 // CommandMenu finds a page, an app, or a user of the current app by their
 // whole email address, username or phone number, which is how ward looks
-// users up, and changes the console's preferences.
+// users up, and changes the console's preferences. A unified console has the
+// apps itself.
 export default function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
   const { t } = useTranslation();
   const { signOut } = useSession();
   const navigate = useNavigate();
+  const hosted = !!useHost();
   const app = useCurrentApp();
   const apps = useQuery(appsQuery).data ?? [];
   const [query, setQuery] = useState("");
@@ -53,7 +56,7 @@ export default function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
       </PaletteGroup>
 
       <PaletteGroup heading={t("nav.pages.apps")}>
-        {apps.map((a) => (
+        {!hosted && apps.map((a) => (
           <PaletteRow key={a.appId} value={`app ${a.appId}`} keywords={[a.name, a.appId]} mark={<AppMark {...markOf(a)} size="sm" beside />} title={a.name} sub={a.appId} opens={{ title: a.name, path: `/apps/${a.appId}/users` }} />
         ))}
         <PaletteRow value="action create app" keywords={[t("apps.create"), "create", "app"]} icon={Plus} title={t("apps.create")} runs={() => navigate({ to: "/apps", search: { create: 1 } })} />

@@ -27,9 +27,9 @@ import { WayIcon } from "@/components/icons";
 import { DetailError, DetailHeader, DetailHeaderSkeleton } from "@/components/detail-header";
 import { useSession } from "@/context/session";
 import { Known, UserState } from "@/features/users";
-import { type Access, api, appPath, enc, type Identity, nameOf, type User } from "@/lib/api";
+import { api, appPath, enc, type Identity, nameOf, type User } from "@/lib/api";
 import { joinList, splitList } from "@/lib/lines";
-import { useApp, usePages, userEventsQuery, userQuery } from "@/lib/queries";
+import { accessQuery, useApp, usePages, userEventsQuery, userQuery } from "@/lib/queries";
 import { qk } from "@/lib/query-keys";
 import { password } from "@/lib/schemas";
 
@@ -44,7 +44,7 @@ export function UserDetail() {
   const { me, config } = useSession();
   const settings = useApp(app);
   const u = useQuery(userQuery(app, user));
-  const access = useQuery({ queryKey: qk.access(app, user), queryFn: () => api.get<Access>(`/v1/users/${enc(user)}/access`, undefined, app) });
+  const access = useQuery(accessQuery(app, user));
   const events = usePages(userEventsQuery(app, user));
   const [setting, setSetting] = useState(false);
   const [confirm, setConfirm] = useState<"disable" | "resetFactors" | null>(null);

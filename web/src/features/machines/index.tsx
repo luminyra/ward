@@ -16,7 +16,6 @@ import { Input } from "@luminyra/console/ui/input";
 import { When } from "@luminyra/console/when";
 import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import i18next from "i18next";
 import { Ban, CircleCheck, Clock, KeyRound, type LucideIcon, Plus, Power, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -30,6 +29,7 @@ import { splitList } from "@/lib/lines";
 import { lastKey, machineState, machineStates, type MachineStanding } from "@/lib/machine-state";
 import { machinesQuery, organizationsQuery, usePages } from "@/lib/queries";
 import { required } from "@/lib/schemas";
+import { i18n } from "@/lib/text";
 
 const page = getRouteApi("/apps/$app/machines");
 
@@ -107,7 +107,7 @@ export function Machines() {
   );
 }
 
-const tones: Record<MachineStanding, StateTone> = { ok: "ok", expiring: "warn", expired: "bad", noKey: "warn", disabled: "off" };
+const tones: Record<MachineStanding, Exclude<StateTone, "info">> = { ok: "ok", expiring: "warn", expired: "bad", noKey: "warn", disabled: "off" };
 const icons: Record<MachineStanding, LucideIcon> = { ok: CircleCheck, expiring: Clock, expired: KeyRound, noKey: KeyRound, disabled: Ban };
 const badges = { ok: "success", warn: "warning", bad: "destructive", off: "secondary" } as const;
 
@@ -133,7 +133,7 @@ function Lasts({ machine }: { machine: Machine }) {
 
 const schema = z.object({
   displayName: required.max(100),
-  kind: z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/, { error: () => i18next.t("machines.kindFormat") }),
+  kind: z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/, { error: () => i18n.t("machines.kindFormat") }),
   owner: z.string(),
   organization: z.string(),
   roles: z.string(),

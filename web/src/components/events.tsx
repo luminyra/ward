@@ -2,7 +2,7 @@ import { DataTable } from "@luminyra/console/data-table/data-table";
 import { ErrorAlert } from "@luminyra/console/error-alert";
 import { StateBar } from "@luminyra/console/charts/state-bar";
 import { columns } from "@luminyra/console/lib/table";
-import { Section } from "@luminyra/console/section";
+import { ListItem, Section } from "@luminyra/console/section";
 import { Clip, When } from "@luminyra/console/when";
 import { cn } from "cn";
 import { LogIn, ShieldX } from "lucide-react";
@@ -37,6 +37,23 @@ export function Events({ list, description }: { list: ReturnType<typeof usePages
       <SignIns events={list.cursor.pages.flat()} more={list.cursor.hasMore} />
       {!list.error && <DataTable columns={cols} rowId={(e) => `${e.time} ${e.type}`} cursor={list.cursor} loading={list.loading} empty={t("events.none")} />}
     </Section>
+  );
+}
+
+// EventItem is one of a few events, a row of a List.
+export function EventItem({ event: e }: { event: Event }) {
+  const name = useEventName();
+  return (
+    <ListItem className="min-h-15">
+      <span className="flex min-w-0 items-center gap-3">
+        <EventMark type={e.type} />
+        <span className="flex min-w-0 flex-col leading-snug">
+          <span className={eventTone(e.type) === "bad" ? "font-medium text-destructive" : undefined}>{name(e.type)}</span>
+          <span className="truncate text-xs text-muted-foreground tabular-nums">{e.ipAddress}</span>
+        </span>
+      </span>
+      <When value={e.time} ago />
+    </ListItem>
   );
 }
 

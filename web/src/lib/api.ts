@@ -1,9 +1,10 @@
+import type { Connection } from "@luminyra/console/embed";
 import { shareLook } from "@luminyra/console/lib/look";
 import { serverURL } from "@luminyra/console/lib/server";
 import type { WardProvider } from "@luminyra/console/lib/ward";
-import i18next from "i18next";
 
 import { failureOf, saidBy } from "./failure";
+import { i18n } from "./text.ts";
 import { SessionOver, ward } from "./ward";
 
 export class ApiError extends Error {
@@ -27,6 +28,17 @@ export interface ConsoleConfig extends WardProvider {
 }
 
 let settings: ConsoleConfig = { issuer: "", client_id: "", server: "" };
+let bearer = ward.bearer;
+
+// settled is the configuration in force.
+export const settled = () => settings;
+
+// connect takes the place of config.json and of signing in at ward, in a page
+// that this console is embedded in.
+export function connect(to: Connection) {
+  settings = { ...to.ward, server: to.server };
+  bearer = to.bearer;
+}
 
 export async function config(): Promise<ConsoleConfig> {
   const res = await fetch(new URL("config.json", document.baseURI), { cache: "no-store" });
@@ -36,7 +48,7 @@ export async function config(): Promise<ConsoleConfig> {
   if (!res.ok && res.status !== 404) throw new ApiError(res.status, res.statusText);
   const cfg: Partial<ConsoleConfig & { look_domain: string }> = res.ok && json ? await res.json() : {};
   shareLook(cfg.look_domain);
-  if (!cfg.issuer || !cfg.client_id) throw new Error(i18next.t("login.unconfigured"));
+  if (!cfg.issuer || !cfg.client_id) throw new Error(i18n.t("login.unconfigured"));
   settings = { issuer: cfg.issuer, client_id: cfg.client_id, server: serverURL(cfg.server || cfg.issuer, window.location.href).href };
   return settings;
 }
@@ -49,13 +61,13 @@ type Query = Record<string, string | number | undefined>;
 async function request<T>(method: string, path: string, { body, query, app }: { body?: unknown; query?: Query; app?: string } = {}): Promise<T> {
   let token: string;
   try {
-    token = await ward.bearer();
+    token = await bearer();
   } catch (e) {
     throw e instanceof SessionOver ? new ApiError(401, e.message) : e;
   }
   const url = new URL(path.replace(/^\//, ""), settings.server);
   for (const [k, v] of Object.entries(query ?? {})) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
-  const headers: Record<string, string> = { Authorization: `Bearer ${token}`, "X-Ward-App": settings.client_id, "Accept-Language": i18next.language?.startsWith("zh") ? "zh-CN" : "en" };
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}`, "X-Ward-App": settings.client_id, "Accept-Language": i18n.language?.startsWith("zh") ? "zh-CN" : "en" };
   if (app) headers["X-Ward-For-App"] = app;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const res = await fetch(url, { method, headers, credentials: "omit", body: body === undefined ? undefined : JSON.stringify(body) }).catch((e: unknown) => {
@@ -70,7 +82,7 @@ async function request<T>(method: string, path: string, { body, query, app }: { 
 // the console's, with what was answered kept beside it.
 function failure(status: number, text: string, fallback = ""): ApiError {
   const said = status > 0 ? saidBy(text) : undefined;
-  return said ? new ApiError(status, said) : new ApiError(status, i18next.t(`errors.${failureOf(status)}`), [status || "", text.trim().slice(0, 500) || fallback].filter(Boolean).join(" "));
+  return said ? new ApiError(status, said) : new ApiError(status, i18n.t(`errors.${failureOf(status)}`), [status || "", text.trim().slice(0, 500) || fallback].filter(Boolean).join(" "));
 }
 
 // api calls ward; api with an app acts for that app.

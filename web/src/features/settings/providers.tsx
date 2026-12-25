@@ -15,7 +15,6 @@ import { Input } from "@luminyra/console/ui/input";
 import { Switch } from "@luminyra/console/ui/switch";
 import { Textarea } from "@luminyra/console/ui/textarea";
 import { getRouteApi } from "@tanstack/react-router";
-import i18next from "i18next";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -29,6 +28,7 @@ import { useConsoleWays } from "@/lib/console-ways";
 import { type Kind, presets, providerRequest, valuesOf } from "@/lib/provider";
 import { useApp } from "@/lib/queries";
 import { required } from "@/lib/schemas";
+import { i18n } from "@/lib/text";
 
 const page = getRouteApi("/apps/$app/providers");
 
@@ -77,10 +77,10 @@ export function Providers() {
   );
 }
 
-const need = (ctx: z.RefinementCtx, path: string) => ctx.addIssue({ code: "custom", path: [path], message: i18next.t("forms.required") });
+const need = (ctx: z.RefinementCtx, path: string) => ctx.addIssue({ code: "custom", path: [path], message: i18n.t("forms.required") });
 
 const schema = z
-  .object({ kind: z.enum(["google", "apple", "oidc", "wechat"]), id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, { error: () => i18next.t("providers.idFormat") }), name: required, issuer: z.string().trim(), clientId: z.string().trim(), clientSecret: z.string().trim(), teamId: z.string().trim(), keyId: z.string().trim(), privateKey: z.string().trim(), openAppId: z.string().trim(), openSecret: z.string().trim(), mpAppId: z.string().trim(), mpSecret: z.string().trim(), signUp: z.boolean() })
+  .object({ kind: z.enum(["google", "apple", "oidc", "wechat"]), id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, { error: () => i18n.t("providers.idFormat") }), name: required, issuer: z.string().trim(), clientId: z.string().trim(), clientSecret: z.string().trim(), teamId: z.string().trim(), keyId: z.string().trim(), privateKey: z.string().trim(), openAppId: z.string().trim(), openSecret: z.string().trim(), mpAppId: z.string().trim(), mpSecret: z.string().trim(), signUp: z.boolean() })
   .superRefine((v, ctx) => {
     const fields: Record<Kind, (keyof typeof v)[]> = { google: ["clientId", "clientSecret"], oidc: ["issuer", "clientId", "clientSecret"], apple: ["clientId", "teamId", "keyId", "privateKey"], wechat: [...(v.openAppId || !v.mpAppId ? (["openAppId", "openSecret"] as const) : []), ...(v.mpAppId ? (["mpSecret"] as const) : [])] };
     for (const f of fields[v.kind]) if (!v[f]) need(ctx, f);

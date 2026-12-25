@@ -587,5 +587,11 @@
     "goneConsoleAll": "本控制台就是用这个应用登录的。{{ways}}是最后一种登录方式，停用后只能在服务器上运行 ward bootstrap 才能重新登录。",
     "turnOff": "停用{{ways}}",
     "saved": "已保存「{{name}}」的登录方式"
+  },
+  "embedded": {
+    "expiring": "即将到期的密钥",
+    "openAccount": "打开账号",
+    "allMachines": "全部机器身份",
+    "noMachines": "名下没有机器身份。"
   }
 }

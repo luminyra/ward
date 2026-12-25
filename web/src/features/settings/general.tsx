@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useHost } from "@luminyra/console/embed";
 import { Copyable, Facts } from "@luminyra/console/facts";
 import { FormDialog } from "@luminyra/console/form-dialog";
 import { FormField } from "@luminyra/console/form-field";
@@ -73,6 +74,7 @@ function Name({ app }: { app: App }) {
 function Delete({ app, disabled }: { app: App; disabled: boolean }) {
   const { t } = useTranslation();
   const navigate = page.useNavigate();
+  const host = useHost();
   const [open, setOpen] = useState(false);
   const form = useForm({ resolver: zodResolver(z.object({ name: z.string().refine((v) => v === app.name, { error: () => t("settings.nameDiffers") }) })), defaultValues: { name: "" } });
   return (
@@ -92,6 +94,7 @@ function Delete({ app, disabled }: { app: App; disabled: boolean }) {
       onSubmit={async (v) => {
         await api.post(appPath(app.appId, ":delete"), { confirmName: v.name });
         await navigate({ to: "/apps" });
+        host?.pickApp("");
       }}
     >
       <FormField control={form.control} name="name" label={t("settings.name")}>

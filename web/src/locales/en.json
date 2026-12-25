@@ -588,5 +588,11 @@
     "goneConsoleAll": "You sign in to this console with this app. {{ways}} is the last way in: without it, you can only get back in by running ward bootstrap on the server.",
     "turnOff": "Turn off {{ways}}",
     "saved": "Ways to sign in to {{name}} saved"
+  },
+  "embedded": {
+    "expiring": "Keys expiring",
+    "openAccount": "Open the account",
+    "allMachines": "All machines",
+    "noMachines": "Owns no machine."
   }
 }
