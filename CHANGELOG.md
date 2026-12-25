@@ -48,6 +48,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- sdk: `leavers`, with which a service finds whom ward deleted without its hearing of it, and deletes what it keeps of them, by a command of its own. It asks ward about everyone the service has, and is careful about what counts as deleted. It stops when the newest of them are missing at ward, as after a restore from a backup.
 - Every event has `data.userId`, whom it is about: the user of the user events, and the machine of the machine events, too. Webhooks have it as well, and are otherwise as they were.
 - `Events.AppID` of the SDK: a receiver that serves one app names it, and events of any other are logged and dropped.
 - `event.Subjects(prefix, app)` and `event.Filter(prefix, app, types)`.

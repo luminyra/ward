@@ -138,8 +138,8 @@ github.com/luminyra/ward/authz v0.2.1-0.20261225141324-01c162e0fea8 h1:alY5guuFX
 github.com/luminyra/ward/authz v0.2.1-0.20261225141324-01c162e0fea8/go.mod h1:gN29qwuoMfKnNseb98aMXW+OnS5oXpFN8jhpAazxYz4=
 github.com/luminyra/ward/event v0.4.1-0.20261225145814-eff957b56131 h1:39OlNX8705GNIpHEy2RpWiDJsCrYpT4DVfwE23NYcP0=
 github.com/luminyra/ward/event v0.4.1-0.20261225145814-eff957b56131/go.mod h1:P+WV4QK7w8SCrnqgpFz7lq222pca1qicknfn/CNZVVA=
-github.com/luminyra/ward/sdk v0.10.1-0.20261225145858-780e9a39c96f h1:/3VYUy41UnF1BMEp1CxSRy7+REBvQkSr6uZ15yqfx+4=
-github.com/luminyra/ward/sdk v0.10.1-0.20261225145858-780e9a39c96f/go.mod h1:33V7fJNXCbw0nP4UK7ZrI3sw1Opn9o3CAQbHGyxAfhQ=
+github.com/luminyra/ward/sdk v0.10.1-0.20261225152722-0d457b67135f h1:tXz0mV3Ar3SLPl/L/oJkg85arMtGRQsCyZiSvlkTu1Q=
+github.com/luminyra/ward/sdk v0.10.1-0.20261225152722-0d457b67135f/go.mod h1:d475lhtY+TmtOfO0aQ0cOaPGUW48V/tGyIC8iJNPanY=
 github.com/luminyra/writ v0.5.0 h1:BjUUb9i9Uua2gddaV9ExIfABLH3DvRZ5DIEKmlWrSUE=
 github.com/luminyra/writ v0.5.0/go.mod h1:d4UYSedLwI9kLGqhvKCjm6un4wLczVr9EG0GFo0GRGY=
 github.com/luminyra/writ/otelwrit v0.3.0 h1:zbAPrlaC8UBIZNMTnnEKVP89cQcnsAhnBIekMSjel7I=
