@@ -57,6 +57,8 @@ const maxForm = 64 << 10
 // implements it.
 type Apps interface {
 	rpc.Directory
+	// CachedApp never loads a missing app.
+	CachedApp(id uuid.UUID) (*app.App, bool)
 	OriginAllowed(ctx context.Context, appID uuid.UUID, origin string) (bool, error)
 }
 

@@ -33,6 +33,18 @@ func (d Directory) App(ctx context.Context, id uuid.UUID) (*app.App, error) {
 	return d.Reads.AppByID(ctx, id)
 }
 
+// CachedApp is an app whose lookup costs no query. Misses and expired entries
+// must pass the lookup limit.
+func (d Directory) CachedApp(id uuid.UUID) (*app.App, bool) {
+	cache, ok := d.Reads.(interface {
+		CachedApp(uuid.UUID) (*app.App, bool)
+	})
+	if !ok {
+		return nil, false
+	}
+	return cache.CachedApp(id)
+}
+
 // CachedSecretKey lets known backends authenticate without spending a
 // database lookup. Misses and expired entries must pass the lookup limit.
 func (d Directory) CachedSecretKey(secret string) (*app.App, bool) {

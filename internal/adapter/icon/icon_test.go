@@ -12,6 +12,7 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"image/png"
+	"slices"
 	"testing"
 
 	"github.com/luminyra/veto"
@@ -219,6 +220,39 @@ func bomb(t *testing.T, w, h uint32) []byte {
 	return file
 }
 
+// moving is a PNG file with the chunk that says it is an animation.
+func moving(t *testing.T, m image.Image) []byte {
+	t.Helper()
+	const header = 33 // the signature and the first chunk
+	file := pngOf(t, m)
+	chunk := append([]byte{0, 0, 0, 8}, "acTL\x00\x00\x00\x02\x00\x00\x00\x00"...)
+	chunk = binary.BigEndian.AppendUint32(chunk, crc32.ChecksumIEEE(chunk[4:]))
+	return slices.Concat(file[:header], chunk, file[header:])
+}
+
+// scanned is a progressive JPEG file that passes over its pixels scans times,
+// in 18 bytes each.
+func scanned(t *testing.T, scans int) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	if err := jpeg.Encode(&out, image.NewGray(image.Rect(0, 0, 2048, 2048)), nil); err != nil {
+		t.Fatal(err)
+	}
+	file := out.Bytes()
+	head := bytes.Clone(file[:bytes.Index(file, []byte("\xff\xda"))])
+	head[bytes.Index(head, []byte("\xff\xc0"))+1] = 0xc2
+	// One code, for a run of blocks that this pass leaves alone.
+	head = append(head, "\xff\xc4\x00\x14\x10\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xe0"...)
+	scan := []byte("\xff\xda\x00\x08\x01\x01\x00\x01\x3f\x00\x7f\xfe\xff\x00\xfd\xff\x00\xff\x00")
+	return slices.Concat(head, bytes.Repeat(scan, scans), []byte("\xff\xd9"))
+}
+
+func TestMakeTakesAFewScans(t *testing.T) {
+	if _, err := New().Make(t.Context(), scanned(t, 10)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestMakeRefuses(t *testing.T) {
 	plain := paint(200, 200, func(int, int) color.NRGBA { return red })
 	var animation bytes.Buffer
@@ -253,6 +287,8 @@ func TestMakeRefuses(t *testing.T) {
 		"WebP bomb":          {hugeWebP, "ICON_TOO_LARGE"},
 		"lying WebP":         {lying, "ICON_UNREADABLE"},
 		"animated WebP":      {animated, "ICON_UNREADABLE"},
+		"animated PNG":       {moving(t, plain), "ICON_UNREADABLE"},
+		"JPEG of many scans": {scanned(t, maxScans+1), "ICON_UNREADABLE"},
 		"too small":          {pngOf(t, paint(200, 127, func(int, int) color.NRGBA { return red })), "ICON_TOO_SMALL"},
 		"only a signature":   {[]byte("\x89PNG\r\n\x1a\n"), "ICON_UNREADABLE"},
 		"cut in the middle":  {damaged[:len(damaged)/2], "ICON_UNREADABLE"},

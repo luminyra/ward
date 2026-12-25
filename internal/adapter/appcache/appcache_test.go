@@ -205,6 +205,31 @@ func TestAppChangeRefreshesBothLookups(t *testing.T) {
 	}
 }
 
+func TestCachedAppNeverLoads(t *testing.T) {
+	m, next := newCache(t)
+	directory := apps.Directory{Reads: m}
+	id := next.app.ID()
+	if _, ok := directory.CachedApp(id); ok || next.n("app") != 0 {
+		t.Fatal("a cold app was looked up")
+	}
+	if _, err := directory.App(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	if a, ok := directory.CachedApp(id); !ok || a.ID() != id {
+		t.Fatal("missing cached app")
+	}
+	other := uuid.NewV7()
+	if _, err := directory.App(t.Context(), other); !errors.Is(err, app.ErrNotFound) {
+		t.Fatal(err)
+	}
+	if _, ok := directory.CachedApp(other); ok {
+		t.Fatal("an unknown app was found")
+	}
+	if _, ok := (apps.Directory{Reads: next}).CachedApp(id); ok {
+		t.Fatal("found without a cache")
+	}
+}
+
 func TestCachedSecretRequiresFreshPositiveEntry(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m, next := newCache(t)

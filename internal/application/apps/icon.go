@@ -51,19 +51,25 @@ func (h removeIcon) Handle(ctx context.Context, c RemoveIcon) (*app.App, error) 
 }
 
 // changeIcon stores the digest with the app, its images as store does, and
-// the event, in one transaction.
+// the event, in one transaction. What changes nothing, such as to remove an
+// icon that is not there, is no event.
 func (m *Manager) changeIcon(ctx context.Context, id, by uuid.UUID, kind app.EventKind, digest string, store func(context.Context) error) (*app.App, error) {
 	defer m.Cache.ForgetApp(id)
 	var updated *app.App
+	var same bool
 	err := m.Tx.Tx(ctx, func(ctx context.Context) error {
 		// First, as it locks the app: two changes at once apply one after
 		// another.
 		if err := m.Apps.Update(ctx, id, func(a *app.App) error {
+			same = a.Icon() == digest
 			a.SetIcon(digest)
 			updated = a
 			return nil
 		}); err != nil {
 			return err
+		}
+		if same {
+			return nil
 		}
 		if err := store(ctx); err != nil {
 			return err

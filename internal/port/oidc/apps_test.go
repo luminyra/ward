@@ -86,8 +86,8 @@ func TestIcon(t *testing.T) {
 	}
 	id := f.a.ID().String()
 
-	// Those there are take nothing of the limit.
-	f.deny = true
+	// One of an app in the cache takes nothing of the limit.
+	f.deny, f.cached = true, true
 	w := get(p, IconURL(p.issuer+"/", f.a))
 	want := map[string]string{
 		"Content-Type": "image/png", "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff",
@@ -101,8 +101,16 @@ func TestIcon(t *testing.T) {
 			t.Errorf("%s is %q, want %q", name, got, value)
 		}
 	}
-	if w := get(p, at(id, earlier, "128.png")); w.Code != http.StatusTooManyRequests {
-		t.Fatalf("over the limit: %d", w.Code)
+	// Any other does, before the app is looked for.
+	f.queries = 0
+	for name, target := range map[string]string{"another icon": at(id, earlier, "128.png"), "another app": at(uuid.NewV7().String(), digest, "128.png"), "no ID": at("none", digest, "128.png")} {
+		if w := get(p, target); w.Code != http.StatusTooManyRequests || f.queries != 0 {
+			t.Errorf("%s, over the limit: %d after %d queries", name, w.Code, f.queries)
+		}
+	}
+	f.cached = false
+	if w := get(p, at(id, digest, "128.png")); w.Code != http.StatusTooManyRequests || f.queries != 0 {
+		t.Fatalf("not in the cache, over the limit: %d after %d queries", w.Code, f.queries)
 	}
 	f.deny = false
 

@@ -115,6 +115,11 @@ func TestIcons(t *testing.T) {
 		t.Fatalf("recorded %+v", e)
 	}
 
+	// Nothing changes, and nothing is recorded.
+	if got, err = m.RemoveIcon(ctx, id, by); err != nil || got.Icon() != "" || len(held.events) != 2 {
+		t.Fatalf("remove what is not there: %v, %d events", err, len(held.events))
+	}
+
 	events, next, err := m.History(ctx, id, by, 1)
 	if err != nil || len(events) != 1 || next != events[0].ID || held.page != (activity.Page{Before: by, Limit: 2}) {
 		t.Fatalf("history: %v, %v of %+v", events, err, held.page)

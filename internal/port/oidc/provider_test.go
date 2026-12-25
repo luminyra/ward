@@ -37,7 +37,7 @@ type fixture struct {
 	a                                                      *app.App
 	ss                                                     *session.Session
 	queries, signOuts, revoked, returned, released, linked int
-	deny, signedOut                                        bool
+	deny, cached, signedOut                                bool
 	started                                                []federation.Start
 	signInError                                            error
 }
@@ -76,6 +76,7 @@ func (f *fixture) App(_ context.Context, id uuid.UUID) (*app.App, error) {
 	}
 	return f.a, nil
 }
+func (f *fixture) CachedApp(id uuid.UUID) (*app.App, bool) { return f.a, f.cached && id == f.a.ID() }
 func (f *fixture) CachedSecretKey(key string) (*app.App, bool) {
 	if key == "known" {
 		return f.a, true

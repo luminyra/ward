@@ -90,18 +90,19 @@ func (p *Provider) icon(w http.ResponseWriter, r *http.Request) {
 		p.noIcon(w)
 		return
 	}
+	digest := r.PathValue("digest")
+	// Counted ahead of any query, unless it is known to be there: a page shows
+	// many icons at once.
+	if !p.knownIcon(r.PathValue("app"), digest) && !rpc.Allowed(r.Context(), p.Clients) {
+		tooMany(w)
+		return
+	}
 	a, err := p.client(r.Context(), r.PathValue("app"))
 	if err != nil {
 		p.fail(w, r, err)
 		return
 	}
-	digest := r.PathValue("digest")
 	current := a != nil && a.Icon() != "" && a.Icon() == digest
-	// Counted unless it is there for sure: a page shows many icons at once.
-	if !current && !rpc.Allowed(r.Context(), p.Clients) {
-		tooMany(w)
-		return
-	}
 	if a == nil {
 		p.noIcon(w)
 		return
@@ -128,6 +129,16 @@ func (p *Provider) icon(w http.ResponseWriter, r *http.Request) {
 	header.Set("Content-Type", "image/png")
 	header.Set("Content-Length", strconv.Itoa(len(image)))
 	_, _ = w.Write(image)
+}
+
+// knownIcon reports whether an app in the cache has the icon.
+func (p *Provider) knownIcon(id, digest string) bool {
+	parsed, err := uuid.Parse(id)
+	if err != nil {
+		return false
+	}
+	a, ok := p.Apps.CachedApp(parsed)
+	return ok && a.Icon() != "" && a.Icon() == digest
 }
 
 func (p *Provider) noIcon(w http.ResponseWriter) {

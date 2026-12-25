@@ -104,6 +104,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The delegations that ward kept, which Coffer and Atoll no longer ask for since Coffer decides itself: `GET /v1/authz/identity`, `/v1/authz/grants` and `POST /v1/authz/check`, their table, and in authz `Handler`, `Current`, `Create`, `Get`, `Revoke`, `Check`, `Decision`, `Grant`, `Request`, `Scope`, `MaxLifetime` and the effects and actions. `POST /v1/authz/principals` stays, and tells the caller what `identity` did. Ward calls Coffer no more.
 
+### Fixed
+
+- `ward check` takes a `database.password` set apart from the URL. It refused every configuration that had one, with `password needs url to be a URL with a user`, though ward started with it. With a URL that a password cannot be added to, which ward does not start with, the error now names `database.password`.
+
 ## [0.27.0] - 2026-12-24
 
 Released as `v0.27.0`.
@@ -144,7 +148,6 @@ Released as `v0.27.0`.
 
 ### Fixed
 
-- `ward check` takes a `database.password` set apart from the URL. It refused every configuration that had one, with `password needs url to be a URL with a user`, though ward started with it. With a URL that a password cannot be added to, which ward does not start with, the error now names `database.password`.
 - The console takes over a language and a scheme from its address only when they come with the answer to its own sign-in.
 - What the console says about a sign-in that failed is in the language of the page.
 - The login pages show a new picture as soon as ward has one. Its address now ends in a digest of it, `/oauth2/picture.webp?v=<digest>`, and may be cached for a year; caches kept the picture of `/oauth2/picture.webp` for a day. That address still works, and is cached for 5 minutes.

@@ -8,6 +8,7 @@ package icon
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"image"
 	"image/jpeg"
 	"image/png"
@@ -29,6 +30,10 @@ const (
 	// MinSide is the least that the largest icon can be made of without
 	// turning into a blur.
 	MinSide = 128
+	// maxScans bounds the passes of a JPEG file over its pixels. Cameras and
+	// programs write about ten; each of a small file's thousands would take as
+	// long as the first.
+	maxScans = 100
 )
 
 // format is a kind of file that Maker reads. A file is one by its first
@@ -104,6 +109,9 @@ func read(file []byte) (image.Image, orientation, error) {
 		case size.Width < MinSide || size.Height < MinSide:
 			return nil, 0, veto.Fail("ICON_TOO_SMALL", "must be at least 128 pixels wide and high")
 		}
+		if animated(file) || bytes.Count(file, []byte("\xff\xda")) > maxScans && starts("\xff\xd8")(file) {
+			return nil, 0, unreadable()
+		}
 		picture, err := f.decode(bytes.NewReader(file))
 		if err != nil {
 			return nil, 0, unreadable()
@@ -111,6 +119,23 @@ func read(file []byte) (image.Image, orientation, error) {
 		return picture, orientationOf(file), nil
 	}
 	return nil, 0, veto.Fail("ICON_FORMAT", "must be a PNG, JPEG or WebP image")
+}
+
+// animated reports whether a PNG file is an animation, whose first frame alone
+// png would read: it says so in a chunk ahead of the pixels.
+func animated(file []byte) bool {
+	const signature, overhead = 8, 12 // of a chunk: its length, name and checksum
+	if !starts("\x89PNG")(file) {
+		return false
+	}
+	for rest := file[signature:]; len(rest) >= overhead; {
+		name, length := string(rest[4:8]), uint64(binary.BigEndian.Uint32(rest))
+		if name == "acTL" || name == "IDAT" || length > uint64(len(rest)-overhead) {
+			return name == "acTL"
+		}
+		rest = rest[overhead+length:]
+	}
+	return false
 }
 
 func unreadable() error {
