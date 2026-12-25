@@ -18,6 +18,7 @@
   "ward.luminyra.dev/MAIL_TEMPLATE_NOT_FOUND": "No such mail template.",
   "ward.luminyra.dev/RATE_LIMITED": "Too many requests. Try again later.",
   "ward.luminyra.dev/ALREADY_SIGNED_IN": "The account is signed in on another device of this platform.",
+  "ward.luminyra.dev/AUTHZ_DISABLED": "Principal lookups are off here. Set authz.enabled in ward's configuration to serve them.",
   "ward.luminyra.dev/ORIGIN_NOT_ALLOWED": "Origin not allowed.",
   "ward.luminyra.dev/CREDENTIAL_NOT_ALLOWED": "Browsers may send only a user's access token.",
   "ward.luminyra.dev/ORIGIN_CHECK_FAILED": "Origin check failed. Try again later.",

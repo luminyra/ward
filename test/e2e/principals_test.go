@@ -16,8 +16,8 @@ import (
 	ward "github.com/luminyra/ward/sdk"
 )
 
-// A machine's own token, from the token endpoint, passes the delegation API
-// until the machine, its key or its owner is stopped, though the token
+// A machine's own token, from the token endpoint, passes /v1/authz/ until
+// the machine, its key or its owner is stopped, though the token
 // itself would last longer.
 func TestMachinePrincipals(t *testing.T) {
 	var target atomic.Pointer[url.URL]
@@ -25,7 +25,7 @@ func TestMachinePrincipals(t *testing.T) {
 	t.Cleanup(public.Close)
 	// This ward has no service identity, so its callers share the public
 	// budget, which is small here.
-	h := startAs(t, public.URL, `coffer_origin = "http://127.0.0.1:8174"`, "[rate_limits]\nclient_ip = \"1/1h burst=40\"")
+	h := startAs(t, public.URL, "[authz]\nenabled = true", "[rate_limits]\nclient_ip = \"1/1h burst=40\"")
 	base, _ := url.Parse(h.c.base)
 	target.Store(base)
 	app := newClient(t, h, "Agents", "")

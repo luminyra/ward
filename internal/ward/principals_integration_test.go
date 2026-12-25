@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"slices"
 	"testing"
-	"time"
 	"uuid"
 
 	"github.com/luminyra/cask/casktest"
@@ -56,14 +55,21 @@ func TestPrincipals(t *testing.T) {
 	unowned := made(app, "", "", "", "")
 	elsewhere := made(app, "", otherOrg, "", "")
 	foreign := made(otherApp, alice, "", "", "")
+	// apart is an app with users of its own; the other two share theirs.
+	apart, eve, theirs := id(), id(), id()
+	exec("INSERT INTO pools VALUES ($1)", apart)
+	exec("INSERT INTO apps(id,name,created_at,pool_id) VALUES ($1,'apart',now(),$1)", apart)
+	exec("INSERT INTO organizations VALUES ($1,$2,'theirs',now())", theirs, apart)
+	exec("INSERT INTO users(id,pool_id,display_name,password_hash,status,created_at,updated_at,version) VALUES ($1,$2,'person','x','active',now(),now(),1)", eve, apart)
+	exec("INSERT INTO organization_members VALUES ($1,$2,'credential_admin',now())", theirs, eve)
 	m := func(id string) string {
 		u, _ := uuid.Parse(id)
 		return machine.FormatID(u)
 	}
 	actors := map[string]authz.Actor{
-		"alice":     {App: app, User: alice, Org: org, Session: id()},
-		"alone":     {App: app, User: alice, Session: id()},
-		"robot":     {App: app, User: robot, Org: org, Session: id()},
+		"alice":     {App: app, User: alice, Org: org},
+		"alone":     {App: app, User: alice},
+		"robot":     {App: app, User: robot, Org: org},
 		"inOrg":     {Kind: authz.KindMachine, App: app, User: m(inOrg), Org: org, Key: "k1"},
 		"personal":  {Kind: authz.KindMachine, App: app, User: m(personal), Key: "k1"},
 		"unowned":   {Kind: authz.KindMachine, App: app, User: m(unowned), Key: "k1"},
@@ -71,17 +77,23 @@ func TestPrincipals(t *testing.T) {
 		"noKey":     {Kind: authz.KindMachine, App: app, User: m(personal)},
 		"oldOrg":    {Kind: authz.KindMachine, App: app, User: m(inOrg), Org: otherOrg, Key: "k1"},
 		"wrongApp":  {Kind: authz.KindMachine, App: otherApp, User: m(personal), Key: "k1"},
-		"imaginary": {Kind: authz.KindMachine, App: app, User: m(id()), Key: "k1"},
+		"sharedApp": {App: otherApp, User: alice},
+		"eve":       {App: apart, User: eve, Org: theirs},
+		"eveAlone":  {App: apart, User: eve},
+		// A person of one app in another, and in an organization that is not
+		// theirs or not of their app.
+		"wrongPool":  {App: apart, User: alice},
+		"wrongOrg":   {App: app, User: alice, Org: otherOrg},
+		"foreignOrg": {App: apart, User: eve, Org: org},
+		"noOne":      {App: app, User: id()},
+		"imaginary":  {Kind: authz.KindMachine, App: app, User: m(id()), Key: "k1"},
 	}
-	h, err := authz.Handler(db, func(_ context.Context, token string) (authz.Actor, error) {
+	h := authz.NewHandler(db, func(_ context.Context, token string) (authz.Actor, error) {
 		if a, ok := actors[token]; ok {
 			return a, nil
 		}
 		return authz.Actor{}, authz.ErrDenied
-	}, "http://127.0.0.1:1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	}, nil)
 	srv := httptest.NewServer(h)
 	defer srv.Close()
 	c, err := authz.NewClient(srv.URL)
@@ -102,17 +114,22 @@ func TestPrincipals(t *testing.T) {
 			t.Fatalf("%s: %v", token, err)
 		}
 	}
-	for _, token := range []string{"oldKey", "noKey", "oldOrg", "wrongApp", "imaginary", "nobody"} {
+	for _, token := range []string{"oldKey", "noKey", "oldOrg", "wrongApp", "imaginary", "nobody", "wrongPool", "wrongOrg", "foreignOrg", "noOne"} {
 		denied(token)
 	}
 
-	all := []string{alice, bob, mallory, robot, m(inOrg), m(personal), m(sibling), m(strangers), m(unowned), m(elsewhere), m(foreign), id()}
+	all := []string{alice, bob, mallory, robot, m(inOrg), m(personal), m(sibling), m(strangers), m(unowned), m(elsewhere), m(foreign), eve, id()}
 	for token, visible := range map[string][]string{
 		"alice":    {alice, bob, robot, m(inOrg)},
 		"inOrg":    {alice, bob, robot, m(inOrg)},
 		"alone":    {alice, m(personal), m(sibling)},
 		"personal": {alice, m(personal), m(sibling)},
 		"unowned":  {m(unowned)},
+		// Another app sees nothing of this one: neither its organizations nor
+		// its machines, only the person that both apps sign in.
+		"sharedApp": {alice, m(foreign)},
+		"eve":       {eve},
+		"eveAlone":  {eve},
 	} {
 		var got []string
 		p := ask(token, all...)
@@ -133,16 +150,6 @@ func TestPrincipals(t *testing.T) {
 	}
 	if a, b, r := p.Principals[alice], p.Principals[bob], p.Principals[robot]; !a.Manager || a.Agent || b.Manager || !b.Active || r.Manager || !r.Agent {
 		t.Fatalf("people: %+v %+v %+v", a, b, r)
-	}
-	if a, err := c.Current(ctx, "inOrg"); err != nil || a.User != m(inOrg) || a.Kind != authz.KindMachine || !a.Agent || a.Manager || a.Owner != alice || a.Key != "" {
-		t.Fatal(a, err)
-	}
-	if d, err := c.Check(ctx, "inOrg", authz.Check{Target: "atoll", Resource: "build", Action: authz.CreateSandbox}); err != nil || d.Effect != authz.Allow {
-		t.Fatal(d, err)
-	}
-	// A machine never issues, reads or revokes a delegation.
-	if _, err := c.Create(ctx, "inOrg", authz.Request{Target: "coffer", Resource: id(), Action: authz.Issues, Repository: "1", Subject: robot, Expires: time.Now().Add(time.Hour)}); !errors.Is(err, authz.ErrDenied) {
-		t.Fatal(err)
 	}
 	for _, bad := range [][]string{{"nope"}, {"machine_nope"}, {"machine_machine_" + inOrg}, make([]string, authz.MaxPrincipals+1)} {
 		if _, err := c.Principals(ctx, "alice", bad...); !errors.Is(err, authz.ErrInvalid) {
