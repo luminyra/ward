@@ -212,7 +212,7 @@ export function mock(): Plugin {
     };
     // The API's requests carry no cookies: the state goes in their address.
     const picked = /(?:^|; )look=(\w+)/.exec(req.headers.cookie ?? "")?.[1];
-    if (url.pathname === "/config.json") return json({ consoles: Object.fromEntries(["ward", "weir", "quay", "mast", "coffer", "bell", "till"].map((name) => [name, `https://${name}.example.com/`])), issuer: origin, client_id: consoleApp, server: picked ? `/look-${picked}/` : "/", ...(/\.look\.test(:|$)/.test(req.headers.host ?? "") && { look_domain: "look.test" }) });
+    if (url.pathname === "/config.json") return json({ issuer: origin, client_id: consoleApp, server: picked ? `/look-${picked}/` : "/", ...(/\.look\.test(:|$)/.test(req.headers.host ?? "") && { look_domain: "look.test" }) });
     if (url.pathname === "/oauth2/token") {
       let form = "";
       for await (const chunk of req) form += chunk;

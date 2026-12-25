@@ -36,7 +36,6 @@ The console and ward's login page share the [console look](https://github.com/lu
 - `client_id` is the ID of the console's app: the one above, the same in every ward, unless ward's `console.app` names another.
 - `server`, optional, is where ward's API is when that is not the issuer: another address, or `/` for the console's own origin behind one reverse proxy, such as when the issuer's public address does not serve the admin API.
 - `look_domain`, optional, is the domain above ward and the consoles of a deployment, such as `example.com`, and the same in all of them and in ward's configuration. What is picked in one console, the language, the theme color and the light or dark scheme, and the language or the scheme picked on ward's login page, are then [those of all](https://github.com/luminyra/theme/tree/main/console#one-look-in-all-of-a-deployments-consoles). Without it each console keeps its own.
-- `consoles`, optional, says where the consoles of the deployment are, by name, such as `{ "ward": "https://ward.example.com", "till": "https://till.example.com" }`, this one among them: `ward`, `weir`, `quay`, `mast`, `coffer`, `bell` and `till` are known. The menu beside the product's name and the search then lead from one to another. Without it there is no menu.
 
 On ward's side, `ward bootstrap` makes the app and its first operator, and prints this file: see [The first administrator](../README.md#the-first-administrator). An app of your own needs:
 
@@ -55,7 +54,7 @@ docker build -t ward-console .
 docker run -p 8083:80 -e WARD_ISSUER=https://auth.example.com ward-console
 ```
 
-The image writes `config.json` from `WARD_ISSUER` and the optional `WARD_CONSOLE_APP`, `WARD_SERVER`, `LOOK_DOMAIN` and `CONSOLES`, the last as JSON, at start and serves the console with the headers below. On another host, set them yourself:
+The image writes `config.json` from `WARD_ISSUER` and the optional `WARD_CONSOLE_APP`, `WARD_SERVER` and `LOOK_DOMAIN` at start and serves the console with the headers below. On another host, set them yourself:
 
 - `Content-Security-Policy: default-src 'self'; img-src 'self' data: https://images.luminyra.dev; style-src 'self'; script-src 'self'; connect-src 'self' https://auth.example.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, with ward's origin, and the server's if it is another, in `connect-src`;
 - `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff` and `X-Frame-Options: DENY`;
