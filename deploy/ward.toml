@@ -36,11 +36,6 @@ look_domain = ""
 # such as the output of openssl rand -hex 32. Empty turns the admin API off.
 admin_token = ""
 
-# Coffer, which owns the credentials of delegations: its HTTPS origin, or
-# disc:///coffer to reach its instances through discovery. Empty turns the
-# delegation API, /v1/authz/, off.
-coffer_origin = ""
-
 # Webhooks of the operator's, on top of those the admin API gives each app:
 # each gets the events of the apps it names, or of every app, signed as
 # Standard Webhooks describes with each of its secrets. They are read from
@@ -72,6 +67,12 @@ password = ""
 max_open_conns = 20
 max_idle_conns = 10
 conn_max_lifetime = "30m"
+
+# /v1/authz/, where coffer and atoll look up who holds an access token and
+# which roles they and others have now. Turn it on when either is deployed.
+# Off, it answers 404 with the reason AUTHZ_DISABLED.
+[authz]
+enabled = false
 
 # Redis, or a server that speaks its protocol such as Valkey, which counts the
 # rate limits that instances share instead of the database. ward keeps nothing
@@ -258,7 +259,7 @@ announce = { timeout = "5s" }
 # listeners then serve mutual TLS with its certificate, whose URI is
 # spiffe://<trust_domain>/ward; callers present theirs. With
 # tokens.issuer, ward also reads service tokens from Service-Authorization.
-# With it, only coffer and atoll may call the delegation API.
+# With it, only coffer and atoll may look principals up at /v1/authz/.
 [identity]
 enabled = false
 trust_domain = "luminyra.internal"

@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/luminyra/seal"
@@ -46,11 +45,7 @@ type Services struct {
 	signer   *seal.Signer
 	domain   string
 	ttl      time.Duration
-	clock    clock.Clock
 	accounts map[string]account
-
-	mu      sync.Mutex
-	sources map[string]*localSource
 }
 
 type account struct {
@@ -64,7 +59,7 @@ func NewServices(issuer string, keys Keys, trustDomain string, ttl time.Duration
 	if err != nil {
 		return nil, err
 	}
-	s := &Services{signer: signer, domain: trustDomain, ttl: ttl, clock: clk, accounts: map[string]account{}, sources: map[string]*localSource{}}
+	s := &Services{signer: signer, domain: trustDomain, ttl: ttl, accounts: map[string]account{}}
 	for _, a := range accounts {
 		hash, err := hex.DecodeString(a.SecretHash)
 		if err != nil || len(hash) != sha256.Size {
@@ -112,41 +107,4 @@ func (s *Services) sign(ctx context.Context, service, audience string, scopes []
 		Subject: workload.ID(s.domain, service), Audience: []string{audience}, Scopes: scopes,
 		Extra: map[string]any{"client_id": service},
 	})
-}
-
-// Source returns service tokens of ward itself for audience, signed in
-// process and renewed when half their lifetime is gone.
-func (s *Services) Source(audience string) seal.TokenSource {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if src, ok := s.sources[audience]; ok {
-		return src
-	}
-	src := &localSource{services: s, audience: audience}
-	s.sources[audience] = src
-	return src
-}
-
-type localSource struct {
-	services *Services
-	audience string
-
-	mu      sync.Mutex
-	token   string
-	renewAt time.Time
-}
-
-func (l *localSource) Token(ctx context.Context) (string, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	now := l.services.clock.Now()
-	if l.token != "" && now.Before(l.renewAt) {
-		return l.token, nil
-	}
-	token, err := l.services.sign(ctx, "ward", l.audience, nil)
-	if err != nil {
-		return "", err
-	}
-	l.token, l.renewAt = token, now.Add(l.services.ttl/2)
-	return token, nil
 }
