@@ -214,9 +214,9 @@ capacity = 10000  # entries per cache, unknown apps and keys included
 # NATS JetStream, which ward publishes every event its webhooks carry to as
 # well, with the same body and ID, at least once each: an event is staged in
 # the database with the change it reports and relayed from there. An event of
-# type session.ended goes to <subject_prefix>.session.ended, in stream, which
-# ward creates over <subject_prefix>.> when it is missing. Empty url
-# publishes nothing to NATS. This is the NATS that Compose runs.
+# type session.ended goes to <subject_prefix>.<app ID>.session.ended, in
+# stream, which ward creates over <subject_prefix>.> when it is missing. Empty
+# url publishes nothing to NATS. This is the NATS that Compose runs.
 [nats]
 url = "nats://nats:4222"
 creds_file = ""  # a NATS credentials file, for a server that asks

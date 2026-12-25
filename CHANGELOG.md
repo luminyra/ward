@@ -6,11 +6,20 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Before you deploy
+
+- **Breaking:** the NATS subjects of events have the app's ID: `ward.events.<app ID>.<type>`, before `ward.events.<type>`. The stream takes both, as it is over `ward.events.>`, and no database change is needed. A consumer with a filter such as `ward.events.user.>` no longer hears of anything: let it finish what waits, then replace it with one whose filter is `ward.events.*.user.>`. One with the filter `ward.events.>` goes on. Before you replace ward, see that `event_outbox` is empty, or its last events go out on the old subjects. NATS permissions that name types after `ward.events.` need the app's token too.
+
 ### Added
 
+- Every event has `data.userId`, whom it is about: the user of the user events, and the machine of the machine events, too. Webhooks have it as well, and are otherwise as they were.
+- `event.Subjects(prefix, app)` and `event.Filter(prefix, app, types)`.
+- Events on NATS say their `content-type`.
 
 ### Changed
 
+- `event.Subject` takes the app, `event.Subject(prefix, app, type)`, and so does the SDK's `Subjects(prefix, app)`, as those of the other services do. An empty app takes every app's.
+- The SDK drops an event without a type as malformed, and logs it, rather than in silence.
 - The web console is blue until another color is picked, so that one sees which console it is. The crumbs stand in the top bar.
 - In the web console users, machines and organizations are disabled, deleted or renamed from their row.
 

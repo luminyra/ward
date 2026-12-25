@@ -152,9 +152,9 @@ func TestCommandsStageTheirEventsWithTheChange(t *testing.T) {
 		if err := json.Unmarshal(msg.Payload, &body); err != nil {
 			t.Fatal(err)
 		}
-		headers := map[string]string{event.HeaderType: q.kind, event.HeaderApp: a.ID().String()}
+		headers := map[string]string{dove.HeaderContentType: "application/json", event.HeaderType: q.kind, event.HeaderApp: a.ID().String()}
 		if msg.ID != q.id || q.tenant != hook.ID().String() || msg.Key != m.PublicID() || q.key != m.PublicID() ||
-			msg.Topic != event.Subject("test.events", event.Type(q.kind)) || !maps.Equal(msg.Headers, headers) ||
+			msg.Topic != event.Subject("test.events", a.ID().String(), event.Type(q.kind)) || !maps.Equal(msg.Headers, headers) ||
 			string(msg.Payload) != string(q.payload) || string(body.Type) != q.kind || body.Data.AppID != a.ID().String() ||
 			body.Data.Machine.MachineID != m.PublicID() || body.Data.Machine.Kind != "agent" || body.Data.Machine.DisplayName != "Helper" {
 			t.Fatalf("message %d: %+v %+v %s", i, msg, q, msg.Payload)

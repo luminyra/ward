@@ -105,12 +105,12 @@ func TestPublisherStagesAnEventPerWebhook(t *testing.T) {
 		t.Fatalf("published %+v", out.msgs)
 	}
 	n := out.msgs[0]
-	if n.ID != "evt_2" || n.Topic != "acme.ward.user.created" || n.Key != "user-2" || string(n.Payload) != `{"type":"user.created"}` ||
+	if n.ID != "evt_2" || n.Topic != "acme.ward."+shop.String()+".user.created" || n.Key != "user-2" || string(n.Payload) != `{"type":"user.created"}` ||
 		n.Headers["Ward-Event-Type"] != "user.created" || n.Headers["Ward-App-Id"] != shop.String() || n.Headers["traceparent"] != "00-trace" ||
-		n.Headers["ward-app-id"] != "" {
+		n.Headers["content-type"] != "application/json" || n.Headers["ward-app-id"] != "" {
 		t.Fatalf("published %+v", n)
 	}
-	if out.msgs[1].ID == "" || out.msgs[1].ID != q.events[1].ID || out.msgs[1].Topic != "acme.ward.user.deleted" {
+	if out.msgs[1].ID == "" || out.msgs[1].ID != q.events[1].ID || out.msgs[1].Topic != "acme.ward."+blog.String()+".user.deleted" {
 		t.Fatalf("published %+v for %+v", out.msgs[1], q.events[1])
 	}
 
@@ -119,7 +119,7 @@ func TestPublisherStagesAnEventPerWebhook(t *testing.T) {
 	lonely := uuid.NewV7()
 	bare := dove.Message{Key: "u", Payload: []byte(`{}`), Headers: map[string]string{"ward-app-id": lonely.String(), "ward-event-type": "user.updated"}}
 	if err := publisher.WithNATS(out, "").Publish(ctx, bare); err != nil || len(q.events) != 0 || len(out.msgs) != 1 ||
-		out.msgs[0].Topic != "ward.events.user.updated" || len(out.msgs[0].Headers) != 2 {
+		out.msgs[0].Topic != "ward.events."+lonely.String()+".user.updated" || len(out.msgs[0].Headers) != 3 {
 		t.Fatalf("%v: staged %+v, published %+v", err, q.events, out.msgs)
 	}
 

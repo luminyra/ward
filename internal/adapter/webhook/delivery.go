@@ -155,7 +155,7 @@ func (w *Webhooks) Resolve(ctx context.Context, tenant string) (hail.Endpoint, e
 // that dove's middleware, such as the tracing of oteldove.Publisher, wraps
 // the staging. Each message becomes a webhook for each of its app's webhooks
 // that takes its type, ordered by its key, a user ID, and, with NATS, a
-// message on the subject of its type. Every copy has the message's ID, the
+// message on the subject of its app and type. Every copy has the message's ID, the
 // event's ID, which it is given when it has none. The app and type headers of
 // a message are read; its other headers, such as a trace context, are kept
 // with the webhooks and not sent, and are sent with the NATS message.
@@ -173,7 +173,7 @@ func NewPublisher(queue Enqueuer, w *Webhooks) Publisher {
 
 // WithNATS returns a publisher that also stages each event in nats, such as
 // the TxPublisher of an outbox whose relay publishes to NATS, on the
-// subject event.Subject(prefix, type).
+// subject event.Subject(prefix, app, type).
 func (p Publisher) WithNATS(nats dove.Publisher, prefix string) Publisher {
 	p.nats, p.prefix = nats, prefix
 	return p
@@ -207,8 +207,9 @@ func (p Publisher) Publish(ctx context.Context, msgs ...dove.Message) error {
 			if published == nil {
 				published = map[string]string{}
 			}
+			published[dove.HeaderContentType] = "application/json"
 			published[event.HeaderType], published[event.HeaderApp] = string(kind), appID.String()
-			out = append(out, dove.Message{ID: m.ID, Topic: event.Subject(p.prefix, kind), Key: m.Key, Payload: m.Payload, Headers: published, Time: m.Time})
+			out = append(out, dove.Message{ID: m.ID, Topic: event.Subject(p.prefix, appID.String(), kind), Key: m.Key, Payload: m.Payload, Headers: published, Time: m.Time})
 		}
 	}
 	if len(hooks) > 0 {
