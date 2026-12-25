@@ -265,12 +265,18 @@ describe("the icon of an app", () => {
     await at.route("**/icon/**", (r) => r.abort());
     await at.reload();
     await at.locator(".mark:not(.shown)").waitFor();
+    const tint = await at.locator(".mark").evaluate((m) => getComputedStyle(m).backgroundColor);
     await shut();
     const { page, close } = await open("/#/apps");
     const mark = (name: string) => page.locator("tr", { has: page.getByRole("link", { name, exact: true }) }).locator("[data-icon]").first();
     await page.locator("[role=row] [data-icon=shown], tr [data-icon=shown]").first().waitFor();
     assert.equal(await mark("山隅书店").getAttribute("data-icon"), "shown");
     assert.deepEqual([await mark("Fieldnotes").getAttribute("data-icon"), await mark("Fieldnotes").innerText()], ["missing", "F"]);
+    // Letters stand on the same tint here as on the login page.
+    await page.route("**/icon/**", (r) => r.abort());
+    await page.reload();
+    await mark("山隅书店").waitFor();
+    assert.equal(await mark("山隅书店").evaluate((m) => getComputedStyle(m).backgroundColor), tint);
     await close();
   });
 });

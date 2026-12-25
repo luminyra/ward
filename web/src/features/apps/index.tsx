@@ -29,7 +29,7 @@ import { z } from "zod";
 import { Ways } from "@/components/icons";
 import { useSession } from "@/context/session";
 import { api, type App, appPath } from "@/lib/api";
-import { appsQuery, useAppMark } from "@/lib/queries";
+import { appsQuery, markOf } from "@/lib/queries";
 import { required } from "@/lib/schemas";
 import { type Pool, poolsOf } from "@/lib/sign-in-flow";
 
@@ -40,7 +40,6 @@ export function Apps() {
   const { t } = useTranslation();
   const { config } = useSession();
   const list = useQuery(appsQuery);
-  const mark = useAppMark();
   const pools = poolsOf(list.data ?? []);
   const col = columns<App>();
   const cols = col.columns([
@@ -49,7 +48,7 @@ export function Apps() {
       meta: { className: "w-[42%] max-w-0" },
       cell: ({ row: { original: a } }) => (
         <span className="flex min-w-0 items-center gap-3">
-          <AppMark {...mark(a)} beside />
+          <AppMark {...markOf(a)} beside />
           <span className="flex min-w-0 flex-col">
             <span className="flex min-w-0 items-center gap-2">
               <Link to="/apps/$app/users" params={{ app: a.appId }} className="text-link truncate font-medium">
