@@ -156,7 +156,7 @@ The user sets it with `POST /v1/me:update`, the app's backend with `POST /v1/use
 
 - **Access tokens** never carry it, nor the name.
 
-Deleting a user removes the reference. The file is the app's to delete, when it hears `user.deleted`, which tells the picture the user had; `user.updated` tells the new one only.
+Deleting a user removes the reference. The file is the app's to delete, when it hears `user.deleted`, which tells the user's ID and nothing else: keep the key with the user, or name the file after them. `user.updated` tells the new picture only.
 
 **Sharing users between apps.** Create an app with the ID of another to give them one pool:
 
@@ -711,12 +711,13 @@ Every webhook that takes an event gets a copy of it, with the same `Webhook-Id`,
   "timestamp": "2026-03-01T09:30:00Z",
   "data": {
     "appId": "…",
-    "user": {"userId": "…", "email": "ada@example.com", "emailVerified": true, "username": "ada", "phone": "", "phoneVerified": false, "displayName": "Ada", "picture": "u1/ada.webp", "disabled": false}
+    "userId": "…",
+    "user": {"userId": "…", "email": "ada@example.com", "emailVerified": true, "username": "ada", "displayName": "Ada", "picture": "u1/ada.webp"}
   }
 }
 ```
 
-`type` is `user.created`, `user.updated` or `user.deleted`, and `user` is the user as they are after it, or were before being deleted, so store what you are given. `picture` is there only for a user who has [one](#accounts). `user.updated` means something in `user` changed; a new password or sign-in is not one. Apps that share a pool each hear of every change to its users. Deleting an app sends nothing for its users or their sessions. More types may be added: answer 2xx to any you do not know.
+`type` is `user.created`, `user.updated` or `user.deleted`, and `user` is the user as they are after it, so store what you are given. A field that is empty or false, such as `disabled`, is left out. The phone number is never in an event: ask for it, with `GET /v1/apps/{app}/users/{user}`. Of a deleted user there is the `userId` and nothing else, so keep what you must find again, such as their [picture](#accounts), under that ID. `user.updated` means something in `user` changed; a new password or sign-in is not one. Apps that share a pool each hear of every change to its users. Deleting an app sends nothing for its users or their sessions. More types may be added: answer 2xx to any you do not know.
 
 `session.ended` tells that a session can no longer be used, so that a service holding its connections closes them, and a backend stops pushing to its device:
 
@@ -766,7 +767,7 @@ Requests are signed as [Standard Webhooks](https://www.standardwebhooks.com) des
 events := ward.Events{
     User: func(ctx context.Context, m event.Message[event.UserData]) error {
         if m.Type == event.UserDeleted {
-            return store.DeleteUser(ctx, m.Data.User.UserID)
+            return store.DeleteUser(ctx, m.Data.UserID)
         }
         return store.SaveUser(ctx, m.Data.User)
     },
@@ -807,21 +808,24 @@ With `nats.url` set, ward also publishes every event to NATS JetStream, whatever
 | Headers | `Ward-Event-Type`, the type; `Ward-App-Id`, the app; `Dove-Id`, the event's ID; `Dove-Key`, the user or machine ID, which orders their events; `content-type`, `application/json` |
 | Body | Exactly a webhook's body: `type`, `timestamp` and `data` |
 
-In Go, consume them with [dove](https://github.com/luminyra/dove) and the same `ward.Events`:
+In Go, consume them with [dove](https://github.com/luminyra/dove) and the same `ward.Events`. A service of the platform, which reads the events of every app:
 
 ```go
-src, err := nats.NewSubscription(nats.Config{JS: js, Stream: "WARD_EVENTS"},
-    nats.Subscription{Topic: ward.Subjects("", appID), Group: "gateway"}) // ward.events.<app ID>.>
-if err != nil {
-    return err
-}
-consumer := ward.NewConsumer(src, events, dove.ConsumerConfig{})
+consumer, err := nats.NewConsumer(nats.Config{JS: js, Stream: "WARD_EVENTS"},
+    nats.Subscription{Topic: ward.Subjects("", ""), Group: "gateway"}, events.Dove(), dove.ConsumerConfig{}) // ward.events.>
 // Start it, or run it with srv.
+```
+
+The backend of one app, with a consumer that the operator made for it:
+
+```go
+events.AppID = appID // drops, and logs, what is of another app
+consumer, err := nats.NewGrantConsumer(conn, nats.Grant{Stream: "WARD_EVENTS", Consumer: "shop"}, events.Dove(), dove.ConsumerConfig{})
 ```
 
 A function's error has dove deliver the event again; a body that is not an event, or whose data does not match its type, is dropped as permanent. The subjects, headers and types are in `github.com/luminyra/ward/event`: `event.Subject`, `event.Subjects`, `event.Filter`, `event.HeaderType`, `event.HeaderApp`. An empty app takes every app's events, and `event.Filter("", "", "user.deleted")` the deleted users of all.
 
-Every event says its app in `data.appId` and whom it is about, a user or a machine, in `data.userId`. Apps that share their users each get an event of their own, with an `appId` and an ID of its own, so a service that reads the events of all of them hears of one change once per app. To let an app read its own events alone, give its NATS account the permissions that [dove describes](https://github.com/luminyra/dove#let-an-app-read-its-own-events-alone).
+Every event says its app in `data.appId` and whom it is about, a user or a machine, in `data.userId`. Apps that share their users each get an event of their own, with an `appId` and an ID of its own, so a service that reads the events of all of them hears of one change once per app. To let an app read its own events alone, give it a NATS account of its own and make its consumer, as [dove describes](https://github.com/luminyra/dove#let-an-app-read-its-own-events-alone): permissions in ward's account are not enough.
 
 ## The web console
 

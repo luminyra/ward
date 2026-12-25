@@ -208,7 +208,7 @@ func TestImportedUsersAndWebhooks(t *testing.T) {
 	if r := c.do("POST", "/v1/me:delete", laptop, `{"password":"short old one"}`); r.status != http.StatusOK {
 		t.Fatalf("delete: %d %v", r.status, r.body)
 	}
-	if n := next(t, got, secret); n.Type != "user.deleted" || n.Data.User.UserID != userID || n.Data.User.Email != "ada@example.test" {
+	if n := next(t, got, secret); n.Type != "user.deleted" || n.Data.User != (event.User{UserID: userID}) {
 		t.Fatalf("deleted: %+v", n)
 	}
 	c.do("POST", users+"/"+bobID+":delete", admin(), `{}`)

@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 	"uuid"
 
 	"github.com/luminyra/dove"
+	"github.com/luminyra/ward/event"
 	"github.com/luminyra/ward/internal/adapter/changes"
 	"github.com/luminyra/ward/internal/adapter/webhook"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -125,9 +127,15 @@ func TestUsersStagesWhatAnAppCanSee(t *testing.T) {
 			kinds = append(kinds, b.Type)
 		}
 		if m.Topic != webhook.Topic || m.Key != u.ID().String() || m.Headers["ward-app-id"] != appID.String() ||
-			!b.Timestamp.Equal(now) || b.Data.AppID != appID || b.Data.User.UserID != u.ID() || b.Data.UserID != u.ID() ||
-			b.Data.User.Email != "ada@example.test" || b.Data.User.DisplayName != "Ada" {
+			!b.Timestamp.Equal(now) || b.Data.AppID != appID || b.Data.User.UserID != u.ID() || b.Data.UserID != u.ID() {
 			t.Fatalf("%s: %+v %+v", b.Type, m, b)
+		}
+		if b.Type == string(event.UserDeleted) {
+			if want := fmt.Sprintf(`"data":{"appId":%q,"userId":%q,"user":{"userId":%q}}}`, appID, u.ID(), u.ID()); !strings.HasSuffix(string(m.Payload), want) {
+				t.Fatalf("a deleted user leaves more than an ID: %s", m.Payload)
+			}
+		} else if b.Data.User.Email != "ada@example.test" || b.Data.User.DisplayName != "Ada" || strings.Contains(string(m.Payload), "hone") {
+			t.Fatalf("%s: %s", b.Type, m.Payload)
 		}
 	}
 	if got := strings.Join(kinds, " "); got != "user.created user.updated user.updated user.updated user.deleted" {
@@ -136,7 +144,7 @@ func TestUsersStagesWhatAnAppCanSee(t *testing.T) {
 	if strings.Contains(string(s.staged[2].Payload), "picture") {
 		t.Fatalf("a user without a picture: %s", s.staged[2].Payload)
 	}
-	for _, i := range []int{4, 6, 8} {
+	for _, i := range []int{4, 6} {
 		if got := decode(t, s.staged[i]).Data.User.Picture; got != "ada.png" {
 			t.Fatalf("event %d has the picture %q", i, got)
 		}

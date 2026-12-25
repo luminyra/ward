@@ -98,25 +98,24 @@ type UserData struct {
 	AppID string `json:"appId"`
 	// UserID is User.UserID, where every event has the user it is about.
 	UserID string `json:"userId"`
-	// User is the user as they are after the change, or were before being
-	// deleted, so a receiver need only store or drop it.
+	// User is the user as they are after the change, so a receiver need only
+	// store it. Of a deleted user it has the UserID alone.
 	User User `json:"user"`
 }
 
-// User is what an app sees of a user.
+// User is what an event tells of a user. A field that is empty or false is
+// not in the body. A phone number is not told at all: ask ward for it, with
+// Users.Get.
 type User struct {
 	UserID        string `json:"userId"`
-	Email         string `json:"email"`
-	EmailVerified bool   `json:"emailVerified"`
-	Username      string `json:"username"`
-	Phone         string `json:"phone"`
-	PhoneVerified bool   `json:"phoneVerified"`
-	DisplayName   string `json:"displayName"`
+	Email         string `json:"email,omitempty"`
+	EmailVerified bool   `json:"emailVerified,omitempty"`
+	Username      string `json:"username,omitempty"`
+	DisplayName   string `json:"displayName,omitempty"`
 	// Picture is where the user's picture is: a URL if it starts with
-	// https://, and otherwise a key that the app understands. A user without
-	// one has none in the body.
+	// https://, and otherwise a key that the app understands.
 	Picture  string `json:"picture,omitempty"`
-	Disabled bool   `json:"disabled"`
+	Disabled bool   `json:"disabled,omitempty"`
 }
 
 // MachineData is the data of the machine events.
