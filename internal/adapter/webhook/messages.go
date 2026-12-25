@@ -36,7 +36,7 @@ func Mapper(pools Pools) func(context.Context, writ.Event) ([]dove.Message, erro
 			who := userOf(e.User)
 			msgs := make([]dove.Message, len(apps))
 			for i, appID := range apps {
-				if msgs[i], err = message(e, appID, who.UserID, event.UserData{AppID: appID.String(), User: who}); err != nil {
+				if msgs[i], err = message(e, appID, who.UserID, event.UserData{AppID: appID.String(), UserID: who.UserID, User: who}); err != nil {
 					return nil, err
 				}
 			}
@@ -59,7 +59,7 @@ func Mapper(pools Pools) func(context.Context, writ.Event) ([]dove.Message, erro
 			})
 			return []dove.Message{m}, err
 		case *machine.Changed:
-			m, err := message(e, e.AppID, e.Machine.PublicID, event.MachineData{AppID: e.AppID.String(), Machine: machineOf(e.Machine)})
+			m, err := message(e, e.AppID, e.Machine.PublicID, event.MachineData{AppID: e.AppID.String(), UserID: e.Machine.PublicID, Machine: machineOf(e.Machine)})
 			return []dove.Message{m}, err
 		}
 		return nil, nil

@@ -25,21 +25,36 @@ type Type = envelope.Type
 // Types lists every type ward sends, in no particular order of importance.
 var Types = []Type{UserCreated, UserUpdated, UserDeleted, SessionEnded, SessionPushTokensChanged, MachineCreated, MachineUpdated, MachineDeleted}
 
-// DefaultSubjectPrefix comes before the type in the NATS subject of an
-// event, when ward's nats.subject_prefix is not set.
+// DefaultSubjectPrefix comes before the app and the type in the NATS subject
+// of an event, when ward's nats.subject_prefix is not set.
 const DefaultSubjectPrefix = "ward.events"
 
-// Subject returns the NATS subject that ward publishes events of type t on:
-// prefix, a dot and the type, such as ward.events.session.ended. An empty
-// prefix means DefaultSubjectPrefix. Subscribe to prefix + ".>" for every
-// type, or to a pattern such as ward.events.session.> for some.
-func Subject(prefix string, t Type) string {
-	return cmp.Or(prefix, DefaultSubjectPrefix) + "." + string(t)
+// Subject returns the NATS subject that ward publishes the events of type t
+// of app on: prefix, the app and the type, joined by dots, such as
+// ward.events.<app>.session.ended. An empty prefix means
+// DefaultSubjectPrefix.
+func Subject(prefix, app string, t Type) string {
+	return envelope.Subject(cmp.Or(prefix, DefaultSubjectPrefix), app, t)
+}
+
+// Subjects returns the NATS subject filter of every event of app under
+// prefix: ward.events.<app>.> by default. An empty app takes every app's.
+func Subjects(prefix, app string) string {
+	return envelope.Subjects(cmp.Or(prefix, DefaultSubjectPrefix), app)
+}
+
+// Filter returns the NATS subject filter of the events of app whose types
+// are those that types names: a type, such as user.deleted, or a pattern in
+// the wildcards of NATS, such as user.> or *.deleted. An empty app takes
+// every app's: ward.events.*.user.> by default.
+func Filter(prefix, app, types string) string {
+	return envelope.Filter(cmp.Or(prefix, DefaultSubjectPrefix), app, types)
 }
 
 // The headers of an event published to NATS, besides dove's envelope
-// (Dove-Id, the event's ID, and Dove-Key, the user's ID, or the machine's). Webhooks carry
-// neither: their body says the same.
+// (Dove-Id, the event's ID, and Dove-Key, the user's ID, or the machine's) and
+// the content type, application/json. Webhooks carry none of them: their body
+// says the same.
 const (
 	// HeaderType holds the event's Type.
 	HeaderType = "Ward-Event-Type"
@@ -73,11 +88,16 @@ const (
 // NATS message. A retry repeats it, and an event sent both ways has the same
 // ID on each, so use it to drop an event already handled. It is not part of
 // the body.
+//
+// Every app of a user's pool gets an event of its own of the user, with an ID
+// of its own.
 type Message[D any] = envelope.Message[D]
 
 // UserData is the data of the user events.
 type UserData struct {
 	AppID string `json:"appId"`
+	// UserID is User.UserID, where every event has the user it is about.
+	UserID string `json:"userId"`
 	// User is the user as they are after the change, or were before being
 	// deleted, so a receiver need only store or drop it.
 	User User `json:"user"`
@@ -102,6 +122,9 @@ type User struct {
 // MachineData is the data of the machine events.
 type MachineData struct {
 	AppID string `json:"appId"`
+	// UserID is Machine.MachineID, where every event has whom it is about: a
+	// machine acts as a user does.
+	UserID string `json:"userId"`
 	// Machine is the machine as it is after the change, or was before being
 	// deleted.
 	Machine Machine `json:"machine"`

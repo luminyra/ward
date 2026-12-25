@@ -58,7 +58,7 @@ services:
       retries: 30
 
   # NATS JetStream, which ward.toml's nats.url publishes ward's events to,
-  # on ward.events.<type> in the stream WARD_EVENTS. Like Redis, it has no
+  # on ward.events.<app ID>.<type> in the stream WARD_EVENTS. Like Redis, it has no
   # published port.
   nats:
     image: nats:2.12.15-alpine@sha256:b270f5e2428354c0335612694d7dd2fb588148e567a5757fdff325ef9c9332e6

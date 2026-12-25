@@ -10,11 +10,18 @@ import (
 )
 
 func TestSubject(t *testing.T) {
-	if got := event.Subject("", event.SessionEnded); got != "ward.events.session.ended" {
-		t.Errorf("default prefix: %s", got)
-	}
-	if got := event.Subject("acme.ward", event.UserCreated); got != "acme.ward.user.created" {
-		t.Errorf("prefix: %s", got)
+	const app = "0193a4c2-7d1e-7c3a-9b1f-2a3b4c5d6e7f"
+	for _, c := range []struct{ got, want string }{
+		{event.Subject("", app, event.SessionEnded), "ward.events." + app + ".session.ended"},
+		{event.Subject("acme.ward", app, event.UserCreated), "acme.ward." + app + ".user.created"},
+		{event.Subjects("", app), "ward.events." + app + ".>"},
+		{event.Subjects("acme.ward", ""), "acme.ward.>"},
+		{event.Filter("", "", string(event.UserDeleted)), "ward.events.*.user.deleted"},
+		{event.Filter("acme.ward", app, "session.>"), "acme.ward." + app + ".session.>"},
+	} {
+		if c.got != c.want {
+			t.Errorf("got %s, want %s", c.got, c.want)
+		}
 	}
 	if len(event.Types) != 8 {
 		t.Errorf("types: %v", event.Types)
@@ -28,11 +35,11 @@ func TestMachines(t *testing.T) {
 	if !event.IsMachine("machine_0193a4c2-7d1e-7c3a-9b1f-2a3b4c5d6e7f") || event.IsMachine("0193a4c2-7d1e-7c3a-9b1f-2a3b4c5d6e7f") {
 		t.Error("IsMachine")
 	}
-	body, err := json.Marshal(event.MachineData{AppID: "app", Machine: event.Machine{MachineID: "machine_1", Kind: "agent", DisplayName: "Helper", Disabled: true}})
+	body, err := json.Marshal(event.MachineData{AppID: "app", UserID: "machine_1", Machine: event.Machine{MachineID: "machine_1", Kind: "agent", DisplayName: "Helper", Disabled: true}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"appId":"app","machine":{"machineId":"machine_1","kind":"agent","displayName":"Helper","ownerUserId":"","organizationId":"","disabled":true}}`
+	want := `{"appId":"app","userId":"machine_1","machine":{"machineId":"machine_1","kind":"agent","displayName":"Helper","ownerUserId":"","organizationId":"","disabled":true}}`
 	if string(body) != want {
 		t.Errorf("body:\n%s\nwant\n%s", body, want)
 	}

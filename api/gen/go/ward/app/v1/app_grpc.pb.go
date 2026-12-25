@@ -140,7 +140,7 @@ type AppServiceClient interface {
 	//
 	// The body is JSON: type, timestamp and data, as the Go module
 	// github.com/luminyra/ward/event defines them. user.created, user.updated
-	// and user.deleted carry appId and user, which holds userId, email,
+	// and user.deleted carry appId, userId and user, which holds userId, email,
 	// emailVerified, username, phone, phoneVerified, displayName, disabled and,
 	// for a user who has one, picture as they are after the change; every app
 	// of a user's pool is told.
@@ -538,7 +538,7 @@ type AppServiceServer interface {
 	//
 	// The body is JSON: type, timestamp and data, as the Go module
 	// github.com/luminyra/ward/event defines them. user.created, user.updated
-	// and user.deleted carry appId and user, which holds userId, email,
+	// and user.deleted carry appId, userId and user, which holds userId, email,
 	// emailVerified, username, phone, phoneVerified, displayName, disabled and,
 	// for a user who has one, picture as they are after the change; every app
 	// of a user's pool is told.
