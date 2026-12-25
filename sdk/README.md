@@ -120,16 +120,16 @@ http.Handle("POST /hooks/ward", handler)
 
 It answers 204 to what it handled and to types it does not know, 401 to a request ward did not sign, 413 to a body over 1 MiB, 405 to anything but POST and 500 when a function fails, which ward retries.
 
-**NATS.** With `nats` configured, ward also publishes every event to JetStream, on the subject `<prefix>.<type>`, `ward.events.session.ended` by default, in the stream `WARD_EVENTS`. The payload is the webhook body, the dove message ID is the event's ID, the key is the user's ID, and the headers `Ward-Event-Type` and `Ward-App-Id` say the type and the app. Subscribe with dove/nats and give the deliveries to the same `Events`:
+**NATS.** With `nats` configured, ward also publishes every event to JetStream, on the subject `<prefix>.<app ID>.<type>`, such as `ward.events.<app ID>.session.ended`, in the stream `WARD_EVENTS`. The payload is the webhook body, the dove message ID is the event's ID, the key is the user's ID, and the headers `Ward-Event-Type` and `Ward-App-Id` say the type and the app. Subscribe with dove/nats and give the deliveries to the same `Events`:
 
 ```go
 src, err := nats.NewSubscription(nats.Config{JS: js, Stream: "WARD_EVENTS"},
-	nats.Subscription{Topic: ward.Subjects(""), Group: "lark"}) // ward.events.>
+	nats.Subscription{Topic: ward.Subjects("", ""), Group: "lark"}) // ward.events.>, or give an app's ID for its events alone
 consumer := ward.NewConsumer(src, events, dove.ConsumerConfig{})
 err = consumer.Start(ctx) // or run it with srv
 ```
 
-`Events.Dove()` is the bare `dove.Handler`, for a consumer of your own. A body that is not an event, or whose data does not match its type, is marked `dove.Permanent`; a function's error has it delivered again. Subscribe to `event.Subject("", event.SessionEnded)`, or a pattern such as `ward.events.session.>`, for some types alone.
+`Events.Dove()` is the bare `dove.Handler`, for a consumer of your own. A body that is not an event, or whose data does not match its type, is marked `dove.Permanent`; a function's error has it delivered again. Subscribe to `event.Filter("", "", "session.>")`, `ward.events.*.session.>`, for some types alone.
 
 ## Events
 

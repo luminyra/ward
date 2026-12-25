@@ -3,12 +3,12 @@ package ward
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 
+	"github.com/luminyra/dove/envelope"
 	"github.com/luminyra/hail"
 	"github.com/luminyra/resil"
 	"github.com/luminyra/ward/event"
@@ -58,13 +58,8 @@ func (w Webhook) Handler() (http.Handler, error) {
 	return &hail.Receiver{
 		Verifier: hail.Verifier{Secrets: shared},
 		SecretsFor: func(body []byte) []hail.Secret {
-			var head struct {
-				Data struct {
-					AppID string `json:"appId"`
-				} `json:"data"`
-			}
-			_ = json.Unmarshal(body, &head)
-			return perApp[head.Data.AppID]
+			head, _ := envelope.HeadOf(body)
+			return perApp[head.AppID]
 		},
 		Handle: func(ctx context.Context, id string, body []byte) error {
 			err := w.Handle(ctx, id, body)

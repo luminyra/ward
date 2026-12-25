@@ -1,7 +1,6 @@
 package ward
 
 import (
-	"cmp"
 	"context"
 
 	"github.com/luminyra/dove"
@@ -59,15 +58,13 @@ func (e Events) Handle(ctx context.Context, id string, body []byte) error {
 func (e Events) Dove() dove.Handler { return dove.EventHandler(e.Handle, event.ErrMalformed) }
 
 // NewConsumer returns a consumer that gives the events of src to e, such as
-// a subscription of dove/nats to Subjects(""). Start it, or run it with srv.
+// a subscription of dove/nats to Subjects("", app). Start it, or run it with srv.
 func NewConsumer(src dove.Source, e Events, cfg dove.ConsumerConfig) *dove.Consumer {
 	return dove.NewConsumer(src, e.Dove(), cfg)
 }
 
 // Subjects returns the NATS subject filter of every event that ward
-// publishes under prefix, its nats.subject_prefix: prefix and ".>". An empty
-// prefix means event.DefaultSubjectPrefix, ward.events. Subscribe to
-// event.Subject(prefix, t) for one type alone.
-func Subjects(prefix string) string {
-	return envelope.Subjects(cmp.Or(prefix, event.DefaultSubjectPrefix), "")
-}
+// publishes of app under prefix, its nats.subject_prefix: such as
+// ward.events.<app>.>. An empty prefix means event.DefaultSubjectPrefix, and
+// an empty app takes every app's. event.Filter takes some types alone.
+func Subjects(prefix, app string) string { return event.Subjects(prefix, app) }

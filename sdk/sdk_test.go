@@ -434,7 +434,7 @@ func TestWebhook(t *testing.T) {
 
 func TestDove(t *testing.T) {
 	broker := dove.NewMemory()
-	src, err := broker.Subscribe("ward.events.session.ended", "lark")
+	src, err := broker.Subscribe(event.Subject("", "shop", event.SessionEnded), "lark")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -450,7 +450,7 @@ func TestDove(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = consumer.Close() })
 	body := `{"type":"session.ended","data":{"appId":"shop","userId":"u","sessionId":"s","reason":"logout"}}`
-	if err := broker.Publish(t.Context(), dove.Message{ID: "evt_1", Topic: event.Subject("", event.SessionEnded), Key: "u", Payload: []byte(body)}); err != nil {
+	if err := broker.Publish(t.Context(), dove.Message{ID: "evt_1", Topic: event.Subject("", "shop", event.SessionEnded), Key: "u", Payload: []byte(body)}); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -478,7 +478,7 @@ func TestDove(t *testing.T) {
 	if err := h(t.Context(), dove.Message{Payload: []byte(`{"type":"user.created","data":{}}`)}); !errors.Is(err, busy) || resil.IsStop(err) {
 		t.Errorf("the function's error: %v", err)
 	}
-	if ward.Subjects("") != "ward.events.>" || ward.Subjects("acme.ward") != "acme.ward.>" {
+	if ward.Subjects("", "") != "ward.events.>" || ward.Subjects("acme.ward", "app") != "acme.ward.app.>" {
 		t.Error("Subjects")
 	}
 }
