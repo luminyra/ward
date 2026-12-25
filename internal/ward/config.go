@@ -496,9 +496,19 @@ var program = conf.Program{Name: "ward", Decode: decode, Keys: "toml"}
 // errCofferOrigin says what became of coffer_origin. Empty, it was off.
 var errCofferOrigin = errors.New("coffer_origin is gone, as ward calls coffer no more: remove it, and to serve /v1/authz/ to coffer or atoll set enabled = true under [authz] (WARD_AUTHZ_ENABLED)")
 
-// decode reads TOML, and tells who still sets coffer_origin what to do.
+// unreadable matches the errors that quote a value which is no TOML, such as
+// a secret without its quotation marks, up to the value.
+var unreadable = regexp.MustCompile(`^(toml: line \d+: (?:invalid (?:value|number|date-time)|integer|float)) .*`)
+
+// decode reads TOML, and tells who still sets coffer_origin what to do. Its
+// errors do not quote a value that cannot be read, which may be a secret.
 func decode(data []byte, v any) error {
 	err := toml.Unmarshal(data, v)
+	if err != nil {
+		if m := unreadable.FindStringSubmatch(err.Error()); m != nil {
+			return errors.New(m[1] + ": not a TOML value; a string needs quotation marks")
+		}
+	}
 	if err != nil && strings.Contains(err.Error(), `unknown key "coffer_origin"`) {
 		return errors.Join(err, errCofferOrigin)
 	}

@@ -3,6 +3,7 @@ package ward
 import (
 	"cmp"
 	"context"
+	"fmt"
 
 	_ "github.com/jackc/pgx/v5/stdlib" // registers pgx
 	"github.com/luminyra/cask"
@@ -16,6 +17,7 @@ import (
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/resil"
 	"github.com/luminyra/resil/redis"
+	"github.com/luminyra/srv"
 	"github.com/luminyra/ward/internal/adapter/changes"
 	"github.com/luminyra/ward/internal/adapter/jwt"
 	"github.com/luminyra/ward/internal/adapter/mail"
@@ -120,7 +122,11 @@ func registerAdapters(c *ioc.Container) {
 		return resil.NewSQLCounterStore(c.Need[*cask.DB]().Pool(), "rate_limits")
 	})
 	c.Provide(func(c *ioc.Container) (jwt.Keys, error) {
-		return jwt.ParseKeys([]byte(c.Need[Config]().Tokens.SigningKeys))
+		keys, err := jwt.ParseKeys([]byte(c.Need[Config]().Tokens.SigningKeys))
+		if err != nil {
+			return jwt.Keys{}, srv.UsageError(fmt.Errorf("tokens.signing_keys: %w", err))
+		}
+		return keys, nil
 	})
 	c.Provide(func(*ioc.Container) (*password.Argon2Hasher, error) {
 		return password.NewArgon2Hasher(), nil

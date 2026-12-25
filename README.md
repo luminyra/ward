@@ -1051,6 +1051,8 @@ ward reads its configuration from up to three sources, each overriding the one b
 
 ward reloads its configuration on `SIGHUP` and whenever the Consul key changes. `admin_token` and `webhooks` take effect at once, for the calls and events that follow; a change to any other setting is logged as waiting for a restart, and an invalid configuration is logged and leaves the current one in place.
 
+`ward check -config ward.toml` validates the configuration without starting ward; run it before you replace ward or restart it. It reads the same sources, and after the settings themselves looks at what else a start would trip over: the signing keys, ward's certificate, key and authorities under `[identity]`, the NATS credentials file, the listen addresses, and the URLs of the database and the other servers. It prints `configuration ok`, or every problem it finds with exit status 2, and no secret's value. It changes nothing and contacts nothing but the Consul key, when the configuration comes from there; so it does not tell whether a server answers, a port is free, or the database needs an upgrade. A setting that cannot be read, such as an unknown key, is reported before the rest is looked at: check again once it is fixed.
+
 ```toml
 issuer = "https://auth.example.com"
 
