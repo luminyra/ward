@@ -47,7 +47,7 @@ func run(ctx context.Context, args []string, stdout io.Writer, lookup func(strin
 }
 
 // check reports every problem of the configuration it can find without
-// starting ward, and no secret's value.
+// starting ward, as a usage error, which srv.Main ends with exit status 2.
 func check(ctx context.Context, args []string, stdout io.Writer, lookup func(string) (string, bool)) error {
 	program, _ := ward.Program(lookup)
 	program.Output = stdout
@@ -66,7 +66,7 @@ func check(ctx context.Context, args []string, stdout io.Writer, lookup func(str
 }
 
 // serve serves until ctx ends. An invalid configuration is reported on
-// standard error, every problem on its own line and no secret's value.
+// standard error, every problem on its own line.
 func serve(ctx context.Context, args []string, stdout io.Writer, lookup func(string) (string, bool)) (err error) {
 	live, err := ward.WatchConfig(args, lookup)
 	if errors.Is(err, flag.ErrHelp) {

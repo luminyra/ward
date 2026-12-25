@@ -41,8 +41,12 @@ func registerAdapters(c *ioc.Container) {
 			telemetry.WithService("ward", ""), telemetry.WithErrorLogger(c.Need[baseLogger]().Logger))
 	})
 	c.Provide(func(c *ioc.Container) (*cask.DB, error) {
+		cfg := c.Need[Config]().Database
+		if err := checkDatabase(cfg.URL); err != nil {
+			return nil, srv.UsageError(err)
+		}
 		hook := otelcask.Hook(c.Need[*telemetry.Instruments]())
-		return cask.Open("pgx", c.Need[Config]().Database, cask.Config{Dialect: cask.Postgres, Hook: hook})
+		return cask.Open("pgx", cfg, cask.Config{Dialect: cask.Postgres, Hook: hook})
 	})
 	c.Provide(func(c *ioc.Container) (*outbox.Outbox, error) {
 		return outbox.New(c.Need[*cask.DB]().Pool(), outbox.Config{Dialect: outbox.Postgres})
