@@ -121,6 +121,31 @@ func TestCheckReports(t *testing.T) {
 	}
 }
 
+// The database's password is taken wherever ward takes it: from its own
+// setting, from the URL, or from both, of which the setting counts. On its own
+// it needs a URL that it can be added to, without which ward does not start.
+func TestCheckDatabasePassword(t *testing.T) {
+	const secret = "SEC/RET@"
+	for name, tc := range map[string]struct {
+		url, password string
+		ok            bool
+	}{
+		"in its setting":            {"postgres://ward@db:5432/ward", secret, true},
+		"in the URL":                {"postgres://ward:SECRET@db:5432/ward", "", true},
+		"in both":                   {"postgres://ward:SECRET@db:5432/ward", secret, true},
+		"none":                      {"postgres://ward@db:5432/ward", "", true},
+		"in its setting, no user":   {"postgres://db:5432/ward", secret, false},
+		"in its setting, not a URL": {"host=db user=ward dbname=ward", secret, false},
+	} {
+		cfg := testConfig(t)
+		cfg.Database.URL, cfg.Database.Password = tc.url, tc.password
+		err := Check(t.Context(), cfg)
+		if tc.ok && err != nil || !tc.ok && (err == nil || !strings.Contains(err.Error(), "database.password") || strings.Contains(err.Error(), "SEC")) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 // Two listeners are in each other's way on one port of one address, however
 // it is written, and an address for all takes the port of each.
 func TestCheckListeners(t *testing.T) {

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/luminyra/cask"
 	discovery "github.com/luminyra/disc/consul"
 	"github.com/luminyra/dove/nats"
 	"github.com/luminyra/ioc"
@@ -36,7 +37,7 @@ func Check(ctx context.Context, cfg Config) error {
 	_, _, discoveryErr := join(cfg, logger)
 	_, identityErr := identity(cfg, logger)
 	return errors.Join(
-		checkDatabase(cfg.Database.URL),
+		checkDatabase(cfg.Database),
 		checkListeners(ctx, cfg),
 		cfg.NATS.checkCredentials(),
 		discoveryErr,
@@ -50,7 +51,7 @@ func Check(ctx context.Context, cfg Config) error {
 // Check looks at them, and at those that fail apart, on its own.
 func assemble(ctx context.Context, cfg Config, logger *slog.Logger) (err error) {
 	cfg.NATS.URL, cfg.Redis.URL, cfg.Telemetry.Endpoint = "", "", ""
-	cfg.Database.URL = "postgres://database/ward"
+	cfg.Database.URL, cfg.Database.Password = "postgres://ward@database/ward", ""
 	cfg.Discovery = discovery.ServiceConfig{}
 	cfg.Identity.Enabled = false
 
@@ -65,18 +66,26 @@ func assemble(ctx context.Context, cfg Config, logger *slog.Logger) (err error) 
 	return err
 }
 
-// checkDatabase parses the URL, which the driver does only when it connects.
-// Its error may quote part of a password, so only a file it could not read,
-// such as sslrootcert, is named.
-func checkDatabase(url string) error {
-	_, err := pgx.ParseConfig(url)
+// checkDatabase parses the URL, which the driver does only when it connects,
+// and adds the password to it as a start does. The driver's error may quote
+// part of a password, so only a file it could not read, such as sslrootcert,
+// is named.
+func checkDatabase(pool cask.PoolConfig) error {
+	_, err := pgx.ParseConfig(pool.URL)
 	if err == nil {
-		return nil
+		if pool.Password == "" {
+			return nil
+		}
+		db, err := cask.PoolConfig{URL: pool.URL, Password: pool.Password}.OpenPool("pgx")
+		if err != nil {
+			return fmt.Errorf("database.password: %w", err)
+		}
+		return db.Close()
 	}
 	if file, ok := errors.AsType[*fs.PathError](err); ok {
 		return fmt.Errorf("database.url: %w", file)
 	}
-	return veto.Field("database.url", url, func(string) error {
+	return veto.Field("database.url", pool.URL, func(string) error {
 		return veto.Fail("INVALID_URL", "must be a PostgreSQL URL, such as postgres://ward@db:5432/ward")
 	})
 }

@@ -42,7 +42,7 @@ func registerAdapters(c *ioc.Container) {
 	})
 	c.Provide(func(c *ioc.Container) (*cask.DB, error) {
 		cfg := c.Need[Config]().Database
-		if err := checkDatabase(cfg.URL); err != nil {
+		if err := checkDatabase(cfg); err != nil {
 			return nil, srv.UsageError(err)
 		}
 		hook := otelcask.Hook(c.Need[*telemetry.Instruments]())
