@@ -2,10 +2,15 @@ package main
 
 import (
 	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"flag"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -54,15 +59,70 @@ func TestBootstrapReport(t *testing.T) {
 }
 
 func TestRunRefusesIncompleteConfig(t *testing.T) {
-	args := os.Args
-	t.Cleanup(func() { os.Args = args })
-
-	os.Args = []string{"ward"}
-	if err := run(t.Context()); err == nil {
+	if err := run(t.Context(), nil, io.Discard, noEnv); err == nil {
 		t.Fatal("ward started without signing keys")
 	}
-	os.Args = []string{"ward", "-h"}
-	if err := run(t.Context()); !errors.Is(err, flag.ErrHelp) {
+	if err := run(t.Context(), []string{"-h"}, io.Discard, noEnv); !errors.Is(err, flag.ErrHelp) {
 		t.Fatalf("-h: %v", err)
+	}
+}
+
+// noEnv is an empty environment.
+func noEnv(string) (string, bool) { return "", false }
+
+func TestCheck(t *testing.T) {
+	_, private, _ := ed25519.GenerateKey(rand.Reader)
+	der, err := x509.MarshalPKCS8PrivateKey(private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+	file := func(root, keys string) string {
+		path := filepath.Join(t.TempDir(), "ward.toml")
+		doc := root + `
+issuer = "https://auth.example.test"
+[database]
+url = "postgres://ward:SECRET@127.0.0.1:1/ward"
+[tokens]
+signing_keys = """` + keys + `"""
+[smtp]
+addr = "127.0.0.1:1"
+from = "no-reply@example.test"
+`
+		if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+
+	var out bytes.Buffer
+	good := file("", key)
+	if err := run(t.Context(), []string{"check", "-config", good}, &out, noEnv); err != nil || out.String() != "configuration ok: 0 service accounts, 0 webhooks\n" {
+		t.Fatalf("%v, printed %q", err, out.String())
+	}
+	cofferEnv := func(name string) (string, bool) { return "", name == "WARD_COFFER_ORIGIN" }
+	for name, tc := range map[string]struct {
+		args   []string
+		lookup func(string) (string, bool)
+		want   string
+	}{
+		"nothing":                   {nil, noEnv, "issuer"},
+		"an argument":               {[]string{"-config", good, "now"}, noEnv, `unexpected argument "now"`},
+		"coffer_origin":             {[]string{"-config", file(`coffer_origin = "https://coffer.example.test"`, key)}, noEnv, "coffer_origin is gone"},
+		"an empty coffer_origin":    {[]string{"-config", file(`coffer_origin = ""`, key)}, noEnv, "coffer_origin is gone"},
+		"WARD_COFFER_ORIGIN":        {[]string{"-config", good}, cofferEnv, "WARD_COFFER_ORIGIN: coffer_origin is gone"},
+		"what only startup reports": {[]string{"-config", file("", "SECRET")}, noEnv, "tokens.signing_keys"},
+		"a secret without quotes":   {[]string{"-config", file("admin_token = SECRET", key)}, noEnv, "line 1: invalid number"},
+	} {
+		out.Reset()
+		err := run(t.Context(), append([]string{"check"}, tc.args...), &out, tc.lookup)
+		if err == nil || !strings.Contains(err.Error(), "invalid configuration:\n") || !strings.Contains(err.Error(), tc.want) ||
+			strings.Contains(err.Error(), "SECRET") || out.Len() > 0 {
+			t.Errorf("%s: %v, printed %q", name, err, out.String())
+		}
+	}
+	out.Reset()
+	if err := run(t.Context(), []string{"check", "-h"}, &out, noEnv); !errors.Is(err, flag.ErrHelp) || !strings.Contains(out.String(), "WARD_ISSUER") {
+		t.Errorf("-h: %v, printed %d bytes", err, out.Len())
 	}
 }

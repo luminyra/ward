@@ -9,7 +9,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Before you deploy
 
 - **Breaking:** the NATS subjects of events have the app's ID: `ward.events.<app ID>.<type>`, before `ward.events.<type>`. The stream takes both, as it is over `ward.events.>`, and no database change is needed. A consumer with a filter such as `ward.events.user.>` no longer hears of anything: let it finish what waits, then replace it with one whose filter is `ward.events.*.user.>`. One with the filter `ward.events.>` goes on. Before you replace ward, see that `event_outbox` is empty, or its last events go out on the old subjects. NATS permissions that name types after `ward.events.` need the app's token too.
-- **Breaking:** `coffer_origin` (`WARD_COFFER_ORIGIN`) is gone, and `authz.enabled` (`WARD_AUTHZ_ENABLED`), off by default, takes its place: it serves `/v1/authz/` to Coffer and Atoll, whichever you deploy. Remove `coffer_origin` even where it is empty, as it was in `deploy/ward.toml`: ward refuses to start with it, and says so. Where it had a value, add `enabled = true` under `[authz]`. Look for it in the Consul key and in the environment, too.
+- **Breaking:** `coffer_origin` (`WARD_COFFER_ORIGIN`) is gone, and `authz.enabled` (`WARD_AUTHZ_ENABLED`), off by default, takes its place: it serves `/v1/authz/` to Coffer and Atoll, whichever you deploy. Remove `coffer_origin` even where it is empty, as it was in `deploy/ward.toml`: ward refuses to start with it, and says so. Where it had a value, add `enabled = true` under `[authz]`. `ward check` of the new version finds it, also in the Consul key and in the environment, before you replace ward.
 - **Breaking:** Coffer up to v0.11.3 and Atoll up to v0.9.0 do not work with this ward, whether `authz.enabled` is on or off. They ask `/v1/authz/check` and `/v1/authz/identity`, which are gone, take the 404 for a refusal, and answer every use of a credential and every new sandbox with a 403. Upgrade them together with ward, to versions that ask `POST /v1/authz/principals`.
 - **Breaking:** `0001_init` changes in place: `ward_delegations` is gone. A database made by v0.27.0 fails cask's checksum check: recreate it, or stop ward, back the database up and run this before the new version starts. It deletes the delegations that ward kept, which only those versions of Coffer and Atoll read; the newer Coffer keeps grants of its own, and they are made anew there:
 
@@ -49,6 +49,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - sdk: `leavers`, with which a service finds whom ward deleted without its hearing of it, and deletes what it keeps of them, by a command of its own. It asks ward about everyone the service has, and is careful about what counts as deleted. It stops when the newest of them are missing at ward, as after a restore from a backup.
+- `ward check -config ward.toml` validates the configuration and exits, as `quay check`, `mast check`, `bell check` and `till check` do. Besides what loading reports, a leftover `coffer_origin` included, it finds what only a start did: signing keys that cannot be read, missing or foreign certificates under `[identity]`, a malformed database URL or listen address, two listeners on one port, a NATS credentials file that cannot be used. It contacts no server but Consul, when the configuration comes from there, and changes nothing.
 - Every event has `data.userId`, whom it is about: the user of the user events, and the machine of the machine events, too. Webhooks have it as well, and are otherwise as they were.
 - `event.Subjects(prefix, app)` and `event.Filter(prefix, app, types)`.
 - Events on NATS say their `content-type`.
@@ -56,6 +57,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Breaking:** ward refuses to start with a `telemetry.otlp_endpoint` that is not `host:port` or a gRPC target. With `http://collector:4317` it started and never exported anything: write `collector:4317`, and `otlp_insecure = true` when the collector has no TLS.
+- Errors about the URLs of the database and NATS and about `telemetry.otlp_endpoint` say what the setting must look like, at startup too, and no longer quote it, as it may hold a password. The log of the configuration at startup hides `nats.url`, which it showed with its password.
+- An error about a value in the configuration file that is not TOML, such as a string without its quotation marks, names the line and no longer quotes the value, which may be a secret. A secret that is a number or a date without its quotation marks is still quoted, until the TOML package leaves it out. An error about `tokens.signing_keys` names the setting.
 - `event.Subject` takes the app, `event.Subject(prefix, app, type)`, and so does the SDK's `Subjects(prefix, app)`, as those of the other services do. An empty app takes every app's.
 - The SDK drops an event without a type as malformed, and logs it, rather than in silence.
 - authz: a 404 without that reason, as of a server that is no ward, is `authz.ErrUnavailable`, no longer `authz.ErrDenied`.
