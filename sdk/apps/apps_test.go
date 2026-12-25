@@ -220,6 +220,14 @@ func TestVerifier(t *testing.T) {
 	}
 	take("shop", apps.ErrNoApps)
 	take("shop", apps.ErrNotServed)
+	for _, err := range []error{apps.ErrNotServed, apps.ErrNoApps} {
+		if f, ok := errors.AsType[interface {
+			error
+			Forbidden() bool
+		}](err); !ok || !f.Forbidden() {
+			t.Errorf("%v would not be a 403", err)
+		}
+	}
 	served = []string{"shop"}
 	take("shop", nil)
 	take("blog", seal.ErrUnauthenticated)

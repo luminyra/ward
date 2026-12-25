@@ -180,11 +180,19 @@ var (
 	// ErrNotServed says that a token, or an identity that a gateway signed, is
 	// right, and of an app that the service serves no longer. One of an app that
 	// it has not served since it started is seal.ErrUnauthenticated instead.
-	ErrNotServed = errors.New("ward: the app is not served")
+	// Its Forbidden method has trans answer 403.
+	ErrNotServed error = notServed{}
 	// ErrNoApps says that the service serves no app at all, so that no token
 	// is for it. It matches ErrNotServed.
 	ErrNoApps = fmt.Errorf("%w: there is none", ErrNotServed)
 )
+
+type notServed struct{}
+
+func (notServed) Error() string { return "ward: the app is not served" }
+
+// Forbidden reports that the caller is known, and may not come in.
+func (notServed) Forbidden() bool { return true }
 
 // Authenticate is ward.Verifier.Authenticate for the apps that are served, or
 // fails with [ErrNotServed].
