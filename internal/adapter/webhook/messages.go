@@ -34,6 +34,9 @@ func Mapper(pools Pools) func(context.Context, writ.Event) ([]dove.Message, erro
 				return nil, err
 			}
 			who := userOf(e.User)
+			if event.Type(e.EventName()) == event.UserDeleted {
+				who = event.User{UserID: who.UserID} // Who is gone leaves nothing behind in streams and logs.
+			}
 			msgs := make([]dove.Message, len(apps))
 			for i, appID := range apps {
 				if msgs[i], err = message(e, appID, who.UserID, event.UserData{AppID: appID.String(), UserID: who.UserID, User: who}); err != nil {
@@ -84,8 +87,7 @@ func message[D any](e writ.Event, appID uuid.UUID, key string, data D) (dove.Mes
 func userOf(u user.Snapshot) event.User {
 	return event.User{
 		UserID: u.ID.String(), Email: u.Email, EmailVerified: u.EmailVerified, Username: u.Username,
-		Phone: u.Phone, PhoneVerified: u.PhoneVerified, DisplayName: u.DisplayName,
-		Picture: string(u.Picture), Disabled: u.Disabled,
+		DisplayName: u.DisplayName, Picture: string(u.Picture), Disabled: u.Disabled,
 	}
 }
 

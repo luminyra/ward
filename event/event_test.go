@@ -45,19 +45,20 @@ func TestMachines(t *testing.T) {
 	}
 }
 
-// A user without a picture reads as before there were any.
-func TestUserPicture(t *testing.T) {
-	const before = `{"userId":"u","email":"","emailVerified":false,"username":"","phone":"","phoneVerified":false,"displayName":"Ada",`
-	for picture, want := range map[string]string{
-		"":        before + `"disabled":false}`,
-		"ada.png": before + `"picture":"ada.png","disabled":false}`,
+// What is empty is not in the body, and neither is a phone number, ever.
+func TestUserJSON(t *testing.T) {
+	for want, u := range map[string]event.User{
+		`{"userId":"u"}`: {UserID: "u"},
+		`{"userId":"u","email":"a@b.test","emailVerified":true,"username":"ada","displayName":"Ada","picture":"ada.png","disabled":true}`: {
+			UserID: "u", Email: "a@b.test", EmailVerified: true, Username: "ada", DisplayName: "Ada", Picture: "ada.png", Disabled: true,
+		},
 	} {
-		body, err := json.Marshal(event.User{UserID: "u", DisplayName: "Ada", Picture: picture})
+		body, err := json.Marshal(u)
 		if err != nil || string(body) != want {
 			t.Errorf("body:\n%s\nwant\n%s", body, want)
 		}
 		var got event.User
-		if err := json.Unmarshal(body, &got); err != nil || got.Picture != picture {
+		if err := json.Unmarshal(body, &got); err != nil || got != u {
 			t.Errorf("read back %+v, %v", got, err)
 		}
 	}

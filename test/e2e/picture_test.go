@@ -117,7 +117,7 @@ func TestPictures(t *testing.T) {
 	if r := c.do("POST", users+"/"+userID+":delete", admin(), `{}`); r.status != http.StatusOK {
 		t.Fatalf("delete: %d %v", r.status, r.body)
 	}
-	if n := next(t, got, secret); n.Type != "user.deleted" || n.Data.User.Picture != "ada/2.png" {
+	if n := next(t, got, secret); n.Type != "user.deleted" || n.Data.User.UserID != userID || n.Data.User.Email+n.Data.User.Username+n.Data.User.DisplayName+n.Data.User.Phone+n.Data.User.Picture != "" {
 		t.Fatalf("deleted: %+v", n)
 	}
 }
