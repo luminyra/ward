@@ -9,19 +9,35 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Before you deploy
 
 - **Breaking:** the NATS subjects of events have the app's ID: `ward.events.<app ID>.<type>`, before `ward.events.<type>`. The stream takes both, as it is over `ward.events.>`, and no database change is needed. A consumer with a filter such as `ward.events.user.>` no longer hears of anything: let it finish what waits, then replace it with one whose filter is `ward.events.*.user.>`. One with the filter `ward.events.>` goes on. Before you replace ward, see that `event_outbox` is empty, or its last events go out on the old subjects. NATS permissions that name types after `ward.events.` need the app's token too.
+- **Breaking:** `coffer_origin` (`WARD_COFFER_ORIGIN`) is gone, and `authz.enabled` (`WARD_AUTHZ_ENABLED`), off by default, takes its place: it serves `/v1/authz/` to Coffer and Atoll, whichever you deploy. Remove `coffer_origin` even where it is empty, as it was in `deploy/ward.toml`: ward refuses to start with it, and says so. Where it had a value, add `enabled = true` under `[authz]`. Before you go back to an older ward, remove `[authz]`.
+- **Breaking:** `0001_init` changes in place: `ward_delegations` is gone. A database made by v0.27.0 fails cask's checksum check: recreate it, or stop ward, back the database up and run this before the new version starts. It deletes the delegations that ward kept, which nothing read any more:
+
+  ```sql
+  BEGIN;
+  DROP TABLE ward_delegations;
+  UPDATE cask_migrations SET checksum = '73c4f61da8bf5037c31c3e9d09f31d486bca5bf8e5f574454fed3f7d10eaa674' WHERE version = 1;
+  COMMIT;
+  ```
 
 ### Added
 
 - Every event has `data.userId`, whom it is about: the user of the user events, and the machine of the machine events, too. Webhooks have it as well, and are otherwise as they were.
 - `event.Subjects(prefix, app)` and `event.Filter(prefix, app, types)`.
 - Events on NATS say their `content-type`.
+- `authz.enabled`. While it is off, `/v1/authz/` answers whoever asks with a 404 whose reason is `AUTHZ_DISABLED`, and the authz client returns `authz.ErrDisabled`, which matches `authz.ErrUnavailable`. It returned `authz.ErrDenied`, so that Coffer and Atoll refused everyone with a 403.
 
 ### Changed
 
 - `event.Subject` takes the app, `event.Subject(prefix, app, type)`, and so does the SDK's `Subjects(prefix, app)`, as those of the other services do. An empty app takes every app's.
 - The SDK drops an event without a type as malformed, and logs it, rather than in silence.
+- authz: a 404 without that reason, as of a server that is no ward, is `authz.ErrUnavailable`, no longer `authz.ErrDenied`.
+- authz: `NewHandler(db, authenticate, logger, callers...)` takes no client of Coffer. `Actor` has `Kind`, `App`, `Org`, `User` and `Key` alone.
 - The web console is blue until another color is picked, so that one sees which console it is. The crumbs stand in the top bar.
 - In the web console users, machines and organizations are disabled, deleted or renamed from their row.
+
+### Removed
+
+- The delegations that ward kept, which nothing has asked for since Coffer decides itself: `GET /v1/authz/identity`, `/v1/authz/grants` and `POST /v1/authz/check`, their table, and in authz `Handler`, `Current`, `Create`, `Get`, `Revoke`, `Check`, `Decision`, `Grant`, `Request`, `Scope`, `MaxLifetime` and the effects and actions. `POST /v1/authz/principals` stays, and tells the caller what `identity` did. Ward calls Coffer no more.
 
 ## [0.27.0] - 2026-12-24
 

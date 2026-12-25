@@ -67,23 +67,6 @@ func TestServices(t *testing.T) {
 		}
 	}
 
-	// ward's own tokens, signed in process and renewed at half their life.
-	source := services.Source("coffer")
-	if services.Source("coffer") != source {
-		t.Fatal("a second source")
-	}
-	first, err := source.Token(t.Context())
-	if err != nil || verify(first, "coffer").Subject != "spiffe://test.internal/ward" {
-		t.Fatal(err)
-	}
-	if again, _ := source.Token(t.Context()); again != first {
-		t.Fatal("renewed early")
-	}
-	clk.now = now.Add(3 * time.Minute)
-	if later, _ := source.Token(t.Context()); later == first {
-		t.Fatal("not renewed")
-	}
-
 	if _, err := NewServices("https://auth.test", keysOf(t, ring), "t", time.Minute, []ServiceAccount{{Name: "x", SecretHash: "zz"}}, clk); err == nil {
 		t.Fatal("a bad hash was accepted")
 	}

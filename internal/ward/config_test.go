@@ -210,14 +210,14 @@ func TestLoadConfigFromTheEnvironment(t *testing.T) {
 }
 
 // With WARD_CONSUL_KEY, the Consul key is read before the file, and its
-// changes reload the configuration.
+// changes reload the configuration. The first source is retiredVariable.
 func TestProgramReadsConsul(t *testing.T) {
 	p, triggers := Program(noEnv)
-	if len(p.Sources) != 0 || len(triggers) != 0 || !p.Env || p.Name != "ward" {
+	if len(p.Sources) != 1 || len(triggers) != 0 || !p.Env || p.Name != "ward" {
 		t.Fatalf("without Consul: %+v, %d triggers", p, len(triggers))
 	}
 	p, triggers = Program(env(map[string]string{"WARD_CONSUL_KEY": "ward/config", "WARD_CONSUL_ADDR": "http://consul:8500", "WARD_CONSUL_TOKEN": "t"}))
-	if len(p.Sources) != 1 || len(triggers) != 1 {
+	if len(p.Sources) != 2 || len(triggers) != 1 {
 		t.Fatalf("with Consul: %d sources, %d triggers", len(p.Sources), len(triggers))
 	}
 	if p, _ := Program(nil); p.Lookup == nil {
@@ -549,10 +549,10 @@ func TestFactorKeysOpenSecretsSealedBefore(t *testing.T) {
 	}
 }
 
-// Service accounts and the coffer origin are checked when loaded.
+// Service accounts are checked when loaded.
 func TestConfigServices(t *testing.T) {
 	good := strings.Repeat("ab", 32)
-	cfg, err := load(t, testTOML(t, `coffer_origin = "disc:///coffer"`+"\n", `
+	cfg, err := load(t, testTOML(t, "", `
 [services]
 token_ttl = "10m"
 
@@ -564,18 +564,45 @@ audiences = ["ward"]
 	if err != nil || cfg.Services.TokenTTL != 10*time.Minute || len(cfg.Services.Accounts) != 1 || cfg.Services.Accounts[0].Audiences[0] != "ward" {
 		t.Fatal(cfg.Services, err)
 	}
-	_, err = load(t, testTOML(t, `coffer_origin = "http://coffer.example"`+"\n", `
+	_, err = load(t, testTOML(t, "", `
 [[services.accounts]]
 name = "Coffer"
 secret_hash = "plain"
 `))
-	for _, want := range []string{"coffer_origin", "services.accounts[0].name", "services.accounts[0].secret_hash", "services.accounts[0].audiences"} {
+	for _, want := range []string{"services.accounts[0].name", "services.accounts[0].secret_hash", "services.accounts[0].audiences"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("no problem with %s: %v", want, err)
 		}
 	}
-	if cofferOrigin("https://coffer.example") != nil || cofferOrigin("") != nil {
-		t.Fatal("a good origin was refused")
+}
+
+// The principal lookups are off until they are turned on, in the file or by
+// variable. Who still sets coffer_origin, even to nothing, hears what took
+// its place, wherever they set it, beside any other problem.
+func TestConfigAuthz(t *testing.T) {
+	if testConfig(t).Authz.Enabled {
+		t.Fatal("on by default")
+	}
+	if cfg, err := load(t, testTOML(t, "", "\n[authz]\nenabled = true\n")); err != nil || !cfg.Authz.Enabled {
+		t.Fatal(cfg.Authz, err)
+	}
+	file := writeFile(t, "good.toml", testTOML(t, "", ""))
+	if cfg, err := LoadConfig([]string{"-config", file}, env(map[string]string{"WARD_AUTHZ_ENABLED": "true"})); err != nil || !cfg.Authz.Enabled {
+		t.Fatal(cfg.Authz, err)
+	}
+	const told = "enabled = true under [authz] (WARD_AUTHZ_ENABLED)"
+	for _, value := range []string{"", "disc:///coffer"} {
+		_, err := load(t, testTOML(t, "coffer_origin = \""+value+"\"\n", ""))
+		if err == nil || !strings.Contains(err.Error(), "line 1") || !strings.Contains(err.Error(), told) {
+			t.Errorf("file, %q: %v", value, err)
+		}
+		_, err = LoadConfig([]string{"-config", file}, env(map[string]string{"WARD_COFFER_ORIGIN": value, "WARD_ADMIN_TOKEN": "short"}))
+		if err == nil || !strings.Contains(err.Error(), "WARD_COFFER_ORIGIN: ") || !strings.Contains(err.Error(), told) || !strings.Contains(err.Error(), "admin_token") {
+			t.Errorf("variable, %q: %v", value, err)
+		}
+	}
+	if _, err := load(t, testTOML(t, "nonsense = 1\n", "")); err == nil || strings.Contains(err.Error(), "authz") {
+		t.Errorf("another key: %v", err)
 	}
 }
 
