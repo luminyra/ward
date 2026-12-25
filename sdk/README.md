@@ -118,15 +118,23 @@ handler, err := ward.Webhook{
 http.Handle("POST /hooks/ward", handler)
 ```
 
-It answers 204 to what it handled and to types it does not know, 401 to a request ward did not sign, 413 to a body over 1 MiB, 405 to anything but POST and 500 when a function fails, which ward retries.
+It answers 204 to what it handled and to types it does not know, 401 to a request ward did not sign, or whose body names no app when there are only `AppSecrets`, 413 to a body over 1 MiB, 405 to anything but POST and 500 when a function fails, which ward retries.
 
 **NATS.** With `nats` configured, ward also publishes every event to JetStream, on the subject `<prefix>.<app ID>.<type>`, such as `ward.events.<app ID>.session.ended`, in the stream `WARD_EVENTS`. The payload is the webhook body, the dove message ID is the event's ID, the key is the user's ID, and the headers `Ward-Event-Type` and `Ward-App-Id` say the type and the app. Subscribe with dove/nats and give the deliveries to the same `Events`:
 
 ```go
-src, err := nats.NewSubscription(nats.Config{JS: js, Stream: "WARD_EVENTS"},
-	nats.Subscription{Topic: ward.Subjects("", ""), Group: "lark"}) // ward.events.>, or give an app's ID for its events alone
-consumer := ward.NewConsumer(src, events, dove.ConsumerConfig{})
+events := ward.Events{AppID: appID, User: userChanged}
+consumer, err := nats.NewGrantConsumer(conn, nats.Grant{Stream: "WARD_EVENTS", Consumer: "shop"}, events.Dove(), dove.ConsumerConfig{})
 err = consumer.Start(ctx) // or run it with srv
+```
+
+That is the backend of an app: whoever runs NATS made a consumer of its own events for it, `shop`, and an account that may read it and nothing else, as [dove](https://github.com/luminyra/dove#let-an-app-read-its-own-events-alone) describes. `AppID` has the SDK drop, and log, an event of any other app.
+
+A service of the platform makes its consumer itself:
+
+```go
+consumer, err := nats.NewConsumer(nats.Config{JS: js, Stream: "WARD_EVENTS"},
+	nats.Subscription{Topic: event.Filter("", "", "user.>"), Group: "lark"}, events.Dove(), dove.ConsumerConfig{})
 ```
 
 `Events.Dove()` is the bare `dove.Handler`, for a consumer of your own. A body that is not an event, or whose data does not match its type, is marked `dove.Permanent`; a function's error has it delivered again. Subscribe to `event.Filter("", "", "session.>")`, `ward.events.*.session.>`, for some types alone.

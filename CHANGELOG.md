@@ -8,18 +8,20 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Before you deploy
 
-- **Breaking:** the NATS subjects of events have the app's ID: `ward.events.<app ID>.<type>`, before `ward.events.<type>`. The stream takes both, as it is over `ward.events.>`, and no database change is needed. A consumer with a filter such as `ward.events.user.>` no longer hears of anything: let it finish what waits, then replace it with one whose filter is `ward.events.*.user.>`. One with the filter `ward.events.>` goes on. Before you replace ward, see that `event_outbox` is empty, or its last events go out on the old subjects. NATS permissions that name types after `ward.events.` need the app's token too.
+- **Breaking:** the NATS subjects of events have the app's ID: `ward.events.<app ID>.<type>`, before `ward.events.<type>`. The stream takes both, as it is over `ward.events.>`, and no database change is needed. A consumer with a filter such as `ward.events.user.>` no longer hears of anything: let it finish what waits, then replace it with one whose filter is `ward.events.*.user.>`. One with the filter `ward.events.>` goes on. What waits in `event_outbox` goes out on the subject it was staged with, also from the new ward. So replace ward first; wait until `SELECT count(*) FROM event_outbox WHERE sent IS NULL AND dead IS NULL` has been 0 once since the new one started; let the old consumer finish; and replace it then, within the time that the stream keeps events. NATS permissions that name types after `ward.events.` need the app's token too.
 
 ### Added
 
 - Every event has `data.userId`, whom it is about: the user of the user events, and the machine of the machine events, too. Webhooks have it as well, and are otherwise as they were.
+- `Events.AppID` of the SDK: a receiver that serves one app names it, and events of any other are logged and dropped.
 - `event.Subjects(prefix, app)` and `event.Filter(prefix, app, types)`.
 - Events on NATS say their `content-type`.
 
 ### Changed
 
 - `event.Subject` takes the app, `event.Subject(prefix, app, type)`, and so does the SDK's `Subjects(prefix, app)`, as those of the other services do. An empty app takes every app's.
-- The SDK drops an event without a type as malformed, and logs it, rather than in silence.
+- The SDK drops an event without a type as malformed, and logs it, rather than in silence. A `Webhook` with `AppSecrets` alone answers 401 to a body that it cannot tell the app of, one without a type included.
+- **Breaking:** the user in the user events has no `phone` and no `phoneVerified`: ask ward for the number, with `Users.Get`. `user.deleted` has the user's ID and nothing else, before also the email address, the names, the phone number and the picture they had. A field that is empty or false is left out of the body. Events that ward staged before the upgrade go out as they are.
 - The web console is blue until another color is picked, so that one sees which console it is. The crumbs stand in the top bar.
 - In the web console users, machines and organizations are disabled, deleted or renamed from their row.
 

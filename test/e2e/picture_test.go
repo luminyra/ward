@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/luminyra/ward/event"
 	"github.com/luminyra/ward/internal/adapter/wechat/wechattest"
 	"github.com/luminyra/ward/internal/port/rpc"
 )

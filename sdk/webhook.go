@@ -35,7 +35,8 @@ type Webhook struct {
 }
 
 // Handler returns the handler of the webhook URL, a hail.Receiver. It answers
-// 401 to a request that ward did not sign, 413 to one too large, 500 when a
+// 401 to a request that ward did not sign, or, with AppSecrets alone, whose
+// body does not say which app it is of, 413 to one too large, 500 when a
 // function fails, so that ward sends the event again, and 204 otherwise, types
 // it does not know included. An event that does not decode is logged and
 // answered 204, since no retry would help.

@@ -16,6 +16,10 @@ import (
 // takes both, always with the same ID: drop one already handled. A nil
 // function drops its events, and so are types ward adds later.
 type Events struct {
+	// AppID is the app that the receiver serves. An event of any other fails
+	// with event.ErrMalformed, so that it is logged and dropped. Empty takes
+	// the events of every app.
+	AppID string
 	// User is told of a user created, updated or deleted, as the event's
 	// Type says.
 	User func(ctx context.Context, m event.Message[event.UserData]) error
@@ -37,6 +41,9 @@ type Events struct {
 func (e Events) Handle(ctx context.Context, id string, body []byte) error {
 	t, err := event.TypeOf(body)
 	if err != nil {
+		return err
+	}
+	if err := envelope.ForApp(body, e.AppID); err != nil {
 		return err
 	}
 	switch t {
