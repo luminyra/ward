@@ -120,23 +120,13 @@ func (s *Service) InternalAddr() net.Addr {
 func registerService(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (*Service, error) {
 		logger, db, cfg := c.Need[*slog.Logger](), c.Need[*cask.DB](), c.Need[Config]()
-		_, announcer, err := discovery.Join(cfg.Discovery, "ward", nil, logger)
+		announcer, httpAnnouncer, err := join(cfg, logger)
 		if err != nil {
-			return nil, srv.UsageError(fmt.Errorf("discovery: %w", err))
+			return nil, err
 		}
-		// The HTTP listener is a service of its own, ward-http, for the
-		// callers of /v1/authz/ and the gateway.
-		var httpAnnouncer *disc.Announcer
-		if cfg.Discovery.Enabled && cfg.HTTP.Announce != "" {
-			httpCfg := cfg.Discovery
-			httpCfg.Address = cfg.HTTP.Announce
-			if _, httpAnnouncer, err = discovery.Join(httpCfg, "ward-http", map[string]string{disc.MetaProtocol: "http"}, logger); err != nil {
-				return nil, srv.UsageError(fmt.Errorf("discovery: %w", err))
-			}
-		}
-		id, err := workload.New(cfg.Identity, "ward", logger)
+		id, err := identity(cfg, logger)
 		if err != nil {
-			return nil, srv.UsageError(fmt.Errorf("identity: %w", err))
+			return nil, err
 		}
 		life := srv.Config{Logger: logger}
 		if announcer != nil {
@@ -199,6 +189,33 @@ func registerService(c *ioc.Container) {
 		}
 		return service, nil
 	})
+}
+
+// join returns the announcers that register ward in Consul, nil without
+// discovery: ward's gRPC listener, and with http.announce its HTTP listener,
+// which is a service of its own, ward-http, for the callers of /v1/authz/ and
+// the gateway.
+func join(cfg Config, logger *slog.Logger) (announcer, httpAnnouncer *disc.Announcer, err error) {
+	if _, announcer, err = discovery.Join(cfg.Discovery, "ward", nil, logger); err != nil {
+		return nil, nil, srv.UsageError(fmt.Errorf("discovery: %w", err))
+	}
+	if cfg.Discovery.Enabled && cfg.HTTP.Announce != "" {
+		httpCfg := cfg.Discovery
+		httpCfg.Address = cfg.HTTP.Announce
+		if _, httpAnnouncer, err = discovery.Join(httpCfg, "ward-http", map[string]string{disc.MetaProtocol: "http"}, logger); err != nil {
+			return nil, nil, srv.UsageError(fmt.Errorf("discovery: http.announce: %w", err))
+		}
+	}
+	return announcer, httpAnnouncer, nil
+}
+
+// identity loads ward's certificate, and returns nil when identity is off.
+func identity(cfg Config, logger *slog.Logger) (*workload.Identity, error) {
+	id, err := workload.New(cfg.Identity, "ward", logger)
+	if err != nil {
+		return nil, srv.UsageError(fmt.Errorf("identity: %w", err))
+	}
+	return id, nil
 }
 
 // newServer serves ward's RPCs over gRPC and HTTP/JSON. Browsers reach the

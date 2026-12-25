@@ -3,6 +3,7 @@ package ward
 import (
 	"cmp"
 	"context"
+	"fmt"
 
 	_ "github.com/jackc/pgx/v5/stdlib" // registers pgx
 	"github.com/luminyra/cask"
@@ -16,6 +17,7 @@ import (
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/resil"
 	"github.com/luminyra/resil/redis"
+	"github.com/luminyra/srv"
 	"github.com/luminyra/ward/internal/adapter/changes"
 	"github.com/luminyra/ward/internal/adapter/jwt"
 	"github.com/luminyra/ward/internal/adapter/mail"
@@ -39,8 +41,12 @@ func registerAdapters(c *ioc.Container) {
 			telemetry.WithService("ward", ""), telemetry.WithErrorLogger(c.Need[baseLogger]().Logger))
 	})
 	c.Provide(func(c *ioc.Container) (*cask.DB, error) {
+		cfg := c.Need[Config]().Database
+		if err := checkDatabase(cfg.URL); err != nil {
+			return nil, srv.UsageError(err)
+		}
 		hook := otelcask.Hook(c.Need[*telemetry.Instruments]())
-		return cask.Open("pgx", c.Need[Config]().Database, cask.Config{Dialect: cask.Postgres, Hook: hook})
+		return cask.Open("pgx", cfg, cask.Config{Dialect: cask.Postgres, Hook: hook})
 	})
 	c.Provide(func(c *ioc.Container) (*outbox.Outbox, error) {
 		return outbox.New(c.Need[*cask.DB]().Pool(), outbox.Config{Dialect: outbox.Postgres})
@@ -120,7 +126,11 @@ func registerAdapters(c *ioc.Container) {
 		return resil.NewSQLCounterStore(c.Need[*cask.DB]().Pool(), "rate_limits")
 	})
 	c.Provide(func(c *ioc.Container) (jwt.Keys, error) {
-		return jwt.ParseKeys([]byte(c.Need[Config]().Tokens.SigningKeys))
+		keys, err := jwt.ParseKeys([]byte(c.Need[Config]().Tokens.SigningKeys))
+		if err != nil {
+			return jwt.Keys{}, srv.UsageError(fmt.Errorf("tokens.signing_keys: %w", err))
+		}
+		return keys, nil
 	})
 	c.Provide(func(*ioc.Container) (*password.Argon2Hasher, error) {
 		return password.NewArgon2Hasher(), nil
