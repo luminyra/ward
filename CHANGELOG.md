@@ -135,6 +135,21 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `ward check` takes a `database.password` set apart from the URL. It refused every configuration that had one, with `password needs url to be a URL with a user`, though ward started with it. With a URL that a password cannot be added to, which ward does not start with, the error now names `database.password`.
 - After a restart of PostgreSQL the first requests no longer fail with an internal error: ward does not use a pooled connection that the server has closed, with the driver of `cask/postgres`, and begins a transaction again when its connection is lost meanwhile.
 
+## [sdk 0.11.0] - 2026-12-27
+
+Released as `sdk/v0.11.0`.
+
+### Added
+
+- sdk: the packages `apps`, for a service whose operators choose its apps while it runs, and `leavers`, with which a service finds whom ward deleted without its hearing of it.
+- sdk: `Ended`, which refuses the tokens of sessions, users and machines that ward ended, and `Verifier.ForApps`.
+- sdk: `Events.AppID`: a receiver that serves one app names it, and events of any other are logged and dropped.
+
+### Changed
+
+- **Breaking:** sdk: `Subjects` takes the app, `Subjects(prefix, app)`. An empty app is every app.
+- sdk: requires api v0.9.0, event v0.5.0 and dove/envelope v0.2.0.
+
 ## [event 0.5.0, api 0.9.0, authz 0.3.0] - 2026-12-27
 
 Released as `event/v0.5.0`, `api/v0.9.0`, `authz/v0.3.0`.
