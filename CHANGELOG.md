@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Web console: a user, an organization and a machine open in a dialog over the list, each with an address of its own. The list keeps its filters and its place.
+
 ## [0.28.0] - 2026-12-27
 
 Released as `v0.28.0`.

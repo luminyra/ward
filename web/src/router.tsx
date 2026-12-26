@@ -1,7 +1,8 @@
 import { NotFound } from "@luminyra/console/not-found";
 import type { RouterPlace } from "@luminyra/console/embed";
+import { record, scrolls, withRecords } from "@luminyra/console/records";
 import type { QueryClient } from "@tanstack/react-query";
-import { createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent, redirect } from "@tanstack/react-router";
+import { type AnyRouter, createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 
 import { AuthenticatedLayout } from "@/components/layout/authenticated-layout";
@@ -18,6 +19,17 @@ interface RouterContext {
 const root = createRootRouteWithContext<RouterContext>()({ component: AuthenticatedLayout, notFoundComponent: NotFound });
 const getParentRoute = () => root;
 
+const users = createRoute({
+  getParentRoute,
+  path: "/apps/$app/users",
+  validateSearch: z.object({ q: z.string().optional().catch(undefined) }),
+  component: withRecords(lazyRouteComponent(() => import("@/features/users"), "Users")),
+});
+
+const organizations = createRoute({ getParentRoute, path: "/apps/$app/organizations", component: withRecords(lazyRouteComponent(() => import("@/features/organizations"), "Organizations")) });
+
+const machines = createRoute({ getParentRoute, path: "/apps/$app/machines", component: withRecords(lazyRouteComponent(() => import("@/features/machines"), "Machines")) });
+
 const routeTree = root.addChildren([
   createRoute({ getParentRoute, path: "/", component: lazyRouteComponent(() => import("@/features/overview"), "Overview") }),
   createRoute({
@@ -33,17 +45,15 @@ const routeTree = root.addChildren([
       throw redirect({ to: "/apps/$app/users", params, replace: true });
     },
   }),
-  createRoute({
-    getParentRoute,
-    path: "/apps/$app/users",
-    validateSearch: z.object({ q: z.string().optional().catch(undefined) }),
-    component: lazyRouteComponent(() => import("@/features/users"), "Users"),
-  }),
-  createRoute({ getParentRoute, path: "/apps/$app/users/$user", component: lazyRouteComponent(() => import("@/features/users/user-detail"), "UserDetail") }),
-  createRoute({ getParentRoute, path: "/apps/$app/organizations", component: lazyRouteComponent(() => import("@/features/organizations"), "Organizations") }),
-  createRoute({ getParentRoute, path: "/apps/$app/organizations/$organization", component: lazyRouteComponent(() => import("@/features/organizations/organization-detail"), "OrganizationDetail") }),
-  createRoute({ getParentRoute, path: "/apps/$app/machines", component: lazyRouteComponent(() => import("@/features/machines"), "Machines") }),
-  createRoute({ getParentRoute, path: "/apps/$app/machines/$machine", component: lazyRouteComponent(() => import("@/features/machines/machine-detail"), "MachineDetail") }),
+  users.addChildren([
+    createRoute({ getParentRoute: () => users, path: "$user", ...record(lazyRouteComponent(() => import("@/features/users/user-detail"), "UserDetail")) }),
+  ]),
+  organizations.addChildren([
+    createRoute({ getParentRoute: () => organizations, path: "$organization", ...record(lazyRouteComponent(() => import("@/features/organizations/organization-detail"), "OrganizationDetail")) }),
+  ]),
+  machines.addChildren([
+    createRoute({ getParentRoute: () => machines, path: "$machine", ...record(lazyRouteComponent(() => import("@/features/machines/machine-detail"), "MachineDetail")) }),
+  ]),
   createRoute({ getParentRoute, path: "/apps/$app/sign-in", component: lazyRouteComponent(() => import("@/features/settings/sign-in"), "SignIn") }),
   createRoute({ getParentRoute, path: "/apps/$app/providers", component: lazyRouteComponent(() => import("@/features/settings/providers"), "Providers") }),
   createRoute({ getParentRoute, path: "/apps/$app/mail", component: lazyRouteComponent(() => import("@/features/settings/mail"), "MailTemplates") }),
@@ -55,14 +65,17 @@ const routeTree = root.addChildren([
 
 // makeRouter makes the router of these pages, for a history and the part of the
 // address before them.
-export const makeRouter = (at: RouterPlace) => createRouter({
-  routeTree,
-  ...at,
-  // Whoever renders the router passes the session and query client.
-  context: { session: undefined!, queryClient: undefined! },
-  defaultPreload: "intent",
-  scrollRestoration: true,
-});
+export const makeRouter = (at: RouterPlace) => {
+  const router = createRouter({
+    routeTree,
+    ...at,
+    // Whoever renders the router passes the session and query client.
+    context: { session: undefined!, queryClient: undefined! },
+    defaultPreload: "intent",
+    scrollRestoration: scrolls((): AnyRouter => router),
+  });
+  return router;
+};
 
 export type Router = ReturnType<typeof makeRouter>;
 
