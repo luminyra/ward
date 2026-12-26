@@ -80,10 +80,10 @@ token, err := tokens.Token(ctx) // renewed at four fifths of its lifetime withou
 
 One verifier takes the tokens of every app it lists; `Identity.AppID` says whose a request is.
 
-**Apps that come and go.** Where operators choose the apps while the service runs, `apps.Verifier` asks for the list at each call. It fetches ward's keys once for all of them, so that turning an app on needs no answer of ward's. A token of an app that is served no longer is refused with an error that matches `apps.ErrNotServed`, so a service that forgets to look the app up lets nobody in:
+**Apps that come and go.** Where operators choose the apps while the service runs, `apps.Verifier` asks for the list at each call. It fetches ward's keys once for all of them, so that turning an app on needs no answer of ward's. A token of an app that is served no longer is refused with an error that matches `apps.ErrNotServed`, so a service that forgets to look the app up lets nobody in, and `Logger` gets a line at info with the app:
 
 ```go
-verifier := &apps.Verifier{Apps: settings.On, Config: ward.VerifierConfig{Issuer: issuer}}
+verifier := &apps.Verifier{Apps: settings.On, Config: ward.VerifierConfig{Issuer: issuer}, Logger: logger}
 ctx, err := verifier.Authenticate(ctx, authorization)            // or ReadIdentity
 if errors.Is(err, apps.ErrNotServed) { … }                       // also when none is served, apps.ErrNoApps
 ```

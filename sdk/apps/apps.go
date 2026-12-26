@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"sync"
@@ -17,6 +18,7 @@ import (
 	"github.com/luminyra/seal/pass"
 	ward "github.com/luminyra/ward/sdk"
 	"github.com/luminyra/ward/sdk/leavers"
+	"google.golang.org/grpc"
 )
 
 const (
@@ -182,6 +184,10 @@ type Verifier struct {
 	Apps func() []string
 	// Config is all but the Apps.
 	Config ward.VerifierConfig
+	// Logger has a line at info for each call that is refused with ErrNotServed,
+	// with the app: whoever made it has a right token, and may ask why it fails.
+	// Nil means slog.Default.
+	Logger *slog.Logger
 
 	mu    sync.Mutex
 	known []string // every app that was served since the start.
@@ -194,8 +200,9 @@ var (
 	// it has not served since it started is seal.ErrUnauthenticated instead.
 	// Its Forbidden method has trans answer 403.
 	ErrNotServed error = notServed{}
-	// ErrNoApps says that the service serves no app at all, so that no token
-	// is for it. It matches ErrNotServed.
+	// ErrNoApps says that the service serves no app at all, and matches
+	// ErrNotServed. Tokens are still checked first, unless there was none since
+	// the service started.
 	ErrNoApps = fmt.Errorf("%w: there is none", ErrNotServed)
 )
 
@@ -230,7 +237,7 @@ func (v *Verifier) authenticate(ctx context.Context, check func(*ward.Verifier) 
 		return ctx, err
 	}
 	id, _ := ward.FromContext(verified)
-	if err := v.served(id); err != nil {
+	if err := v.served(ctx, id); err != nil {
 		return ctx, err
 	}
 	return verified, nil
@@ -245,7 +252,7 @@ func (v *Verifier) ReadIdentity(c pass.Carrier) (ward.Identity, error) {
 	}
 	id, err := now.ReadIdentity(c)
 	if err == nil {
-		err = v.served(id)
+		err = v.served(context.Background(), id)
 	}
 	if err != nil {
 		return ward.Identity{}, err
@@ -253,22 +260,31 @@ func (v *Verifier) ReadIdentity(c pass.Carrier) (ward.Identity, error) {
 	return id, nil
 }
 
-func (v *Verifier) served(id ward.Identity) error {
-	if !slices.Contains(v.Apps(), id.AppID) {
-		return ErrNotServed
+func (v *Verifier) served(ctx context.Context, id ward.Identity) error {
+	apps := v.Apps()
+	if slices.Contains(apps, id.AppID) {
+		return nil
 	}
-	return nil
+	attrs := []slog.Attr{slog.String("app", id.AppID)}
+	if method, ok := grpc.Method(ctx); ok {
+		attrs = append(attrs, slog.String("rpc.method", method))
+	}
+	cmp.Or(v.Logger, slog.Default()).LogAttrs(ctx, slog.LevelInfo, "refused a user of an app that is not served", attrs...)
+	if len(apps) == 0 {
+		return ErrNoApps
+	}
+	return ErrNotServed
 }
 
 // current returns a verifier that takes the apps that are served now, and those
 // that were, which served refuses by name.
 func (v *Verifier) current() (*ward.Verifier, error) {
 	apps := v.Apps()
-	if len(apps) == 0 {
-		return nil, ErrNoApps
-	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	if len(apps) == 0 && v.now == nil {
+		return nil, ErrNoApps
+	}
 	known := slices.Clone(v.known)
 	for _, app := range apps {
 		if !slices.Contains(known, app) {

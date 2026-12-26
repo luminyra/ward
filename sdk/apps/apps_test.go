@@ -5,9 +5,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -16,6 +18,7 @@ import (
 	"github.com/luminyra/seal/pass"
 	ward "github.com/luminyra/ward/sdk"
 	"github.com/luminyra/ward/sdk/apps"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 )
 
@@ -272,6 +275,10 @@ func TestVerifier(t *testing.T) {
 	}
 	served = nil
 	take("shop", apps.ErrNoApps)
+	take("other", seal.ErrUnauthenticated) // a token is checked even so.
+	if _, err := v.Authenticate(t.Context(), "Bearer nonsense"); !errors.Is(err, seal.ErrUnauthenticated) {
+		t.Errorf("no token: %v", err)
+	}
 	if n := x.asked.Load(); n != 1 {
 		t.Errorf("asked ward for its keys %d times", n)
 	}
@@ -282,6 +289,37 @@ func TestVerifier(t *testing.T) {
 		t.Error("a verifier without an issuer")
 	}
 }
+
+// What is refused though the token is right is in the log, with the app.
+func TestVerifierLogs(t *testing.T) {
+	x := newIssuer(t)
+	served := []string{"shop"}
+	var log strings.Builder
+	v := &apps.Verifier{Apps: func() []string { return served }, Config: ward.VerifierConfig{Issuer: "https://ward.test", JWKSURL: x.URL},
+		Logger: slog.New(slog.NewTextHandler(&log, nil))}
+	lines := func(app string) string {
+		token := x.token(t, app)
+		log.Reset()
+		_, _ = v.Authenticate(grpc.NewContextWithServerTransportStream(t.Context(), method("/shop.v1.Shop/Buy")), token)
+		return log.String()
+	}
+	if got := lines("shop") + lines("blog"); got != "" {
+		t.Errorf("logged %s", got)
+	}
+	for _, served = range [][]string{{"blog"}, nil} {
+		if got := lines("shop"); strings.Count(got, "\n") != 1 || !strings.Contains(got, "level=INFO") || !strings.Contains(got, "app=shop rpc.method=/shop.v1.Shop/Buy") || strings.Contains(got, "u1") {
+			t.Errorf("with %q served, logged %q", served, got)
+		}
+	}
+}
+
+// method is the transport of a call of an RPC.
+type method string
+
+func (m method) Method() string             { return string(m) }
+func (method) SetHeader(metadata.MD) error  { return nil }
+func (method) SendHeader(metadata.MD) error { return nil }
+func (method) SetTrailer(metadata.MD) error { return nil }
 
 // The identities that a gateway signed are held to the same.
 func TestVerifierBehindGateway(t *testing.T) {
