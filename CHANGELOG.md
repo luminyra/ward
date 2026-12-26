@@ -135,6 +135,28 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `ward check` takes a `database.password` set apart from the URL. It refused every configuration that had one, with `password needs url to be a URL with a user`, though ward started with it. With a URL that a password cannot be added to, which ward does not start with, the error now names `database.password`.
 - After a restart of PostgreSQL the first requests no longer fail with an internal error: ward does not use a pooled connection that the server has closed, with the driver of `cask/postgres`, and begins a transaction again when its connection is lost meanwhile.
 
+## [event 0.5.0, api 0.9.0, authz 0.3.0] - 2026-12-27
+
+Released as `event/v0.5.0`, `api/v0.9.0`, `authz/v0.3.0`.
+
+### Added
+
+- event: `Subjects` and `Filter`, and `userId` in the data of every event about a user or a machine.
+- api: `ListUsersWithRoles` and `GetCallingKey` of the access API; `SetAppIcon`, `RemoveAppIcon`, `ListAppEvents` and `App.icon_url`.
+- authz: `ErrDisabled`, for a ward whose `authz.enabled` is off. It matches `ErrUnavailable`.
+
+### Changed
+
+- **Breaking:** event: `Subject` takes the app, `Subject(prefix, app, type)`, which is part of the subject.
+- **Breaking:** authz: `NewHandler` takes no client of Coffer, and `Actor` has `Kind`, `App`, `Org`, `User` and `Key` alone.
+- event: a field of `User` that is empty or false is not in the body, and a deleted user has the ID alone.
+- event: requires dove/envelope v0.2.0.
+
+### Removed
+
+- **Breaking:** event: `User.Phone` and `User.PhoneVerified`. Ask ward for the number.
+- **Breaking:** authz: delegations: `Scope`, `Request`, `Grant`, `Check` and `Decision`, with the methods `Current`, `Create`, `Get`, `Revoke` and `Check` of `Client`, and `Handler`.
+
 ## [0.27.0] - 2026-12-24
 
 Released as `v0.27.0`.
