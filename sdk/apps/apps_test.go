@@ -372,3 +372,24 @@ func TestVerifierBehindGateway(t *testing.T) {
 		t.Errorf("no app: %v", err)
 	}
 }
+
+// A token stays good after its session ended; the service that heard of it
+// refuses it all the same.
+func TestVerifierOfEnded(t *testing.T) {
+	x := newIssuer(t)
+	ended := &ward.Ended{}
+	v := &apps.Verifier{Apps: func() []string { return []string{"shop"} }, Config: ward.VerifierConfig{Issuer: "https://ward.test", JWKSURL: x.URL}, Ended: ended}
+	token := x.token(t, "shop")
+	if _, err := v.Authenticate(t.Context(), token); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"type":"user.updated","timestamp":"` + time.Now().Format(time.RFC3339Nano) + `","data":{"appId":"shop","user":{"userId":"u1","disabled":true}}}`
+	if err := ended.Events().Handle(t.Context(), "evt", []byte(body)); err != nil {
+		t.Fatal(err)
+	}
+	if ctx, err := v.Authenticate(t.Context(), token); !errors.Is(err, ward.ErrEnded) || !errors.Is(err, seal.ErrUnauthenticated) {
+		t.Fatal(err)
+	} else if _, ok := ward.FromContext(ctx); ok {
+		t.Fatal("the context says who it is")
+	}
+}

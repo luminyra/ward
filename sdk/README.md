@@ -166,6 +166,17 @@ consumer, err := nats.NewConsumer(nats.Config{JS: js, Stream: "WARD_EVENTS"},
 
 `Events` holds a function per kind: `User` for `user.created`, `user.updated` and `user.deleted`, `SessionEnded` and `PushTokensChanged`. A nil function drops its events, and so are types ward adds later. A function that returns an error has the event sent again. Delivery is at least once on both ways, and an event sent both ways has the same ID on each (`Message.ID`, the `Webhook-Id` or the dove message ID): drop one already handled.
 
+## Sessions that have ended
+
+An access token is checked without asking ward, so that it goes on working after its session ended or its user was disabled, until it expires: up to `tokens.access_ttl`, 15 minutes. `Ended` has a service refuse it at once. It remembers what ward's events tell, for as long as such a token may last:
+
+```go
+ended := &ward.Ended{} // TTL: 16 minutes, for ward's default access_ttl
+verifier := &apps.Verifier{Apps: served, Config: cfg, Ended: ended} // or ended.Check(id) after ward.Verifier
+```
+
+Give each process a consumer of its own for `ended.Events()`, not one that replicas share, and have it start at `ended.Since()`, so that what ended before the start counts too. In the moment between, and while the service does not hear ward, a token goes on until it expires.
+
 ## Users deleted unheard
 
 The event of a deletion is lost to a service that did not listen yet, or was down for longer than ward's stream keeps events. [`leavers`](leavers) gives such a service a command that all of Luminyra's word alike, `SERVICE user delete APP [ID...] [-yes] [flags]`:

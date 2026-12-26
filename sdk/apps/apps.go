@@ -188,6 +188,9 @@ type Verifier struct {
 	// with the app: whoever made it has a right token, and may ask why it fails.
 	// Nil means slog.Default.
 	Logger *slog.Logger
+	// Ended, when set, has callers refused whose session has ended, or who were
+	// disabled or deleted, although their token is still good.
+	Ended *ward.Ended
 
 	mu    sync.Mutex
 	known []string // every app that was served since the start.
@@ -263,7 +266,7 @@ func (v *Verifier) ReadIdentity(c pass.Carrier) (ward.Identity, error) {
 func (v *Verifier) served(ctx context.Context, id ward.Identity) error {
 	apps := v.Apps()
 	if slices.Contains(apps, id.AppID) {
-		return nil
+		return v.Ended.Check(id)
 	}
 	attrs := []slog.Attr{slog.String("app", id.AppID)}
 	if method, ok := grpc.Method(ctx); ok {
