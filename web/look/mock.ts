@@ -9,7 +9,7 @@ import type { Connect, Plugin } from "vite";
 // without a ward. Changes are accepted and forgotten. The login pages are
 // ward's real ones, which login.go serves; without Go, signing in is a page
 // with one button. The cookie "look" shows the console's other states: empty,
-// error, slow or denied. bridge's preview answers with api and open alone, and
+// error, slow or denied. deck's preview answers with api and open alone, and
 // signs in by itself, so it needs no Go.
 
 const day = 86_400_000;
@@ -60,7 +60,7 @@ const users = people.map(([displayName, email, username, phone, days, disabled =
   userId: uid(i), displayName, email, emailVerified: !!email && !unverified, username, phone, phoneVerified: !!phone, disabled, createTime: at(days, 3.2),
 }));
 // The first two apps share the users above; the next two have a few of their own.
-// The operator is in the console's app, and in bridge's, which is not listed.
+// The operator is in the console's app, and in deck's, which is not listed.
 const others: Record<string, typeof users> = {
   [apps[2].appId]: [
     { ...users[4], userId: uid(20), displayName: "许拾光", email: "guang@studio.example.com", username: "shiguang", phone: "+8613800138020" },
