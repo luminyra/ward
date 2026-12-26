@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-27
+
+Released as `v0.28.0`.
+
 ### Before you deploy
 
 - **Breaking:** the NATS subjects of events have the app's ID: `ward.events.<app ID>.<type>`, before `ward.events.<type>`. The stream takes both, as it is over `ward.events.>`, and no database change is needed. A consumer with a filter such as `ward.events.user.>` no longer hears of anything: let it finish what waits, then replace it with one whose filter is `ward.events.*.user.>`. One with the filter `ward.events.>` goes on. What waits in `event_outbox` goes out on the subject it was staged with, also from the new ward. So replace ward first; wait until `SELECT count(*) FROM event_outbox WHERE sent IS NULL AND dead IS NULL` has been 0 once since the new one started; let the old consumer finish; and replace it then, within the time that the stream keeps events. NATS permissions that name types after `ward.events.` need the app's token too.
