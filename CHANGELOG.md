@@ -109,6 +109,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `authz.enabled`. While it is off, `/v1/authz/` answers whoever asks with a 404 whose reason is `AUTHZ_DISABLED`, and the authz client returns `authz.ErrDisabled`, which matches `authz.ErrUnavailable`. It returned `authz.ErrDenied`, so that Coffer and Atoll refused everyone with a 403.
 - The web console can be embedded in [deck](https://github.com/luminyra/deck), one console for all services: `web/` is a package that exports its pages, a card for deck's first page, and what ward knows of one user. By itself it works as before.
 - sdk: `Ended` remembers the sessions that ward ended and the users and machines that it disabled or deleted, as its events tell, for as long as an access token from before may last. With `apps.Verifier.Ended`, or `Ended.Check`, a service refuses such a token at once instead of up to 15 minutes later.
+- `mail.transport` (`WARD_MAIL_TRANSPORT`), `smtp` by default. With `bell`, ward hands its mail to bell at `mail.bell.url`, signed with `mail.bell.secret`, in place of sending it itself. ward still words the mail and keeps it in its outbox until bell has it. It needs a bell with `ward.mail`. Before you go back to an older ward, remove the `mail` section from its configuration file: it refuses to start with a key that it does not know.
 
 ### Changed
 
@@ -123,6 +124,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - authz: `NewHandler(db, authenticate, logger, callers...)` takes no client of Coffer. `Actor` has `Kind`, `App`, `Org`, `User` and `Key` alone.
 - The web console is blue until another color is picked, so that one sees which console it is. The crumbs stand in the top bar.
 - In the web console users, machines and organizations are disabled, deleted or renamed from their row.
+- A mail whose link or code expired while it waited to be sent, as during a long outage of the mail server, is logged and dropped rather than sent.
 
 ### Removed
 

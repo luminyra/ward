@@ -39,7 +39,7 @@ func TestBouncedMailIsLoggedWithoutItsContent(t *testing.T) {
 	// The headers the relay adds to a dead letter.
 	msg.Headers = map[string]string{"dove-error": err.Error(), "dove-original-topic": mail.Topic, "dove-attempt": strconv.Itoa(1)}
 	msg.Topic = mail.Topic + ".dlq"
-	if err := relayConfig(logger).DeadLetter.Publish(t.Context(), msg); err != nil {
+	if err := relayConfig(smtpTransport, logger).DeadLetter.Publish(t.Context(), msg); err != nil {
 		t.Fatal(err)
 	}
 	out := logs.String()

@@ -14,6 +14,7 @@ import (
 	"github.com/luminyra/conf"
 	"github.com/luminyra/disc"
 	discovery "github.com/luminyra/disc/consul"
+	"github.com/luminyra/dove"
 	"github.com/luminyra/dove/outbox"
 	"github.com/luminyra/dove/smtp"
 	"github.com/luminyra/glot"
@@ -25,6 +26,7 @@ import (
 	"github.com/luminyra/obs/oteltick"
 	"github.com/luminyra/obs/oteltrans"
 	"github.com/luminyra/obs/telemetry"
+	"github.com/luminyra/resil"
 	"github.com/luminyra/seal/workload"
 	"github.com/luminyra/sl"
 	"github.com/luminyra/srv"
@@ -343,11 +345,29 @@ func newServices(c *ioc.Container) (*jwt.Services, error) {
 // newRelay sends committed mail.
 func newRelay(c *ioc.Container) (*outbox.Relay, error) {
 	cfg, logger := c.Need[Config](), c.Need[*slog.Logger]()
-	sender, err := smtp.New(cfg.SMTP, logger, oteldove.Middleware(c.Need[*telemetry.Instruments]()))
+	sender, err := newMailer(cfg, c.Need[clock.Clock](), logger, oteldove.Middleware(c.Need[*telemetry.Instruments]()))
 	if err != nil {
 		return nil, err
 	}
-	return c.Need[*outbox.Outbox]().Relay(sender, relayConfig(logger)), nil
+	logger.Info("mail transport", slog.String("transport", cfg.Mail.Transport))
+	return c.Need[*outbox.Outbox]().Relay(sender, relayConfig(cfg.Mail.Transport, logger)), nil
+}
+
+// newMailer publishes staged mail through the configured transport, but for
+// mail whose link or code expired while it waited.
+func newMailer(cfg Config, clk clock.Clock, logger *slog.Logger, middleware ...dove.Middleware) (dove.Publisher, error) {
+	if cfg.Mail.Transport == bellTransport {
+		endpoint, err := cfg.Mail.Bell.endpoint()
+		if err != nil {
+			return nil, err
+		}
+		return mail.Unexpired(mail.NewBell(endpoint, clk, logger, middleware...), clk, logger), nil
+	}
+	sender, err := smtp.New(cfg.SMTP, logger, middleware...)
+	if err != nil {
+		return nil, err
+	}
+	return mail.Unexpired(sender, clk, logger), nil
 }
 
 // relayConfig keeps no mail once the relay is done with it, since its links
@@ -355,9 +375,15 @@ func newRelay(c *ioc.Container) (*outbox.Relay, error) {
 // that can never be sent, such as one the server refuses with a 5xx reply
 // to RCPT TO or DATA, goes to mail.DeadLetters, which logs it without its
 // recipient or content, and its row is deleted too. Failures that may pass,
-// such as an unreachable server, are retried without limit.
-func relayConfig(logger *slog.Logger) outbox.RelayConfig {
-	return outbox.RelayConfig{Interval: time.Second, Retention: -1, DeadLetter: mail.DeadLetters(logger), Logger: logger}
+// such as an unreachable server, are retried until a link or code expires,
+// and a notice without limit. With bell, which starts again within minutes
+// and answers at once, a retry waits at most a minute.
+func relayConfig(transport string, logger *slog.Logger) outbox.RelayConfig {
+	cfg := outbox.RelayConfig{Interval: time.Second, Retention: -1, DeadLetter: mail.DeadLetters(logger), Logger: logger}
+	if transport == bellTransport {
+		cfg.Retry = resil.Retry{Attempts: 1, Delay: time.Second, MaxDelay: time.Minute}
+	}
+	return cfg
 }
 
 // newWebhookDispatcher posts committed webhooks to apps' backends, each in

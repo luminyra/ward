@@ -638,3 +638,31 @@ func TestConsoleConfig(t *testing.T) {
 		}
 	}
 }
+
+// Mail goes through the SMTP server unless mail.transport says bell, whose
+// settings are checked only then.
+func TestMailTransport(t *testing.T) {
+	const url, secret = "url = \"http://127.0.0.1:9189/hooks/ward/mail\"\n", "secret = \"whsec_c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0\"\n"
+	cfg, err := load(t, testTOML(t, "", "\n[mail.bell]\nurl = \"ftp://stale\"\n"))
+	if err != nil || cfg.Mail.Transport != smtpTransport {
+		t.Fatalf("by default: %q %v", cfg.Mail.Transport, err)
+	}
+	cfg, err = load(t, testTOML(t, "", "\n[mail]\ntransport = \"bell\"\n\n[mail.bell]\n"+url+secret))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if endpoint, err := cfg.Mail.Bell.endpoint(); err != nil || endpoint.URL != "http://127.0.0.1:9189/hooks/ward/mail" || len(endpoint.Secrets) != 1 {
+		t.Errorf("got %v, %v", endpoint.URL, err)
+	}
+	for tables, want := range map[string]string{
+		"\n[mail]\ntransport = \"pigeon\"\n":                                                     "conf: mail.transport (validate): must be one of smtp, bell",
+		"\n[mail]\ntransport = \"bell\"\n\n[mail.bell]\n" + secret:                               "conf: mail.bell.url (validate): is required",
+		"\n[mail]\ntransport = \"bell\"\n\n[mail.bell]\nurl = \"http://example.com\"\n" + secret: "conf: mail.bell.url (validate): must be an https URL",
+		"\n[mail]\ntransport = \"bell\"\n\n[mail.bell]\n" + url:                                  "conf: mail.bell.secret (validate): is required",
+		"\n[mail]\ntransport = \"bell\"\n\n[mail.bell]\n" + url + "secret = \"nonsense!\"\n":     "conf: mail.bell.secret (validate): must be whsec_",
+	} {
+		if _, err := load(t, testTOML(t, "", tables)); err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "nonsense") {
+			t.Errorf("%s: %v", want, err)
+		}
+	}
+}

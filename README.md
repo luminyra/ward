@@ -26,7 +26,7 @@ An app builds its own screens and calls ward over gRPC or HTTP/JSON, from the br
 - **In the reader's language.** Errors, emails and the login page come in English or Simplified Chinese, as the request's `Accept-Language` asks; on the login page the user may pick another, and light or dark.
 - **Emails in your words.** Each app can reword any of ward's emails, in any language.
 - **No account enumeration.** Sign-up, verification resends and reset requests answer the same way, after the same time, whether or not an address is registered. The owner of an address gets an email instead.
-- **Mail only for changes that happened.** Emails are written in the same transaction as the change that needs them, and delivered over SMTP, with retries, after it commits.
+- **Mail only for changes that happened.** Emails are written in the same transaction as the change that needs them, and delivered over SMTP or through [bell](#mail-through-bell), with retries, after it commits. One whose link or code expired while it waited is not sent.
 
 <p align="center"><img src="https://images.luminyra.dev/luminyra/github/ward/cover.webp" alt="A brass lock cylinder and its key rest on a wooden stand." width="640"></p>
 
@@ -949,6 +949,25 @@ A subject, of at most 200 characters, and a text, of at most 10,000, are plain t
 
 A template that holds any other `{{` is refused when it is set, as is a subject with `{{.Link}}` or `{{.Code}}`, since ward logs the subject of each email it sends. A replaced email is sent as written, whatever the language of the request, and the list shows ward's own wording in English.
 
+### Mail through bell
+
+ward sends mail through its own SMTP server unless `mail.transport` is `bell`: then it hands each mail to [bell](https://github.com/luminyra/bell), the notification service, which holds the mail server's credentials and shows what became of it:
+
+```toml
+[mail]
+transport = "bell"
+
+[mail.bell]
+url = "http://bell.internal:9100/hooks/ward/mail"  # bell's internal listener
+secret = "whsec_…"                                 # one of bell's ward.mail.secrets
+```
+
+ward still words the mail. bell gets it as a signed webhook with its subject, text and recipient, the app and the email's name, whether it holds a link, a code or neither, and when that expires; keep the way between them private, or use https. The sender is that of bell's app, not `smtp.from`.
+
+While bell cannot be reached, mail waits in ward's outbox and is tried again at least every minute until its link or code expires. Each try has the same webhook ID, so bell sends a mail once. Mail that bell answers it can never send, with 413 or 422, is logged at `error` and dropped.
+
+ward never changes between the two by itself. The `smtp` section stays required, so that setting `transport` back to `smtp` and restarting is all it takes; mail that waits in the outbox then goes that way.
+
 ### Languages
 
 ward answers in the language of the request's `Accept-Language` header, or, over gRPC, of its `accept-language` metadata: error messages, validation messages and emails. It speaks English, the default, and Simplified Chinese (`zh-CN`); Traditional Chinese readers get English. Only the messages change: the `code`, `reason` and `field` of an error stay the same, so programs should read those.
@@ -1164,6 +1183,8 @@ The file may hold ward's secrets, as before, so make it readable by ward's user 
 | `rate_limits.codes.per_source`, `per_account`, `per_address` | `10/24h burst=10`, `30/24h burst=30`, `300/24h burst=300` | Entries of one-time codes, right or wrong: per address or number from one client address and from all of them, and from one client address for whatever numbers. |
 | `rate_limits.factors.per_source`, `per_account`, `per_address` | `20/24h burst=20`, `30/24h burst=30`, `300/24h burst=300` | Entries of second factors, right or wrong: per account and password from one client address and from all of them, and from one client address for whatever accounts. |
 | `rate_limits.texts.per_source`, `per_app` | `10/1h burst=5`, `600/1h burst=300` | Texts caused by one client address or signed-in user, and texts of one app. |
+| `mail.transport` | `smtp` | `smtp` sends mail through the server above, `bell` hands it to [bell](#mail-through-bell). |
+| `mail.bell.url`, `mail.bell.secret` | Empty | bell's endpoint for ward's mail, https or http on a private network, and the `whsec_` secret that signs requests to it. Required with `bell`, and otherwise not checked. The secret is secret. |
 | `sms.enabled` | `false` | Text codes through `sms.url`. Off, no text is sent and `sms.url` and `sms.secret` are not checked. |
 | `sms.url` | Empty | Your endpoint that texts codes: https, or http on a private network. Required when enabled. |
 | `sms.secret` | Empty | The `whsec_` secret, of at least 16 bytes, that signs requests to `sms.url`, required when enabled. Secret. |
@@ -1232,7 +1253,7 @@ The token is an RFC 9068 access token signed with ward's access token keys: its 
    WHERE substring(secret FROM 1 FOR 4) <> substring(sha256(decode('<new key>', 'base64')) FROM 1 FOR 4);
    ```
 
-**Logs, traces and metrics.** ward logs JSON to standard output: one record when it starts, with its configuration and the secrets masked; one per HTTP request, except health checks; one per webhook delivered, with its ID and the webhook it went to, and a warning per attempt refused; one per RPC call, named `rpc call`, with its method, status code and duration, logged at `debug` when it succeeds, `info` when the caller made a mistake, `warn` when it ran out of time and `error` for a fault in ward; one per command an RPC runs, such as `machines.CreateMachine`, named `command succeeded` or `command failed`, with its `operation` and duration, at the same levels; and one per email delivered, with its outbox ID and subject but not its recipient. Every record logged during a request carries its `trace_id` and `span_id`, and the calling app's `app.id`, so one search finds everything a request did; an email's or webhook's record carries the trace of the request that caused it. A request's record logs the client's address as found through `http.trusted_proxies`, and durations are written as text, such as `1.5ms`. A 4xx response, such as a wrong password, logs at `info`, since it is the service working; only 5xx responses log at `error`. Values under keys such as `password`, `token` and `secret` are masked even if they reach a log call by mistake, as are `id_token_hint` and `login_hint` in a request's query. With `access_log: false`, the records of requests and calls are written only when they warn or fail. Set `telemetry.otlp_endpoint` to send traces and metrics to an OpenTelemetry collector, and `telemetry.otlp_logs` to send the log records too. A request's trace covers the HTTP request, the RPC it becomes, the command it runs, each SQL statement, and the email or webhook it causes, including its delivery after the request.
+**Logs, traces and metrics.** ward logs JSON to standard output: one record when it starts, with its configuration and the secrets masked; one per HTTP request, except health checks; one per webhook delivered, with its ID and the webhook it went to, and a warning per attempt refused; one per RPC call, named `rpc call`, with its method, status code and duration, logged at `debug` when it succeeds, `info` when the caller made a mistake, `warn` when it ran out of time and `error` for a fault in ward; one per command an RPC runs, such as `machines.CreateMachine`, named `command succeeded` or `command failed`, with its `operation` and duration, at the same levels; and one per email delivered, with its outbox ID and subject but not its recipient, or named `mail handed to bell` with its outbox ID and template. Every record logged during a request carries its `trace_id` and `span_id`, and the calling app's `app.id`, so one search finds everything a request did; an email's or webhook's record carries the trace of the request that caused it. A request's record logs the client's address as found through `http.trusted_proxies`, and durations are written as text, such as `1.5ms`. A 4xx response, such as a wrong password, logs at `info`, since it is the service working; only 5xx responses log at `error`. Values under keys such as `password`, `token` and `secret` are masked even if they reach a log call by mistake, as are `id_token_hint` and `login_hint` in a request's query. With `access_log: false`, the records of requests and calls are written only when they warn or fail. Set `telemetry.otlp_endpoint` to send traces and metrics to an OpenTelemetry collector, and `telemetry.otlp_logs` to send the log records too. A request's trace covers the HTTP request, the RPC it becomes, the command it runs, each SQL statement, and the email or webhook it causes, including its delivery after the request.
 
 **Rotating the signing key.** ward reads its keys at startup, and only the first key signs. To rotate without rejecting valid tokens:
 

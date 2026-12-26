@@ -17,6 +17,7 @@ import (
 	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/pkg/clock"
 )
 
 // An app's template replaces ward's for that email alone.
@@ -29,7 +30,7 @@ func TestOutboxUsesTheAppsTemplate(t *testing.T) {
 	}
 	templates := persistence.NewMailTemplateRepository(db)
 	published := &captured{}
-	mailer := mail.NewOutbox(db, published, templates)
+	mailer := mail.NewOutbox(db, published, templates, clock.System{})
 	send := func(template accounts.Template) string {
 		t.Helper()
 		err := mailer.Send(ctx, accounts.Mail{AppID: shop.ID(), Template: template, To: "ada@example.test", AppName: "Shop"})

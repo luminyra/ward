@@ -11,6 +11,7 @@ import (
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/pkg/clock"
 )
 
 // Topic is the outbox topic of ward's emails.
@@ -22,14 +23,15 @@ type Outbox struct {
 	db        *cask.DB
 	publisher dove.Publisher
 	templates app.MailTemplateRepository
+	clock     clock.Clock
 }
 
 // NewOutbox stages mail with publisher, which must stage in the
 // transaction of the publishing context, as the outbox's TxPublisher does
 // with db.TxOf. An app's own template for an email, from templates, is used
-// in place of ward's.
-func NewOutbox(db *cask.DB, publisher dove.Publisher, templates app.MailTemplateRepository) *Outbox {
-	return &Outbox{db: db, publisher: publisher, templates: templates}
+// in place of ward's. The clock says when the link or code of a mail ends.
+func NewOutbox(db *cask.DB, publisher dove.Publisher, templates app.MailTemplateRepository, clk clock.Clock) *Outbox {
+	return &Outbox{db: db, publisher: publisher, templates: templates, clock: clk}
 }
 
 // Send stages m in the context's transaction, or in one of its own.
@@ -65,5 +67,10 @@ func (o *Outbox) message(ctx context.Context, m accounts.Mail) (dove.Message, er
 	if err != nil {
 		return dove.Message{}, err
 	}
-	return smtp.Message(Topic, render(template, m))
+	msg, err := smtp.Message(Topic, render(template, m))
+	if err != nil {
+		return dove.Message{}, err
+	}
+	msg.Headers = headers(m, o.clock.Now())
+	return msg, nil
 }
