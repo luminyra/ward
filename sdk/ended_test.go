@@ -70,3 +70,32 @@ func TestEnded(t *testing.T) {
 		t.Fatal(d)
 	}
 }
+
+// A deleted app takes everyone's tokens along, as nobody of it gets an event
+// of their own.
+func TestEndedApp(t *testing.T) {
+	now := time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC)
+	e := &ward.Ended{TTL: 10 * time.Minute, Now: func() time.Time { return now }}
+	ada, agent := ward.Identity{AppID: "shop", UserID: "ada", SessionID: "s1"}, ward.Identity{AppID: "shop", UserID: "machine_1"}
+	if err := errors.Join(e.Check(ada), e.Check(agent)); err != nil {
+		t.Fatal(err)
+	}
+	for _, data := range []string{`{}`, `{"appId":"shop"}`} {
+		body := fmt.Sprintf(`{"type":"app.deleted","timestamp":%q,"data":%s}`, now.Format(time.RFC3339Nano), data)
+		if err := e.Events().Handle(t.Context(), "evt", []byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []ward.Identity{ada, agent} {
+		if err := e.Check(id); !errors.Is(err, ward.ErrEnded) {
+			t.Errorf("%s of a deleted app: %v", id.UserID, err)
+		}
+	}
+	if err := errors.Join(e.Check(ward.Identity{AppID: "blog", UserID: "ada", SessionID: "s1"}), e.Check(ward.Identity{})); err != nil {
+		t.Errorf("others: %v", err)
+	}
+	now = now.Add(10 * time.Minute)
+	if err := e.Check(ada); err != nil {
+		t.Errorf("once no token from before is left: %v", err)
+	}
+}

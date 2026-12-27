@@ -126,7 +126,7 @@ opts := oteltrans.Client(ins, oteltrans.ClientConfig{Name: "ward", Discoverer: d
 client, err := ward.Connect(ward.ClientConfig{Address: "disc:///ward", SecretKeys: keys}, opts)
 ```
 
-**Webhooks.** ward signs each webhook with the secrets of the subscription it belongs to. A subscription that takes the events of every app has one secret, which goes in `Secrets`; an app's own subscription has its own, which go in `AppSecrets` under the app's ID. A request is checked with `Secrets` and the secrets of the app its body names, so the secret of one app never passes an event of another.
+**Webhooks.** ward signs each webhook with the secrets of the subscription it belongs to. A subscription that takes the events of every app has one secret, which goes in `Secrets`; an app's own subscription has its own, which go in `AppSecrets` under the app's ID. A request is checked with `Secrets` and the secrets of the app its body names, so the secret of one app never passes an event of another. `app.deleted` passes with `Secrets` alone, as ward does not send it to an app's own webhooks.
 
 ```go
 handler, err := ward.Webhook{
@@ -143,7 +143,7 @@ http.Handle("POST /hooks/ward", handler)
 
 It answers 204 to what it handled and to types it does not know, 401 to a request ward did not sign, or whose body names no app when there are only `AppSecrets`, 413 to a body over 1 MiB, 405 to anything but POST and 500 when a function fails, which ward retries.
 
-**NATS.** With `nats` configured, ward also publishes every event to JetStream, on the subject `<prefix>.<app ID>.<type>`, such as `ward.events.<app ID>.session.ended`, in the stream `WARD_EVENTS`. The payload is the webhook body, the dove message ID is the event's ID, the key is the user's ID, and the headers `Ward-Event-Type` and `Ward-App-Id` say the type and the app. Subscribe with dove/nats and give the deliveries to the same `Events`:
+**NATS.** With `nats` configured, ward also publishes every event to JetStream, on the subject `<prefix>.<app ID>.<type>`, such as `ward.events.<app ID>.session.ended`, in the stream `WARD_EVENTS`. The payload is the webhook body, the dove message ID is the event's ID, the key is the ID of the user, machine or app it is about, and the headers `Ward-Event-Type` and `Ward-App-Id` say the type and the app. Subscribe with dove/nats and give the deliveries to the same `Events`:
 
 ```go
 events := ward.Events{AppID: appID, User: userChanged}
@@ -164,11 +164,11 @@ consumer, err := nats.NewConsumer(nats.Config{JS: js, Stream: "WARD_EVENTS"},
 
 ## Events
 
-`Events` holds a function per kind: `User` for `user.created`, `user.updated` and `user.deleted`, `SessionEnded` and `PushTokensChanged`. A nil function drops its events, and so are types ward adds later. A function that returns an error has the event sent again. Delivery is at least once on both ways, and an event sent both ways has the same ID on each (`Message.ID`, the `Webhook-Id` or the dove message ID): drop one already handled.
+`Events` holds a function per kind: `User` for `user.created`, `user.updated` and `user.deleted`, `SessionEnded`, `PushTokensChanged`, `Machine` for the machine events and `App` for `app.deleted`, after which nobody of the app gets an event of their own: delete what is kept of all of it, best through `apps.Directory.WhenDeleted`, which first asks ward whether the app is gone. It comes over NATS and from a webhook of ward's configuration, not from the app's own, which went with it. A nil function drops its events, and so are types ward adds later. A function that returns an error has the event sent again. Delivery is at least once on both ways, and an event sent both ways has the same ID on each (`Message.ID`, the `Webhook-Id` or the dove message ID): drop one already handled.
 
 ## Sessions that have ended
 
-An access token is checked without asking ward, so that it goes on working after its session ended or its user was disabled, until it expires: up to `tokens.access_ttl`, 15 minutes. `Ended` has a service refuse it at once. It remembers what ward's events tell, for as long as such a token may last:
+An access token is checked without asking ward, so that it goes on working after its session ended, its user was disabled or its app was deleted, until it expires: up to `tokens.access_ttl`, 15 minutes. `Ended` has a service refuse it at once. It remembers what ward's events tell, for as long as such a token may last:
 
 ```go
 ended := &ward.Ended{} // TTL: 16 minutes, for ward's default access_ttl

@@ -16,6 +16,7 @@ import (
 
 	"github.com/luminyra/seal"
 	"github.com/luminyra/seal/pass"
+	"github.com/luminyra/ward/event"
 	ward "github.com/luminyra/ward/sdk"
 	"github.com/luminyra/ward/sdk/apps"
 	"google.golang.org/grpc"
@@ -138,6 +139,52 @@ func TestHasAndCheckKey(t *testing.T) {
 
 // Who asks while somebody else does waits for the names that nobody knows yet,
 // and for no others.
+// An app is removed on ward's own word alone, whoever sent the event.
+func TestWhenDeleted(t *testing.T) {
+	f, now := newFake(t), time.Unix(1_800_000_000, 0)
+	var logs strings.Builder
+	logger := slog.New(slog.NewTextHandler(&logs, nil))
+	d := &apps.Directory{URL: f.URL, Now: func() time.Time { return now }}
+	var removed []string
+	boom := errors.New("boom")
+	var fails error
+	remove := func(_ context.Context, app string) error {
+		removed = append(removed, app)
+		return fails
+	}
+	tell := func(d *apps.Directory, app string, ago time.Duration) error {
+		removed = nil
+		return d.WhenDeleted(remove, logger)(t.Context(), event.Message[event.AppData]{ID: "evt", Type: event.AppDeleted, Timestamp: now.Add(-ago), Data: event.AppData{AppID: app}})
+	}
+	if err := tell(d, "gone", 0); err != nil || !slices.Equal(removed, []string{"gone"}) {
+		t.Errorf("an app that ward does not have: %v, removed %v", err, removed)
+	}
+	fails = boom
+	if err := tell(d, "gone", 0); !errors.Is(err, boom) {
+		t.Errorf("a failed removal: %v", err)
+	}
+	fails = nil
+	if err := tell(d, "shop", 9*time.Minute); err == nil || len(removed) > 0 || logs.Len() > 0 {
+		t.Errorf("an app that ward still has: %v, removed %v", err, removed)
+	}
+	if err := tell(d, "shop", 10*time.Minute); err != nil || len(removed) > 0 || !strings.Contains(logs.String(), "app=shop event=evt") {
+		t.Errorf("the same ten minutes on: %v, removed %v, logged %s", err, removed, logs.String())
+	}
+	if err := tell(d, "", 0); err != nil || len(removed) > 0 {
+		t.Errorf("no app: %v, removed %v", err, removed)
+	}
+	f.down.Store(true)
+	if err := tell(d, "gone", time.Hour); err == nil || len(removed) > 0 {
+		t.Errorf("ward is down: %v, removed %v", err, removed)
+	}
+	for _, none := range []*apps.Directory{nil, {}} {
+		logs.Reset()
+		if err := tell(none, "gone", 0); err != nil || len(removed) > 0 || !strings.Contains(logs.String(), "level=ERROR") {
+			t.Errorf("nobody to ask: %v, removed %v, logged %s", err, removed, logs.String())
+		}
+	}
+}
+
 func TestProfilesAtOnce(t *testing.T) {
 	asked, answer := make(chan struct{}, 10), make(chan struct{})
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

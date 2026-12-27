@@ -344,6 +344,21 @@ func TestMachineEvents(t *testing.T) {
 	}
 }
 
+func TestAppEvents(t *testing.T) {
+	var got []string
+	events := ward.Events{App: func(_ context.Context, m event.Message[event.AppData]) error {
+		got = append(got, string(m.Type)+" "+m.Data.AppID)
+		return nil
+	}}
+	body := []byte(`{"type":"app.deleted","data":{"appId":"shop"}}`)
+	if err := events.Handle(t.Context(), "evt", body); err != nil || strings.Join(got, ",") != "app.deleted shop" {
+		t.Errorf("got %q, %v", got, err)
+	}
+	if err := (ward.Events{}).Handle(t.Context(), "evt", body); err != nil {
+		t.Errorf("nobody listens: %v", err)
+	}
+}
+
 // TestMachineTokensRenewInBackground is the regression test for renewals
 // that held every caller up behind a slow or failing ward although the
 // token in hand had not expired.

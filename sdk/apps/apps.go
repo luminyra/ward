@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/luminyra/seal/pass"
+	"github.com/luminyra/ward/event"
 	ward "github.com/luminyra/ward/sdk"
 	"github.com/luminyra/ward/sdk/leavers"
 	"google.golang.org/grpc"
@@ -139,6 +140,45 @@ func (d *Directory) Has(ctx context.Context, id string) (bool, error) {
 	found, err := d.ask(ctx, []string{id})
 	_, ok := found[id]
 	return ok, err
+}
+
+// deletedWithin is how long after an app.deleted event ward may still tell of
+// the app: another instance of ward, or a proxy before it, has it for a minute.
+const deletedWithin = 10 * time.Minute
+
+// WhenDeleted returns the function for ward.Events.App of a service that deletes
+// what it keeps of an app that ward deleted. It calls remove once ward itself
+// says that it does not have the app: an event deletes everything of an app, and
+// whoever can publish one could otherwise make a service do so.
+//
+// It fails, so that the event comes again, when remove fails, when ward does not
+// answer, and for ten minutes after the event while ward still has the app. After
+// that the event is wrong, as when ward was restored from a backup: it is logged
+// at error and dropped, as is any event of a nil Directory, or one without a URL,
+// which cannot ask. A nil logger is slog.Default.
+func (d *Directory) WhenDeleted(remove func(ctx context.Context, app string) error, logger *slog.Logger) func(context.Context, event.Message[event.AppData]) error {
+	logger = cmp.Or(logger, slog.Default())
+	return func(ctx context.Context, m event.Message[event.AppData]) error {
+		app := m.Data.AppID
+		if app == "" {
+			return nil
+		}
+		if d == nil || d.URL == "" {
+			logger.ErrorContext(ctx, "what is kept of a deleted app stays: without ward's address nobody can confirm that it was deleted", slog.String("app", app))
+			return nil
+		}
+		has, err := d.Has(ctx, app)
+		switch {
+		case err != nil:
+			return fmt.Errorf("asking ward whether it deleted the app %s: %w", app, err)
+		case !has:
+			return remove(ctx, app)
+		case d.now().Sub(m.Timestamp) < deletedWithin:
+			return fmt.Errorf("ward still has the app %s, whose deletion it told of", app)
+		}
+		logger.ErrorContext(ctx, "an event says that ward deleted an app, which ward still has; nothing was deleted", slog.String("app", app), slog.String("event", m.ID))
+		return nil
+	}
 }
 
 // CheckKey reports whether key is one of the app's secret keys, an rk_ key that

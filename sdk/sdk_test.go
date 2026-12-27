@@ -372,6 +372,8 @@ func TestWebhook(t *testing.T) {
 		"the app's":               {created, []hail.Secret{shop}, http.StatusNoContent},
 		"another app's":           {created, []hail.Secret{blog}, http.StatusUnauthorized},
 		"unknown":                 {created, []hail.Secret{hail.NewSecret()}, http.StatusUnauthorized},
+		"an app is deleted":       {`{"type":"app.deleted","data":{"appId":"shop"}}`, []hail.Secret{shared}, http.StatusNoContent},
+		"an app deletes itself":   {`{"type":"app.deleted","data":{"appId":"shop"}}`, []hail.Secret{shop}, http.StatusUnauthorized},
 		"no function takes it":    {`{"type":"session.ended","data":{}}`, []hail.Secret{shared}, http.StatusNoContent},
 		"a type ward adds later":  {`{"type":"user.merged","data":7}`, []hail.Secret{shared}, http.StatusNoContent},
 		"not json":                {`not json`, []hail.Secret{shared}, http.StatusNoContent},

@@ -28,7 +28,8 @@ type Webhook struct {
 	// a secret is rotated.
 	Secrets []string
 	// AppSecrets are the whsec_ secrets of each app's own webhooks, by app
-	// ID.
+	// ID. They do not pass app.deleted: ward never sends it to an app's own
+	// webhooks, so whoever signed it so is not ward, and it deletes the most.
 	AppSecrets map[string][]string
 	// Logger records the messages that failed. Nil means slog.Default.
 	Logger *slog.Logger
@@ -60,6 +61,9 @@ func (w Webhook) Handler() (http.Handler, error) {
 		Verifier: hail.Verifier{Secrets: shared},
 		SecretsFor: func(body []byte) []hail.Secret {
 			head, _ := envelope.HeadOf(body)
+			if head.Type == event.AppDeleted {
+				return nil
+			}
 			return perApp[head.AppID]
 		},
 		Handle: func(ctx context.Context, id string, body []byte) error {

@@ -11,17 +11,17 @@ import (
 	"github.com/luminyra/ward/event"
 )
 
-// ErrEnded says that a token is right, and of a session that ward ended, or of
-// a user or machine that it disabled or deleted, since it gave the token. It
-// matches seal.ErrUnauthenticated.
+// ErrEnded says that a token is right, and of a session that ward ended, of a
+// user or machine that it disabled or deleted, or of an app that it deleted,
+// since it gave the token. It matches seal.ErrUnauthenticated.
 var ErrEnded = fmt.Errorf("%w: the session has ended", seal.ErrUnauthenticated)
 
 // DefaultEndedTTL is how long an Ended remembers without a TTL: ward's default
 // tokens.access_ttl, and a minute for clocks that differ.
 const DefaultEndedTTL = 16 * time.Minute
 
-// Ended remembers the sessions that ward ended, and the users and machines
-// that it disabled or deleted, for as long as an access token from before may
+// Ended remembers the sessions that ward ended, the users and machines that it
+// disabled or deleted, and the apps that it deleted, for as long as an access token from before may
 // still be used: a token is checked without asking ward, and says nothing of
 // what happened since.
 //
@@ -42,7 +42,8 @@ type Ended struct {
 	swept time.Time
 }
 
-// endedKey is a session of an app, or a user or machine of one.
+// endedKey is a session of an app, a user or machine of one, or, with neither,
+// the app itself.
 type endedKey struct{ app, session, user string }
 
 // endedAt is the last that ward said of a key, as events may arrive in another
@@ -65,7 +66,7 @@ func (e *Ended) ttl() time.Duration { return cmp.Or(e.TTL, DefaultEndedTTL) }
 func (e *Ended) Since() time.Time { return e.now().Add(-e.ttl()) }
 
 // Check returns ErrEnded for a caller whose session has ended, or who was
-// disabled or deleted, and nil for others.
+// disabled or deleted, or whose app was deleted, and nil for others.
 func (e *Ended) Check(id Identity) error {
 	if e == nil {
 		return nil
@@ -73,10 +74,8 @@ func (e *Ended) Check(id Identity) error {
 	since := e.Since()
 	e.mu.RLock()
 	defer e.mu.RUnlock()
-	for _, k := range []endedKey{{app: id.AppID, session: id.SessionID}, {app: id.AppID, user: id.UserID}} {
-		if k.session == "" && k.user == "" {
-			continue
-		}
+	// Without a session or a user, a key is that of the app.
+	for _, k := range []endedKey{{app: id.AppID}, {app: id.AppID, session: id.SessionID}, {app: id.AppID, user: id.UserID}} {
 		if x := e.known[k]; x.ended && x.at.After(since) {
 			return ErrEnded
 		}
@@ -102,6 +101,12 @@ func (e *Ended) Events() Events {
 		Machine: func(_ context.Context, m event.Message[event.MachineData]) error {
 			if x := m.Data.Machine; x.MachineID != "" {
 				e.note(endedKey{app: m.Data.AppID, user: x.MachineID}, m.Timestamp, m.Type == event.MachineDeleted || x.Disabled)
+			}
+			return nil
+		},
+		App: func(_ context.Context, m event.Message[event.AppData]) error {
+			if m.Data.AppID != "" {
+				e.note(endedKey{app: m.Data.AppID}, m.Timestamp, true)
 			}
 			return nil
 		},
