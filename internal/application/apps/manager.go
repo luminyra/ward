@@ -133,6 +133,8 @@ type NewApp struct {
 	// ShareUsersWith is the ID of an app whose pool of users the new one
 	// joins, or empty for a pool of its own.
 	ShareUsersWith string
+	// CloseSignUp disables the default email sign-up before insertion.
+	CloseSignUp bool
 }
 
 // Create adds an app with no allowed origins and no keys. It reports an

@@ -1045,7 +1045,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/me/sessions/{session_id}:revoke`, `POST /v1/me/sessions:revokeAll` | Signed-in user | End one session, or all of them. |
 | `POST /v1/me:setPushToken` | Signed-in user | Set or clear the push token of the calling session. |
 | `GET /v1/me/events` | Signed-in user | List the account's security events. |
-| `POST /v1/apps`, `GET /v1/apps`, `GET /v1/apps/{app_id}` | Operator | Create, list and read apps. |
+| `POST /v1/apps`, `GET /v1/apps`, `GET /v1/apps/{app_id}` | Operator | Create, list and read apps. On creation, send `"closeSignUp": true` to close sign-up before the app becomes visible. Omit it for the default email sign-up. |
 | `POST /v1/apps/{app_id}:rename`, `POST /v1/apps/{app_id}:delete` | Operator | Rename an app, or delete it with everything it has. |
 | `POST /v1/apps/{app_id}:setIcon`, `POST /v1/apps/{app_id}:removeIcon` | Operator | Set or remove an app's [icon](#names-and-icons-of-apps). |
 | `GET /v1/apps/{app_id}/events` | Operator | List who changed an app's icon, newest first. |

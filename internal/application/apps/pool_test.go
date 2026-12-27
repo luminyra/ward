@@ -21,8 +21,8 @@ func TestSharingUsersAndSignUp(t *testing.T) {
 	if err != nil || shop.PoolID() != shop.ID() || !slices.Equal(shop.SignUp(), []user.Kind{user.EmailKind}) {
 		t.Fatalf("create: %v", err)
 	}
-	blog, err := manager.Create(ctx, apps.NewApp{Name: "Blog", ShareUsersWith: shop.ID().String()})
-	if err != nil || blog.PoolID() != shop.PoolID() {
+	blog, err := manager.Create(ctx, apps.NewApp{Name: "Blog", ShareUsersWith: shop.ID().String(), CloseSignUp: true})
+	if err != nil || blog.PoolID() != shop.PoolID() || len(blog.SignUp()) != 0 || !shop.SignsUp(user.EmailKind) {
 		t.Fatalf("create sharing: %v", err)
 	}
 	for _, unknown := range []string{"nope", uuid.NewV7().String()} {

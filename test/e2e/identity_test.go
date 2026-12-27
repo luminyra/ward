@@ -18,18 +18,28 @@ import (
 func TestAccountsByUsernameAndPhone(t *testing.T) {
 	h := start(t)
 	c := h.c
-	newApp := func(body string) string {
+	newApp := func(body string, wantClosed bool) string {
 		t.Helper()
 		r := c.do("POST", "/v1/apps", admin(), body)
 		id, _ := r.body["appId"].(string)
 		if r.status != http.StatusOK || !isUUID(id) {
 			t.Fatalf("create app: %d %v", r.status, r.body)
 		}
+		if kinds, ok := r.body["signUp"].([]any); !ok || (len(kinds) == 0) != wantClosed {
+			t.Fatalf("create app with sign-up closed=%t: %v", wantClosed, r.body)
+		}
 		return id
 	}
-	shop := newApp(`{"name":"Shop"}`)
-	blog := newApp(`{"name":"Blog","shareUsersWith":"` + shop + `"}`)
-	alone := newApp(`{"name":"Alone"}`)
+	shop := newApp(`{"name":"Shop"}`, false)
+	blog := newApp(`{"name":"Blog","shareUsersWith":"`+shop+`"}`, false)
+	alone := newApp(`{"name":"Alone","closeSignUp":true}`, true)
+	closed := c.do("GET", "/v1/apps/"+alone, admin(), "")
+	if kinds, ok := closed.body["signUp"].([]any); !ok || len(kinds) != 0 {
+		t.Fatalf("expected sign-up to be closed at creation: %v", closed.body)
+	}
+	if r := c.do("POST", "/v1/users:register", map[string]string{rpc.AppHeader: alone}, `{"email":"new@example.test","password":"`+password+`"}`); r.status != http.StatusBadRequest {
+		t.Fatalf("registration in a closed app: %d %v", r.status, r.body)
+	}
 	if a := c.do("GET", "/v1/apps/"+blog, admin(), ""); a.body["poolId"] != shop {
 		t.Fatalf("get app: %v", a.body)
 	}

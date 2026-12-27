@@ -19,6 +19,11 @@ func (h createApp) Handle(ctx context.Context, c CreateApp) (*app.App, error) {
 	if err != nil {
 		return nil, err
 	}
+	if n.CloseSignUp {
+		if err := a.SetSignUp(nil); err != nil {
+			return nil, err
+		}
+	}
 	if n.ShareUsersWith != "" {
 		other, err := m.pool(ctx, n.ShareUsersWith)
 		if err != nil {

@@ -67,7 +67,9 @@ func (s *AppServer) toProto(a *app.App) *appv1.App {
 }
 
 func (s *AppServer) CreateApp(ctx context.Context, req *appv1.CreateAppRequest) (*appv1.App, error) {
-	a, err := s.apps.Create(ctx, apps.NewApp{Name: req.GetName(), ShareUsersWith: req.GetShareUsersWith()})
+	a, err := s.apps.Create(ctx, apps.NewApp{
+		Name: req.GetName(), ShareUsersWith: req.GetShareUsersWith(), CloseSignUp: req.GetCloseSignUp(),
+	})
 	if err != nil {
 		return nil, err
 	}
