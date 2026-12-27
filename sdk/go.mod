@@ -11,7 +11,7 @@ require (
 	github.com/luminyra/seal v0.10.0
 	github.com/luminyra/trans/rpc v0.8.1
 	github.com/luminyra/ward/api v0.9.0
-	github.com/luminyra/ward/event v0.5.1-0.20261227060217-ff65448634e4
+	github.com/luminyra/ward/event v0.6.0
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 )

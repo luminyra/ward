@@ -15,6 +15,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Event `app.deleted`.** Deleting an app tells the services that hear ward over NATS, and the webhooks of the configuration that take the type or every type, so that they delete what they keep of the app. Before, they were told nothing. The app's own webhooks go with the app and hear nothing. No configuration or database change is needed; an app deleted before this version is not told of.
 - event: `AppDeleted` and `AppData`. sdk: `Events.App`; `apps.Directory.WhenDeleted`, which has a service delete an app only once ward itself says that it is gone; and `Ended` refuses the tokens of a deleted app.
 
+## [sdk 0.12.0] - 2026-12-28
+
+Released as `sdk/v0.12.0`.
+
+### Added
+
+- `Events.App` and `apps.Directory.WhenDeleted` let services confirm a deletion before cleaning up. `Ended` also rejects tokens for deleted apps.
+
 ## [event 0.6.0] - 2026-12-28
 
 Released as `event/v0.6.0`.
