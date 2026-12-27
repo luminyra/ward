@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-28
+
+Released as `v0.30.0`.
+
 ### Before you deploy
 
 - Replace Luminyra's other services first, and ward last. An older bell, till, coffer, murmur, mast or atoll reads `app.deleted` and passes over it, and does not hear of that app again.
@@ -14,6 +18,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **Event `app.deleted`.** Deleting an app tells the services that hear ward over NATS, and the webhooks of the configuration that take the type or every type, so that they delete what they keep of the app. Before, they were told nothing. The app's own webhooks go with the app and hear nothing. No configuration or database change is needed; an app deleted before this version is not told of.
 - event: `AppDeleted` and `AppData`. sdk: `Events.App`; `apps.Directory.WhenDeleted`, which has a service delete an app only once ward itself says that it is gone; and `Ended` refuses the tokens of a deleted app.
+
+### Changed
+
+- The standalone `web/` directory has been removed. Use the [ward management pages in Deck](https://github.com/luminyra/deck/tree/main/modules/ward).
 
 ## [sdk 0.12.0] - 2026-12-28
 
