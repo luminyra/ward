@@ -1,7 +1,7 @@
 // Package event is what ward tells apps' backends: the body of the message
 // that ward posts to a webhook, and publishes to NATS, when one of an app's
-// users changes, a session ends, the push tokens of a session change or one
-// of its machines changes.
+// users changes, a session ends, the push tokens of a session change, one of
+// its machines changes or the app itself is deleted.
 //
 // It depends on the standard library and github.com/luminyra/dove/envelope
 // alone, which itself needs no other module, so that any service can decode
@@ -23,7 +23,7 @@ import (
 type Type = envelope.Type
 
 // Types lists every type ward sends, in no particular order of importance.
-var Types = []Type{UserCreated, UserUpdated, UserDeleted, SessionEnded, SessionPushTokensChanged, MachineCreated, MachineUpdated, MachineDeleted}
+var Types = []Type{UserCreated, UserUpdated, UserDeleted, SessionEnded, SessionPushTokensChanged, MachineCreated, MachineUpdated, MachineDeleted, AppDeleted}
 
 // DefaultSubjectPrefix comes before the app and the type in the NATS subject
 // of an event, when ward's nats.subject_prefix is not set.
@@ -52,13 +52,13 @@ func Filter(prefix, app, types string) string {
 }
 
 // The headers of an event published to NATS, besides dove's envelope
-// (Dove-Id, the event's ID, and Dove-Key, the user's ID, or the machine's) and
+// (Dove-Id, the event's ID, and Dove-Key, the ID of the user, machine or app) and
 // the content type, application/json. Webhooks carry none of them: their body
 // says the same.
 const (
 	// HeaderType holds the event's Type.
 	HeaderType = "Ward-Event-Type"
-	// HeaderApp holds the ID of the app whose user it is about.
+	// HeaderApp holds the ID of the app that it is about, or whose user is.
 	HeaderApp = "Ward-App-Id"
 )
 
@@ -78,11 +78,17 @@ const (
 	MachineCreated Type = "machine.created"
 	MachineUpdated Type = "machine.updated"
 	MachineDeleted Type = "machine.deleted"
+	// AppDeleted tells that an app was deleted, for good, with its sessions,
+	// its machines and its users, but for those that other apps share: none of
+	// them gets an event of their own. The app's own webhooks went with it, so
+	// it comes over NATS and to the webhooks of ward's configuration alone.
+	AppDeleted Type = "app.deleted"
 )
 
 // Message is the body of an event, whose Data is that of its Type: UserData
 // of the user events, SessionData of session.ended, PushTokensData of
-// session.push_tokens_changed and MachineData of the machine events.
+// session.push_tokens_changed, MachineData of the machine events and AppData
+// of app.deleted.
 //
 // Its ID is the Webhook-Id header of a webhook, and the Dove-Id header of a
 // NATS message. A retry repeats it, and an event sent both ways has the same
@@ -142,6 +148,12 @@ type Machine struct {
 	// OrganizationID is the organization it acts in, or empty.
 	OrganizationID string `json:"organizationId"`
 	Disabled       bool   `json:"disabled"`
+}
+
+// AppData is the data of app.deleted.
+type AppData struct {
+	// AppID is the app that is gone. Its ID is never used again.
+	AppID string `json:"appId"`
 }
 
 // IsMachine reports whether id, the subject of an access token or the ID

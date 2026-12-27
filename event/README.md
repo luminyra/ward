@@ -14,10 +14,13 @@ The module depends on the standard library and [dove/envelope](https://github.co
 | `session.ended` | `SessionData`: `appId`, `userId`, `sessionId`, `reason`, `endTime`, `device` |
 | `session.push_tokens_changed` | `PushTokensData`: `appId`, `userId`, `sessionId`, `providers` |
 | `machine.created`, `machine.updated`, `machine.deleted` | `MachineData`: `appId`, `userId`, which is the machine's ID, and the `machine` (`machineId`, `kind`, `displayName`, `ownerUserId`, `organizationId`, `disabled`) as it is after the change; disabling or enabling one is an update |
+| `app.deleted` | `AppData`: `appId` |
 
 `Message[D]` is the body: `type`, `timestamp` and `data`. Its `ID` is not in the body: it is the `Webhook-Id` header of a webhook and the dove message ID (`Dove-Id`) of a NATS message, the same for one event either way. ward may add types; acknowledge and ignore those you do not know. `TypeOf(body)` and `Decode[D](id, body)` decode by hand; a body that is not an event fails with an error matching `ErrMalformed`, which a dove consumer should mark `dove.Permanent`.
 
 **NATS.** ward publishes each event on `Subject(prefix, app, type)`, `<prefix>.<app>.<type>`, with `DefaultSubjectPrefix` `ward.events`, such as `ward.events.<app ID>.session.ended`. `Subjects(prefix, app)` filters one app's events, or every app's without one, and `Filter(prefix, app, types)` some types: `Filter("", "", "user.deleted")` is `ward.events.*.user.deleted`. Every app of a user's pool gets an event of its own. The headers `HeaderType` (`Ward-Event-Type`) and `HeaderApp` (`Ward-App-Id`) carry the type and the app.
+
+**A deleted app.** `app.deleted` tells that an app is gone for good, with its sessions, its machines and its users, but for those that other apps share. None of them gets an event of their own, so delete what you keep of the whole app. The app's own webhooks went with it: the event comes over NATS, and to the webhooks of ward's configuration.
 
 **Machines.** A machine is a principal that is not a person, such as an AI agent, a bot or an executor. Its ID, the `sub` of its access tokens, is `MachinePrefix` (`machine_`) and a UUID, where a user's is a bare UUID; `IsMachine(id)` tells them apart.
 

@@ -23,7 +23,7 @@ func TestSubject(t *testing.T) {
 			t.Errorf("got %s, want %s", c.got, c.want)
 		}
 	}
-	if len(event.Types) != 8 {
+	if len(event.Types) != 9 {
 		t.Errorf("types: %v", event.Types)
 	}
 }
@@ -42,6 +42,16 @@ func TestMachines(t *testing.T) {
 	want := `{"appId":"app","userId":"machine_1","machine":{"machineId":"machine_1","kind":"agent","displayName":"Helper","ownerUserId":"","organizationId":"","disabled":true}}`
 	if string(body) != want {
 		t.Errorf("body:\n%s\nwant\n%s", body, want)
+	}
+}
+
+func TestAppDeleted(t *testing.T) {
+	if got := event.Subject("", "app", event.AppDeleted); got != "ward.events.app.app.deleted" {
+		t.Errorf("subject: %s", got)
+	}
+	m, err := event.Decode[event.AppData]("evt_1", []byte(`{"type":"app.deleted","timestamp":"2026-12-27T08:00:00Z","data":{"appId":"app"}}`))
+	if err != nil || m.Type != event.AppDeleted || m.Data.AppID != "app" || m.Timestamp.IsZero() {
+		t.Errorf("Decode: %+v, %v", m, err)
 	}
 }
 
