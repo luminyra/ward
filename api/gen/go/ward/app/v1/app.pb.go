@@ -1258,8 +1258,11 @@ type CreateAppRequest struct {
 	// The ID of an app whose users the new one shares: an account of either
 	// signs in to both. Empty for a pool of its own.
 	ShareUsersWith string `protobuf:"bytes,2,opt,name=share_users_with,json=shareUsersWith,proto3" json:"share_users_with,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Start with sign-up closed, before the app is visible. By default an
+	// email address can sign up, as for clients that omit this field.
+	CloseSignUp   bool `protobuf:"varint,3,opt,name=close_sign_up,json=closeSignUp,proto3" json:"close_sign_up,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CreateAppRequest) Reset() {
@@ -1304,6 +1307,13 @@ func (x *CreateAppRequest) GetShareUsersWith() string {
 		return x.ShareUsersWith
 	}
 	return ""
+}
+
+func (x *CreateAppRequest) GetCloseSignUp() bool {
+	if x != nil {
+		return x.CloseSignUp
+	}
+	return false
 }
 
 type ListAppsRequest struct {
@@ -3159,10 +3169,11 @@ const file_ward_app_v1_app_proto_rawDesc = "" +
 	"createTime\x12;\n" +
 	"\vrevoke_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"revokeTime\x12\x1b\n" +
-	"\tread_only\x18\x05 \x01(\bR\breadOnly\"P\n" +
+	"\tread_only\x18\x05 \x01(\bR\breadOnly\"t\n" +
 	"\x10CreateAppRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12(\n" +
-	"\x10share_users_with\x18\x02 \x01(\tR\x0eshareUsersWith\"\x11\n" +
+	"\x10share_users_with\x18\x02 \x01(\tR\x0eshareUsersWith\x12\"\n" +
+	"\rclose_sign_up\x18\x03 \x01(\bR\vcloseSignUp\"\x11\n" +
 	"\x0fListAppsRequest\"8\n" +
 	"\x10ListAppsResponse\x12$\n" +
 	"\x04apps\x18\x01 \x03(\v2\x10.ward.app.v1.AppR\x04apps\"&\n" +

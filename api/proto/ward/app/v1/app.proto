@@ -542,6 +542,9 @@ message CreateAppRequest {
   // The ID of an app whose users the new one shares: an account of either
   // signs in to both. Empty for a pool of its own.
   string share_users_with = 2;
+  // Start with sign-up closed, before the app is visible. By default an
+  // email address can sign up, as for clients that omit this field.
+  bool close_sign_up = 3;
 }
 
 message ListAppsRequest {}
