@@ -6,6 +6,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-28
+
+Released as `v0.31.0` and `api/v0.10.0`.
+
+### Added
+
+- Send `"closeSignUp": true` to `POST /v1/apps` to close sign-up before the app becomes visible. The creation response includes `"signUp": []`. Omitting the field keeps email sign-up open. The setting applies only to the new app, even when it shares users with another app.
+- Deploy this version of Ward before relying on closed sign-up at creation in Deck. Older servers may ignore the field.
+
 ## [0.30.0] - 2026-12-28
 
 Released as `v0.30.0`.
