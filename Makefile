@@ -48,7 +48,7 @@ sdk-cover: ## Test the SDK module with the race detector and check its coverage
 
 fix: ## Fail if go fix would change a file in any module (the CI gate)
 	@status=0; for mod in $$(find . -name go.mod -not -path './.git/*' | sort); do \
-		dir=$$(dirname "$$mod"); out=$$(cd "$$dir" && $(GO) fix -diff ./...); \
+		dir=$$(dirname "$$mod"); out=$$(cd "$$dir" && $(GO) fix -diff ./...) || status=1; \
 		if [ -n "$$out" ]; then printf '%s\n' "$$out"; status=1; fi; \
 	done; exit $$status
 
