@@ -48,6 +48,7 @@ func TestNewWebhook(t *testing.T) {
 		"credentials":    {URL: "https://user:pw@shop.example.com/hooks"},
 		"fragment":       {URL: "https://shop.example.com/hooks#x"},
 		"unknown type":   {URL: "https://shop.example.com/hooks", EventTypes: []string{"order.created"}},
+		"its own end":    {URL: "https://shop.example.com/hooks", EventTypes: []string{"app.deleted"}},
 		"unknown prefix": {URL: "https://shop.example.com/hooks", EventTypes: []string{"order.*"}},
 		"long text":      {URL: "https://shop.example.com/hooks", Description: strings.Repeat("x", 201)},
 		"opaque":         {URL: "https:shop.example.com"},
@@ -65,7 +66,7 @@ func TestNewWebhook(t *testing.T) {
 	if _, err := app.NewWebhook(uuid.NewV7(), appID, many, true, now); err == nil {
 		t.Error("21 event types were accepted")
 	}
-	if !app.ValidEventPattern("*") || app.ValidEventPattern("") {
+	if !app.ValidEventPattern("*") || !app.ValidEventPattern("app.deleted") || app.ValidEventPattern("") {
 		t.Error("ValidEventPattern")
 	}
 }

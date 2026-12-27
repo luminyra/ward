@@ -1,6 +1,7 @@
 import type { Webhook } from "./api.ts";
 
-// Every type of event ward sends, as package event lists them.
+// Every type of event an app's webhook can take, as package event lists them.
+// app.deleted is not one: the app's webhooks are deleted with it.
 export const eventTypes = ["user.created", "user.updated", "user.deleted", "session.ended", "session.push_tokens_changed", "machine.created", "machine.updated", "machine.deleted"] as const;
 export type EventType = (typeof eventTypes)[number];
 

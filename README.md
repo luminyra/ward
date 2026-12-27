@@ -739,7 +739,7 @@ Every webhook that takes an event gets a copy of it, with the same `Webhook-Id`,
 }
 ```
 
-`type` is `user.created`, `user.updated` or `user.deleted`, and `user` is the user as they are after it, so store what you are given. A field that is empty or false, such as `disabled`, is left out. The phone number is never in an event: ask for it, with `GET /v1/apps/{app}/users/{user}`. Of a deleted user there is the `userId` and nothing else, so keep what you must find again, such as their [picture](#accounts), under that ID. `user.updated` means something in `user` changed; a new password or sign-in is not one. Apps that share a pool each hear of every change to its users. Deleting an app sends nothing for its users or their sessions. More types may be added: answer 2xx to any you do not know.
+`type` is `user.created`, `user.updated` or `user.deleted`, and `user` is the user as they are after it, so store what you are given. A field that is empty or false, such as `disabled`, is left out. The phone number is never in an event: ask for it, with `GET /v1/apps/{app}/users/{user}`. Of a deleted user there is the `userId` and nothing else, so keep what you must find again, such as their [picture](#accounts), under that ID. `user.updated` means something in `user` changed; a new password or sign-in is not one. Apps that share a pool each hear of every change to its users. Deleting an app sends nothing for its users, machines or sessions, but [`app.deleted`](#when-an-app-is-deleted) for them all. More types may be added: answer 2xx to any you do not know.
 
 `session.ended` tells that a session can no longer be used, so that a service holding its connections closes them, and a backend stops pushing to its device:
 
@@ -827,7 +827,7 @@ With `nats.url` set, ward also publishes every event to NATS JetStream, whatever
 |---|---|
 | Subject | `<nats.subject_prefix>.<app ID>.<type>`, such as `ward.events.0193….session.ended`. Subscribe to `ward.events.<app ID>.>` for one app's events, `ward.events.>` for all, or `ward.events.*.user.>` for the users of every app |
 | Stream | `nats.stream`, `WARD_EVENTS`, which ward creates over `<prefix>.>` when it is missing, also when it is deleted while ward runs, keeping events `nats.max_age`, 7 days; an existing stream is left as it is |
-| Headers | `Ward-Event-Type`, the type; `Ward-App-Id`, the app; `Dove-Id`, the event's ID; `Dove-Key`, the user or machine ID, which orders their events; `content-type`, `application/json` |
+| Headers | `Ward-Event-Type`, the type; `Ward-App-Id`, the app; `Dove-Id`, the event's ID; `Dove-Key`, the ID of the user, machine or app, which orders its events; `content-type`, `application/json` |
 | Body | Exactly a webhook's body: `type`, `timestamp` and `data` |
 
 In Go, consume them with [dove](https://github.com/luminyra/dove) and the same `ward.Events`. A service of the platform, which reads the events of every app:
@@ -848,6 +848,20 @@ consumer, err := nats.NewGrantConsumer(conn, nats.Grant{Stream: "WARD_EVENTS", C
 A function's error has dove deliver the event again; a body that is not an event, or whose data does not match its type, is dropped as permanent. The subjects, headers and types are in `github.com/luminyra/ward/event`: `event.Subject`, `event.Subjects`, `event.Filter`, `event.HeaderType`, `event.HeaderApp`. An empty app takes every app's events, and `event.Filter("", "", "user.deleted")` the deleted users of all.
 
 Every event says its app in `data.appId` and whom it is about, a user or a machine, in `data.userId`. Apps that share their users each get an event of their own, with an `appId` and an ID of its own, so a service that reads the events of all of them hears of one change once per app. To let an app read its own events alone, give it a NATS account of its own and make its consumer, as [dove describes](https://github.com/luminyra/dove#let-an-app-read-its-own-events-alone): permissions in ward's account are not enough.
+
+### When an app is deleted
+
+`app.deleted` tells that an app is gone for good, with its sessions, its machines and its users, but for those that other apps share. None of them gets an event of their own, so a service deletes what it keeps of the whole app:
+
+```json
+{
+  "type": "app.deleted",
+  "timestamp": "2026-03-01T09:30:00Z",
+  "data": {"appId": "…"}
+}
+```
+
+It goes over NATS and to the webhooks of the [configuration](#configuration) that take it. The app's own webhooks are deleted with the app, and hear nothing, so none can ask for this type alone. An app that shares its users with others is told of all the same: the users stay, and what services keep of them for this app goes. Luminyra's services hear it with their `ward.events`, and each says in its README what it deletes.
 
 ## Names and icons of apps
 
@@ -921,7 +935,7 @@ curl -s "${admin[@]}" "$base/v1/apps/${app}/users/${user_id}/identities" \
 
 A failed sign-in always takes at least 250 ms, so that its timing tells nothing. Checking a costly hash, such as bcrypt of cost 12 or more or Argon2id with many times ward's `m=19456,t=2`, can take longer, which could reveal that such an account exists until its owner has signed in once. Such checks also take up more of the room that all sign-ins share, since ward hashes only as many passwords at a time as it has CPUs.
 
-`POST /v1/apps/{app_id}:delete` removes an app with every session and key it has, and with its users unless another app shares them. It cannot be undone, so the request repeats the app's name as `confirmName`.
+`POST /v1/apps/{app_id}:delete` removes an app with every session and key it has, and with its users unless another app shares them. It cannot be undone, so the request repeats the app's name as `confirmName`. The services that hear ward's events are told with [`app.deleted`](#when-an-app-is-deleted), and delete what they keep of the app.
 
 ### Wording the emails
 

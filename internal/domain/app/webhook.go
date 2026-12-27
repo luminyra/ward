@@ -91,7 +91,7 @@ func (w *Webhook) Update(spec WebhookSpec, now time.Time) error {
 		veto.Field("url", spec.URL, veto.Required, veto.NewRule("INVALID_URL",
 			"must be an https URL, or an http one on a private network", IsEndpointURL)),
 		veto.Field("event_types", types, veto.MaxItems[string](20), veto.Items(veto.NewRule("INVALID_EVENT_TYPE",
-			"must be an event type, such as session.ended, or a prefix ending in *, such as session.*", ValidEventPattern))),
+			"must be an event type, such as session.ended, or a prefix ending in *, such as session.*", ownEventPattern))),
 		veto.Field("description", spec.Description, veto.MaxRunes(200)),
 	)
 	if err != nil {
@@ -105,6 +105,13 @@ func (w *Webhook) Update(spec WebhookSpec, now time.Time) error {
 // prefix of one ending in "*".
 func ValidEventPattern(p string) bool {
 	return p != "" && slices.ContainsFunc(event.Types, func(t event.Type) bool { return t.Matches(p) })
+}
+
+// ownEventPattern reports whether p is a pattern that an app's own webhook can
+// ever take something with. The webhook is gone once its app is deleted, so
+// app.deleted alone would leave it waiting for nothing.
+func ownEventPattern(p string) bool {
+	return p != "" && slices.ContainsFunc(event.Types, func(t event.Type) bool { return t != event.AppDeleted && t.Matches(p) })
 }
 
 // SetEnabled starts or stops sending. While a webhook is not enabled,

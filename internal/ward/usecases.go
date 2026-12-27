@@ -199,7 +199,7 @@ func registerUseCases(c *ioc.Container) {
 			Console:   c.Need[*access.Admins]().AppID,
 			// An app or a webhook deleted goes with the webhooks it has yet
 			// to be sent.
-			Apps:     webhook.NewApps(c.Need[*persistence.AppRepository](), hooks, queue),
+			Apps:     webhook.NewApps(changes.NewApps(c.Need[*persistence.AppRepository](), c.Need[*usecase.Unit](), c.Need[clock.Clock]()), hooks, queue),
 			Webhooks: webhook.NewRepository(hooks, queue),
 			Keys:     persistence.NewSecretKeyRepository(db),
 			Reads:    persistence.NewAppReadModel(db),

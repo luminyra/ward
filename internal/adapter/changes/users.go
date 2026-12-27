@@ -1,5 +1,5 @@
 // Package changes wraps the repositories whose changes other services hear
-// of: users, their sessions and push tokens, and machines. Each raises the
+// of: users, their sessions and push tokens, machines, and apps that are deleted. Each raises the
 // domain event of every change made through it, with the Unit's Raise, in
 // the transaction of the change, so that the event is staged with the
 // change or not at all. Which messages an event becomes, and where they
@@ -27,7 +27,7 @@ type Unit interface {
 
 // Users is a user.Repository that raises a user.Changed for every change
 // made through it that the user's Snapshot shows. Users removed with their
-// app raise nothing.
+// app raise nothing: the app's own event, of [Apps], tells of them all.
 type Users struct {
 	user.Repository
 	unit     Unit

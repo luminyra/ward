@@ -243,7 +243,7 @@ func TestWebhookSubscriptions(t *testing.T) {
 name = "audit"
 url = "`+auditURL+`"
 secrets = ["`+auditSecret+`"]
-event_types = ["user.deleted"]
+event_types = ["user.deleted", "app.deleted"]
 enabled = true
 
 [[webhooks]]
@@ -352,6 +352,22 @@ secrets = ["whsec_short"]
 	}
 	if r := c.do("GET", "/v1/apps/"+appID+"/webhooks/nope", admin(), ""); r.status != http.StatusNotFound {
 		t.Fatalf("get malformed: %d %v", r.status, r.body)
+	}
+
+	// Of the app itself only the operator's webhook can hear.
+	if r := c.do("PATCH", hooks+"/"+allID, admin(), `{"enabled":true}`); r.status != http.StatusOK {
+		t.Fatalf("enable: %d %v", r.status, r.body)
+	}
+	if r := c.do("POST", "/v1/apps/"+appID+":delete", admin(), `{"confirmName":"Shop"}`); r.status != http.StatusOK {
+		t.Fatalf("delete app: %d %v", r.status, r.body)
+	}
+	if n := nextOf(t, audit, auditSecret, "app."); n.Type != "app.deleted" || n.Data.AppID != appID {
+		t.Fatalf("audit: %+v", n)
+	}
+	select {
+	case d := <-all:
+		t.Fatalf("a webhook of the deleted app got %s", d.body)
+	case <-time.After(time.Second):
 	}
 	h.secretsStayOutOfLogs(t, allSecret, newSecret, deletedSecret, auditSecret)
 }

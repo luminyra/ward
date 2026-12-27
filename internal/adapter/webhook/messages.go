@@ -7,6 +7,7 @@ import (
 
 	"github.com/luminyra/dove"
 	"github.com/luminyra/ward/event"
+	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/machine"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -24,7 +25,7 @@ type Pools interface {
 // pool, found in pools in the transaction of the change, and is keyed by
 // the user, as is that of their sessions, so that it arrives at an app in
 // the order it happened. A machine's goes to its app, keyed by the machine.
-// The other events stay inside ward.
+// An app that was deleted is told of itself. The other events stay inside ward.
 func Mapper(pools Pools) func(context.Context, writ.Event) ([]dove.Message, error) {
 	return func(ctx context.Context, e writ.Event) ([]dove.Message, error) {
 		switch e := e.(type) {
@@ -63,6 +64,9 @@ func Mapper(pools Pools) func(context.Context, writ.Event) ([]dove.Message, erro
 			return []dove.Message{m}, err
 		case *machine.Changed:
 			m, err := message(e, e.AppID, e.Machine.PublicID, event.MachineData{AppID: e.AppID.String(), UserID: e.Machine.PublicID, Machine: machineOf(e.Machine)})
+			return []dove.Message{m}, err
+		case *app.Deleted:
+			m, err := message(e, e.AppID, e.AppID.String(), event.AppData{AppID: e.AppID.String()})
 			return []dove.Message{m}, err
 		}
 		return nil, nil
