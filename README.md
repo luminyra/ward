@@ -80,14 +80,14 @@ The login response carries the access token in its body and the refresh token in
 
 ### The first administrator
 
-ward's web console signs administrators in at ward itself: it is an app of ward's, and they are users of that app with the role `ward.admin`. `ward bootstrap` makes both, with ward running or before it ever did:
+Administrators sign in to [Deck](https://github.com/luminyra/deck) at ward with the role `ward.admin` in its operator app. `ward bootstrap` makes both, with ward running or before it ever did:
 
 ```sh
 docker compose --file deploy/compose.yaml exec ward \
   /ward bootstrap -config /etc/ward/ward.toml -console http://localhost:8083 -admin root
 ```
 
-It prints a temporary password, once, and the console's `config.json`. The first sign-in asks for a password of the administrator's own. Run it again with another `-console` to serve the console there too; an account that exists keeps its password.
+It prints a temporary password once and a starter `config.json` for Deck with ward at `/api/ward/`. Merge that service into your configuration if you already use Deck. The first sign-in asks for a password of the administrator's own. Run it again with another `-console` to register another address. An existing account keeps its password.
 
 - **The app** has the ID `77617264-0000-8000-8000-636f6e736f6c` in every ward, signs nobody up, and cannot be deleted. Administrators create one another's accounts in the console. To use an app of your own instead, name it in [`console.app`](#configuration).
 - **The last administrator** cannot be disabled, deleted or lose the role.
@@ -323,7 +323,7 @@ Then give any OpenID Connect library the `issuer`, the `client_id` and one of th
 | `GET /oauth2/logout` | Sign the browser out of ward, with `id_token_hint` or `client_id`, and optionally `post_logout_redirect_uri` and `state`. |
 
 - **The page** shows the app's [icon and name](#names-and-icons-of-apps), and offers what the app takes: a password, a [code](#signing-in-with-codes), which also signs up a new address or number that the app signs up, and a [passkey](#passkeys) when ward's own domain is the app's `rp_id` or below it. It asks for the second factor of accounts that have one. It names the host the user goes back to.
-- **Language and scheme.** The page is in the browser's language and follows its light or dark scheme until the user picks otherwise in the corner of the page; a cookie on ward remembers that for a year, on every page of ward's and for every app, and the request, what was typed and any error stay as they were. With [`look_domain`](#configuration), the web consoles share the pick, before that cookie. An app may set either for a request, before both cookies: `ui_locales` names languages in order of preference, such as `zh-CN en`, and `ui_theme` is `light`, `dark` or `system`. An app that sends `ui_theme`, even empty, gets what was picked back with the `code`, as `ui_locales` and `ui_theme`, so that it can go on in the same look. Values ward does not have are ignored, as are `ui_locales` of more than 256 bytes. Any registered app may learn the two picks in this way, also with `prompt=none`.
+- **Language and scheme.** The page is in the browser's language and follows its light or dark scheme until the user picks otherwise in the corner of the page; a cookie on ward remembers that for a year, on every page of ward's and for every app, and the request, what was typed and any error stay as they were. With [`look_domain`](#configuration), Deck shares the pick, before that cookie. An app may set either for a request, before both cookies: `ui_locales` names languages in order of preference, such as `zh-CN en`, and `ui_theme` is `light`, `dark` or `system`. An app that sends `ui_theme`, even empty, gets what was picked back with the `code`, as `ui_locales` and `ui_theme`, so that it can go on in the same look. Values ward does not have are ignored, as are `ui_locales` of more than 256 bytes. Any registered app may learn the two picks in this way, also with `prompt=none`.
 - **Accounts.** For an app that takes passwords, the page links to one that asks for a reset link and, when the app signs up email addresses or usernames, to one that signs up. A new username signs straight in; a new address is told to read its mail, which says the same whether or not the address had an account. Where the app has set no [email link](#how-it-works) of its own, the verification, reset and new-address emails open ward's pages, whose work waits for a button, so that a mail scanner opening the link uses nothing up.
 - **Single sign-on.** Signing in leaves a cookie on ward for the pool. While it lasts, every app of the pool that asks gets its code at once, without the page. It lasts as a session does: `tokens.refresh_ttl` after its last use, up to `tokens.session_ttl`; the apps' own sessions may go on after it. `prompt=login` or `max_age` ask for the sign-in again, and `prompt=none` for none, answering `login_required` if there is no sign-on.
 - **Sessions.** Each code gives the app a session of its own, like any other: listed, revocable, and told of by `session.ended`. Its access token is the same as from the API, and works at `/v1/me`. No device is named, so of the app's [login policy](#devices-and-push) only `max_sessions` applies.
@@ -880,15 +880,15 @@ printf '{"image":"%s"}' "$(base64 < icon.png | tr -d '\n')" |
 
 ## The web console
 
-The console in [`web/`](web/README.md) manages every app from the browser: its users, organizations, machines, sign-in, providers, emails, webhooks, secret keys and settings. It is a static site, built and deployed apart from ward, in English and Chinese. It opens at [ward's login page](#signing-in-at-ward), where operators sign in, with their two-factor code if they turned that on, so the admin token never reaches a browser.
+[Deck](https://github.com/luminyra/deck) manages every app from the browser at `#/ward`. It covers its users, organizations, machines, sign-in, providers, emails, webhooks, secret keys and settings. It is a static site, built and deployed apart from ward, in English and Chinese. It opens at [ward's login page](#signing-in-at-ward), where operators sign in, with their two-factor code if they turned that on, so the admin token never reaches a browser.
 
-The console signs in to an app of its own, and the users who hold the role `ward.admin` in it are operators. [`ward bootstrap`](#the-first-administrator) makes that app and its first operator, with the console at `https://console.example.com`:
+Deck signs in to an operator app. Users with the `ward.admin` role in that app can administer ward. [`ward bootstrap`](#the-first-administrator) makes that app and its first operator, with the console at `https://console.example.com`:
 
 ```sh
 ward bootstrap -config ward.toml -console https://console.example.com -admin root
 ```
 
-Then [deploy the console](web/README.md#deploy). ward knows the app by its ID, so its configuration needs nothing. To let users of an app you have be operators, create the console's app yourself with `shareUsersWith`, give it the console's address, with the trailing `/`, as redirect URI and its origin as allowed origin, give a user the role `ward.admin` in it, and name it in [`console.app`](#configuration) and in the console's `config.json`.
+Then [deploy Deck](https://github.com/luminyra/deck#deploy). In Deck's image, set `WARD_ISSUER` to the public issuer, `DECK_APP` to the printed client ID and `WARD_SERVER` to the ward service root reachable from the container. Keep ward's own login page available at the issuer. To let users of an app you have be operators, create the console's app yourself with `shareUsersWith`, give it the console's address, with the trailing `/`, as redirect URI and its origin as allowed origin, give a user the role `ward.admin` in it, and name it in [`console.app`](#configuration) and in the console's `config.json`.
 
 - **What an operator may do.** With an access token of the console app, everything the admin token may, for as long as they hold a role of `console.roles`: roles are read at each call, so taking one away works at once. Operators are not held to `rate_limits.client_ip` once ward knows them. Their calls stay in the access log, with the user's ID.
 - **Acting for an app.** Roles, organizations and machines belong to an app's backend, which calls with the app's secret key. An operator, by either credential, reaches the same methods by naming the app in the `X-Ward-For-App` header, as the last command does.
@@ -1170,7 +1170,7 @@ The file may hold ward's secrets, as before, so make it readable by ward's user 
 | Setting | Default | Meaning |
 |---|---|---|
 | `issuer` | Required | ward's public URL, such as `https://auth.example.com`. Tokens carry it as `iss`, and the [login page](#signing-in-at-ward) takes forms from its origin alone. |
-| `look_domain` | Empty | The domain above ward and the web consoles of a deployment, such as `example.com` for `auth.example.com` and `ward.example.com`. The [login page](#signing-in-at-ward) and the consoles whose `config.json` names the same `look_domain` then share the language and the light or dark scheme that a user picks, in the cookies `luminyra_language` and `luminyra_theme` of that domain, which hold nothing else. Empty shares neither. |
+| `look_domain` | Empty | The domain above ward and Deck, such as `example.com` for `auth.example.com` and `deck.example.com`. The [login page](#signing-in-at-ward) and Deck with the same `look_domain` then share the language and the light or dark scheme that a user picks, in the cookies `luminyra_language` and `luminyra_theme` of that domain, which hold nothing else. Empty shares neither. |
 | `admin_token` | Empty | The operator's bearer token, at least 32 characters. Empty turns the admin API off. Secret. |
 | `console.app` | Empty | The ID of the app whose users may be operators, for the [web console](#the-web-console). Empty is the app that [`ward bootstrap`](#the-first-administrator) creates; until it exists, only the admin token gets in. |
 | `console.roles` | `ward.admin` | The roles of that app that make a user an operator. |
@@ -1287,8 +1287,6 @@ make integration  # Integration and end-to-end tests against PostgreSQL, Redis a
 make lint         # golangci-lint with .golangci.yml; needs golangci-lint v2, and is not part of check
 make generate     # Regenerate the Go code under api/gen from api/proto
 make image        # Build the ward:dev image
-make web          # Build the web console into web/dist
-make web-check    # Lint, type check, test and build the web console
 make help         # Every target
 ```
 
@@ -1308,7 +1306,6 @@ internal/port              requests coming in: gRPC servers, authentication, and
 internal/ward              configuration and its reloads, wiring with ioc, and the logger
 pkg/clock, pkg/page        the clock, and lists cut into pages
 test/e2e                   end-to-end tests over HTTP and gRPC
-web                        the web console, a static site built and deployed apart from ward
 ```
 
 ward is assembled as every Luminyra service is, which is the standard to follow: [ioc](https://github.com/luminyra/ioc) builds each part once from its providers in `internal/ward`, and closes them in reverse order; [srv](https://github.com/luminyra/srv) runs the lifecycle, with migrations as a hook, the relays, dispatchers, housekeeping and configuration reloads as workers or endpoints, and the servers last, and ties readiness to the database. [conf](https://github.com/luminyra/conf) reads and reloads the configuration. Add a part as a provider and, if it runs, as a component of `srv`, rather than start goroutines of its own.

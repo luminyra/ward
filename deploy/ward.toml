@@ -25,11 +25,11 @@
 # <issuer>/.well-known/jwks.json. In production, https://auth.example.com.
 issuer = "http://localhost:8080"
 
-# The domain above ward and the web consoles of this deployment, such as
-# example.com for auth.example.com, ward.example.com and weir.example.com.
-# ward's login page and the consoles then share the language and the light or
+# The domain above ward and Deck, such as
+# example.com for auth.example.com and deck.example.com.
+# ward's login page and Deck then share the language and the light or
 # dark scheme that a user picks, in cookies of this domain that hold nothing
-# else. Name the same domain in the look_domain of each console's config.json.
+# else. Name the same domain in the look_domain of Deck's config.json.
 # Empty shares neither.
 look_domain = ""
 
@@ -54,8 +54,8 @@ admin_token = ""
 access_log = true
 
 # Who may administer ward besides the holder of admin_token: the users signed
-# in to this app, by its ID, who hold one of the roles in it, such as in
-# ward's web console. Roles are read at each call. Whoever holds a secret key
+# in to this app in Deck who hold one of its operator roles. Roles are
+# read at each call. Whoever holds a secret key
 # of the app can give its roles, so keep an app of its own for it. Empty is
 # the app that `ward bootstrap` creates, along with the first administrator.
 [console]

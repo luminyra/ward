@@ -48,7 +48,7 @@ func TestBootstrapReport(t *testing.T) {
 	if err := report(&out, r, done, "https://auth.example.com"); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"SECRET", "root", `{"client_id":"` + app.ConsoleID.String() + `","issuer":"https://auth.example.com"}`} {
+	for _, want := range []string{"SECRET", "root", `{"client_id":"` + app.ConsoleID.String() + `","issuer":"https://auth.example.com","services":{"ward":{"server":"/api/ward/"}}}`} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("no %s in %s", want, out.String())
 		}

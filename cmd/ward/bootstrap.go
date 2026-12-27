@@ -25,7 +25,7 @@ func runBootstrap(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		config = flags.String("config", "", "ward's configuration file; default WARD_CONFIG")
 		r      bootstrap.Request
 	)
-	flags.StringVar(&r.ConsoleURL, "console", "", "URL of ward's web console, such as https://ward.example.com (required)")
+	flags.StringVar(&r.ConsoleURL, "console", "", "base URL of Deck, such as https://deck.example.com (required)")
 	flags.StringVar(&r.Username, "admin", "", "username of the administrator, created if there is none (required)")
 	flags.BoolVar(&r.Recover, "recover", false, "let an administrator who is locked out back in: a new temporary password, the account enabled, and its second factor, passkeys and connected providers removed")
 	if err := flags.Parse(args); err != nil {
@@ -74,7 +74,11 @@ func report(w io.Writer, r bootstrap.Request, done bootstrap.Result, issuer stri
 	if done.Password != "" {
 		password = done.Password + "  (temporary, shown only now: the first sign-in asks for a new one)"
 	}
-	console, err := json.Marshal(map[string]string{"issuer": issuer, "client_id": done.ClientID.String()})
+	console, err := json.Marshal(map[string]any{
+		"issuer":    issuer,
+		"client_id": done.ClientID.String(),
+		"services":  map[string]any{"ward": map[string]string{"server": "/api/ward/"}},
+	})
 	if err != nil {
 		return err
 	}
