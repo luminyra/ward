@@ -1237,7 +1237,7 @@ sudo chown 65532 ward.local.toml && chmod 400 ward.local.toml
 
 Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' site, and list the proxy in `http.trusted_proxies`. ward applies its database migrations at startup, and every hour ends the sessions that expired, telling of each, and deletes expired sessions, link tokens, one-time and authorization codes, waiting sign-ins, rate limit counts and old events. Every call gets a deadline of 10 seconds unless the caller asks for less.
 
-**Schema.** ward creates its tables at start from one migration, `0001_init`. Until 1.0 that migration changes in place instead of gaining new ones, so drop and recreate the database when you upgrade.
+**Schema.** ward applies migrations at startup. Keep `0001_init.sql` as shipped in v0.29.0 and add later changes in new files. For a v0.27.0 database, stop ward, take a backup and follow the v0.28.0 upgrade in the [changelog](CHANGELOG.md) before starting ward. That upgrade removes delegations. Recreate the grants in coffer.
 
 **Restoring a backup.** Whoever registered after the backup is unknown to the restored ward, as if they had been deleted. So do not run the `user delete … -yes` commands of the services that keep data of ward's users before you compared whom they list: see [Users deleted unheard](sdk/README.md#users-deleted-unheard).
 
