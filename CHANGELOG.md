@@ -6,6 +6,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.31.1, api 0.10.1, authz 0.3.1, sdk 0.12.1] - 2026-12-29
+
+Released as `v0.31.1`, `api/v0.10.1`, `authz/v0.3.1`, `sdk/v0.12.1`.
+
+### Dependencies
+
+- [`ward`](https://github.com/luminyra/ward/compare/v0.31.0...v0.31.1) updates its Go module dependencies, including `dove/smtp v0.5.0`, `memo v0.9.4`, `obs/otelcask v0.1.6`, `obs/oteldove v0.4.0`.
+- [`api`](https://github.com/luminyra/ward/compare/api/v0.10.0...api/v0.10.1) updates its Go module dependencies, including `trans/rest v0.7.1`.
+- [`authz`](https://github.com/luminyra/ward/compare/authz/v0.3.0...authz/v0.3.1) updates its Go module dependencies, including `seal v0.11.0`.
+- [`sdk`](https://github.com/luminyra/ward/compare/sdk/v0.12.0...sdk/v0.12.1) updates its Go module dependencies, including `resil v0.8.1`, `seal v0.11.0`, `ward/api v0.10.0`.
+
 ## [0.31.0] - 2026-12-28
 
 Released as `v0.31.0` and `api/v0.10.0`.
