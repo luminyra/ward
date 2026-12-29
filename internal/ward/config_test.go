@@ -219,9 +219,15 @@ func TestProgramReadsConsul(t *testing.T) {
 	if len(p.Sources) != 1 || len(triggers) != 0 || !p.Env || p.Name != "ward" {
 		t.Fatalf("without Consul: %+v, %d triggers", p, len(triggers))
 	}
-	p, triggers = Program(env(map[string]string{"WARD_CONSUL_KEY": "ward/config", "WARD_CONSUL_ADDR": "http://consul:8500", "WARD_CONSUL_TOKEN": "t"}))
+	p, triggers = Program(env(map[string]string{
+		"WARD_CONSUL_KEY": "ward/config", "WARD_CONSUL_ADDR": "http://consul:8500", "WARD_CONSUL_TOKEN": "t",
+		"WARD_COFFER_ORIGIN": "retired",
+	}))
 	if len(p.Sources) != 2 || len(triggers) != 1 {
 		t.Fatalf("with Consul: %d sources, %d triggers", len(p.Sources), len(triggers))
+	}
+	if err := p.Sources[0](&Config{}); !errors.Is(err, errCofferOrigin) {
+		t.Fatalf("expected retired variable check before Consul, got %v", err)
 	}
 	if p, _ := Program(nil); p.Lookup == nil {
 		t.Fatal("no environment")

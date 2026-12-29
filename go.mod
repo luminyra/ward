@@ -10,7 +10,7 @@ require (
 	github.com/luminyra/codec v0.7.1
 	github.com/luminyra/conc v0.6.0
 	github.com/luminyra/conf v0.7.0
-	github.com/luminyra/conf/consul v0.6.0
+	github.com/luminyra/conf/consul v0.7.0
 	github.com/luminyra/disc v0.6.0
 	github.com/luminyra/disc/consul v0.6.0
 	github.com/luminyra/dove v0.6.0

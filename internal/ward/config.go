@@ -492,15 +492,7 @@ func Program(lookup func(string) (string, bool)) (conf.Program, []conf.Trigger) 
 	p := program
 	p.Env, p.Lookup = true, lookup
 	p.Sources = []conf.Source{retiredVariable(lookup)}
-	key, ok := lookup("WARD_CONSUL_KEY")
-	if !ok || key == "" {
-		return p, nil
-	}
-	kv := consul.KVConfig{Key: key}
-	kv.Addr, _ = lookup("WARD_CONSUL_ADDR")
-	kv.Token, _ = lookup("WARD_CONSUL_TOKEN")
-	p.Sources = append(p.Sources, consul.KV(kv, decode))
-	return p, []conf.Trigger{consul.Changes(kv)}
+	return consul.WithKVFromEnv(p)
 }
 
 // LoadConfig reads the configuration of the ward command run with args,
