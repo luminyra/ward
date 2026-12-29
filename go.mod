@@ -16,17 +16,17 @@ require (
 	github.com/luminyra/dove v0.6.0
 	github.com/luminyra/dove/nats v0.10.0
 	github.com/luminyra/dove/outbox v0.6.0
-	github.com/luminyra/dove/smtp v0.4.0
+	github.com/luminyra/dove/smtp v0.5.0
 	github.com/luminyra/errs v0.2.0
 	github.com/luminyra/glot v0.2.0
 	github.com/luminyra/hail v0.10.0
 	github.com/luminyra/ioc v0.4.1
-	github.com/luminyra/memo v0.9.2
+	github.com/luminyra/memo v0.9.4
 	github.com/luminyra/memo/nats v0.3.1
 	github.com/luminyra/memo/redis v0.3.1
 	github.com/luminyra/mint v0.2.1
-	github.com/luminyra/obs/otelcask v0.1.5
-	github.com/luminyra/obs/oteldove v0.3.1
+	github.com/luminyra/obs/otelcask v0.1.6
+	github.com/luminyra/obs/oteldove v0.4.0
 	github.com/luminyra/obs/otelhail v0.1.3
 	github.com/luminyra/obs/otelmemo v0.4.1
 	github.com/luminyra/obs/otelresil v0.3.1
@@ -35,14 +35,14 @@ require (
 	github.com/luminyra/obs/telemetry v0.11.0
 	github.com/luminyra/resil v0.8.1
 	github.com/luminyra/resil/redis v0.2.1
-	github.com/luminyra/seal v0.10.0
+	github.com/luminyra/seal v0.11.0
 	github.com/luminyra/sl v0.7.1
 	github.com/luminyra/srv v0.10.0
 	github.com/luminyra/tick v0.4.0
-	github.com/luminyra/trans v0.8.0
+	github.com/luminyra/trans v0.8.1
 	github.com/luminyra/trans/rest v0.7.1
 	github.com/luminyra/trans/rpc v0.8.1
-	github.com/luminyra/veto v0.4.0
+	github.com/luminyra/veto v0.4.1
 	github.com/luminyra/ward/api v0.10.0
 	github.com/luminyra/ward/authz v0.3.0
 	github.com/luminyra/ward/event v0.6.0
@@ -79,7 +79,7 @@ require (
 	github.com/luminyra/dove/envelope v0.2.0 // indirect
 	github.com/luminyra/fp v0.3.0 // indirect
 	github.com/luminyra/obs v0.1.3 // indirect
-	github.com/luminyra/rx v0.3.2 // indirect
+	github.com/luminyra/rx v0.3.3 // indirect
 	github.com/luminyra/trans/proto v0.3.4 // indirect
 	github.com/nats-io/nuid v1.0.1 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
