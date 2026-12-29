@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.32.0, api 0.11.0] - 2026-12-30
+
+Released as `v0.32.0`, `api/v0.11.0`.
+
+### Added
+
+- Support per-application registration policies and invite code redemption through Beacon.
+
 ## [0.31.2, sdk 0.13.0] - 2026-12-30
 
 Released as `v0.31.2`, `sdk/v0.13.0`.
