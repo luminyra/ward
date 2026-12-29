@@ -168,6 +168,30 @@ A user of either app signs in to both with one account. Each sign-in still start
 
 The API shares accounts, not sessions: signing in to one app through it does not sign the user in to the next. [Signing in at ward](#signing-in-at-ward) does.
 
+### Invitation-only registration
+
+Use the app management operation `POST /v1/apps/{app_id}:setSignUp` with
+`{"identifiers":["email"],"admission":"invite_only"}`. Include the full list of allowed identifiers.
+Omitting admission preserves its value. Existing apps default to `open`.
+The legacy `closeSignUp` creation flag clears identifier sign-up only.
+Use `closed` to stop all public account creation, including provider sign-up.
+Neither policy changes existing account sign-in or operator imports.
+
+Configure `WARD_BEACON_URL` with a trusted internal Beacon origin and
+`WARD_BEACON_TOKENS` with a secret JSON object mapping each Ward app UUID to
+its own Beacon invitation key. Restart Ward after changing these settings.
+Pass `inviteCode` with password registration or code sign-in, or send the
+`X-Invite-Code` header. Never put the code in a URL. A verified one-time
+code is consumed even if admission fails, so request another one after
+`INVITE_REQUIRED`, `INVITE_INVALID` or `INVITE_UNAVAILABLE`.
+Ward's hosted provider flow asks for an invitation before creating an account.
+
+Ward reserves a use, writes the new account in a transaction and confirms
+before committing. On failure Ward attempts to release the reservation.
+After an ambiguous commit, it releases only when the account is known to be absent.
+If Ward crashes between confirmation and commit or cannot reach Beacon for
+cleanup, reconcile the reservation against the Ward user ID before releasing it.
+
 ## Signing in with codes
 
 An app signs users in by password unless told otherwise. Turn codes on, on their own or beside passwords:
