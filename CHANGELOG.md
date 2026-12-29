@@ -6,6 +6,19 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.31.2, sdk 0.13.0] - 2026-12-30
+
+Released as `v0.31.2`, `sdk/v0.13.0`.
+
+### Added
+
+- Use `UserFromContext` and `Identity.DisplayName` for verified user access and display names.
+- Resolve ownership and read-only status together with `Directory.KeyAccess` and `ConfirmAccess`.
+
+### Changed
+
+- Share Consul environment resolution and retain validation of removed settings.
+
 ## [0.31.1, api 0.10.1, authz 0.3.1, sdk 0.12.1] - 2026-12-29
 
 Released as `v0.31.1`, `api/v0.10.1`, `authz/v0.3.1`, `sdk/v0.12.1`.
