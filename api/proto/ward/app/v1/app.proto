@@ -370,6 +370,8 @@ message App {
   // URL with /64.png or /256.png there is the icon in that size. Another icon
   // has another URL, so an image may be kept for good.
   string icon_url = 19;
+  // Self-registration policy: open, invite_only or closed.
+  string admission = 20;
 }
 
 message IdentityProvider {
@@ -663,6 +665,8 @@ message SetSignUpRequest {
   // code texted to it, so it needs the code method, and a username needs the
   // password method.
   repeated string identifiers = 2;
+  // Leave empty to keep the current policy, or set open, invite_only or closed.
+  string admission = 3;
 }
 
 message SetSignInRequest {

@@ -19,6 +19,7 @@ type App struct {
 	// signUp is the kinds of identifier a new account may be made with.
 	signIn         []Method
 	signUp         []user.Kind
+	admission      string
 	name           string
 	allowedOrigins []Origin
 	emailLinks     EmailLinks

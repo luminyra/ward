@@ -29,7 +29,7 @@ type Apps interface {
 	SetIcon(ctx context.Context, id uuid.UUID, image []byte, by uuid.UUID) (*app.App, error)
 	RemoveIcon(ctx context.Context, id, by uuid.UUID) (*app.App, error)
 	History(ctx context.Context, id, before uuid.UUID, size int) ([]*app.Event, uuid.UUID, error)
-	SetSignUp(ctx context.Context, id uuid.UUID, kinds []user.Kind) (*app.App, error)
+	SetSignUp(ctx context.Context, id uuid.UUID, kinds []user.Kind, admission string) (*app.App, error)
 	SetSignIn(ctx context.Context, id uuid.UUID, methods []app.Method) (*app.App, error)
 	Delete(ctx context.Context, id uuid.UUID, confirmName string) error
 	MailTemplates(ctx context.Context, appID uuid.UUID) ([]apps.MailTemplate, error)
@@ -125,7 +125,7 @@ func (s *AppServer) SetSignUp(ctx context.Context, req *appv1.SetSignUpRequest) 
 	for i, k := range req.GetIdentifiers() {
 		kinds[i] = user.Kind(k)
 	}
-	a, err := s.apps.SetSignUp(ctx, id, kinds)
+	a, err := s.apps.SetSignUp(ctx, id, kinds, req.GetAdmission())
 	if err != nil {
 		return nil, err
 	}

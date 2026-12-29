@@ -40,7 +40,7 @@ func TestEnsureConsole(t *testing.T) {
 	if a.SignsUp(user.EmailKind) || a.SignsUp(user.UsernameKind) {
 		t.Error("strangers may sign up")
 	}
-	if _, err := m.SetSignUp(ctx, a.ID(), []user.Kind{user.EmailKind}); err == nil {
+	if _, err := m.SetSignUp(ctx, a.ID(), []user.Kind{user.EmailKind}, ""); err == nil {
 		t.Error("sign-up was opened")
 	}
 	if err := m.Delete(ctx, a.ID(), a.Name()); !errors.Is(err, app.ErrConsole) {

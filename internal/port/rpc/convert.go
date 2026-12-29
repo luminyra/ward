@@ -34,7 +34,7 @@ func appToProto(a *app.App) *appv1.App {
 		rules[i] = &appv1.PlatformRule{Platform: string(r.Platform), Conflict: string(r.Conflict)}
 	}
 	return &appv1.App{
-		AppId: a.ID().String(), PoolId: a.PoolID().String(), SignUp: signUp, SignIn: signIn, Name: a.Name(), AllowedOrigins: allowed, CreateTime: timestamppb.New(a.CreatedAt()),
+		AppId: a.ID().String(), PoolId: a.PoolID().String(), SignUp: signUp, Admission: a.Admission(), SignIn: signIn, Name: a.Name(), AllowedOrigins: allowed, CreateTime: timestamppb.New(a.CreatedAt()),
 		VerifyEmailUrl: string(links.VerifyEmail), ResetPasswordUrl: string(links.ResetPassword),
 		ChangeEmailUrl: string(links.ChangeEmail),
 		PasskeyRpId:    a.Passkeys().RPID, PasskeyOrigins: a.Passkeys().Origins,

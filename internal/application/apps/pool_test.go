@@ -35,14 +35,14 @@ func TestSharingUsersAndSignUp(t *testing.T) {
 		t.Fatalf("%d apps were created", len(s.apps))
 	}
 
-	got, err := manager.SetSignUp(ctx, blog.ID(), []user.Kind{user.UsernameKind})
+	got, err := manager.SetSignUp(ctx, blog.ID(), []user.Kind{user.UsernameKind}, "")
 	if err != nil || got.SignsUp(user.EmailKind) || !got.SignsUp(user.UsernameKind) {
 		t.Fatalf("set sign up: %v", err)
 	}
-	if got, err = manager.SetSignUp(ctx, blog.ID(), nil); err != nil || got.SignsUp(user.EmailKind) || got.SignsUp(user.UsernameKind) {
+	if got, err = manager.SetSignUp(ctx, blog.ID(), nil, ""); err != nil || got.SignsUp(user.EmailKind) || got.SignsUp(user.UsernameKind) {
 		t.Fatalf("close sign up: %v", err)
 	}
-	if _, err := manager.SetSignUp(ctx, uuid.NewV7(), []user.Kind{user.EmailKind}); !errors.Is(err, app.ErrNotFound) {
+	if _, err := manager.SetSignUp(ctx, uuid.NewV7(), []user.Kind{user.EmailKind}, ""); !errors.Is(err, app.ErrNotFound) {
 		t.Fatalf("unknown app: %v", err)
 	}
 }

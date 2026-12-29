@@ -31,12 +31,20 @@ func (h updateApp[C]) Handle(ctx context.Context, c C) (*app.App, error) {
 // SetSignUp replaces the kinds of identifier a new account of the app ID
 // may be made with by Kinds.
 type SetSignUp struct {
-	ID    uuid.UUID
-	Kinds []user.Kind
+	ID        uuid.UUID
+	Kinds     []user.Kind
+	Admission string
 }
 
-func (c SetSignUp) appID() uuid.UUID       { return c.ID }
-func (c SetSignUp) apply(a *app.App) error { return a.SetSignUp(c.Kinds) }
+func (c SetSignUp) appID() uuid.UUID { return c.ID }
+func (c SetSignUp) apply(a *app.App) error {
+	if c.Admission != "" {
+		if err := a.SetAdmission(c.Admission); err != nil {
+			return err
+		}
+	}
+	return a.SetSignUp(c.Kinds)
+}
 
 // SetSignIn replaces the ways users may sign in to the app ID by Methods.
 type SetSignIn struct {

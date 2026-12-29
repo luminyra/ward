@@ -67,7 +67,9 @@ type App struct {
 	// for an app without one. Anyone may read it. It ends in /128.png; the same
 	// URL with /64.png or /256.png there is the icon in that size. Another icon
 	// has another URL, so an image may be kept for good.
-	IconUrl       string `protobuf:"bytes,19,opt,name=icon_url,json=iconUrl,proto3" json:"icon_url,omitempty"`
+	IconUrl string `protobuf:"bytes,19,opt,name=icon_url,json=iconUrl,proto3" json:"icon_url,omitempty"`
+	// Self-registration policy: open, invite_only or closed.
+	Admission     string `protobuf:"bytes,20,opt,name=admission,proto3" json:"admission,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -224,6 +226,13 @@ func (x *App) GetPictureUrl() string {
 func (x *App) GetIconUrl() string {
 	if x != nil {
 		return x.IconUrl
+	}
+	return ""
+}
+
+func (x *App) GetAdmission() string {
+	if x != nil {
+		return x.Admission
 	}
 	return ""
 }
@@ -2306,7 +2315,9 @@ type SetSignUpRequest struct {
 	// email, username, phone. A phone number is signed up by signing in with a
 	// code texted to it, so it needs the code method, and a username needs the
 	// password method.
-	Identifiers   []string `protobuf:"bytes,2,rep,name=identifiers,proto3" json:"identifiers,omitempty"`
+	Identifiers []string `protobuf:"bytes,2,rep,name=identifiers,proto3" json:"identifiers,omitempty"`
+	// Leave empty to keep the current policy, or set open, invite_only or closed.
+	Admission     string `protobuf:"bytes,3,opt,name=admission,proto3" json:"admission,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2353,6 +2364,13 @@ func (x *SetSignUpRequest) GetIdentifiers() []string {
 		return x.Identifiers
 	}
 	return nil
+}
+
+func (x *SetSignUpRequest) GetAdmission() string {
+	if x != nil {
+		return x.Admission
+	}
+	return ""
 }
 
 type SetSignInRequest struct {
@@ -3071,7 +3089,7 @@ var File_ward_app_v1_app_proto protoreflect.FileDescriptor
 
 const file_ward_app_v1_app_proto_rawDesc = "" +
 	"\n" +
-	"\x15ward/app/v1/app.proto\x12\vward.app.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15trans/v1/access.proto\"\xea\x05\n" +
+	"\x15ward/app/v1/app.proto\x12\vward.app.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15trans/v1/access.proto\"\x88\x06\n" +
 	"\x03App\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12'\n" +
@@ -3093,7 +3111,8 @@ const file_ward_app_v1_app_proto_rawDesc = "" +
 	"\x12identity_providers\x18\x11 \x03(\v2\x1d.ward.app.v1.IdentityProviderR\x11identityProviders\x12\x1f\n" +
 	"\vpicture_url\x18\x12 \x01(\tR\n" +
 	"pictureUrl\x12\x19\n" +
-	"\bicon_url\x18\x13 \x01(\tR\aiconUrlJ\x04\b\b\x10\tR\vwebhook_url\"\xd3\x01\n" +
+	"\bicon_url\x18\x13 \x01(\tR\aiconUrl\x12\x1c\n" +
+	"\tadmission\x18\x14 \x01(\tR\tadmissionJ\x04\b\b\x10\tR\vwebhook_url\"\xd3\x01\n" +
 	"\x10IdentityProvider\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -3229,10 +3248,11 @@ const file_ward_app_v1_app_proto_rawDesc = "" +
 	"\x04text\x18\x04 \x01(\tR\x04text\"E\n" +
 	"\x18ResetMailTemplateRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"K\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"i\n" +
 	"\x10SetSignUpRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12 \n" +
-	"\videntifiers\x18\x02 \x03(\tR\videntifiers\"C\n" +
+	"\videntifiers\x18\x02 \x03(\tR\videntifiers\x12\x1c\n" +
+	"\tadmission\x18\x03 \x01(\tR\tadmission\"C\n" +
 	"\x10SetSignInRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x18\n" +
 	"\amethods\x18\x02 \x03(\tR\amethods\"\x93\x03\n" +

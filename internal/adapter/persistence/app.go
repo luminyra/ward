@@ -20,6 +20,7 @@ type appPO struct {
 	// SignIn is the ways to sign in, and SignUp the kinds a new account may be
 	// made with, both comma-separated.
 	SignIn           string `db:"sign_in"`
+	Admission        string `db:"admission"`
 	SignUp           string `db:"sign_up"`
 	Name             string `db:"name"`
 	VerifyEmailURL   string `db:"verify_email_url"`
@@ -104,7 +105,7 @@ func newAppPO(a *app.App) (appPO, error) {
 	}
 	return appPO{
 		Providers: string(stored), PictureURL: string(a.PictureURL()), Icon: a.Icon(),
-		ID: a.ID(), PoolID: a.PoolID(), SignIn: join(a.SignIn()), SignUp: join(a.SignUp()), Name: a.Name(), VerifyEmailURL: string(links.VerifyEmail),
+		ID: a.ID(), PoolID: a.PoolID(), SignIn: join(a.SignIn()), SignUp: join(a.SignUp()), Admission: a.Admission(), Name: a.Name(), VerifyEmailURL: string(links.VerifyEmail),
 		ResetPasswordURL: string(links.ResetPassword), ChangeEmailURL: string(links.ChangeEmail), CreatedAt: a.CreatedAt(),
 		PlatformRules: string(encoded), MaxSessions: policy.MaxSessions,
 		PasskeyRPID: a.Passkeys().RPID, PasskeyOrigins: strings.Join(a.Passkeys().Origins, ","),
@@ -166,6 +167,11 @@ func (po appPO) toDomain(origins []appOriginPO) (*app.App, error) {
 	}
 	if err := a.SetSignUp(signUp); err != nil {
 		return nil, err
+	}
+	if po.Admission != "" {
+		if err := a.SetAdmission(po.Admission); err != nil {
+			return nil, err
+		}
 	}
 	var rules map[session.Platform]session.Conflict
 	if err := json.Unmarshal([]byte(po.PlatformRules), &rules); err != nil {
@@ -286,7 +292,7 @@ func (r *AppRepository) Update(ctx context.Context, id uuid.UUID, fn func(*app.A
 		if err != nil {
 			return err
 		}
-		if err := r.apps.Update(ctx, &po, &po.SignIn, &po.SignUp, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL, &po.ChangeEmailURL,
+		if err := r.apps.Update(ctx, &po, &po.SignIn, &po.SignUp, &po.Admission, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL, &po.ChangeEmailURL,
 			&po.PlatformRules, &po.MaxSessions, &po.PasskeyRPID, &po.PasskeyOrigins, &po.RedirectURIs, &po.PostLogoutRedirectURIs,
 			&po.Providers, &po.PictureURL, &po.Icon); err != nil {
 			return err

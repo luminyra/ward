@@ -168,8 +168,8 @@ func noAppToShare(appID string) error {
 // SetSignUp replaces the kinds of identifier a new account may be made with in
 // the app. It fails with app.ErrNotFound for an unknown app, and reports
 // kinds ward does not sign up with as a validation error.
-func (m *Manager) SetSignUp(ctx context.Context, id uuid.UUID, kinds []user.Kind) (*app.App, error) {
-	return m.commands().setSignUp.Handle(ctx, SetSignUp{ID: id, Kinds: kinds})
+func (m *Manager) SetSignUp(ctx context.Context, id uuid.UUID, kinds []user.Kind, admission string) (*app.App, error) {
+	return m.commands().setSignUp.Handle(ctx, SetSignUp{ID: id, Kinds: kinds, Admission: admission})
 }
 
 // SetSignIn replaces the ways users may sign in to the app. It fails with
