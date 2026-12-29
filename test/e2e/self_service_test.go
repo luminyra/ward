@@ -72,7 +72,7 @@ func TestSelfService(t *testing.T) {
 
 	// A browser's preflight may ask to send the access token.
 	preflight := c.do("OPTIONS", "/v1/me", map[string]string{"Origin": appOrigin, "Access-Control-Request-Method": "GET"}, "")
-	if preflight.status != http.StatusNoContent || preflight.header.Get("Access-Control-Allow-Headers") != "Authorization, Content-Type, X-Ward-App, X-Ward-For-App" {
+	if preflight.status != http.StatusNoContent || preflight.header.Get("Access-Control-Allow-Headers") != "Authorization, Content-Type, X-Invite-Code, X-Ward-App, X-Ward-For-App" {
 		t.Fatalf("preflight: %d %v", preflight.status, preflight.header)
 	}
 	me := c.do("GET", "/v1/me", laptop, "")
