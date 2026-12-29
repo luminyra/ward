@@ -1,6 +1,7 @@
 package ward
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -70,6 +71,10 @@ const MachinePrefix = event.MachinePrefix
 // than a person, by its ID, which works behind a gateway too. A machine has
 // no session, and its DeviceID is the ID of the key it signed in with.
 func (id Identity) IsMachine() bool { return IsMachineID(id.UserID) }
+
+// DisplayName returns the username, falling back to the email address.
+// Both may be absent, for example behind a gateway.
+func (id Identity) DisplayName() string { return cmp.Or(id.Username, id.Email) }
 
 // IsMachineID reports whether a subject, a member of a conversation or any
 // other ID that ward gave names a machine.
@@ -159,4 +164,14 @@ func FromContext(ctx context.Context) (Identity, bool) {
 	}
 	id, err := IdentityOf(claims)
 	return id, err == nil
+}
+
+// UserFromContext returns a verified identity only for a user with a
+// nonempty ID. The caller still decides which roles the operation requires.
+func UserFromContext(ctx context.Context) (Identity, bool) {
+	id, ok := FromContext(ctx)
+	if !ok || id.UserID == "" || id.IsMachine() {
+		return Identity{}, false
+	}
+	return id, true
 }
