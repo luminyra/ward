@@ -94,29 +94,33 @@ func madeAt(id string) time.Time {
 // Confirm asks ward whether the key is one of the app's. The error matches
 // [ErrKey] when it is not, and [ErrUnsettled] when ward did not say.
 func (c Checker) Confirm(ctx context.Context) error {
+	_, err := c.ConfirmAccess(ctx)
+	return err
+}
+
+// ConfirmAccess confirms the key as [Checker.Confirm] does and reports whether
+// it only reads. Both decisions come from the same answer from ward.
+func (c Checker) ConfirmAccess(ctx context.Context) (readOnly bool, err error) {
 	if err := c.validate(); err != nil {
-		return err
+		return false, err
 	}
 	if strings.HasPrefix(c.Key, readerPrefix) {
-		if err := c.confirmReader(ctx); !errors.Is(err, ErrFullKey) {
-			return err
-		}
-		return nil
+		return c.readerAccess(ctx)
 	}
 	// Ward authenticates the app before it looks at the token, which is none.
 	form := url.Values{"client_id": {c.App}, "client_secret": {c.Key}, "token": {"none"}}
 	code, body, err := c.ask(ctx, http.MethodPost, "/oauth2/revoke", form.Encode())
 	if err != nil {
-		return fmt.Errorf("%w about the key: %w", ErrUnsettled, err)
+		return false, fmt.Errorf("%w about the key: %w", ErrUnsettled, err)
 	}
 	var problem struct{ Error string }
-	switch _ = json.Unmarshal(body, &problem); {
+	switch {
 	case code == http.StatusOK:
-		return nil
-	case code == http.StatusUnauthorized && problem.Error == "invalid_client":
-		return fmt.Errorf("%w %q", ErrKey, c.App)
+		return false, nil
+	case code == http.StatusUnauthorized && json.Unmarshal(body, &problem) == nil && problem.Error == "invalid_client":
+		return false, fmt.Errorf("%w %q", ErrKey, c.App)
 	}
-	return fmt.Errorf("%w about the key: HTTP %d", ErrUnsettled, code)
+	return false, fmt.Errorf("%w about the key: HTTP %d", ErrUnsettled, code)
 }
 
 // ConfirmReader is Confirm for a service that wants a key which only reads, as
@@ -130,29 +134,34 @@ func (c Checker) ConfirmReader(ctx context.Context) error {
 	if !strings.HasPrefix(c.Key, readerPrefix) {
 		return fmt.Errorf("%w: %q", ErrFullKey, c.App)
 	}
-	return c.confirmReader(ctx)
+	readOnly, err := c.readerAccess(ctx)
+	if err == nil && !readOnly {
+		return fmt.Errorf("%w: %q", ErrFullKey, c.App)
+	}
+	return err
 }
 
-// confirmReader asks ward what the key is. One that only reads authenticates no
+// readerAccess asks ward what the key is. One that only reads authenticates no
 // app at the OAuth endpoints.
-func (c Checker) confirmReader(ctx context.Context) error {
+func (c Checker) readerAccess(ctx context.Context) (bool, error) {
 	code, body, err := c.ask(ctx, http.MethodGet, "/v1/access/key", "")
 	if err != nil {
-		return fmt.Errorf("%w about the key: %w", ErrUnsettled, err)
+		return false, fmt.Errorf("%w about the key: %w", ErrUnsettled, err)
 	}
 	var key struct {
 		AppID    string
 		ReadOnly bool
 	}
-	switch _ = json.Unmarshal(body, &key); {
-	case code == http.StatusOK && key.AppID == c.App && key.ReadOnly:
-		return nil
-	case code == http.StatusOK && key.AppID == c.App:
-		return fmt.Errorf("%w: %q", ErrFullKey, c.App)
-	case code == http.StatusOK && key.AppID != "", code == http.StatusUnauthorized:
-		return fmt.Errorf("%w %q", ErrKey, c.App)
+	if code == http.StatusOK && json.Unmarshal(body, &key) != nil {
+		return false, fmt.Errorf("%w about the key: invalid response", ErrUnsettled)
 	}
-	return fmt.Errorf("%w about the key: HTTP %d", ErrUnsettled, code)
+	switch {
+	case code == http.StatusOK && key.AppID == c.App:
+		return key.ReadOnly, nil
+	case code == http.StatusOK && key.AppID != "", code == http.StatusUnauthorized:
+		return false, fmt.Errorf("%w %q", ErrKey, c.App)
+	}
+	return false, fmt.Errorf("%w about the key: HTTP %d", ErrUnsettled, code)
 }
 
 // Look asks ward about a user or a machine. The error, which matches
@@ -228,7 +237,7 @@ func (c Checker) ask(ctx context.Context, method, path, form string) (int, []byt
 		if err != nil {
 			return 0, nil, err
 		}
-		body, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		body, err := io.ReadAll(http.MaxBytesReader(nil, resp.Body, 64<<10))
 		_ = resp.Body.Close()
 		if err != nil {
 			return 0, nil, err

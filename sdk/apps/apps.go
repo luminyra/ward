@@ -185,7 +185,20 @@ func (d *Directory) WhenDeleted(remove func(ctx context.Context, app string) err
 // only reads among them. With the key of another app, a service would take all
 // its users for deleted.
 func (d *Directory) CheckKey(ctx context.Context, id, key string) (bool, error) {
-	return d.checkKey(ctx, id, key, leavers.Checker.Confirm)
+	ok, _, err := d.KeyAccess(ctx, id, key)
+	return ok, err
+}
+
+// KeyAccess checks whether key belongs to the app and, if so, whether it
+// can only read. An inconclusive answer returns an error and two false values.
+func (d *Directory) KeyAccess(ctx context.Context, id, key string) (ok, readOnly bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, d.keyTimeout())
+	defer cancel()
+	readOnly, err = d.checker(id, key).ConfirmAccess(ctx)
+	if errors.Is(err, leavers.ErrKey) {
+		return false, false, nil
+	}
+	return err == nil, readOnly, err
 }
 
 // CheckReader reports whether key is one of the app's secret keys that only
@@ -193,17 +206,21 @@ func (d *Directory) CheckKey(ctx context.Context, id, key string) (bool, error) 
 // with a full key it could give a user of the app any role. It fails when ward
 // does not answer, which says nothing of the key.
 func (d *Directory) CheckReader(ctx context.Context, id, key string) (bool, error) {
-	return d.checkKey(ctx, id, key, leavers.Checker.ConfirmReader)
-}
-
-func (d *Directory) checkKey(ctx context.Context, id, key string, confirm func(leavers.Checker, context.Context) error) (bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, 2*cmp.Or(d.Timeout, 5*time.Second))
+	ctx, cancel := context.WithTimeout(ctx, d.keyTimeout())
 	defer cancel()
-	err := confirm(leavers.Checker{Ward: d.URL, App: id, Key: key, Client: d.Client}, ctx)
+	err := d.checker(id, key).ConfirmReader(ctx)
 	if errors.Is(err, leavers.ErrKey) {
 		return false, nil
 	}
 	return err == nil, err
+}
+
+func (d *Directory) keyTimeout() time.Duration {
+	return 2 * cmp.Or(d.Timeout, 5*time.Second)
+}
+
+func (d *Directory) checker(id, key string) leavers.Checker {
+	return leavers.Checker{Ward: d.URL, App: id, Key: key, Client: d.Client}
 }
 
 func (d *Directory) ask(ctx context.Context, ids []string) (map[string]ward.AppProfile, error) {

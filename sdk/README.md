@@ -19,13 +19,14 @@ import ward "github.com/luminyra/ward/sdk"
 | Map claims to who is calling | `IdentityOf`, `IdentityFromPass`, `Identity.Pass` |
 | Let through who has a role | `RequireRole`, `RequireOrganizationRole`, `Authorize` for trans, `Identity.HasRole` |
 | Tell machines from users | `Identity.IsMachine`, `IsMachineID`, `Identity.MachineKind`, `Identity.OwnerID` |
+| Read a verified human user's identity and optional username or email | `UserFromContext`, `Identity.DisplayName` |
 | Run as a machine, such as an AI agent | `GenerateMachineKey`, `EnrollMachine`, `NewMachineTokens(MachineConfig)`, `MarshalMachineKey`, `ParseMachineKey`, `MachineKeyID` |
 | Manage machines from the backend | `App.Machines` (`ward.machine.v1.MachineService`) |
 | Receive events | `Events` with `Webhook` (HTTP) or `Events.Dove`, `NewConsumer`, `Subjects` (NATS) |
 | Find whom ward deleted without the service hearing of it, and delete what it keeps of them | [`leavers`](leavers): `Sweep`, `Args`, or `Checker` alone |
 | Call ward with the apps' secret keys | `Dial`, `Connect`, `Client.App`, `ForEndUser`, `AsUser` |
 | Show an app by its name and icon at ward | [`AppProfiles`](#names-and-icons-of-apps) |
-| Let operators choose at run time which apps the service serves | [`apps`](apps): `Directory` for names, icons and the check of a secret key, `Verifier` for the tokens of apps that come and go |
+| Let operators choose at run time which apps the service serves | [`apps`](apps): `Directory` for names and icons, `Directory.KeyAccess` for the ownership and read-only status of a secret key in one call, `Verifier` for the tokens of apps that come and go |
 | Send push notifications | `Client.PushTargets`, `Client.UnregisterPushToken`, or the same on `App` |
 | Charge a WeChat user with WeChat Pay | `App.WeChatOpenID`, their openid in a WeChat app, from the WeChat identities ward keeps |
 

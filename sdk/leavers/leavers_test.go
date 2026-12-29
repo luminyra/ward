@@ -468,6 +468,8 @@ func TestConfirmAKeyThatOnlyReads(t *testing.T) {
 	}{
 		{with(http.StatusOK, `{"appId":"`+id(9)+`"}`), ErrKey},
 		{with(http.StatusUnauthorized, `{}`), ErrKey},
+		{with(http.StatusOK, `{"appId":"`+app+`","readOnly":"bad"}`), ErrUnsettled},
+		{with(http.StatusOK, `{"appId":"`+app+`","readOnly":true}`+strings.Repeat(" ", 64<<10)), ErrUnsettled},
 		{with(http.StatusOK, `<html>`), ErrUnsettled},
 		{with(http.StatusNotFound, `{}`), ErrUnsettled}, // a ward without such keys.
 		{with(http.StatusInternalServerError, ``), ErrUnsettled},

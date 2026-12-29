@@ -125,6 +125,20 @@ func TestHasAndCheckKey(t *testing.T) {
 			t.Errorf("%s of %s only reads: %v, %v", c.key, c.app, got, err)
 		}
 	}
+	for _, c := range []struct {
+		app, key     string
+		ok, readOnly bool
+	}{
+		{"shop", "sk_shop", true, false},
+		{"shop", "rk_shop", true, true},
+		{"shop", "rk_full", true, false},
+		{"shop", "rk_blog", false, false},
+		{"blog", "rk_shop", false, false},
+	} {
+		if ok, readOnly, err := d.KeyAccess(t.Context(), c.app, c.key); err != nil || ok != c.ok || readOnly != c.readOnly {
+			t.Errorf("%s of %s: %v, %v, %v", c.key, c.app, ok, readOnly, err)
+		}
+	}
 	f.down.Store(true)
 	if ok, err := d.CheckReader(t.Context(), "shop", "rk_shop"); err == nil || ok {
 		t.Error("checked a key that only reads while ward is down")
