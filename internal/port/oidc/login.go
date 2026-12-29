@@ -51,6 +51,7 @@ func (p *Provider) newView(r *http.Request, req *request) view {
 		Passkey: slices.Contains(req.app.PasskeyOriginsWith(p.origin), p.origin),
 	}
 	v.ReturnsTo = returnsTo(req.query.Get("redirect_uri"))
+	v.InviteOnly = !req.query.Has("link") && req.app.Admission() == app.InviteOnly
 	v.Closed = !req.query.Has("link") && signUpClosed(req.app)
 	p.offer(r, req, &v)
 	if v.Password {
@@ -114,7 +115,7 @@ func (p *Provider) login(w http.ResponseWriter, r *http.Request) {
 		// A sign-in in order to connect a provider makes no account.
 		tokens, err = p.SignIns.SignInWithCode(ctx, sessions.CodeCredentials{
 			AppID: req.app.ID(), ChallengeID: v.ChallengeID, Code: strings.TrimSpace(form.Get("code")),
-			ExistingOnly: req.query.Has("link"),
+			InviteCode: form.Get("invite_code"), ExistingOnly: req.query.Has("link"),
 		})
 		if errors.Is(err, sessions.ErrNoAccount) {
 			p.turnAway(w, r, v, "page/no_account_for", "identifier", v.Identifier)
@@ -235,6 +236,10 @@ func (p *Provider) renderError(w http.ResponseWriter, r *http.Request, v view, e
 	// gone: only the start can help.
 	if slices.Contains([]string{"SIGN_IN_EXPIRED", "INVALID_PASSKEY"}, problem.Reason) {
 		v.Step = stepIdentify
+	}
+	if v.Step == stepCode && strings.HasPrefix(problem.Reason, "INVITE_") {
+		v.Step = stepIdentify
+		v.Message = p.say("page/request_another_code")
 	}
 	v.Error = localized
 	p.render(w, r, problem.Status, v)

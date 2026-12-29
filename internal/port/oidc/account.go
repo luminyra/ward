@@ -24,12 +24,12 @@ func Pages(issuer string) accounts.Pages {
 
 // signUpClosed reports whether only the operator makes accounts of the app.
 func signUpClosed(a *app.App) bool {
-	return len(a.SignUp()) == 0 && !slices.ContainsFunc(a.Providers(), app.Provider.SignsUpWithoutAddress)
+	return a.Admission() == app.Closed || len(a.SignUp()) == 0 && !slices.ContainsFunc(a.Providers(), app.Provider.SignsUpWithoutAddress)
 }
 
 // signsUp reports whether the sign-up page can make accounts of the app.
 func signsUp(a *app.App) bool {
-	return a.SignsIn(app.Password) && (a.SignsUp(user.EmailKind) || a.SignsUp(user.UsernameKind))
+	return a.Admission() != app.Closed && a.SignsIn(app.Password) && (a.SignsUp(user.EmailKind) || a.SignsUp(user.UsernameKind))
 }
 
 // posted reports whether the request is a form that a page of ward's own
@@ -79,7 +79,7 @@ func (p *Provider) signUpView(w http.ResponseWriter, r *http.Request) (*request,
 	}
 	query := "?" + req.query.Encode()
 	v := view{
-		Step: stepSignUp, Title: "page/sign_up_title", App: req.app.Name(), AppID: req.app.ID().String(), IdentifierLabel: label,
+		InviteOnly: req.app.Admission() == app.InviteOnly, Step: stepSignUp, Title: "page/sign_up_title", App: req.app.Name(), AppID: req.app.ID().String(), IdentifierLabel: label,
 		Action: p.issuer + signUpPath + query, BackURL: p.issuer + loginPath + query,
 	}
 	// Signing up signs on as signing in does, which links who waits.
@@ -110,7 +110,7 @@ func (p *Provider) signUp(w http.ResponseWriter, r *http.Request) {
 		p.reject(w, r, v, "page/password_mismatch")
 		return
 	}
-	registration := accounts.Registration{AppID: req.app.ID(), Password: password}
+	registration := accounts.Registration{AppID: req.app.ID(), Password: password, InviteCode: r.PostForm.Get("invite_code")}
 	// An app that signs up both tells an address by its @.
 	byName := req.app.SignsUp(user.UsernameKind) && (!req.app.SignsUp(user.EmailKind) || !strings.Contains(v.Identifier, "@"))
 	if byName {

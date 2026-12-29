@@ -12,6 +12,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/ward/internal/application/accounts"
+	"github.com/luminyra/ward/internal/application/admission"
 	"github.com/luminyra/ward/internal/application/federation"
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/app"
@@ -104,7 +105,7 @@ func (p *Provider) waiting(r *http.Request, req *request) *linking {
 	provider, _ := req.app.Provider(f.Provider)
 	return &linking{
 		ID: provider.ID, Name: provider.Name, Email: f.External.Email,
-		SignUp: provider.SignsUpWithoutAddress() && !req.query.Has("link"),
+		SignUp: req.app.Admission() != app.Closed && !req.query.Has("link") && (provider.SignsUpWithoutAddress() || req.app.Admission() == app.InviteOnly && f.External.EmailVerified && req.app.SignsUp(user.EmailKind)),
 	}
 }
 
@@ -127,8 +128,12 @@ func (p *Provider) signUpHeld(w http.ResponseWriter, r *http.Request, req *reque
 		return
 	}
 	v.Linking = nil
-	tokens, err := p.SignIns.SignUpWithIdentity(sessions.ForSignOn(r.Context()), sessions.IdentityCredentials{
-		AppID: req.app.ID(), Identity: *f.External,
+	signUp := p.SignIns.SignUpWithIdentity
+	if provider, _ := req.app.Provider(f.Provider); !provider.SignsUpWithoutAddress() {
+		signUp = p.SignIns.SignInWithIdentity
+	}
+	tokens, err := signUp(sessions.ForSignOn(r.Context()), sessions.IdentityCredentials{
+		AppID: req.app.ID(), Identity: *f.External, InviteCode: r.PostForm.Get("invite_code"),
 	})
 	if errors.Is(err, session.ErrInvalidCredentials) {
 		p.reject(w, r, v, "page/account_disabled")
@@ -427,7 +432,7 @@ func (p *Provider) signInAs(w http.ResponseWriter, r *http.Request, req *request
 		p.turnAway(w, r, p.newView(r, req), "page/no_account_here", "name", provider.Name)
 		return
 	}
-	if errors.Is(err, sessions.ErrNotLinked) {
+	if errors.Is(err, sessions.ErrNotLinked) || errors.Is(err, admission.ErrRequired) {
 		token, err := p.Federation.Hold(r.Context(), f, who)
 		if err != nil {
 			p.failPage(w, r, err)

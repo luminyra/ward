@@ -41,7 +41,8 @@ type view struct {
 	// ReturnsTo is the host the browser goes back to once signed in, or "".
 	ReturnsTo string
 	// Closed reports that the app makes no new accounts.
-	Closed bool
+	Closed     bool
+	InviteOnly bool
 	// ContinueURL leads on to the app.
 	ContinueURL string
 	// IdentifierLabel is the key of what to sign up with.
