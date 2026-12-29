@@ -75,7 +75,7 @@ func CORS(origins Origins, logger *slog.Logger, clients rpc.Limiter) func(http.H
 			}
 			h.Add("Vary", "Access-Control-Request-Method, Access-Control-Request-Headers")
 			h.Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE")
-			h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Ward-App, X-Ward-For-App")
+			h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Invite-Code, X-Ward-App, X-Ward-For-App")
 			h.Set("Access-Control-Max-Age", "600")
 			w.WriteHeader(http.StatusNoContent)
 		})

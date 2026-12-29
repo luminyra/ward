@@ -44,6 +44,19 @@ import (
 // forwards the X-Ward-App header under the same name.
 const AppHeader = "x-ward-app"
 
+// InviteHeader supports SDKs predating the invitation fields.
+const InviteHeader = "x-invite-code"
+
+func inviteCode(ctx context.Context, code string) string {
+	if code != "" {
+		return code
+	}
+	if values := metadata.ValueFromIncomingContext(ctx, InviteHeader); len(values) == 1 {
+		return values[0]
+	}
+	return ""
+}
+
 // ForAppHeader names the app, by its ID, that an operator acts for, as
 // though with the app's secret key, on the methods for backends. Ward
 // refuses it from a signed-in user who is no operator, and ignores it from

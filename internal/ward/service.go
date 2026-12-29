@@ -271,7 +271,7 @@ func newServer(c *ioc.Container, lifecycle *srv.App, id *workload.Identity) (*re
 		GRPCTLS:    id.ServerTLS(), TLSConfig: id.ServerTLS(),
 		// The cross-origin policy is the apps' own, enforced by cors.
 		Gateway: rest.Options{
-			ForwardHeaders:   []string{rpc.AppHeader, rpc.ForAppHeader, rpc.ClientIPHeader, rpc.ClientUserAgentHeader, rpc.UserAgentHeader},
+			ForwardHeaders:   []string{rpc.InviteHeader, rpc.AppHeader, rpc.ForAppHeader, rpc.ClientIPHeader, rpc.ClientUserAgentHeader, rpc.UserAgentHeader},
 			AllowCrossOrigin: true,
 		},
 		WrapGateway:     func(h http.Handler) http.Handler { return cors(gateway.SessionCookies(gateway.UserAgent(h))) },

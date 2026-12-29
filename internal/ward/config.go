@@ -43,6 +43,8 @@ import (
 // tagged reload:"restart" and keeps its value until ward restarts, which the
 // log reports.
 type Config struct {
+	BeaconURL    string `toml:"beacon_url" env:"BEACON_URL" reload:"restart" usage:"Beacon internal origin for invitation-only apps"`
+	BeaconTokens string `toml:"beacon_tokens" env:"BEACON_TOKENS" reload:"restart" secret:"true" usage:"JSON object mapping app IDs to Beacon invitation keys"`
 	// Issuer is ward's public URL, such as https://auth.example.com: the
 	// iss of access tokens, whose keys are at <issuer>/.well-known/jwks.json.
 	Issuer string `toml:"issuer" env:"ISSUER" required:"true" reload:"restart" usage:"ward's public URL, the iss of access tokens"`

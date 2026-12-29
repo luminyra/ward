@@ -9,11 +9,13 @@ import (
 
 	"github.com/luminyra/seal"
 	"github.com/luminyra/veto"
+	"github.com/luminyra/ward/internal/application/admission"
 	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/challenge"
+	"github.com/luminyra/ward/internal/domain/identity"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
@@ -21,8 +23,9 @@ import (
 
 // signInApps knows the app, which signs in and up as it says.
 type signInApps struct {
-	methods []app.Method
-	signUp  []user.Kind
+	admission string
+	methods   []app.Method
+	signUp    []user.Kind
 }
 
 func (a signInApps) Get(_ context.Context, id uuid.UUID) (*app.App, error) {
@@ -32,6 +35,11 @@ func (a signInApps) Get(_ context.Context, id uuid.UUID) (*app.App, error) {
 	found := app.Restore(id, "Shop", nil, app.EmailLinks{}, now)
 	if err := found.SetSignIn(a.methods); err != nil {
 		return nil, err
+	}
+	if a.admission != "" {
+		if err := found.SetAdmission(a.admission); err != nil {
+			return nil, err
+		}
 	}
 	return found, found.SetSignUp(a.signUp)
 }
@@ -477,5 +485,34 @@ func TestAnUnprovenIdentifierBesideAProvenOne(t *testing.T) {
 	ada.VerifyEmail(now)
 	if _, err := f.service.SignInWithCode(t.Context(), c); !errors.Is(err, challenge.ErrInvalidCode) || !ada.HasPassword() || ada.PhoneVerified() {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestAdmissionOnlyForNewAccounts(t *testing.T) {
+	for _, method := range []string{"code", "provider"} {
+		t.Run(method, func(t *testing.T) {
+			f := setupCodes()
+			signIn := func() error {
+				const email = "ada@example.test"
+				if method == "code" {
+					_, err := f.service.SignInWithCode(t.Context(), f.send(t, email))
+					return err
+				}
+				_, err := f.service.SignInWithIdentity(t.Context(), sessions.IdentityCredentials{AppID: appID, Identity: identity.External{
+					Provider: "google", Issuer: "https://accounts.google.com", Subject: "ada", Email: email, EmailVerified: true,
+				}})
+				return err
+			}
+			f.apps.admission = app.InviteOnly
+			if err := signIn(); !errors.Is(err, admission.ErrRequired) || len(f.users) != 0 {
+				t.Fatalf("missing invitation: %v, %d users", err, len(f.users))
+			}
+			for _, policy := range []string{app.Open, app.InviteOnly, app.Closed} {
+				f.apps.admission = policy
+				if err := signIn(); err != nil || len(f.users) != 1 {
+					t.Fatalf("%s: %v, %d users", policy, err, len(f.users))
+				}
+			}
+		})
 	}
 }

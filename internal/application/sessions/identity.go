@@ -7,6 +7,7 @@ import (
 	"strings"
 	"uuid"
 
+	"github.com/luminyra/ward/internal/application/admission"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/identity"
@@ -21,9 +22,10 @@ var ErrNotLinked = errors.New("sessions: no account is linked to the identity")
 // IdentityCredentials sign in whom a provider says signed in, from the
 // device, which may be the zero Device.
 type IdentityCredentials struct {
-	AppID    uuid.UUID
-	Identity identity.External
-	Device   session.Device
+	InviteCode string
+	AppID      uuid.UUID
+	Identity   identity.External
+	Device     session.Device
 	// ExistingOnly makes no account: the person is signing in to theirs.
 	ExistingOnly bool
 }
@@ -47,7 +49,7 @@ func (s *Service) SignInWithIdentity(ctx context.Context, c IdentityCredentials)
 		if c.ExistingOnly {
 			return Tokens{}, ErrNotLinked
 		}
-		linked, err = s.signUpWith(ctx, a, e)
+		linked, err = s.signUpWith(ctx, a, e, c.InviteCode)
 	}
 	if err != nil {
 		return Tokens{}, err
@@ -88,7 +90,7 @@ func (s *Service) SignUpWithIdentity(ctx context.Context, c IdentityCredentials)
 	}
 	linked, err := identity.Find(ctx, s.Identities, a.PoolID(), e)
 	if errors.Is(err, identity.ErrNotFound) {
-		linked, err = s.addAccount(ctx, a, e, nil)
+		linked, err = s.addAccount(ctx, a, e, nil, c.InviteCode)
 	}
 	if err != nil {
 		return Tokens{}, err
@@ -103,18 +105,18 @@ func madeUpUsername() (user.Identifier, error) {
 }
 
 // signUpWith makes an account for someone a provider knows and ward does not.
-func (s *Service) signUpWith(ctx context.Context, a *app.App, e identity.External) (*identity.Identity, error) {
+func (s *Service) signUpWith(ctx context.Context, a *app.App, e identity.External, invite string) (*identity.Identity, error) {
 	email, err := user.ParseEmail(e.Email)
 	if err != nil || !e.EmailVerified || !a.SignsUp(user.EmailKind) {
 		return nil, ErrNotLinked
 	}
-	return s.addAccount(ctx, a, e, &email)
+	return s.addAccount(ctx, a, e, &email, invite)
 }
 
 // addAccount makes an account of the address, or of a made-up username
 // without one, linked to the identity. If the same person signed up a moment
 // ago, it returns their identity.
-func (s *Service) addAccount(ctx context.Context, a *app.App, e identity.External, email *user.Email) (*identity.Identity, error) {
+func (s *Service) addAccount(ctx context.Context, a *app.App, e identity.External, email *user.Email, invite string) (*identity.Identity, error) {
 	now := s.Clock.Now()
 	claim := user.Claim{}
 	if email != nil {
@@ -138,7 +140,7 @@ func (s *Service) addAccount(ctx context.Context, a *app.App, e identity.Externa
 			u.SetPicture(picture)
 		}
 		linked := identity.New(u.ID(), a.PoolID(), e, now)
-		err = s.addLinked(ctx, u, linked)
+		err = s.addLinked(ctx, a, invite, u, linked)
 		if email == nil && errors.Is(err, user.ErrUsernameTaken) {
 			continue
 		}
@@ -147,8 +149,8 @@ func (s *Service) addAccount(ctx context.Context, a *app.App, e identity.Externa
 	return nil, user.ErrUsernameTaken
 }
 
-func (s *Service) addLinked(ctx context.Context, u *user.User, linked *identity.Identity) error {
-	return s.Tx.Tx(ctx, func(ctx context.Context) error {
+func (s *Service) addLinked(ctx context.Context, a *app.App, invite string, u *user.User, linked *identity.Identity) error {
+	return admission.Create(ctx, s.Tx, s.Users, s.Invitations, a, invite, u.ID(), func(ctx context.Context) error {
 		if err := s.Users.Add(ctx, u); err != nil {
 			return err
 		}

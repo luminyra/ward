@@ -251,6 +251,8 @@ message RegisterRequest {
   // 3 to 32 letters, digits, dots, hyphens or underscores, starting with a
   // letter, and unique ignoring case.
   string username = 4;
+  // Required when registering in an invitation-only app.
+  string invite_code = 5;
 }
 
 message RegisterResponse {}

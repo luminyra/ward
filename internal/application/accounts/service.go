@@ -10,6 +10,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/veto"
+	"github.com/luminyra/ward/internal/application/admission"
 	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
@@ -28,12 +29,13 @@ import (
 // Whatever changes a user's one-time tokens locks the user first, so that
 // such changes apply one after another.
 type Service struct {
-	Users    user.Repository
-	Apps     app.Repository
-	Tokens   user.LinkTokenRepository
-	Sessions Sessions
-	Hasher   PasswordHasher
-	Mailer   Mailer
+	Invitations admission.Invitations
+	Users       user.Repository
+	Apps        app.Repository
+	Tokens      user.LinkTokenRepository
+	Sessions    Sessions
+	Hasher      PasswordHasher
+	Mailer      Mailer
 	// Pages, if set, serves the links of apps that sign in on ward's login
 	// page and have no page of their own.
 	Pages Pages

@@ -1,4 +1,11 @@
 {
+  "ward.luminyra.dev/SIGN_UP_CLOSED": "Registration is closed.",
+  "ward.luminyra.dev/INVITE_REQUIRED": "An invitation code is required.",
+  "ward.luminyra.dev/INVITE_INVALID": "This invitation code cannot be used.",
+  "ward.luminyra.dev/INVITE_UNAVAILABLE": "Invitations are temporarily unavailable.",
+  "page/invitation": "Invitation code (new accounts only)",
+  "page/request_another_code": "Request another verification code to try again.",
+  "veto/ADMISSION": "must be open, invite_only or closed",
   "ward.luminyra.dev/UNKNOWN_APP": "Unknown app.",
   "ward.luminyra.dev/INVALID_CREDENTIALS": "Invalid credentials.",
   "ward.luminyra.dev/NOT_AN_OPERATOR": "Only the operator may act for another app.",

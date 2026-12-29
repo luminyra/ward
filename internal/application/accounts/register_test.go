@@ -7,6 +7,7 @@ import (
 	"github.com/luminyra/seal"
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/application/accounts"
+	"github.com/luminyra/ward/internal/application/admission"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/user"
 )
@@ -99,5 +100,18 @@ func TestRegisterFailures(t *testing.T) {
 				t.Fatal("a failed sign-up left a user or mail behind")
 			}
 		})
+	}
+}
+
+func TestRegistrationAdmission(t *testing.T) {
+	for policy, want := range map[string]error{app.Closed: admission.ErrClosed, app.InviteOnly: admission.ErrRequired} {
+		w := newWorld(t)
+		if err := w.app.SetAdmission(policy); err != nil {
+			t.Fatal(err)
+		}
+		err := register(w).Register(t.Context(), accounts.Registration{AppID: w.app.ID(), Email: "ada@example.test", Password: "correct horse battery"})
+		if !errors.Is(err, want) || len(w.users)+len(w.mail)+len(w.tokens) != 0 {
+			t.Fatalf("%s: %v, %d users", policy, err, len(w.users))
+		}
 	}
 }

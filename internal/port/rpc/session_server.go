@@ -69,7 +69,8 @@ func (s *SessionServer) SignInWithCode(ctx context.Context, req *sessionv1.SignI
 		return nil, err
 	}
 	t, err := s.sessions.SignInWithCode(ctx, sessions.CodeCredentials{
-		AppID: appID, ChallengeID: req.GetChallengeId(), Code: req.GetCode(), Device: deviceFromProto(req.GetDevice()),
+		InviteCode: inviteCode(ctx, req.GetInviteCode()),
+		AppID:      appID, ChallengeID: req.GetChallengeId(), Code: req.GetCode(), Device: deviceFromProto(req.GetDevice()),
 	})
 	if err != nil {
 		return nil, err

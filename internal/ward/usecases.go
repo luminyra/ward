@@ -11,6 +11,7 @@ import (
 	"github.com/luminyra/obs/otelresil"
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/ward/internal/adapter/appcache"
+	"github.com/luminyra/ward/internal/adapter/beacon"
 	"github.com/luminyra/ward/internal/adapter/breach"
 	"github.com/luminyra/ward/internal/adapter/changes"
 	"github.com/luminyra/ward/internal/adapter/icon"
@@ -50,6 +51,10 @@ func breaches(cfg PasswordConfig, logger *slog.Logger) accounts.Breaches {
 type commandLayers []writ.Layer
 
 func registerUseCases(c *ioc.Container) {
+	c.Provide(func(c *ioc.Container) (*beacon.Client, error) {
+		cfg := c.Need[Config]()
+		return beacon.New(cfg.BeaconURL, cfg.BeaconTokens), nil
+	})
 	c.Provide(func(c *ioc.Container) (commandLayers, error) {
 		return commandLayers{otelwrit.Middleware(c.Need[*telemetry.Instruments]()), writ.Log(c.Need[*slog.Logger](), writ.RefusedWhen(usecase.Refused(rpc.Status)))}, nil
 	})
@@ -58,16 +63,17 @@ func registerUseCases(c *ioc.Container) {
 	})
 	c.Provide(func(c *ioc.Container) (*accounts.Service, error) {
 		return &accounts.Service{
-			Users:    c.Need[*changes.Users](),
-			Apps:     c.Need[*persistence.AppRepository](),
-			Tokens:   c.Need[*persistence.LinkTokenRepository](),
-			Sessions: c.Need[*changes.Sessions](),
-			Hasher:   c.Need[*password.Argon2Hasher](),
-			Mailer:   c.Need[*mail.Outbox](),
-			Codes:    c.Need[*codes.Service](),
-			Events:   c.Need[*persistence.EventRepository](),
-			Factors:  c.Need[*persistence.FactorRepository](),
-			Pending:  c.Need[*persistence.PendingRepository](),
+			Invitations: c.Need[*beacon.Client](),
+			Users:       c.Need[*changes.Users](),
+			Apps:        c.Need[*persistence.AppRepository](),
+			Tokens:      c.Need[*persistence.LinkTokenRepository](),
+			Sessions:    c.Need[*changes.Sessions](),
+			Hasher:      c.Need[*password.Argon2Hasher](),
+			Mailer:      c.Need[*mail.Outbox](),
+			Codes:       c.Need[*codes.Service](),
+			Events:      c.Need[*persistence.EventRepository](),
+			Factors:     c.Need[*persistence.FactorRepository](),
+			Pending:     c.Need[*persistence.PendingRepository](),
 
 			Passkeys:          c.Need[*persistence.PasskeyRepository](),
 			PasskeyChallenges: c.Need[*persistence.PasskeyChallengeRepository](),
@@ -115,24 +121,25 @@ func registerUseCases(c *ioc.Container) {
 			return nil, err
 		}
 		return &sessions.Service{
-			Users:     c.Need[*changes.Users](),
-			Apps:      c.Need[*persistence.AppRepository](),
-			Sessions:  c.Need[*changes.Sessions](),
-			Pushes:    c.Need[*changes.Pushes](),
-			Hasher:    c.Need[*password.Argon2Hasher](),
-			Issuer:    issuer,
-			IDs:       issuer,
-			Verifier:  jwt.NewVerifier(cfg.Issuer, c.Need[jwt.Keys](), clk),
-			AuthCodes: c.Need[*persistence.CodeRepository](),
-			Origin:    origin,
-			Events:    c.Need[*persistence.EventRepository](),
-			Roles:     c.Need[*persistence.OrgRepository](),
-			Codes:     c.Need[*codes.Service](),
-			Links:     c.Need[*persistence.LinkTokenRepository](),
-			Throttle:  c.Need[limits]().login,
-			Factors:   c.Need[*persistence.FactorRepository](),
-			Pending:   c.Need[*persistence.PendingRepository](),
-			Guesses:   c.Need[limits]().factors,
+			Invitations: c.Need[*beacon.Client](),
+			Users:       c.Need[*changes.Users](),
+			Apps:        c.Need[*persistence.AppRepository](),
+			Sessions:    c.Need[*changes.Sessions](),
+			Pushes:      c.Need[*changes.Pushes](),
+			Hasher:      c.Need[*password.Argon2Hasher](),
+			Issuer:      issuer,
+			IDs:         issuer,
+			Verifier:    jwt.NewVerifier(cfg.Issuer, c.Need[jwt.Keys](), clk),
+			AuthCodes:   c.Need[*persistence.CodeRepository](),
+			Origin:      origin,
+			Events:      c.Need[*persistence.EventRepository](),
+			Roles:       c.Need[*persistence.OrgRepository](),
+			Codes:       c.Need[*codes.Service](),
+			Links:       c.Need[*persistence.LinkTokenRepository](),
+			Throttle:    c.Need[limits]().login,
+			Factors:     c.Need[*persistence.FactorRepository](),
+			Pending:     c.Need[*persistence.PendingRepository](),
+			Guesses:     c.Need[limits]().factors,
 
 			Passkeys:          c.Need[*persistence.PasskeyRepository](),
 			PasskeyChallenges: c.Need[*persistence.PasskeyChallengeRepository](),

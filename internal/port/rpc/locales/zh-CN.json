@@ -1,4 +1,11 @@
 {
+  "ward.luminyra.dev/SIGN_UP_CLOSED": "注册已关闭。",
+  "ward.luminyra.dev/INVITE_REQUIRED": "请输入邀请码。",
+  "ward.luminyra.dev/INVITE_INVALID": "邀请码不可用。",
+  "ward.luminyra.dev/INVITE_UNAVAILABLE": "邀请服务暂时不可用。",
+  "page/invitation": "邀请码（仅新用户需要）",
+  "page/request_another_code": "请重新获取验证码后再试。",
+  "veto/ADMISSION": "必须为 open、invite_only 或 closed",
   "ward.luminyra.dev/UNKNOWN_APP": "未知的应用。",
   "ward.luminyra.dev/INVALID_CREDENTIALS": "凭证无效。",
   "ward.luminyra.dev/NOT_AN_OPERATOR": "只有管理员才能代其他应用操作。",

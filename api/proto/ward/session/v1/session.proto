@@ -160,6 +160,8 @@ message SignInWithCodeRequest {
   string code = 2;
   // The device that signs in. Browsers may leave it out.
   Device device = 3;
+  // Used only when creating an account in an invitation-only app.
+  string invite_code = 4;
 }
 
 message VerifyFactorRequest {

@@ -6,6 +6,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/veto"
+	"github.com/luminyra/ward/internal/application/admission"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -14,6 +15,7 @@ import (
 // Registration signs up an end user in an app, with an email address or a
 // username.
 type Registration struct {
+	InviteCode  string
 	AppID       uuid.UUID
 	Email       string
 	Username    string
@@ -50,8 +52,9 @@ func (s *Service) Register(ctx context.Context, r Registration) error {
 	if err != nil {
 		return err
 	}
-	err = s.Tx.Tx(ctx, func(ctx context.Context) error {
-		u, err := user.Register(uuid.NewV7(), a.PoolID(), id, r.DisplayName, hash, s.Clock.Now())
+	userID := uuid.NewV7()
+	err = admission.Create(ctx, s.Tx, s.Users, s.Invitations, a, r.InviteCode, userID, func(ctx context.Context) error {
+		u, err := user.Register(userID, a.PoolID(), id, r.DisplayName, hash, s.Clock.Now())
 		if err != nil {
 			return err
 		}

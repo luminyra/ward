@@ -192,7 +192,9 @@ type SignInWithCodeRequest struct {
 	// The six digits that were sent.
 	Code string `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
 	// The device that signs in. Browsers may leave it out.
-	Device        *Device `protobuf:"bytes,3,opt,name=device,proto3" json:"device,omitempty"`
+	Device *Device `protobuf:"bytes,3,opt,name=device,proto3" json:"device,omitempty"`
+	// Used only when creating an account in an invitation-only app.
+	InviteCode    string `protobuf:"bytes,4,opt,name=invite_code,json=inviteCode,proto3" json:"invite_code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -246,6 +248,13 @@ func (x *SignInWithCodeRequest) GetDevice() *Device {
 		return x.Device
 	}
 	return nil
+}
+
+func (x *SignInWithCodeRequest) GetInviteCode() string {
+	if x != nil {
+		return x.InviteCode
+	}
+	return ""
 }
 
 type VerifyFactorRequest struct {
@@ -850,11 +859,13 @@ const file_ward_session_v1_session_proto_rawDesc = "" +
 	"\bSentCode\x12!\n" +
 	"\fchallenge_id\x18\x01 \x01(\tR\vchallengeId\x12;\n" +
 	"\vexpire_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"expireTime\"\x7f\n" +
+	"expireTime\"\xa0\x01\n" +
 	"\x15SignInWithCodeRequest\x12!\n" +
 	"\fchallenge_id\x18\x01 \x01(\tR\vchallengeId\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12/\n" +
-	"\x06device\x18\x03 \x01(\v2\x17.ward.session.v1.DeviceR\x06device\"L\n" +
+	"\x06device\x18\x03 \x01(\v2\x17.ward.session.v1.DeviceR\x06device\x12\x1f\n" +
+	"\vinvite_code\x18\x04 \x01(\tR\n" +
+	"inviteCode\"L\n" +
 	"\x13VerifyFactorRequest\x12!\n" +
 	"\fchallenge_id\x18\x01 \x01(\tR\vchallengeId\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\"\x15\n" +

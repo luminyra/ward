@@ -8,6 +8,7 @@ import (
 
 	"github.com/luminyra/seal"
 	"github.com/luminyra/veto"
+	"github.com/luminyra/ward/internal/application/admission"
 	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
@@ -19,6 +20,7 @@ import (
 
 // CodeCredentials sign in with a code that SendCode sent.
 type CodeCredentials struct {
+	InviteCode  string
 	AppID       uuid.UUID
 	ChallengeID string
 	Code        string
@@ -70,7 +72,7 @@ func (s *Service) sendCode(ctx context.Context, a *app.App, id user.Identifier) 
 	u, err := s.Users.Find(ctx, a.PoolID(), id)
 	switch {
 	case errors.Is(err, user.ErrNotFound):
-		r.Withhold = !a.SignsUp(id.Kind())
+		r.Withhold = a.Admission() == app.Closed || !a.SignsUp(id.Kind())
 	case err != nil:
 		return codes.Sent{}, err
 	default:
@@ -109,7 +111,7 @@ func (s *Service) SignInWithCode(ctx context.Context, c CodeCredentials) (Tokens
 	if err != nil {
 		return Tokens{}, err
 	}
-	u, err := s.account(ctx, a, used.To(), c.ExistingOnly)
+	u, err := s.account(ctx, a, used.To(), c.ExistingOnly, c.InviteCode)
 	if err != nil {
 		return Tokens{}, err
 	}
@@ -146,7 +148,7 @@ func (s *Service) codeApp(ctx context.Context, appID uuid.UUID) (*app.App, error
 
 // account returns the pool's account with the identifier, making one if the
 // app signs its kind up.
-func (s *Service) account(ctx context.Context, a *app.App, id user.Identifier, existingOnly bool) (*user.User, error) {
+func (s *Service) account(ctx context.Context, a *app.App, id user.Identifier, existingOnly bool, invite string) (*user.User, error) {
 	u, err := s.Users.Find(ctx, a.PoolID(), id)
 	if !errors.Is(err, user.ErrNotFound) {
 		return u, err
@@ -162,7 +164,7 @@ func (s *Service) account(ctx context.Context, a *app.App, id user.Identifier, e
 	if err != nil {
 		return nil, err
 	}
-	err = s.Tx.Tx(ctx, func(ctx context.Context) error {
+	err = admission.Create(ctx, s.Tx, s.Users, s.Invitations, a, invite, u.ID(), func(ctx context.Context) error {
 		if err := s.Users.Add(ctx, u); err != nil {
 			return err
 		}

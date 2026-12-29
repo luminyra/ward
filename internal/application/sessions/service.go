@@ -7,6 +7,7 @@ import (
 	"sync"
 	"uuid"
 
+	"github.com/luminyra/ward/internal/application/admission"
 	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
@@ -22,13 +23,14 @@ import (
 
 // Service signs end users in and out. All exported fields are required.
 type Service struct {
-	Users    user.Repository
-	Apps     Apps
-	Sessions session.Repository
-	Pushes   session.PushRepository
-	Hasher   PasswordHasher
-	Issuer   AccessTokenIssuer
-	Verifier AccessTokenVerifier
+	Invitations admission.Invitations
+	Users       user.Repository
+	Apps        Apps
+	Sessions    session.Repository
+	Pushes      session.PushRepository
+	Hasher      PasswordHasher
+	Issuer      AccessTokenIssuer
+	Verifier    AccessTokenVerifier
 	// IDs signs the ID tokens of OpenID Connect, and Codes of authorization
 	// wait in AuthCodes to be traded.
 	IDs       IDTokenIssuer

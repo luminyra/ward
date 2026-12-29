@@ -5,6 +5,7 @@ import (
 
 	"github.com/luminyra/errs"
 	"github.com/luminyra/trans"
+	"github.com/luminyra/ward/internal/application/admission"
 	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/application/federation"
 	"github.com/luminyra/ward/internal/domain/app"
@@ -25,59 +26,63 @@ const ErrorDomain trans.Domain = "ward.luminyra.dev"
 // The public errors ward returns. Messages are fixed strings that never
 // include request values.
 var (
-	errUnknownApp     = ErrorDomain.Error(trans.InvalidArgument, "UNKNOWN_APP", "Unknown app.")
-	errCredentials    = ErrorDomain.Error(trans.Unauthenticated, "INVALID_CREDENTIALS", "Invalid credentials.")
-	errNotOperator    = ErrorDomain.Error(trans.PermissionDenied, "NOT_AN_OPERATOR", "Only the operator may act for another app.")
-	errReadOnlyKey    = ErrorDomain.Error(trans.PermissionDenied, "READ_ONLY_KEY", "This secret key only reads users and their roles.")
-	errAppNotFound    = ErrorDomain.Error(trans.NotFound, "APP_NOT_FOUND", "App not found.")
-	errSecretNotFound = ErrorDomain.Error(trans.NotFound, "SECRET_KEY_NOT_FOUND", "Secret key not found.")
-	errNoWebhook      = ErrorDomain.Error(trans.NotFound, "WEBHOOK_NOT_FOUND", "Webhook not found.")
-	errTooManyHooks   = ErrorDomain.Error(trans.FailedPrecondition, "WEBHOOK_LIMIT", "The app has as many webhooks as it may.")
-	errLogin          = ErrorDomain.Error(trans.Unauthenticated, "INVALID_LOGIN", "Wrong account or password.")
-	errClientRequired = ErrorDomain.Error(trans.Unauthenticated, "CLIENT_AUTHENTICATION_REQUIRED", "Refresh this session with the app's secret key.")
-	errRefreshToken   = ErrorDomain.Error(trans.Unauthenticated, "INVALID_REFRESH_TOKEN", "Invalid or expired refresh token.")
-	errLinkToken      = ErrorDomain.Error(trans.InvalidArgument, "INVALID_TOKEN", "Invalid or expired link.")
-	errAccessToken    = ErrorDomain.Error(trans.Unauthenticated, "INVALID_ACCESS_TOKEN", "Invalid or expired access token.")
-	errPassword       = ErrorDomain.Error(trans.InvalidArgument, "INVALID_PASSWORD", "Wrong password.")
-	errTemporary      = ErrorDomain.Error(trans.FailedPrecondition, "PASSWORD_CHANGE_REQUIRED", "The password is temporary. Sign in on ward's login page to choose your own.")
-	errLastAdmin      = ErrorDomain.Error(trans.FailedPrecondition, "LAST_ADMINISTRATOR", "ward needs an administrator. Give someone else the role first.")
-	errConsole        = ErrorDomain.Error(trans.FailedPrecondition, "CONSOLE_APP", "Administrators sign in to this app, so it cannot be deleted.")
-	errUserNotFound   = ErrorDomain.Error(trans.NotFound, "USER_NOT_FOUND", "User not found.")
-	errEmailTaken     = ErrorDomain.Error(trans.AlreadyExists, "EMAIL_TAKEN", "The address already has an account.")
-	errUsernameTaken  = ErrorDomain.Error(trans.AlreadyExists, "USERNAME_TAKEN", "The username is taken.")
-	errPhoneTaken     = ErrorDomain.Error(trans.AlreadyExists, "PHONE_TAKEN", "The number already has an account.")
-	errNoSession      = ErrorDomain.Error(trans.NotFound, "SESSION_NOT_FOUND", "Session not found.")
-	errNoEmailChange  = ErrorDomain.Error(trans.FailedPrecondition, "EMAIL_CHANGE_UNAVAILABLE", "This app does not support changing the email address.")
-	errNoOrg          = ErrorDomain.Error(trans.NotFound, "ORGANIZATION_NOT_FOUND", "Organization not found.")
-	errNotMember      = ErrorDomain.Error(trans.FailedPrecondition, "NOT_A_MEMBER", "The user is not a member of the organization.")
-	errNoTemplate     = ErrorDomain.Error(trans.NotFound, "MAIL_TEMPLATE_NOT_FOUND", "No such mail template.")
-	errRateLimited    = ErrorDomain.Error(trans.ResourceExhausted, "RATE_LIMITED", "Too many requests. Try again later.")
-	errSignedIn       = ErrorDomain.Error(trans.AlreadyExists, "ALREADY_SIGNED_IN", "The account is signed in on another device of this platform.")
-	errCode           = ErrorDomain.Error(trans.InvalidArgument, "INVALID_CODE", "Wrong or expired code.")
-	errMethodOff      = ErrorDomain.Error(trans.FailedPrecondition, "SIGN_IN_METHOD_OFF", "This app does not sign in that way.")
-	errNoTexts        = ErrorDomain.Error(trans.FailedPrecondition, "TEXTS_UNAVAILABLE", "Text messages are not available.")
-	errSignInExpired  = ErrorDomain.Error(trans.Unauthenticated, "SIGN_IN_EXPIRED", "The sign-in expired. Sign in again.")
-	errNoTwoFactor    = ErrorDomain.Error(trans.FailedPrecondition, "TWO_FACTOR_UNAVAILABLE", "Two-factor authentication is not available.")
-	errTwoFactorOn    = ErrorDomain.Error(trans.FailedPrecondition, "TWO_FACTOR_ALREADY_ON", "Two-factor authentication is already on.")
-	errTwoFactorOff   = ErrorDomain.Error(trans.FailedPrecondition, "TWO_FACTOR_OFF", "Two-factor authentication is off.")
-	errReauthenticate = ErrorDomain.Error(trans.FailedPrecondition, "REAUTHENTICATION_REQUIRED", "Sign in again to confirm this.")
-	errUnverified     = ErrorDomain.Error(trans.FailedPrecondition, "EMAIL_NOT_VERIFIED", "Verify the email address first.")
-	errUnverifiedText = ErrorDomain.Error(trans.FailedPrecondition, "PHONE_NOT_VERIFIED", "Verify the phone number first.")
-	errPasskey        = ErrorDomain.Error(trans.InvalidArgument, "INVALID_PASSKEY", "The passkey was not accepted. Try again.")
-	errNoPasskey      = ErrorDomain.Error(trans.NotFound, "PASSKEY_NOT_FOUND", "Passkey not found.")
-	errPasskeyExists  = ErrorDomain.Error(trans.AlreadyExists, "PASSKEY_EXISTS", "The passkey is registered already.")
-	errTooManyKeys    = ErrorDomain.Error(trans.FailedPrecondition, "PASSKEY_LIMIT", "The account has as many passkeys as it may.")
-	errNoIdentity     = ErrorDomain.Error(trans.NotFound, "IDENTITY_NOT_FOUND", "Connected account not found.")
-	errIdentityTaken  = ErrorDomain.Error(trans.AlreadyExists, "IDENTITY_TAKEN", "That account is already connected to another user.")
-	errTooManyLinks   = ErrorDomain.Error(trans.FailedPrecondition, "IDENTITY_LIMIT", "The account has as many connected accounts as it may.")
-	errNoProvider     = ErrorDomain.Error(trans.NotFound, "IDENTITY_PROVIDER_NOT_FOUND", "The app does not sign in with this provider.")
-	errProviderDown   = ErrorDomain.Error(trans.Unavailable, "IDENTITY_PROVIDER_UNAVAILABLE", "The other sign-in service cannot be reached. Try again later.")
-	errProviderRefuse = ErrorDomain.Error(trans.InvalidArgument, "IDENTITY_REFUSED", "The other sign-in service did not confirm who you are. Try again.")
-	errNoMachine      = ErrorDomain.Error(trans.NotFound, "MACHINE_NOT_FOUND", "Machine not found.")
-	errNoMachineKey   = ErrorDomain.Error(trans.NotFound, "MACHINE_KEY_NOT_FOUND", "Machine key not found.")
-	errMachineKeyDup  = ErrorDomain.Error(trans.AlreadyExists, "MACHINE_KEY_EXISTS", "The machine has this key already.")
-	errMachineKeys    = ErrorDomain.Error(trans.FailedPrecondition, "MACHINE_KEY_LIMIT", "The machine has as many keys as it may.")
-	errEnrollment     = ErrorDomain.Error(trans.InvalidArgument, "INVALID_ENROLLMENT_CODE", "Invalid or expired enrollment code.")
+	errUnknownApp        = ErrorDomain.Error(trans.InvalidArgument, "UNKNOWN_APP", "Unknown app.")
+	errCredentials       = ErrorDomain.Error(trans.Unauthenticated, "INVALID_CREDENTIALS", "Invalid credentials.")
+	errNotOperator       = ErrorDomain.Error(trans.PermissionDenied, "NOT_AN_OPERATOR", "Only the operator may act for another app.")
+	errReadOnlyKey       = ErrorDomain.Error(trans.PermissionDenied, "READ_ONLY_KEY", "This secret key only reads users and their roles.")
+	errAppNotFound       = ErrorDomain.Error(trans.NotFound, "APP_NOT_FOUND", "App not found.")
+	errSecretNotFound    = ErrorDomain.Error(trans.NotFound, "SECRET_KEY_NOT_FOUND", "Secret key not found.")
+	errNoWebhook         = ErrorDomain.Error(trans.NotFound, "WEBHOOK_NOT_FOUND", "Webhook not found.")
+	errTooManyHooks      = ErrorDomain.Error(trans.FailedPrecondition, "WEBHOOK_LIMIT", "The app has as many webhooks as it may.")
+	errLogin             = ErrorDomain.Error(trans.Unauthenticated, "INVALID_LOGIN", "Wrong account or password.")
+	errClientRequired    = ErrorDomain.Error(trans.Unauthenticated, "CLIENT_AUTHENTICATION_REQUIRED", "Refresh this session with the app's secret key.")
+	errRefreshToken      = ErrorDomain.Error(trans.Unauthenticated, "INVALID_REFRESH_TOKEN", "Invalid or expired refresh token.")
+	errLinkToken         = ErrorDomain.Error(trans.InvalidArgument, "INVALID_TOKEN", "Invalid or expired link.")
+	errAccessToken       = ErrorDomain.Error(trans.Unauthenticated, "INVALID_ACCESS_TOKEN", "Invalid or expired access token.")
+	errPassword          = ErrorDomain.Error(trans.InvalidArgument, "INVALID_PASSWORD", "Wrong password.")
+	errTemporary         = ErrorDomain.Error(trans.FailedPrecondition, "PASSWORD_CHANGE_REQUIRED", "The password is temporary. Sign in on ward's login page to choose your own.")
+	errLastAdmin         = ErrorDomain.Error(trans.FailedPrecondition, "LAST_ADMINISTRATOR", "ward needs an administrator. Give someone else the role first.")
+	errConsole           = ErrorDomain.Error(trans.FailedPrecondition, "CONSOLE_APP", "Administrators sign in to this app, so it cannot be deleted.")
+	errUserNotFound      = ErrorDomain.Error(trans.NotFound, "USER_NOT_FOUND", "User not found.")
+	errEmailTaken        = ErrorDomain.Error(trans.AlreadyExists, "EMAIL_TAKEN", "The address already has an account.")
+	errUsernameTaken     = ErrorDomain.Error(trans.AlreadyExists, "USERNAME_TAKEN", "The username is taken.")
+	errPhoneTaken        = ErrorDomain.Error(trans.AlreadyExists, "PHONE_TAKEN", "The number already has an account.")
+	errNoSession         = ErrorDomain.Error(trans.NotFound, "SESSION_NOT_FOUND", "Session not found.")
+	errNoEmailChange     = ErrorDomain.Error(trans.FailedPrecondition, "EMAIL_CHANGE_UNAVAILABLE", "This app does not support changing the email address.")
+	errNoOrg             = ErrorDomain.Error(trans.NotFound, "ORGANIZATION_NOT_FOUND", "Organization not found.")
+	errNotMember         = ErrorDomain.Error(trans.FailedPrecondition, "NOT_A_MEMBER", "The user is not a member of the organization.")
+	errNoTemplate        = ErrorDomain.Error(trans.NotFound, "MAIL_TEMPLATE_NOT_FOUND", "No such mail template.")
+	errRateLimited       = ErrorDomain.Error(trans.ResourceExhausted, "RATE_LIMITED", "Too many requests. Try again later.")
+	errSignedIn          = ErrorDomain.Error(trans.AlreadyExists, "ALREADY_SIGNED_IN", "The account is signed in on another device of this platform.")
+	errCode              = ErrorDomain.Error(trans.InvalidArgument, "INVALID_CODE", "Wrong or expired code.")
+	errClosed            = ErrorDomain.Error(trans.FailedPrecondition, "SIGN_UP_CLOSED", "Registration is closed.")
+	errInviteRequired    = ErrorDomain.Error(trans.FailedPrecondition, "INVITE_REQUIRED", "An invitation code is required.")
+	errInviteInvalid     = ErrorDomain.Error(trans.FailedPrecondition, "INVITE_INVALID", "This invitation code cannot be used.")
+	errInviteUnavailable = ErrorDomain.Error(trans.Unavailable, "INVITE_UNAVAILABLE", "Invitations are temporarily unavailable.")
+	errMethodOff         = ErrorDomain.Error(trans.FailedPrecondition, "SIGN_IN_METHOD_OFF", "This app does not sign in that way.")
+	errNoTexts           = ErrorDomain.Error(trans.FailedPrecondition, "TEXTS_UNAVAILABLE", "Text messages are not available.")
+	errSignInExpired     = ErrorDomain.Error(trans.Unauthenticated, "SIGN_IN_EXPIRED", "The sign-in expired. Sign in again.")
+	errNoTwoFactor       = ErrorDomain.Error(trans.FailedPrecondition, "TWO_FACTOR_UNAVAILABLE", "Two-factor authentication is not available.")
+	errTwoFactorOn       = ErrorDomain.Error(trans.FailedPrecondition, "TWO_FACTOR_ALREADY_ON", "Two-factor authentication is already on.")
+	errTwoFactorOff      = ErrorDomain.Error(trans.FailedPrecondition, "TWO_FACTOR_OFF", "Two-factor authentication is off.")
+	errReauthenticate    = ErrorDomain.Error(trans.FailedPrecondition, "REAUTHENTICATION_REQUIRED", "Sign in again to confirm this.")
+	errUnverified        = ErrorDomain.Error(trans.FailedPrecondition, "EMAIL_NOT_VERIFIED", "Verify the email address first.")
+	errUnverifiedText    = ErrorDomain.Error(trans.FailedPrecondition, "PHONE_NOT_VERIFIED", "Verify the phone number first.")
+	errPasskey           = ErrorDomain.Error(trans.InvalidArgument, "INVALID_PASSKEY", "The passkey was not accepted. Try again.")
+	errNoPasskey         = ErrorDomain.Error(trans.NotFound, "PASSKEY_NOT_FOUND", "Passkey not found.")
+	errPasskeyExists     = ErrorDomain.Error(trans.AlreadyExists, "PASSKEY_EXISTS", "The passkey is registered already.")
+	errTooManyKeys       = ErrorDomain.Error(trans.FailedPrecondition, "PASSKEY_LIMIT", "The account has as many passkeys as it may.")
+	errNoIdentity        = ErrorDomain.Error(trans.NotFound, "IDENTITY_NOT_FOUND", "Connected account not found.")
+	errIdentityTaken     = ErrorDomain.Error(trans.AlreadyExists, "IDENTITY_TAKEN", "That account is already connected to another user.")
+	errTooManyLinks      = ErrorDomain.Error(trans.FailedPrecondition, "IDENTITY_LIMIT", "The account has as many connected accounts as it may.")
+	errNoProvider        = ErrorDomain.Error(trans.NotFound, "IDENTITY_PROVIDER_NOT_FOUND", "The app does not sign in with this provider.")
+	errProviderDown      = ErrorDomain.Error(trans.Unavailable, "IDENTITY_PROVIDER_UNAVAILABLE", "The other sign-in service cannot be reached. Try again later.")
+	errProviderRefuse    = ErrorDomain.Error(trans.InvalidArgument, "IDENTITY_REFUSED", "The other sign-in service did not confirm who you are. Try again.")
+	errNoMachine         = ErrorDomain.Error(trans.NotFound, "MACHINE_NOT_FOUND", "Machine not found.")
+	errNoMachineKey      = ErrorDomain.Error(trans.NotFound, "MACHINE_KEY_NOT_FOUND", "Machine key not found.")
+	errMachineKeyDup     = ErrorDomain.Error(trans.AlreadyExists, "MACHINE_KEY_EXISTS", "The machine has this key already.")
+	errMachineKeys       = ErrorDomain.Error(trans.FailedPrecondition, "MACHINE_KEY_LIMIT", "The machine has as many keys as it may.")
+	errEnrollment        = ErrorDomain.Error(trans.InvalidArgument, "INVALID_ENROLLMENT_CODE", "Invalid or expired enrollment code.")
 )
 
 // ErrAuthzDisabled is the answer of /v1/authz/ while authz.enabled is off.
@@ -167,6 +172,14 @@ func toPublic(err error) error {
 		return errTwoFactorOn
 	case errors.Is(err, factor.ErrNotEnrolled):
 		return errTwoFactorOff
+	case errors.Is(err, admission.ErrClosed):
+		return errClosed
+	case errors.Is(err, admission.ErrRequired):
+		return errInviteRequired
+	case errors.Is(err, admission.ErrInvalid):
+		return errInviteInvalid
+	case errors.Is(err, admission.ErrUnavailable):
+		return errInviteUnavailable
 	case errors.Is(err, app.ErrMethodDisabled):
 		return errMethodOff
 	case errors.Is(err, codes.ErrNoTexts):

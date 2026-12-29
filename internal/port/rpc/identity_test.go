@@ -12,7 +12,7 @@ import (
 	"github.com/luminyra/ward/internal/domain/user"
 )
 
-func (r appsSpy) SetSignUp(_ context.Context, id uuid.UUID, kinds []user.Kind) (*app.App, error) {
+func (r appsSpy) SetSignUp(_ context.Context, id uuid.UUID, kinds []user.Kind, admission string) (*app.App, error) {
 	a := app.Restore(shop.ID(), shop.Name(), nil, app.EmailLinks{}, shop.CreatedAt())
 	if err := a.SetSignUp(kinds); err != nil {
 		return nil, err
