@@ -116,6 +116,8 @@ user, err := shop.Users.GetUser(ward.ForEndUser(ctx, ip, userAgent), &userv1.Get
 user, err = shop.Users.UpdateUser(ctx, &userv1.UpdateUserRequest{UserId: userID, Picture: new("u1/ada.webp")}) // the name stays
 ```
 
+For an invitation-only app, pass the invitation in `userv1.RegisterRequest.InviteCode` to `shop.Users.Register`. When a one-time code can create an account, pass the invitation in `sessionv1.SignInWithCodeRequest.InviteCode` to `shop.Sessions.SignInWithCode`. The separate `Code` field holds the six digits Ward sent. Both invitation fields require `github.com/luminyra/ward/api` v0.11.0 or newer.
+
 `User.Picture` is an `https://` URL or a key of the app's own; an `Identity`, read from an access token, has neither the name nor the picture.
 
 `PushTarget` holds the session, provider, token, APNs environment, the session's device and when the token was set.
@@ -208,3 +210,31 @@ Ward keeps no list of whom it deleted, so the sweep asks it about everyone the s
 **After ward was restored from a backup, do not use `-yes`** before you compared the lines, which say when each ID was made: whoever registered between the backup and the restore is unknown to ward, and not deleted. As soon as somebody registers at the restored ward, the check above no longer notices. Nor use it with an address that is not production's ward. When every user of an app was deleted, ward knows nobody and the sweep stops, also for named IDs: have the service handle those by other means.
 
 Each ID to delete has a line, and the last line is the sum. An error that matches `leavers.ErrIncomplete` means that somebody was left unsettled or that it stopped, for which a command ends with 1; `leavers.ErrUsage` is a mistake in the arguments, for which it ends with 2. The flags that `Args` returns are for the service's own parser, which must refuse arguments that belong to no flag.
+
+## Operator API (`sdk/admin`)
+
+Use `Apps` for application settings, credentials, sign-up policy and webhooks, and `Users` for cross-app user administration (`ward.admin`). A deployment's `admin_token` or an administrator's Ward access token is required. For one application's backend operations, keep using `ward.Client.App` with an `sk_` or `rk_` key. The operator client drops `x-ward-for-app` and `x-ward-app` to prevent implicit changes of scope.
+
+Import the [admin subpackage](admin) in a trusted Go backend from a revision
+that includes it. Keep credentials off the frontend. Dial once, share the
+connection across requests and call `Close` at shutdown. Use `Connect` with
+`rpc.ClientOptions` for service discovery (`disc:///ward`), custom TLS or
+interceptors. TLS is on by default.
+
+```go
+import (
+    "context"
+    appv1 "github.com/luminyra/ward/api/gen/go/ward/app/v1"
+    "github.com/luminyra/ward/sdk/admin"
+)
+
+func listApps(ctx context.Context, c *admin.Client, token string) (*appv1.ListAppsResponse, error) {
+    return c.Apps.ListApps(admin.AsOperator(ctx, token), &appv1.ListAppsRequest{})
+}
+```
+
+Create `c` with `admin.Dial(admin.ClientConfig{Address: "ward.example.org:9090"})`
+and check the error. Pass a context with a deadline and the raw token without
+`Bearer `. Calls replace outgoing authorization and remove delegated identities.
+A missing or malformed credential returns `admin.ErrOperatorToken` locally.
+The server authenticates the operator and enforces permissions.

@@ -30,6 +30,10 @@ An app builds its own screens and calls ward over gRPC or HTTP/JSON, from the br
 
 <p align="center"><img src="https://images.luminyra.dev/luminyra/github/ward/cover.webp" alt="A brass lock cylinder and its key rest on a wooden stand." width="640"></p>
 
+**Client SDKs** · [TypeScript](clients/typescript) · [Swift](clients/apple) · [Kotlin](clients/android)
+
+Use these clients for sign-in, token refresh, account and device settings. Keep application secrets on the backend with the [Go SDK](sdk).
+
 ## Contents
 
 - [When to use it](#when-to-use-it) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Accounts](#accounts) · [Signing in with codes](#signing-in-with-codes) · [Two-factor authentication](#two-factor-authentication) · [Passkeys](#passkeys) · [Signing in at ward](#signing-in-at-ward)

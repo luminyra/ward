@@ -38,8 +38,8 @@ github.com/luminyra/trans/sse v0.3.1 h1:PpPPvnmBT8p3874O/H4OFplDxLDo4Oqbm2UXL4z2
 github.com/luminyra/trans/sse v0.3.1/go.mod h1:IQQBFwSmUteuf+BwFIvBDNqSixcO4XF8f+KOMKZs0kg=
 github.com/luminyra/veto v0.4.1 h1:ifhr9Ar+1y1u6xg4w1v+zon665iTJmlOzvVNVdbxkj4=
 github.com/luminyra/veto v0.4.1/go.mod h1:UxgxH91I5RA71iS5gjl9pBDPM7uspnmg0RaMX8IUkqk=
-github.com/luminyra/ward/api v0.10.0 h1:HIk2rgc34cVx2N41iAwwPF8bx4MHmnsYKcOn2QZ6bhI=
-github.com/luminyra/ward/api v0.10.0/go.mod h1:2sUXIJDz306NR7761LKZrsqomhh0jKhhaNddaE94rsQ=
+github.com/luminyra/ward/api v0.11.0 h1:ZjcrOxNQN4fgSJLWsPXDvnG8j6RoU5nNrmPwiEr2eUA=
+github.com/luminyra/ward/api v0.11.0/go.mod h1:0XggAJv3Z2ZqjOE3Sz8rTzI073tTvstZRhyn7tGW4sU=
 github.com/luminyra/ward/event v0.6.0 h1:aetBbIz5Xgwd+NfmSIeobAqWEsRjl0mD8dIdUEhQ76Y=
 github.com/luminyra/ward/event v0.6.0/go.mod h1:iMOa2i7+I4+oqdLJ2d2lkdMvqgH71SFpYr7/ekTnUS8=
 golang.org/x/net v0.64.0 h1:53ifrhEzp+ONK30skBCpjs0ucZyn/eIpWUhqQQjrFNM=
