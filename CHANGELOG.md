@@ -8,7 +8,6 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- sdk: `apps.Sweep` has a service remove what it keeps of an app whose `app.deleted` it never heard, once ward left the app out of its answers for a day, and stops when most apps seem gone. `apps.SealWardKey`, `OpenWardKey` and `WardKeyBinding`, `IsWardKey`, `KeyDigest`, `IsKeyName` and `Webhook`, whose secrets change while it serves, are what services had copies of. `ward/sdk/apps` needs conf v0.7.0.
 - clients: Swift and Kotlin sessions can survive a restart: pass `KeychainSessionStore` or `KeystoreSessionStore`, or a `WardSessionStore` of your own, and call `restore`. The default stays in memory.
 - clients: `finishLogout` in Swift and Kotlin completes sign-outs that did not reach ward.
 
@@ -30,6 +29,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - clients: Kotlin keeps the session when a refresh fails with 403, which is a wrong setup and not a refusal, as TypeScript and Swift do.
 - clients: Swift can refresh and sign out at a ward on `http://localhost`, where Foundation drops its cookie.
 - clients: Kotlin refuses an enrollment key with a service prefix, such as `berth_enroll_`, as TypeScript and Swift do.
+
+## [sdk 0.15.0, api 0.11.1] - 2026-12-31
+
+Released as `sdk/v0.15.0`, `api/v0.11.1`.
+
+### Added
+
+- sdk: `apps.Sweep` has a service remove what it keeps of an app whose `app.deleted` it never heard, once ward left the app out of its answers for a day, and stops when most apps seem gone. `apps.SealWardKey`, `OpenWardKey` and `WardKeyBinding`, `IsWardKey`, `KeyDigest`, `IsKeyName` and `Webhook`, whose secrets change while it serves, are what services had copies of. `ward/sdk/apps` needs conf v0.7.0.
+
+### Changed
+
+- api: The comments of the admission policy say that the apps of a pool share one policy.
 
 ## [sdk 0.14.0] - 2026-12-30
 
