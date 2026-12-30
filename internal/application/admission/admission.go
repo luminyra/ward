@@ -19,34 +19,54 @@ var (
 	ErrUnavailable = errors.New("invitation service unavailable")
 )
 
-// Invitations reserves a use in the app's own invitation namespace.
-// Confirm and Release must be idempotent for the same reservation.
+// Invitations spends the invitations of an app, each app's in a namespace of
+// its own. A reservation is held for one user ID: Redeem and Release must name
+// the ID it was made with.
 type Invitations interface {
-	Reserve(ctx context.Context, appID, code, requestID string) (string, error)
-	Confirm(ctx context.Context, appID, reservationID, userID string) error
+	// Reserve holds a use of the code for the account userID, which does not
+	// exist yet. holder says who signs up, and stays the same when they try
+	// again: they get back a hold whose reply was lost, and nobody else does.
+	Reserve(ctx context.Context, appID, code, holder, userID string) (string, error)
+	// Redeem stages the confirmation of the reservation in the transaction of
+	// ctx. Once that commits, it is delivered until the answer is definite.
+	Redeem(ctx context.Context, appID, reservationID, userID string) error
+	// Release gives a reservation up whose account does not exist. The ID is
+	// empty when the reply to Reserve was lost.
 	Release(ctx context.Context, appID, reservationID, userID string) error
-}
-
-type Accounts interface {
-	Get(context.Context, uuid.UUID) (*user.User, error)
 }
 
 type Transactor interface {
 	Tx(context.Context, func(context.Context) error) error
 }
 
-// Create wraps only a new account's writes. The user and reservation stay
-// stable when the database retries a transaction. Never commit an account
-// that Beacon has not admitted.
-func Create(ctx context.Context, tx Transactor, users Accounts, invites Invitations, a *app.App, code string, userID uuid.UUID, write func(context.Context) error) error {
-	switch a.Admission() {
+// SignUp is a new account that is about to be made in App.
+type SignUp struct {
+	App    *app.App
+	Code   string
+	UserID uuid.UUID
+	// Holder names who signs up, by what no two accounts of a pool share, such
+	// as their address: see Invitations.Reserve.
+	Holder string
+}
+
+// Create runs write, which makes the account, in a transaction, if the app's
+// policy admits it. An invitation is reserved before the transaction and
+// confirmed after it, so that no connection waits for the invitation service:
+//
+//   - The record that confirms the use commits with the account, or not at all.
+//   - Without the account, the use is released, and a release that is lost
+//     leaves a hold that lapses by itself.
+//   - A COMMIT without a reply may have succeeded, or may yet, so its use is
+//     never released. Whoever signs up again as the same holder shares it.
+func Create(ctx context.Context, tx Transactor, invites Invitations, s SignUp, write func(context.Context) error) error {
+	switch s.App.Admission() {
 	case app.Open:
 		return tx.Tx(ctx, write)
 	case app.InviteOnly:
 	default:
 		return ErrClosed
 	}
-	code = strings.TrimSpace(code)
+	code := strings.TrimSpace(s.Code)
 	if code == "" {
 		return ErrRequired
 	}
@@ -56,34 +76,40 @@ func Create(ctx context.Context, tx Transactor, users Accounts, invites Invitati
 	if invites == nil {
 		return ErrUnavailable
 	}
-	id := a.ID().String()
-	reservation, err := invites.Reserve(ctx, id, code, userID.String())
+	id, userID := s.App.ID().String(), s.UserID.String()
+	release := func(reservation string) {
+		// A disconnected request must not strand a reservation.
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer cancel()
+		_ = invites.Release(cleanup, id, reservation, userID)
+	}
+	reservation, err := invites.Reserve(ctx, id, code, s.Holder, userID)
+	if err == nil && reservation == "" {
+		err = ErrUnavailable
+	}
+	if errors.Is(err, ErrUnavailable) {
+		release("")
+	}
 	if err != nil {
 		return err
 	}
-	if reservation == "" {
-		return ErrUnavailable
-	}
-	confirmed := false
+	written := false
 	err = tx.Tx(ctx, func(ctx context.Context) error {
+		written = false // This may be another try, after one that surely failed.
 		if err := write(ctx); err != nil {
 			return err
 		}
-		err := invites.Confirm(ctx, id, reservation, userID.String())
-		confirmed = confirmed || err == nil
-		return err
-	})
-	if err != nil {
-		// A disconnected request must not strand a pending reservation.
-		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
-		defer cancel()
-		// A failed COMMIT may have succeeded despite its lost reply.
-		if confirmed {
-			if _, check := users.Get(cleanup, userID); !errors.Is(check, user.ErrNotFound) {
-				return err
-			}
+		if err := invites.Redeem(ctx, id, reservation, userID); err != nil {
+			return err
 		}
-		_ = invites.Release(cleanup, id, reservation, userID.String())
+		written = true
+		return nil
+	})
+	if err != nil && !written {
+		release(reservation)
 	}
 	return err
 }
+
+// Holder names whoever has the identifier.
+func Holder(id user.Identifier) string { return string(id.Kind()) + ":" + id.Key() }

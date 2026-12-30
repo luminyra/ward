@@ -29,6 +29,7 @@ import (
 	"github.com/luminyra/seal/workload"
 	"github.com/luminyra/sl"
 	"github.com/luminyra/veto"
+	"github.com/luminyra/ward/internal/adapter/beacon"
 	"github.com/luminyra/ward/internal/adapter/webhook"
 	"github.com/luminyra/ward/internal/domain/app"
 )
@@ -549,6 +550,7 @@ func (cfg Config) Validate() error {
 		veto.Field("issuer", cfg.Issuer, issuer),
 		veto.Field("look_domain", cfg.LookDomain, cfg.aboveIssuer),
 		veto.Field("admin_token", cfg.AdminToken, adminToken),
+		veto.Field("beacon_tokens", cfg.BeaconTokens, beaconTokens),
 		cfg.Console.check(),
 		veto.Field("tokens.access_ttl", cfg.Tokens.AccessTTL, positive, veto.Max(24*time.Hour)),
 		veto.Field("tokens.refresh_ttl", cfg.Tokens.RefreshTTL, positive),
@@ -685,6 +687,14 @@ func rangeAPI(s string) error {
 func weChatURL(s string) error {
 	if s != "" && (!app.IsEndpointURL(s) || strings.ContainsAny(s, "?#")) {
 		return veto.Fail("INVALID_URL", "must be an https URL, or an http one on a private network")
+	}
+	return nil
+}
+
+// beaconTokens accepts no key, or keys by app ID.
+func beaconTokens(s string) error {
+	if _, err := beacon.ParseTokens(s); err != nil {
+		return veto.Fail("INVALID_JSON", "must be a JSON object of app IDs and their Beacon invitation keys")
 	}
 	return nil
 }

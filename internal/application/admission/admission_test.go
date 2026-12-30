@@ -3,62 +3,111 @@ package admission_test
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 	"uuid"
 
 	"github.com/luminyra/ward/internal/application/admission"
 	"github.com/luminyra/ward/internal/domain/app"
-	"github.com/luminyra/ward/internal/domain/user"
 )
 
+// attempt is a sign-up's database and invitation service, which fail as told
+// and trace what is asked of them.
 type attempt struct {
-	trace                   string
-	confirm, commit, lookup error
+	trace                            []string
+	reservation                      string
+	reserve, redeem, commit, commit2 error
+	retry                            bool
+	inTx                             bool
+}
+
+func (a *attempt) note(what string) {
+	if a.inTx {
+		what = "tx:" + what
+	}
+	a.trace = append(a.trace, what)
 }
 
 func (a *attempt) Tx(ctx context.Context, write func(context.Context) error) error {
-	if err := write(ctx); err != nil {
-		return err
+	run := func(commit error) error {
+		a.inTx = true
+		defer func() { a.inTx = false }()
+		if err := write(ctx); err != nil {
+			return err
+		}
+		return commit
 	}
-	return a.commit
-}
-func (a *attempt) Get(context.Context, uuid.UUID) (*user.User, error) { return nil, a.lookup }
-func (a *attempt) Reserve(context.Context, string, string, string) (string, error) {
-	a.trace += "reserve "
-	return "reservation", nil
-}
-func (a *attempt) Confirm(context.Context, string, string, string) error {
-	a.trace += "confirm "
-	return a.confirm
-}
-func (a *attempt) Release(context.Context, string, string, string) error {
-	a.trace += "release "
-	return nil
+	err := run(a.commit)
+	if a.retry {
+		err = run(a.commit2)
+	}
+	return err
 }
 
-func TestAdmissionTransaction(t *testing.T) {
+func (a *attempt) Reserve(_ context.Context, _, code, holder, _ string) (string, error) {
+	a.note("reserve " + code + " for " + holder)
+	return a.reservation, a.reserve
+}
+
+func (a *attempt) Redeem(context.Context, string, string, string) error {
+	a.note("redeem")
+	return a.redeem
+}
+
+func (a *attempt) Release(ctx context.Context, _, reservation, _ string) error {
+	if ctx.Err() != nil {
+		a.note("canceled")
+	}
+	a.note("release " + reservation)
+	return errors.New("lost too")
+}
+
+func TestCreateByInvitation(t *testing.T) {
 	fail := errors.New("failed")
 	for name, tc := range map[string]struct {
-		write, confirm, commit, lookup error
-		want                           string
+		attempt attempt
+		writes  []error // of each try; the last repeats
+		want    string
 	}{
-		"success":           {want: "reserve write confirm "},
-		"duplicate":         {write: fail, want: "reserve write release "},
-		"confirmation lost": {confirm: fail, want: "reserve write confirm release "},
-		"rolled back":       {commit: fail, lookup: user.ErrNotFound, want: "reserve write confirm release "},
-		"committed":         {commit: fail, want: "reserve write confirm "},
-		"uncertain":         {commit: fail, lookup: fail, want: "reserve write confirm "},
+		"success":           {want: "tx:write, tx:redeem"},
+		"refused":           {attempt: attempt{reserve: admission.ErrInvalid}, want: ""},
+		"reserve lost":      {attempt: attempt{reserve: admission.ErrUnavailable}, want: "release "},
+		"duplicate":         {writes: []error{fail}, want: "tx:write, release r1"},
+		"not staged":        {attempt: attempt{redeem: fail}, want: "tx:write, tx:redeem, release r1"},
+		"uncertain commit":  {attempt: attempt{commit: fail}, want: "tx:write, tx:redeem"},
+		"retried":           {attempt: attempt{commit: fail, retry: true}, want: "tx:write, tx:redeem, tx:write, tx:redeem"},
+		"duplicate, second": {attempt: attempt{commit: fail, retry: true}, writes: []error{nil, fail}, want: "tx:write, tx:redeem, tx:write, release r1"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := app.Restore(uuid.NewV7(), "Shop", nil, app.EmailLinks{}, time.Now())
 			if err := a.SetAdmission(app.InviteOnly); err != nil {
 				t.Fatal(err)
 			}
-			f := &attempt{confirm: tc.confirm, commit: tc.commit, lookup: tc.lookup}
-			err := admission.Create(t.Context(), f, f, f, a, "invite", uuid.NewV7(), func(context.Context) error { f.trace += "write "; return tc.write })
-			if f.trace != tc.want || (err == nil) != (name == "success") {
-				t.Fatalf("%q, %v", f.trace, err)
+			f := &tc.attempt
+			f.reservation = "r1"
+			// The caller hangs up: what is reserved must be released all the same.
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			tries := 0
+			err := admission.Create(ctx, f, f, admission.SignUp{App: a, Code: " invite ", UserID: uuid.NewV7(), Holder: "ada"}, func(context.Context) error {
+				f.note("write")
+				tries++
+				if len(tc.writes) == 0 {
+					return nil
+				}
+				return tc.writes[min(tries, len(tc.writes))-1]
+			})
+			want := []string{"reserve invite for ada"}
+			if tc.want != "" {
+				want = append(want, strings.Split(tc.want, ", ")...)
+			}
+			if !slices.Equal(f.trace, want) {
+				t.Errorf("did %q, want %q", f.trace, want)
+			}
+			if ok := name == "success" || name == "retried"; (err == nil) != ok {
+				t.Errorf("got %v", err)
 			}
 		})
 	}

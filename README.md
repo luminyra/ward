@@ -176,25 +176,52 @@ The API shares accounts, not sessions: signing in to one app through it does not
 
 Use the app management operation `POST /v1/apps/{app_id}:setSignUp` with
 `{"identifiers":["email"],"admission":"invite_only"}`. Include the full list of allowed identifiers.
-Omitting admission preserves its value. Existing apps default to `open`.
+Omitting admission preserves its value. New apps default to `open`.
 The legacy `closeSignUp` creation flag clears identifier sign-up only.
 Use `closed` to stop all public account creation, including provider sign-up.
 Neither policy changes existing account sign-in or operator imports.
 
+**The policy belongs to the pool.** Apps that share users have
+one admission policy, as an account made in one signs in to them all. Setting it
+through one app sets it for every app with the same `poolId`, at once, and a new
+app that shares users takes the policy of its pool. The kinds of identifier stay
+each app's own.
+
 Configure `WARD_BEACON_URL` with a trusted internal Beacon origin and
 `WARD_BEACON_TOKENS` with a secret JSON object mapping each Ward app UUID to
 its own Beacon invitation key. Restart Ward after changing these settings.
+Ward does not start with tokens that are not such an object. It refuses to turn
+on `invite_only` with `NO_INVITATION_KEY` while an app of the pool that takes
+sign-ups has no key, and warns at startup of an app that is `invite_only` without
+one: nobody can sign up there.
 Pass `inviteCode` with password registration or code sign-in, or send the
 `X-Invite-Code` header. Never put the code in a URL. A verified one-time
 code is consumed even if admission fails, so request another one after
 `INVITE_REQUIRED`, `INVITE_INVALID` or `INVITE_UNAVAILABLE`.
 Ward's hosted provider flow asks for an invitation before creating an account.
 
-Ward reserves a use, writes the new account in a transaction and confirms
-before committing. On failure Ward attempts to release the reservation.
-After an ambiguous commit, it releases only when the account is known to be absent.
-If Ward crashes between confirmation and commit or cannot reach Beacon for
-cleanup, reconcile the reservation against the Ward user ID before releasing it.
+Ward reserves a use at Beacon, then commits the new account together with a
+record that the use is owed, and confirms it from that record right after, for as
+long as Beacon takes to answer. No database connection waits for Beacon. Without
+the account, Ward releases the use, and one whose release is lost lapses at
+Beacon after a day. Whoever signs up again with the same address, number,
+username or provider account gets the use back that they held. Once an account
+exists, its use is never released.
+
+Beacon can still refuse a confirmation for good: when it was away for more than a
+day and others took the last use meanwhile, or when the user redeemed another
+invitation in the app. The account stays, as its owner may be using it already.
+Ward logs an error, `outbox: dead letter kept in the table`, which names the user,
+the app and the reservation, and keeps the record:
+
+```sql
+SELECT seq, to_timestamp(dead / 1e9) AS refused, last_error FROM invitation_outbox WHERE dead IS NOT NULL;
+```
+
+Disable or delete the user if they should not have been admitted, or let them
+stay, and delete the row. To have Ward ask Beacon again, set the row's `dead` to
+`NULL` and `retry_at` to 0. Rows without `dead` wait for Beacon; their
+`last_error` says why.
 
 ## Signing in with codes
 
@@ -1200,6 +1227,7 @@ The file may hold ward's secrets, as before, so make it readable by ward's user 
 | `issuer` | Required | ward's public URL, such as `https://auth.example.com`. Tokens carry it as `iss`, and the [login page](#signing-in-at-ward) takes forms from its origin alone. |
 | `look_domain` | Empty | The domain above ward and Deck, such as `example.com` for `auth.example.com` and `deck.example.com`. The [login page](#signing-in-at-ward) and Deck with the same `look_domain` then share the language and the light or dark scheme that a user picks, in the cookies `luminyra_language` and `luminyra_theme` of that domain, which hold nothing else. Empty shares neither. |
 | `admin_token` | Empty | The operator's bearer token, at least 32 characters. Empty turns the admin API off. Secret. |
+| `beacon_url`, `beacon_tokens` | Empty | Beacon's internal origin, and a JSON object of the invitation key of each app ID, for [invitation-only registration](#invitation-only-registration). The keys are secret. |
 | `console.app` | Empty | The ID of the app whose users may be operators, for the [web console](#the-web-console). Empty is the app that [`ward bootstrap`](#the-first-administrator) creates; until it exists, only the admin token gets in. |
 | `console.roles` | `ward.admin` | The roles of that app that make a user an operator. |
 | `database.url` | Required | PostgreSQL connection URL, such as `postgres://ward@db:5432/ward`. Secret. |
@@ -1265,7 +1293,7 @@ sudo chown 65532 ward.local.toml && chmod 400 ward.local.toml
 
 Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' site, and list the proxy in `http.trusted_proxies`. ward applies its database migrations at startup, and every hour ends the sessions that expired, telling of each, and deletes expired sessions, link tokens, one-time and authorization codes, waiting sign-ins, rate limit counts and old events. Every call gets a deadline of 10 seconds unless the caller asks for less.
 
-**Schema.** ward applies migrations at startup. Keep `0001_init.sql` as shipped in v0.29.0 and add later changes in new files. For a v0.27.0 database, stop ward, take a backup and follow the v0.28.0 upgrade in the [changelog](CHANGELOG.md) before starting ward. That upgrade removes delegations. Recreate the grants in coffer.
+**Schema.** ward applies migrations at startup. A released migration is frozen, comments included: ward refuses a database that applied another version of it. Every change of the schema is a new file, whatever the header of `0001_init.sql` says. For a v0.27.0 database, stop ward, take a backup and follow the v0.28.0 upgrade in the [changelog](CHANGELOG.md) before starting ward. That upgrade removes delegations. Recreate the grants in coffer.
 
 **Restoring a backup.** Whoever registered after the backup is unknown to the restored ward, as if they had been deleted. So do not run the `user delete … -yes` commands of the services that keep data of ward's users before you compared whom they list: see [Users deleted unheard](sdk/README.md#users-deleted-unheard).
 

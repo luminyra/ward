@@ -3,6 +3,7 @@
 package migrations_test
 
 import (
+	"strconv"
 	"testing"
 	"testing/fstest"
 
@@ -10,6 +11,39 @@ import (
 	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 )
+
+// TestUpgradeGivesAPoolItsStrictestPolicy upgrades the apps of v0.32, which had
+// a policy each.
+func TestUpgradeGivesAPoolItsStrictestPolicy(t *testing.T) {
+	released := fstest.MapFS{}
+	for _, name := range []string{"0001_init.sql", "0002_admission.sql"} {
+		data, err := migrations.FS.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		released[name] = &fstest.MapFile{Data: data}
+	}
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", released)
+	for i, policies := range [][]string{{"open", "open"}, {"open", "invite_only"}, {"invite_only", "closed", "open"}, {"open"}} {
+		for _, p := range policies {
+			if _, err := db.Pool().ExecContext(t.Context(), `
+WITH pool AS (INSERT INTO pools (id) VALUES (lpad($1::text, 32, '0')::uuid) ON CONFLICT DO NOTHING)
+INSERT INTO apps (id, pool_id, name, created_at, admission) VALUES (gen_random_uuid(), lpad($1::text, 32, '0')::uuid, 'app', now(), $2)`, strconv.Itoa(i), p); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := db.Migrate(t.Context(), migrations.FS); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := db.Pool().QueryRowContext(t.Context(), `SELECT string_agg(admission, ' ' ORDER BY pool_id) FROM apps`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := "open open invite_only invite_only closed closed closed open"; got != want {
+		t.Fatalf("policies %q, want %q", got, want)
+	}
+}
 
 // TestUpgrade keeps the account and session of a v0.29.0 database
 // across an upgrade and a second startup with no pending migrations.

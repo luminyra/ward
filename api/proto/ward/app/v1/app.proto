@@ -370,7 +370,8 @@ message App {
   // URL with /64.png or /256.png there is the icon in that size. Another icon
   // has another URL, so an image may be kept for good.
   string icon_url = 19;
-  // Self-registration policy: open, invite_only or closed.
+  // Self-registration policy: open, invite_only or closed. Apps with the same
+  // pool_id have one policy.
   string admission = 20;
 }
 
@@ -542,7 +543,8 @@ message SecretKey {
 message CreateAppRequest {
   string name = 1;
   // The ID of an app whose users the new one shares: an account of either
-  // signs in to both. Empty for a pool of its own.
+  // signs in to both. The new app takes their admission policy. Empty for a
+  // pool of its own.
   string share_users_with = 2;
   // Start with sign-up closed, before the app is visible. By default an
   // email address can sign up, as for clients that omit this field.
@@ -666,6 +668,9 @@ message SetSignUpRequest {
   // password method.
   repeated string identifiers = 2;
   // Leave empty to keep the current policy, or set open, invite_only or closed.
+  // It becomes the policy of every app with the same pool_id. invite_only needs
+  // an invitation key in ward's configuration for each of them that takes
+  // sign-ups.
   string admission = 3;
 }
 

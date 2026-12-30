@@ -35,6 +35,7 @@ import (
 	"github.com/luminyra/trans/rpc/mw"
 	"github.com/luminyra/ward/authz"
 	"github.com/luminyra/ward/internal/adapter/appcache"
+	"github.com/luminyra/ward/internal/adapter/beacon"
 	"github.com/luminyra/ward/internal/adapter/changes"
 	"github.com/luminyra/ward/internal/adapter/jwt"
 	"github.com/luminyra/ward/internal/adapter/mail"
@@ -169,7 +170,9 @@ func registerService(c *ioc.Container) {
 		}
 		lifecycle.Add(
 			srv.Hook("migrations", func(ctx context.Context) error { return db.Migrate(ctx, migrations.FS) }, nil),
+			srv.Hook("admission", func(ctx context.Context) error { return warnOfClosedApps(ctx, c) }, nil),
 			srv.Serve("mail-relay", relay),
+			srv.Serve("invitation-relay", newInvitationRelay(c.Need[invitationOutbox](), c.Need[*beacon.Client](), c.Need[baseLogger]().Logger)),
 		)
 		if events != nil {
 			lifecycle.Add(srv.Serve("event-relay", events))
@@ -384,6 +387,31 @@ func relayConfig(transport string, logger *slog.Logger) outbox.RelayConfig {
 		cfg.Retry = resil.Retry{Attempts: 1, Delay: time.Second, MaxDelay: time.Minute}
 	}
 	return cfg
+}
+
+// newInvitationRelay confirms the invitations of committed accounts to Beacon,
+// for as long as it takes. A row goes once Beacon took it, or stays as a dead
+// letter, with the reason, for the operator: see README.md.
+func newInvitationRelay(box invitationOutbox, client *beacon.Client, logger *slog.Logger) *outbox.Relay {
+	return box.Relay(beacon.Confirmations(client), outbox.RelayConfig{
+		Interval: time.Second, Retention: -1, Retry: resil.Retry{Attempts: 1, Delay: time.Second, MaxDelay: time.Minute},
+		Logger: logger,
+	})
+}
+
+// warnOfClosedApps warns of the apps that ask for invitations ward cannot check.
+func warnOfClosedApps(ctx context.Context, c *ioc.Container) error {
+	all, err := persistence.NewAppReadModel(c.Need[*cask.DB]()).AllApps(ctx)
+	if err != nil {
+		return err
+	}
+	for _, a := range all {
+		if a.Admission() == app.InviteOnly && a.TakesSignUps() && !c.Need[*beacon.Client]().Configured(a.ID()) {
+			c.Need[*slog.Logger]().WarnContext(ctx, "nobody can sign up: the app is invite_only and has no invitation key in beacon_tokens, or beacon_url is empty",
+				slog.String("app", a.ID().String()), slog.String("name", a.Name()))
+		}
+	}
+	return nil
 }
 
 // newWebhookDispatcher posts committed webhooks to apps' backends, each in

@@ -6,6 +6,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The admission policy belongs to the pool: setting it on one app sets it for every app that shares its users, and an app that joins a pool takes the pool's policy. An account made in an open app could sign in to an invite-only one beside it.
+  Migration `0004_pool_admission` gives a pool with several policies the strictest of them, which closes sign-up in an app that was open beside a restricted one. Existing accounts go on signing in. Change no sign-up policy, and let no new app share users, until every instance runs this version.
+- Setting `invite_only` fails with `NO_INVITATION_KEY` while an app of the pool that takes sign-ups has no key in `beacon_tokens`. An app that is `invite_only` without a key already starts with a warning.
+- ward does not start with `beacon_tokens` that are not a JSON object of strings. It ignored them before.
+
+### Fixed
+
+- Redeeming an invitation no longer waits for Beacon inside the database transaction. The account commits with a record of the use, in `invitation_outbox` of migration `0003_invitation_outbox`, which is confirmed after, until Beacon answers. A lost reply or a crash no longer spends a code on an account that does not exist, and a slow Beacon holds no database connection.
+- Signing up again after Beacon's reply was lost no longer fails with `INVITE_INVALID` for ten minutes. This needs the Beacon after v0.4.0: upgrade Beacon first. Either works with the previous version of the other.
+
 ## [sdk 0.14.0] - 2026-12-30
 
 Released as `sdk/v0.14.0`.

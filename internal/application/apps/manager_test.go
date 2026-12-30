@@ -48,7 +48,15 @@ func (s *store) Update(ctx context.Context, id uuid.UUID, fn func(*app.App) erro
 	if err != nil {
 		return err
 	}
-	return fn(a)
+	if err := fn(a); err != nil {
+		return err
+	}
+	for _, other := range s.apps {
+		if other.PoolID() == a.PoolID() {
+			_ = other.SetAdmission(a.Admission())
+		}
+	}
+	return nil
 }
 
 func (s *store) Delete(ctx context.Context, id uuid.UUID, confirm func(*app.App) error) error {

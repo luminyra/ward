@@ -1,8 +1,11 @@
 package apps_test
 
 import (
+	"context"
 	"errors"
+	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"uuid"
 
@@ -44,5 +47,76 @@ func TestSharingUsersAndSignUp(t *testing.T) {
 	}
 	if _, err := manager.SetSignUp(ctx, uuid.NewV7(), []user.Kind{user.EmailKind}, ""); !errors.Is(err, app.ErrNotFound) {
 		t.Fatalf("unknown app: %v", err)
+	}
+}
+
+// poolReads lists the store's apps, the oldest first, as the database does.
+type poolReads struct{ appReads }
+
+func (r poolReads) AllApps(context.Context) ([]*app.App, error) {
+	return slices.SortedFunc(maps.Values(r.apps), func(a, b *app.App) int { return strings.Compare(a.ID().String(), b.ID().String()) }), nil
+}
+
+// inviteKeys holds the apps that have an invitation key.
+type inviteKeys map[uuid.UUID]bool
+
+func (k inviteKeys) Configured(id uuid.UUID) bool { return k[id] }
+
+func TestInviteOnlyNeedsTheKeysOfThePool(t *testing.T) {
+	ctx := t.Context()
+	s, c, keys := newStore(), &cache{}, inviteKeys{}
+	m := &apps.Manager{Apps: s, Reads: poolReads{appReads{store: s}}, Cache: c, Clock: clock.Fixed(now), Invites: keys}
+	create := func(n apps.NewApp) *app.App {
+		t.Helper()
+		a, err := m.Create(ctx, n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	shop := create(apps.NewApp{Name: "Shop"})
+	blog := create(apps.NewApp{Name: "Blog", ShareUsersWith: shop.ID().String()})
+	quiet := create(apps.NewApp{Name: "Quiet", ShareUsersWith: shop.ID().String(), CloseSignUp: true})
+	other := create(apps.NewApp{Name: "Other"})
+	c.forgot()
+	set := func(a *app.App, policy string) error {
+		_, err := m.SetSignUp(ctx, a.ID(), a.SignUp(), policy)
+		return err
+	}
+	refused := func(err error, by *app.App) {
+		t.Helper()
+		invalid, ok := errors.AsType[*veto.Error](err)
+		if !ok || invalid.Violations[0].Field != "admission" || invalid.Violations[0].Reason != "NO_INVITATION_KEY" || !strings.Contains(err.Error(), by.ID().String()) {
+			t.Fatalf("got %v, want a refusal for %s", err, by.Name())
+		}
+	}
+	refused(set(shop, app.InviteOnly), shop)
+	keys[shop.ID()] = true
+	refused(set(shop, app.InviteOnly), blog) // it signs up too, and could not check a code
+	keys[blog.ID()] = true
+	if shop.Admission() != app.Open || len(c.forgot()) != 0 {
+		t.Fatal("a refused policy changed something")
+	}
+	// The app that signs nobody up needs no key, and one of another pool has no say.
+	if err := set(shop, app.InviteOnly); err != nil || shop.Admission() != app.InviteOnly {
+		t.Fatal(err)
+	}
+	got := c.forgot()
+	for _, a := range []*app.App{shop, blog, quiet} {
+		if !slices.Contains(got, "app "+a.ID().String()) {
+			t.Errorf("%s is still cached with the old policy", a.Name())
+		}
+	}
+	if slices.Contains(got, "app "+other.ID().String()) {
+		t.Error("an app of another pool was forgotten")
+	}
+	// An app that is invite_only already keeps working without a key: Deck sends
+	// the policy back with every change of the identifiers.
+	clear(keys)
+	if err := set(shop, app.InviteOnly); err != nil {
+		t.Fatal(err)
+	}
+	if err := set(shop, app.Closed); err != nil {
+		t.Fatal(err)
 	}
 }

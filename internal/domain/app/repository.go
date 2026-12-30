@@ -9,12 +9,13 @@ import (
 type Repository interface {
 	// Add stores a new app, with a pool of its own when its pool ID is its ID.
 	// It fails with ErrNotFound when the pool it joins is gone with its last
-	// app.
+	// app. An app that joins a pool takes the pool's admission policy.
 	Add(ctx context.Context, a *App) error
 	// Get returns ErrNotFound for an unknown ID.
 	Get(ctx context.Context, id uuid.UUID) (*App, error)
 	// Update loads the app, applies fn, and saves the result in one
-	// transaction. It returns ErrNotFound for an unknown ID.
+	// transaction, the admission policy for every app of the pool. It returns
+	// ErrNotFound for an unknown ID.
 	Update(ctx context.Context, id uuid.UUID, fn func(a *App) error) error
 	// Delete removes the app with its sessions, keys and origins, and its
 	// users unless another app shares them, if confirm accepts it, all in

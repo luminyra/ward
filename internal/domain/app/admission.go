@@ -1,6 +1,10 @@
 package app
 
-import "github.com/luminyra/veto"
+import (
+	"slices"
+
+	"github.com/luminyra/veto"
+)
 
 const (
 	Open       = "open"
@@ -17,6 +21,13 @@ func (a *App) Admission() string {
 	return a.admission
 }
 
+// TakesSignUps reports whether anyone but the operator could make accounts of
+// the app, if its policy admits them.
+func (a *App) TakesSignUps() bool {
+	return len(a.signUp) != 0 || slices.ContainsFunc(a.providers, Provider.SignsUpWithoutAddress)
+}
+
+// SetAdmission sets the policy of the app, and with it that of its pool.
 func (a *App) SetAdmission(policy string) error {
 	switch policy {
 	case Open, InviteOnly, Closed:

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/luminyra/cask"
 	"github.com/luminyra/dove/outbox"
 	"github.com/luminyra/hail"
 	"github.com/luminyra/resil"
@@ -48,20 +49,58 @@ func outboxSchema(sql string) (map[string][]string, []string) {
 	return columns, indexes
 }
 
-// initSQL returns the migration that creates the schema.
-func initSQL(t *testing.T) string {
-	t.Helper()
-	b, err := fs.ReadFile(migrations.FS, "0001_init.sql")
+// frozen are the checksums of the migrations. Add one with each new file, and
+// never change one that was released: add a migration instead.
+var frozen = map[string]string{
+	"0001_init.sql":              "e279521e4a95916e684c9178220019f4588ca76398458a0bbc35b35fd7d56411",
+	"0002_admission.sql":         "337f5f8e5a78b27245ebb2be41598f4338e5f243ef9a0113a3de740157e211c6",
+	"0003_invitation_outbox.sql": "30155b168e447477bab8b656d4ae5ef5b5868c75edea1dbdb04b01e7969ada2b",
+	"0004_pool_admission.sql":    "c0620961b5cf6a6ac0af2ec417b6afa823cc82328b5bb15134edabce6e87e60d",
+}
+
+func TestReleasedMigrationsAreFrozen(t *testing.T) {
+	scripts, err := cask.Migrations(migrations.FS)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(b)
+	got := map[string]string{}
+	for _, s := range scripts {
+		got[s.Name] = s.Checksum
+	}
+	for _, name := range slices.Sorted(maps.Keys(got)) {
+		if frozen[name] != got[name] {
+			t.Errorf("%s has the checksum %s, want %q: deployed databases refuse a migration that changed, comments included; add a new one", name, got[name], frozen[name])
+		}
+	}
+	for name := range frozen {
+		if got[name] == "" {
+			t.Errorf("%s is gone", name)
+		}
+	}
+}
+
+// schemaSQL returns every migration, in the order they are applied.
+func schemaSQL(t *testing.T) string {
+	t.Helper()
+	names, err := fs.Glob(migrations.FS, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all strings.Builder
+	for _, name := range names {
+		b, err := fs.ReadFile(migrations.FS, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all.Write(b)
+	}
+	return all.String()
 }
 
 // The outbox tables are copied from dove, so they must follow its schema
-// when dove changes it: update 0001_init.sql with the statements it gives.
+// when dove changes it: add a migration with the statements it gives.
 func TestOutboxTablesMatchDove(t *testing.T) {
-	gotColumns, all := outboxSchema(initSQL(t))
+	gotColumns, all := outboxSchema(schemaSQL(t))
 	// The file holds other tables' indexes too.
 	var gotIndexes []string
 	for _, index := range all {
@@ -84,29 +123,32 @@ func TestOutboxTablesMatchDove(t *testing.T) {
 	}
 }
 
-// The event outbox is dove's too, under a table of its own.
-func TestEventOutboxMatchesDove(t *testing.T) {
-	b := initSQL(t)
-	box, err := outbox.New(new(sql.DB), outbox.Config{Table: "event_outbox", Dialect: outbox.Postgres})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, stmt := range box.Schema() {
-		if !strings.Contains(b, stmt+";") {
-			t.Errorf("missing %s", stmt)
+// The outboxes of events and invitations are dove's too, under tables of their
+// own.
+func TestOtherOutboxesMatchDove(t *testing.T) {
+	b := schemaSQL(t)
+	for _, table := range []string{"event_outbox", "invitation_outbox"} {
+		box, err := outbox.New(new(sql.DB), outbox.Config{Table: table, Dialect: outbox.Postgres})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, stmt := range box.Schema() {
+			if !strings.Contains(b, stmt+";") {
+				t.Errorf("missing %s", stmt)
+			}
 		}
 	}
 }
 
 // The webhook and text queues and the rate limit counters are hail's and resil's
-// tables, written out in 0001_init.sql, which must follow when either library
-// changes its schema.
+// tables, written out in the migrations, which must follow with a new one when
+// either library changes its schema.
 func TestQueueAndCounterTablesMatchTheirLibraries(t *testing.T) {
 	counters, err := resil.NewSQLCounterStore(new(sql.DB), "rate_limits")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ours := strings.Join(strings.Fields(initSQL(t)), " ")
+	ours := strings.Join(strings.Fields(schemaSQL(t)), " ")
 	for _, stmt := range slices.Concat(hail.Schema("webhooks"), hail.Schema("text_messages"), []string{counters.Schema()}) {
 		if want := strings.Join(strings.Fields(stmt), " ") + ";"; !strings.Contains(ours, want) {
 			t.Errorf("missing %s", want)

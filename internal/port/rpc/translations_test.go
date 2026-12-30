@@ -46,8 +46,11 @@ func TestTranslations(t *testing.T) {
 			if strings.HasPrefix(found[1], "ErrorDomain") {
 				key = string(ErrorDomain) + "/" + found[2]
 			}
-			if found[2] == "UNKNOWN_PLACEHOLDER" {
+			switch found[2] {
+			case "UNKNOWN_PLACEHOLDER":
 				params["placeholders"] = ""
+			case "NO_INVITATION_KEY":
+				params["app"] = ""
 			}
 			keys[key] = params
 			declared, err := strconv.Unquote(found[3])

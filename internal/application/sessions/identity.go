@@ -150,7 +150,9 @@ func (s *Service) addAccount(ctx context.Context, a *app.App, e identity.Externa
 }
 
 func (s *Service) addLinked(ctx context.Context, a *app.App, invite string, u *user.User, linked *identity.Identity) error {
-	return admission.Create(ctx, s.Tx, s.Users, s.Invitations, a, invite, u.ID(), func(ctx context.Context) error {
+	// A made-up username differs with each try; the provider's subject stays.
+	holder := linked.Issuer + " " + linked.Subject
+	return admission.Create(ctx, s.Tx, s.Invitations, admission.SignUp{App: a, Code: invite, UserID: u.ID(), Holder: holder}, func(ctx context.Context) error {
 		if err := s.Users.Add(ctx, u); err != nil {
 			return err
 		}

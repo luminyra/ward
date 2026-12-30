@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 	"uuid"
@@ -237,4 +238,83 @@ func TestEmailLinksAndPicturesPersist(t *testing.T) {
 	if p, _ := got.Provider("google"); got.PictureURL() != "https://cdn.example.com/{key}" || !p.TakePicture {
 		t.Fatalf("pictures at %q, taken %t", got.PictureURL(), p.TakePicture)
 	}
+}
+
+func TestAPoolHasOneAdmissionPolicy(t *testing.T) {
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
+	ctx := t.Context()
+	repo, reads := persistence.NewAppRepository(db), persistence.NewAppReadModel(db)
+	join := func(pool *app.App) *app.App {
+		t.Helper()
+		a, err := app.New(uuid.NewV7(), "Blog", time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.JoinPool(pool.PoolID())
+		if err := repo.Add(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	set := func(a *app.App, policy string) error {
+		return repo.Update(ctx, a.ID(), func(a *app.App) error { return a.SetAdmission(policy) })
+	}
+	// want checks every way to read the policy.
+	want := func(policy string, of ...*app.App) {
+		t.Helper()
+		all, err := reads.AllApps(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range of {
+			one, err := repo.Get(ctx, a.ID())
+			if err != nil || one.Admission() != policy {
+				t.Fatalf("%s: %v, %v, want %s", a.ID(), one.Admission(), err, policy)
+			}
+			if i := slices.IndexFunc(all, func(o *app.App) bool { return o.ID() == a.ID() }); all[i].Admission() != policy {
+				t.Fatalf("%s is listed as %s, want %s", a.ID(), all[i].Admission(), policy)
+			}
+		}
+	}
+	shop, alone := newApp(t, db), newApp(t, db)
+	if err := set(shop, app.InviteOnly); err != nil {
+		t.Fatal(err)
+	}
+	blog := join(shop)
+	want(app.InviteOnly, shop, blog)
+	if blog.Admission() != app.InviteOnly {
+		t.Fatal("the app that was added does not know its policy")
+	}
+	if err := set(blog, app.Open); err != nil {
+		t.Fatal(err)
+	}
+	want(app.Open, shop, blog, alone)
+
+	// Whatever joins or changes at once, the pool ends with one policy.
+	var group sync.WaitGroup
+	joined := make(chan *app.App, 5)
+	for i := range 10 {
+		group.Go(func() {
+			if i%2 == 0 {
+				joined <- join(shop)
+			} else if err := set([]*app.App{shop, blog}[i/2%2], []string{app.Open, app.InviteOnly, app.Closed}[i%3]); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	group.Wait()
+	var policies int
+	if err := db.Pool().QueryRowContext(ctx, `SELECT count(DISTINCT admission) FROM apps WHERE pool_id = $1`, shop.PoolID()).Scan(&policies); err != nil || policies != 1 {
+		t.Fatalf("%d policies in a pool, %v", policies, err)
+	}
+
+	// A change of something else leaves the policy alone.
+	if err := set(shop, app.Closed); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Update(ctx, blog.ID(), func(a *app.App) error { return a.Rename("Journal") }); err != nil {
+		t.Fatal(err)
+	}
+	want(app.Closed, shop, blog)
+	want(app.Open, alone)
 }

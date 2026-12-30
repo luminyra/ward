@@ -131,6 +131,15 @@ def smoke(d, db):
     bc.write_text(template)
     with sms() as (codes, env), serve(d / "beacon", bc, b), serve(d / "ward", cfg, w, WARD_BEACON_URL=beacon,
                                            WARD_BEACON_TOKENS=json.dumps({app: key}), **env):
+        def used(code, count):
+            # Ward confirms just after it answers.
+            for _ in range(100):
+                state = invitation("check", code=code)
+                if (state["usedCount"], state["reservedCount"]) == (count, 0):
+                    return
+                time.sleep(.1)
+            raise AssertionError(f"{state} after 10 seconds, want {count} used")
+
         def policy(mode):
             post(origin + "/v1/apps/" + app + ":setSignUp", admin,
                  {"identifiers": ["username", "phone"], "admission": mode})
@@ -163,8 +172,7 @@ def smoke(d, db):
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
             results = list(pool.map(lambda name: register(name, code, (200,) + denied), ["alice", "maria"]))
         assert results.count(200) == 1, results
-        state = invitation("list", inviterId="host")["items"][0]
-        assert state["usedCount"] == 1 and state["reservedCount"] == 0
+        used(code, 1)
 
         def enter(invite, expected=(200,)):
             sent = post(origin + "/v1/sessions:sendCode", headers, {"identifier": "+12025550123"})[1]
@@ -175,7 +183,7 @@ def smoke(d, db):
         second = invitation("issue", inviterId="host", maxUses=2)["code"]
         enter(second)
         enter(second)
-        assert invitation("check", code=second)["usedCount"] == 1
+        used(second, 1)
         print("PASS first SMS login and existing account quota", flush=True)
         policy("closed")
         register("closeduser", expected=denied, reason="SIGN_UP_CLOSED")

@@ -6,6 +6,7 @@
   "page/invitation": "Invitation code (new accounts only)",
   "page/request_another_code": "Request another verification code to try again.",
   "veto/ADMISSION": "must be open, invite_only or closed",
+  "veto/NO_INVITATION_KEY": "needs a Beacon invitation key for the app {app} in ward's configuration",
   "ward.luminyra.dev/UNKNOWN_APP": "Unknown app.",
   "ward.luminyra.dev/INVALID_CREDENTIALS": "Invalid credentials.",
   "ward.luminyra.dev/NOT_AN_OPERATOR": "Only the operator may act for another app.",

@@ -68,7 +68,8 @@ type App struct {
 	// URL with /64.png or /256.png there is the icon in that size. Another icon
 	// has another URL, so an image may be kept for good.
 	IconUrl string `protobuf:"bytes,19,opt,name=icon_url,json=iconUrl,proto3" json:"icon_url,omitempty"`
-	// Self-registration policy: open, invite_only or closed.
+	// Self-registration policy: open, invite_only or closed. Apps with the same
+	// pool_id have one policy.
 	Admission     string `protobuf:"bytes,20,opt,name=admission,proto3" json:"admission,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1265,7 +1266,8 @@ type CreateAppRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// The ID of an app whose users the new one shares: an account of either
-	// signs in to both. Empty for a pool of its own.
+	// signs in to both. The new app takes their admission policy. Empty for a
+	// pool of its own.
 	ShareUsersWith string `protobuf:"bytes,2,opt,name=share_users_with,json=shareUsersWith,proto3" json:"share_users_with,omitempty"`
 	// Start with sign-up closed, before the app is visible. By default an
 	// email address can sign up, as for clients that omit this field.
@@ -2317,6 +2319,9 @@ type SetSignUpRequest struct {
 	// password method.
 	Identifiers []string `protobuf:"bytes,2,rep,name=identifiers,proto3" json:"identifiers,omitempty"`
 	// Leave empty to keep the current policy, or set open, invite_only or closed.
+	// It becomes the policy of every app with the same pool_id. invite_only needs
+	// an invitation key in ward's configuration for each of them that takes
+	// sign-ups.
 	Admission     string `protobuf:"bytes,3,opt,name=admission,proto3" json:"admission,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

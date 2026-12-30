@@ -10,6 +10,7 @@ import (
 	"github.com/luminyra/obs/otelmemo"
 	"github.com/luminyra/obs/otelresil"
 	"github.com/luminyra/obs/telemetry"
+	"github.com/luminyra/srv"
 	"github.com/luminyra/ward/internal/adapter/appcache"
 	"github.com/luminyra/ward/internal/adapter/beacon"
 	"github.com/luminyra/ward/internal/adapter/breach"
@@ -53,7 +54,15 @@ type commandLayers []writ.Layer
 func registerUseCases(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (*beacon.Client, error) {
 		cfg := c.Need[Config]()
-		return beacon.New(cfg.BeaconURL, cfg.BeaconTokens), nil
+		client, err := beacon.New(cfg.BeaconURL, cfg.BeaconTokens)
+		if err != nil {
+			return nil, srv.UsageError(err)
+		}
+		return client, nil
+	})
+	c.Provide(func(c *ioc.Container) (*beacon.Invitations, error) {
+		db, box := c.Need[*cask.DB](), c.Need[invitationOutbox]()
+		return beacon.NewInvitations(c.Need[*beacon.Client](), db, box.TxPublisher(db.TxOf), box.Wake), nil
 	})
 	c.Provide(func(c *ioc.Container) (commandLayers, error) {
 		return commandLayers{otelwrit.Middleware(c.Need[*telemetry.Instruments]()), writ.Log(c.Need[*slog.Logger](), writ.RefusedWhen(usecase.Refused(rpc.Status)))}, nil
@@ -63,7 +72,7 @@ func registerUseCases(c *ioc.Container) {
 	})
 	c.Provide(func(c *ioc.Container) (*accounts.Service, error) {
 		return &accounts.Service{
-			Invitations: c.Need[*beacon.Client](),
+			Invitations: c.Need[*beacon.Invitations](),
 			Users:       c.Need[*changes.Users](),
 			Apps:        c.Need[*persistence.AppRepository](),
 			Tokens:      c.Need[*persistence.LinkTokenRepository](),
@@ -121,7 +130,7 @@ func registerUseCases(c *ioc.Container) {
 			return nil, err
 		}
 		return &sessions.Service{
-			Invitations: c.Need[*beacon.Client](),
+			Invitations: c.Need[*beacon.Invitations](),
 			Users:       c.Need[*changes.Users](),
 			Apps:        c.Need[*persistence.AppRepository](),
 			Sessions:    c.Need[*changes.Sessions](),
@@ -204,6 +213,7 @@ func registerUseCases(c *ioc.Container) {
 			Events:    c.Need[*persistence.AppEventRepository](),
 			Tx:        db,
 			Console:   c.Need[*access.Admins]().AppID,
+			Invites:   c.Need[*beacon.Client](),
 			// An app or a webhook deleted goes with the webhooks it has yet
 			// to be sent.
 			Apps:     webhook.NewApps(changes.NewApps(c.Need[*persistence.AppRepository](), c.Need[*usecase.Unit](), c.Need[clock.Clock]()), hooks, queue),

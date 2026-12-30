@@ -51,6 +51,10 @@ func registerAdapters(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (*outbox.Outbox, error) {
 		return outbox.New(c.Need[*cask.DB]().Pool(), outbox.Config{Dialect: outbox.Postgres})
 	})
+	c.Provide(func(c *ioc.Container) (invitationOutbox, error) {
+		box, err := outbox.New(c.Need[*cask.DB]().Pool(), outbox.Config{Table: invitationTable, Dialect: outbox.Postgres})
+		return invitationOutbox{box}, err
+	})
 	// Mail is staged in the transaction of the use case that sends it, and
 	// the trace of that request continues in its delivery.
 	c.Provide(func(c *ioc.Container) (*mail.Outbox, error) {
@@ -168,6 +172,14 @@ type rateCounters interface {
 	resil.CounterStore
 	DeleteExpired(ctx context.Context) (int64, error)
 }
+
+// invitationOutbox holds the confirmations of redeemed invitations that Beacon
+// has yet to take. It is apart from mail, whose relay in a version of ward that
+// knows no invitations would try to mail them.
+type invitationOutbox struct{ *outbox.Outbox }
+
+// invitationTable is its table, which migration 0003 creates.
+const invitationTable = "invitation_outbox"
 
 // textQueue is the queue of text messages, apart from that of webhooks.
 type textQueue struct{ *hail.Queue }

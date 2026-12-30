@@ -2,8 +2,10 @@ package apps
 
 import (
 	"context"
+	"slices"
 	"uuid"
 
+	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
@@ -29,7 +31,8 @@ func (h updateApp[C]) Handle(ctx context.Context, c C) (*app.App, error) {
 }
 
 // SetSignUp replaces the kinds of identifier a new account of the app ID
-// may be made with by Kinds.
+// may be made with by Kinds, and, unless empty, the policy of its pool by
+// Admission.
 type SetSignUp struct {
 	ID        uuid.UUID
 	Kinds     []user.Kind
@@ -44,6 +47,48 @@ func (c SetSignUp) apply(a *app.App) error {
 		}
 	}
 	return a.SetSignUp(c.Kinds)
+}
+
+type setSignUp struct{ m *Manager }
+
+func (h setSignUp) Handle(ctx context.Context, c SetSignUp) (*app.App, error) {
+	if c.Admission == "" {
+		return h.m.update(ctx, c.ID, c.apply)
+	}
+	// The policy is that of every app of the pool.
+	pool, err := h.m.poolOf(ctx, c.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range pool {
+		if c.Admission == app.InviteOnly && a.Admission() != app.InviteOnly && (a.ID() == c.ID || a.TakesSignUps()) && !h.m.Invites.Configured(a.ID()) {
+			return nil, veto.Field("admission", c.Admission, func(string) error {
+				return veto.FailParams("NO_INVITATION_KEY", "needs a Beacon invitation key for the app "+a.ID().String()+" in ward's configuration",
+					map[string]any{"app": a.ID().String()})
+			})
+		}
+	}
+	defer func() {
+		for _, a := range pool {
+			if a.ID() != c.ID {
+				h.m.Cache.ForgetApp(a.ID())
+			}
+		}
+	}()
+	return h.m.update(ctx, c.ID, c.apply)
+}
+
+// poolOf returns the app and those that share its users.
+func (m *Manager) poolOf(ctx context.Context, id uuid.UUID) ([]*app.App, error) {
+	a, err := m.Reads.AppByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	all, err := m.Reads.AllApps(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(all, func(other *app.App) bool { return other.PoolID() != a.PoolID() }), nil
 }
 
 // SetSignIn replaces the ways users may sign in to the app ID by Methods.

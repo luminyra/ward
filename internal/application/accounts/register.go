@@ -53,7 +53,7 @@ func (s *Service) Register(ctx context.Context, r Registration) error {
 		return err
 	}
 	userID := uuid.NewV7()
-	err = admission.Create(ctx, s.Tx, s.Users, s.Invitations, a, r.InviteCode, userID, func(ctx context.Context) error {
+	err = admission.Create(ctx, s.Tx, s.Invitations, admission.SignUp{App: a, Code: r.InviteCode, UserID: userID, Holder: admission.Holder(id)}, func(ctx context.Context) error {
 		u, err := user.Register(userID, a.PoolID(), id, r.DisplayName, hash, s.Clock.Now())
 		if err != nil {
 			return err

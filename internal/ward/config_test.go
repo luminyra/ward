@@ -672,3 +672,12 @@ func TestMailTransport(t *testing.T) {
 		}
 	}
 }
+
+func TestBeaconTokensMustBeJSON(t *testing.T) {
+	for tokens, ok := range map[string]bool{"": true, `{"a":"SECRET"}`: true, `{"a":"SECRET"`: false, `a=SECRET`: false} {
+		_, err := load(t, testTOML(t, "beacon_tokens = '"+tokens+"'\n", ""))
+		if ok != (err == nil) || !ok && (!strings.Contains(err.Error(), "must be a JSON object of app IDs") || strings.Contains(err.Error(), "SECRET")) {
+			t.Errorf("%s: %v", tokens, err)
+		}
+	}
+}

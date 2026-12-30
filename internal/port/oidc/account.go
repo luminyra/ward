@@ -3,7 +3,6 @@ package oidc
 import (
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 	"uuid"
 
@@ -24,7 +23,7 @@ func Pages(issuer string) accounts.Pages {
 
 // signUpClosed reports whether only the operator makes accounts of the app.
 func signUpClosed(a *app.App) bool {
-	return a.Admission() == app.Closed || len(a.SignUp()) == 0 && !slices.ContainsFunc(a.Providers(), app.Provider.SignsUpWithoutAddress)
+	return a.Admission() == app.Closed || !a.TakesSignUps()
 }
 
 // signsUp reports whether the sign-up page can make accounts of the app.

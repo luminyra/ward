@@ -24,6 +24,11 @@ type Cache interface {
 	ForgetSecretKey(digest app.Digest)
 }
 
+// InviteKeys knows the apps whose invitations ward can check.
+type InviteKeys interface {
+	Configured(appID uuid.UUID) bool
+}
+
 // Manager is what the operator does with apps. After a change it makes the
 // Cache forget what the change made stale, whether or not the change
 // reported success, as a failed one may still have been applied. All fields
@@ -46,7 +51,9 @@ type Manager struct {
 	Clock clock.Clock
 	// Console is the ID of the app administrators sign in to, which cannot
 	// be deleted.
-	Console   uuid.UUID
+	Console uuid.UUID
+	// Invites says which apps can check invitations.
+	Invites   InviteKeys
 	Templates app.MailTemplateRepository
 	Layouts   Layouts
 	// Webhooks keeps the apps' webhooks, and drops what was queued for one
@@ -100,7 +107,7 @@ func (m *Manager) commands() *commands {
 		m.cmd = commands{
 			ensureConsole:       writ.NewCommand("apps.EnsureConsole", ensureConsole{m}, layers...),
 			create:              writ.NewCommand("apps.CreateApp", createApp{m}, layers...),
-			setSignUp:           writ.NewCommand("apps.SetSignUp", updateApp[SetSignUp]{m}, layers...),
+			setSignUp:           writ.NewCommand("apps.SetSignUp", setSignUp{m}, layers...),
 			setSignIn:           writ.NewCommand("apps.SetSignIn", updateApp[SetSignIn]{m}, layers...),
 			setAllowedOrigins:   writ.NewCommand("apps.SetAllowedOrigins", updateApp[SetAllowedOrigins]{m}, layers...),
 			setEmailLinks:       writ.NewCommand("apps.SetEmailLinks", updateApp[SetEmailLinks]{m}, layers...),
@@ -131,7 +138,7 @@ func (m *Manager) commands() *commands {
 type NewApp struct {
 	Name string
 	// ShareUsersWith is the ID of an app whose pool of users the new one
-	// joins, or empty for a pool of its own.
+	// joins, taking its admission policy, or empty for a pool of its own.
 	ShareUsersWith string
 	// CloseSignUp disables the default email sign-up before insertion.
 	CloseSignUp bool
@@ -167,7 +174,10 @@ func noAppToShare(appID string) error {
 
 // SetSignUp replaces the kinds of identifier a new account may be made with in
 // the app. It fails with app.ErrNotFound for an unknown app, and reports
-// kinds ward does not sign up with as a validation error.
+// kinds ward does not sign up with as a validation error. A policy, unless
+// empty, becomes that of every app that shares the app's users; invite_only is
+// refused with a validation error while one of them that takes sign-ups has no
+// invitation key.
 func (m *Manager) SetSignUp(ctx context.Context, id uuid.UUID, kinds []user.Kind, admission string) (*app.App, error) {
 	return m.commands().setSignUp.Handle(ctx, SetSignUp{ID: id, Kinds: kinds, Admission: admission})
 }

@@ -233,11 +233,11 @@ func NewAppRepository(db *cask.DB) *AppRepository {
 
 func (r *AppRepository) Add(ctx context.Context, a *app.App) error {
 	return r.db.Tx(ctx, func(ctx context.Context) error {
-		po, err := newAppPO(a)
-		if err != nil {
+		if err := r.enterPool(ctx, a); err != nil {
 			return err
 		}
-		if err := r.enterPool(ctx, a); err != nil {
+		po, err := newAppPO(a)
+		if err != nil {
 			return err
 		}
 		if err := r.apps.Insert(ctx, &po); err != nil {
@@ -247,23 +247,31 @@ func (r *AppRepository) Add(ctx context.Context, a *app.App) error {
 	})
 }
 
-// enterPool creates a new app's own pool, or holds the one it joins so that
-// it is not deleted before the app is in it. It fails with app.ErrNotFound
-// when that pool is gone with its last app.
+// enterPool creates a new app's own pool, or holds the one it joins, so that
+// neither is it deleted nor does its policy change before the app is in it, and
+// gives the app that policy. It fails with app.ErrNotFound when that pool is
+// gone with its last app.
 func (r *AppRepository) enterPool(ctx context.Context, a *app.App) error {
 	args := cask.Args{"id": a.PoolID()}
 	if a.PoolID() == a.ID() {
 		_, err := r.db.Exec(ctx, `INSERT INTO pools (id) VALUES (@id)`, args)
 		return err
 	}
-	held, err := r.db.List[poolPO](ctx, `SELECT id FROM pools WHERE id = @id FOR KEY SHARE`, args)
+	held, err := r.db.List[poolPO](ctx, `SELECT id FROM pools WHERE id = @id FOR NO KEY UPDATE`, args)
 	if err != nil {
 		return err
 	}
 	if len(held) == 0 {
 		return app.ErrNotFound
 	}
-	return nil
+	sibling, err := r.apps.First(ctx, cask.Args{"pool_id": a.PoolID()})
+	if errors.Is(err, cask.ErrNotFound) {
+		return app.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	return a.SetAdmission(sibling.Admission)
 }
 
 type poolPO struct {
@@ -276,9 +284,14 @@ func (r *AppRepository) Get(ctx context.Context, id uuid.UUID) (*app.App, error)
 	})
 }
 
-// Update locks the app row, so concurrent updates apply one after another.
+// Update locks the app's pool, whose apps share a policy, and then its row, in
+// Delete's order, so concurrent updates apply one after another. Sign-ups only
+// share the pool's key, so they go on.
 func (r *AppRepository) Update(ctx context.Context, id uuid.UUID, fn func(*app.App) error) error {
 	return r.db.Tx(ctx, func(ctx context.Context) error {
+		if _, err := r.db.Exec(ctx, `SELECT 1 FROM pools WHERE id = (SELECT pool_id FROM apps WHERE id = @id) FOR NO KEY UPDATE`, cask.Args{"id": id}); err != nil {
+			return err
+		}
 		a, err := r.find(ctx, func() (appPO, error) {
 			return r.apps.First(ctx, cask.Args{"id": id}, cask.ForUpdate())
 		})
@@ -295,6 +308,10 @@ func (r *AppRepository) Update(ctx context.Context, id uuid.UUID, fn func(*app.A
 		if err := r.apps.Update(ctx, &po, &po.SignIn, &po.SignUp, &po.Admission, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL, &po.ChangeEmailURL,
 			&po.PlatformRules, &po.MaxSessions, &po.PasskeyRPID, &po.PasskeyOrigins, &po.RedirectURIs, &po.PostLogoutRedirectURIs,
 			&po.Providers, &po.PictureURL, &po.Icon); err != nil {
+			return err
+		}
+		if _, err := r.db.Exec(ctx, `UPDATE apps SET admission = @admission WHERE pool_id = @pool AND admission <> @admission`,
+			cask.Args{"admission": a.Admission(), "pool": a.PoolID()}); err != nil {
 			return err
 		}
 		if _, err := r.origins.DeleteWhere(ctx, cask.Args{"app_id": a.ID()}); err != nil {

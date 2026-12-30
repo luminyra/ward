@@ -6,6 +6,7 @@
   "page/invitation": "邀请码（仅新用户需要）",
   "page/request_another_code": "请重新获取验证码后再试。",
   "veto/ADMISSION": "必须为 open、invite_only 或 closed",
+  "veto/NO_INVITATION_KEY": "需要先在 ward 的配置中为应用 {app} 设置 Beacon 邀请密钥",
   "ward.luminyra.dev/UNKNOWN_APP": "未知的应用。",
   "ward.luminyra.dev/INVALID_CREDENTIALS": "凭证无效。",
   "ward.luminyra.dev/NOT_AN_OPERATOR": "只有管理员才能代其他应用操作。",
