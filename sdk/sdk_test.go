@@ -501,6 +501,24 @@ func (u users) GetUser(ctx context.Context, r *userv1.GetUserRequest) (*userv1.U
 	return &userv1.User{UserId: r.GetUserId()}, nil
 }
 
+func (users) Register(_ context.Context, r *userv1.RegisterRequest) (*userv1.RegisterResponse, error) {
+	if r.GetInviteCode() != "invite" {
+		return nil, status.Error(codes.InvalidArgument, "wrong invitation")
+	}
+	return &userv1.RegisterResponse{}, nil
+}
+
+type sessions struct {
+	sessionv1.UnimplementedSessionServiceServer
+}
+
+func (sessions) SignInWithCode(_ context.Context, r *sessionv1.SignInWithCodeRequest) (*sessionv1.Tokens, error) {
+	if r.GetInviteCode() != "invite" || r.GetCode() != "123456" {
+		return nil, status.Error(codes.InvalidArgument, "wrong invitation or one-time code")
+	}
+	return &sessionv1.Tokens{}, nil
+}
+
 func (u users) ListPushTargets(ctx context.Context, r *userv1.ListPushTargetsRequest) (*userv1.ListPushTargetsResponse, error) {
 	u.record(ctx)
 	switch r.GetUserId() {
@@ -547,6 +565,7 @@ func TestClient(t *testing.T) {
 	}
 	server, calls := grpc.NewServer(), make(chan metadata.MD, 1)
 	userv1.RegisterUserServiceServer(server, users{calls: calls})
+	sessionv1.RegisterSessionServiceServer(server, sessions{})
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(server.Stop)
 
@@ -565,6 +584,14 @@ func TestClient(t *testing.T) {
 	if _, err := client.App("other"); !errors.Is(err, ward.ErrUnknownApp) {
 		t.Errorf("an unknown app: %v", err)
 	}
+	t.Run("invitation", func(t *testing.T) {
+		if _, err := shop.Users.Register(t.Context(), &userv1.RegisterRequest{InviteCode: "invite"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := shop.Sessions.SignInWithCode(t.Context(), &sessionv1.SignInWithCodeRequest{Code: "123456", InviteCode: "invite"}); err != nil {
+			t.Fatal(err)
+		}
+	})
 	first := func(md metadata.MD, key string) string { return strings.Join(md.Get(key), "|") }
 	for name, c := range map[string]struct {
 		app               string
