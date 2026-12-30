@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/luminyra/ward/authz"
-	ward "github.com/luminyra/ward/sdk"
+	ward "github.com/luminyra/ward/sdk/go"
 )
 
 // A machine's own token, from the token endpoint, passes /v1/authz/ until

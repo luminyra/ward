@@ -46,7 +46,7 @@ require (
 	github.com/luminyra/ward/api v0.11.1
 	github.com/luminyra/ward/authz v0.3.0
 	github.com/luminyra/ward/event v0.6.0
-	github.com/luminyra/ward/sdk/go v0.15.0
+	github.com/luminyra/ward/sdk/go v0.1.0
 	github.com/luminyra/writ v0.5.0
 	github.com/luminyra/writ/otelwrit v0.3.0
 	github.com/luminyra/writ/writsql v0.7.0

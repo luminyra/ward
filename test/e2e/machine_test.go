@@ -24,7 +24,7 @@ import (
 	machinev1 "github.com/luminyra/ward/api/gen/go/ward/machine/v1"
 	"github.com/luminyra/ward/event"
 	"github.com/luminyra/ward/internal/port/rpc"
-	ward "github.com/luminyra/ward/sdk"
+	ward "github.com/luminyra/ward/sdk/go"
 	"google.golang.org/grpc/metadata"
 )
 

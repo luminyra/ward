@@ -22,7 +22,7 @@ import (
 	"github.com/luminyra/ward/internal/adapter/persistence/migrations"
 	"github.com/luminyra/ward/internal/adapter/webhook"
 	"github.com/luminyra/ward/pkg/clock"
-	wardsdk "github.com/luminyra/ward/sdk"
+	wardsdk "github.com/luminyra/ward/sdk/go"
 	natsgo "github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 )

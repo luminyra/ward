@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/luminyra/cask/casktest"
-	"github.com/luminyra/ward/sdk/leavers"
+	"github.com/luminyra/ward/sdk/go/leavers"
 )
 
 // A service that heard of no deletion asks ward whom of its users and machines
