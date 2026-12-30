@@ -1,6 +1,7 @@
 package oidc
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 )
 
@@ -268,14 +270,39 @@ func (p *Provider) verify(w http.ResponseWriter, r *http.Request) {
 		p.done(w, r, v, "page/verify_sent")
 		return
 	}
-	if err := p.Accounts.VerifyEmail(r.Context(), a.ID(), v.Token); err != nil {
+	link, ok := p.mailedLink(w, r, a, v)
+	if !ok {
+		return
+	}
+	discard := r.PostForm.Get("action") == "discard"
+	if err := p.Accounts.VerifyEmail(r.Context(), accounts.EmailVerification{MailedLink: link, Discard: discard}); err != nil {
 		if problem, _ := p.problem(err); problem.Reason == invalidLink {
 			v.Step = stepResend
 		}
 		p.renderError(w, r, v, err)
 		return
 	}
+	if discard {
+		p.done(w, r, v, "page/taken_over")
+		return
+	}
 	p.done(w, r, v, "page/verified")
+}
+
+// mailedLink is what the form of a linked page says of the link and of whose
+// it is: the password typed, or whom the browser is signed on as. It answers
+// and returns false when that cannot be told.
+func (p *Provider) mailedLink(w http.ResponseWriter, r *http.Request, a *app.App, v view) (accounts.MailedLink, bool) {
+	link := accounts.MailedLink{AppID: a.ID(), Token: v.Token, Password: r.PostForm.Get("password")}
+	signOn, err := p.SignIns.SignOn(r.Context(), a, p.signOnToken(r, a))
+	switch {
+	case err == nil:
+		link.SignedInAs = signOn.UserID()
+	case !errors.Is(err, session.ErrInvalidToken):
+		p.failPage(w, r, err)
+		return link, false
+	}
+	return link, true
 }
 
 func (p *Provider) confirmEmail(w http.ResponseWriter, r *http.Request) {

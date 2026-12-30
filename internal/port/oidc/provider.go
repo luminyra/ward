@@ -99,7 +99,7 @@ type Accounts interface {
 	Register(ctx context.Context, r accounts.Registration) error
 	RequestPasswordReset(ctx context.Context, appID uuid.UUID, email string) error
 	ResetPassword(ctx context.Context, r accounts.PasswordReset) error
-	VerifyEmail(ctx context.Context, appID uuid.UUID, token string) error
+	VerifyEmail(ctx context.Context, v accounts.EmailVerification) error
 	ResendVerificationEmail(ctx context.Context, appID uuid.UUID, email string) error
 	ConfirmEmailChange(ctx context.Context, appID uuid.UUID, token string) error
 	LinkIdentity(ctx context.Context, appID, userID uuid.UUID, e identity.External) error

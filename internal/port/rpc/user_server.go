@@ -16,7 +16,7 @@ import (
 // Accounts are the use cases of UserService; see accounts.Service.
 type Accounts interface {
 	Register(ctx context.Context, r accounts.Registration) error
-	VerifyEmail(ctx context.Context, appID uuid.UUID, token string) error
+	VerifyEmail(ctx context.Context, v accounts.EmailVerification) error
 	ResendVerificationEmail(ctx context.Context, appID uuid.UUID, email string) error
 	RequestPasswordReset(ctx context.Context, appID uuid.UUID, email string) error
 	ResetPassword(ctx context.Context, r accounts.PasswordReset) error
@@ -72,7 +72,10 @@ func (s *UserServer) VerifyEmail(ctx context.Context, req *userv1.VerifyEmailReq
 	if err != nil {
 		return nil, err
 	}
-	if err := s.accounts.VerifyEmail(ctx, appID, req.GetToken()); err != nil {
+	if err := s.accounts.VerifyEmail(ctx, accounts.EmailVerification{
+		AppID: appID, Token: req.GetToken(), Password: req.GetPassword(),
+		Discard: req.GetDiscardCredentials(),
+	}); err != nil {
 		return nil, err
 	}
 	return &userv1.VerifyEmailResponse{}, nil

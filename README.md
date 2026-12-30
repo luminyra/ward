@@ -76,7 +76,7 @@ user=(-H "X-Ward-App: $app" -H 'Content-Type: application/json')
 
 curl -s "${user[@]}" "$base/v1/users:register" -d '{"email":"ada@example.test","password":"correct horse battery"}'
 token=$(curl -s http://127.0.0.1:8025/api/v1/message/latest | jq -r .Text | grep -o 'token=[^[:space:]]*' | cut -d= -f2)
-curl -s "${user[@]}" "$base/v1/users:verifyEmail" -d "{\"token\":\"$token\"}"
+curl -s "${user[@]}" "$base/v1/users:verifyEmail" -d "{\"token\":\"$token\",\"password\":\"correct horse battery\"}"
 curl -si "${user[@]}" "$base/v1/sessions:login" -d '{"identifier":"ada@example.test","password":"correct horse battery"}'
 ```
 
@@ -243,7 +243,7 @@ curl -s "${user[@]}" "$base/v1/sessions:signInWithCode" -d '{"challengeId":"…"
 - **Methods come first.** Every kind an app signs up needs a method that can sign it up: a phone number the code method, a username the password one. Turn the method on before adding the kind, and drop the kind before turning the method off. Without the password method, `/v1/users:register` fails with `SIGN_IN_METHOD_OFF`.
 - **No separate sign-up.** An address or number without an account gets one at its first sign-in, verified and without a password, when the app's sign-up includes its kind. Where it does not, no code is sent, but the answer is the same, so it tells nothing. The same holds for a disabled account.
 - **Codes are short-lived, and guesses few.** One works once, for 10 minutes, for at most 5 tries. Asking for another does not stop it, so nobody else can void the code you are typing. What bounds guessing is how often codes may be entered for an address or number: 10 times a day from one client address and 30 from all, right or wrong. Sending them counts against the same limit as other mail, 3 in 36 minutes from one address by default.
-- **Proof wins.** A code proves that whoever enters it receives at the address or number. When nothing on the account was proven before, someone else may have made it, to sign in as you once you use it. So the first such sign-in removes the account's password, ends its sessions and voids its emailed links, and records `password_removed`. For the same reason, an account whose email address is unproven gets no other way in: it cannot add a phone number. An unproven address or number of an account that has a proven one, such as a number copied wrong from another system, does not sign in by code at all.
+- **Proof wins.** A code proves that whoever enters it receives at the address or number. When nothing on the account was proven before, someone else may have made it, to sign in as you once you use it. So the first such sign-in removes the account's password, ends its sessions and voids its emailed links, and records `password_removed`. A link that verifies an address has the same rule: on an account with a password it also takes that password, or a browser signed in to the account, and an owner of the address who did not set the password removes it instead. An account that has proven a phone number always asks for the password. For the same reason, an account whose email address is unproven gets no other way in: it cannot add a phone number. An unproven address or number of an account that has a proven one, such as a number copied wrong from another system, does not sign in by code at all.
 - **Accounts without a password** can set one with `POST /v1/me:changePassword` and an empty `currentPassword`. Wherever a change to the account asks for the password, they instead need to have signed in within the last 10 minutes, or get `REAUTHENTICATION_REQUIRED`: sign in again with a code and retry.
 
 **Adding a phone number.** In an app that signs in by code, a signed-in user gives an account a number, or moves it to another, by entering the code texted to it:
@@ -1050,7 +1050,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | Method and path | Who may call | Purpose |
 |---|---|---|
 | `POST /v1/users:register` | Browser, backend | Sign up with an address or a username. Answers `{}` whether or not an address is taken. |
-| `POST /v1/users:verifyEmail` | Browser, backend | Confirm an address with the token from the link. |
+| `POST /v1/users:verifyEmail` | Browser, backend | Confirm an address with the `token` from the link and the account's `password`, or with `discardCredentials` when someone else set that one. |
 | `POST /v1/users:resendVerificationEmail` | Browser, backend | Mail a new verification link. |
 | `POST /v1/users:requestPasswordReset` | Browser, backend | Mail a password reset link. |
 | `POST /v1/users:resetPassword` | Browser, backend | Set a new password with the token from the link, ending every session. |

@@ -51,7 +51,11 @@ type UserServiceClient interface {
 	// address is already registered, so the response never reveals whether an
 	// address has an account. A taken username fails with USERNAME_TAKEN.
 	Register(ctx context.Context, in *RegisterRequest, opts ...grpc.CallOption) (*RegisterResponse, error)
-	// VerifyEmail marks the address of the token's user as verified. A token
+	// VerifyEmail marks the address of the token's user as verified. Anyone can
+	// sign up with an address that is not theirs, so an account with a password
+	// takes that too, or discard_credentials from an owner of the address who
+	// did not set it. Without either it fails with a violation of password, and
+	// with INVALID_PASSWORD for a wrong one; the token stays usable. A token
 	// works once and expires after a day.
 	VerifyEmail(ctx context.Context, in *VerifyEmailRequest, opts ...grpc.CallOption) (*VerifyEmailResponse, error)
 	// ResendVerificationEmail mails a new link to an unverified address. It
@@ -227,7 +231,11 @@ type UserServiceServer interface {
 	// address is already registered, so the response never reveals whether an
 	// address has an account. A taken username fails with USERNAME_TAKEN.
 	Register(context.Context, *RegisterRequest) (*RegisterResponse, error)
-	// VerifyEmail marks the address of the token's user as verified. A token
+	// VerifyEmail marks the address of the token's user as verified. Anyone can
+	// sign up with an address that is not theirs, so an account with a password
+	// takes that too, or discard_credentials from an owner of the address who
+	// did not set it. Without either it fails with a violation of password, and
+	// with INVALID_PASSWORD for a wrong one; the token stays usable. A token
 	// works once and expires after a day.
 	VerifyEmail(context.Context, *VerifyEmailRequest) (*VerifyEmailResponse, error)
 	// ResendVerificationEmail mails a new link to an unverified address. It

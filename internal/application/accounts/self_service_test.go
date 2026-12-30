@@ -620,7 +620,7 @@ func TestAccountHistory(t *testing.T) {
 	if err := s.Register(ctx, accounts.Registration{AppID: w.app.ID(), Email: "ada@example.test", Password: "old password, long"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.VerifyEmail(ctx, w.app.ID(), tokenOf(t, w.mail[0].Link)); err != nil {
+	if err := s.VerifyEmail(ctx, verification(w.app.ID(), tokenOf(t, w.mail[0].Link), "old password, long")); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.RequestPasswordReset(ctx, w.app.ID(), "ada@example.test"); err != nil {

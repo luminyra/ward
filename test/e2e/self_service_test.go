@@ -36,7 +36,7 @@ func shopWithAda(t *testing.T, h *harness) (string, map[string]string) {
 		t.Fatalf("register: %d %v", r.status, r.body)
 	}
 	verify := linkToken(t, h.waitMail(t, "ada@example.test", "Confirm your email address"), "https://app.example.com/verify")
-	if r := c.do("POST", "/v1/users:verifyEmail", browser, `{"token":"`+verify+`"}`); r.status != http.StatusOK {
+	if r := c.do("POST", "/v1/users:verifyEmail", browser, `{"token":"`+verify+`","password":"`+password+`"}`); r.status != http.StatusOK {
 		t.Fatalf("verify: %d %v", r.status, r.body)
 	}
 	return appID, browser

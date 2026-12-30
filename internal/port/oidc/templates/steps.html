@@ -185,9 +185,15 @@
 {{end}}
 
 {{define "verify"}}
+<p>{{.L.T "page/verify_help" "app" .App}}</p>
 <form method="post" action="{{.Action}}" id="main">
   <input type="hidden" name="token" value="{{.Token}}">
+  <label>{{.L.T "page/password"}}
+    <input name="password" type="password" autocomplete="current-password" autofocus>
+  </label>
   <button>{{.L.T "page/verify"}}</button>
+  <p>{{.L.T "page/discard_help"}}</p>
+  <button class="quiet" name="action" value="discard">{{.L.T "page/discard"}}</button>
 </form>
 {{end}}
 

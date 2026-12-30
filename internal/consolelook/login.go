@@ -184,7 +184,9 @@ func (ward) Register(context.Context, accounts.Registration) error            { 
 func (ward) RequestPasswordReset(context.Context, uuid.UUID, string) error    { return nil }
 func (ward) ResendVerificationEmail(context.Context, uuid.UUID, string) error { return nil }
 func (ward) ResetPassword(_ context.Context, r accounts.PasswordReset) error  { return link(r.Token) }
-func (ward) VerifyEmail(_ context.Context, _ uuid.UUID, token string) error   { return link(token) }
+func (ward) VerifyEmail(_ context.Context, v accounts.EmailVerification) error {
+	return link(v.Token)
+}
 func (ward) ConfirmEmailChange(_ context.Context, _ uuid.UUID, token string) error {
 	return link(token)
 }

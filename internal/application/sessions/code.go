@@ -10,10 +10,10 @@ import (
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/application/admission"
 	"github.com/luminyra/ward/internal/application/codes"
+	"github.com/luminyra/ward/internal/application/proof"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/challenge"
-	"github.com/luminyra/ward/internal/domain/factor"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 )
@@ -188,53 +188,8 @@ func (s *Service) prove(ctx context.Context, u *user.User, id user.Identifier) (
 	if held, _ := u.Claim(id.Kind()); held.VerifiedAt != nil {
 		return u, nil
 	}
-	now := s.Clock.Now()
-	var removed bool
-	err := s.Users.Update(ctx, u.ID(), func(current *user.User) error {
-		removed = current.Prove(id, now)
-		u = current
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	var happened []activity.Kind
-	// Whoever set a second factor on an account that nothing proved loses it
-	// with the password.
-	switch err := s.Factors.Remove(ctx, u.ID()); {
-	case err == nil:
-		happened = append(happened, activity.TOTPDisabled)
-	case !errors.Is(err, factor.ErrNotEnrolled):
-		return nil, err
-	}
-	switch n, err := s.Passkeys.DeleteAllOfUser(ctx, u.ID()); {
-	case err != nil:
-		return nil, err
-	case n > 0:
-		happened = append(happened, activity.PasskeyRemoved)
-	}
-	switch n, err := s.Identities.DeleteAllOfUser(ctx, u.ID()); {
-	case err != nil:
-		return nil, err
-	case n > 0:
-		happened = append(happened, activity.IdentityRemoved)
-	}
-	if id.Kind() == user.EmailKind {
-		happened = append(happened, activity.EmailVerified)
-	}
-	if removed {
-		if _, err := s.Sessions.EndAllOfUser(ctx, u.ID(), uuid.UUID{}, now, session.PasswordRemoved); err != nil {
-			return nil, err
-		}
-		if err := s.Links.DeleteAllOfUser(ctx, u.ID()); err != nil {
-			return nil, err
-		}
-		happened = append(happened, activity.PasswordRemoved)
-	}
-	for _, kind := range happened {
-		if err := s.record(ctx, u.ID(), kind); err != nil {
-			return nil, err
-		}
-	}
-	return u, nil
+	return proof.Taker{
+		Users: s.Users, Factors: s.Factors, Passkeys: s.Passkeys, Identities: s.Identities,
+		Sessions: s.Sessions, Links: s.Links, Events: s.Events, Clock: s.Clock,
+	}.Take(ctx, u, id)
 }

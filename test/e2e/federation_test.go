@@ -514,7 +514,7 @@ func registerVerified(t *testing.T, h *harness, a oidcClient, email string) {
 	}
 	verify := issuer + "/oauth2/verify-email"
 	token := linkToken(t, h.waitMail(t, email, "Confirm your email address for Shop"), verify)
-	newBrowser(h).send(verify+"?client_id="+a.id, url.Values{"token": {token}}).shows(t, http.StatusOK, "Your email address is verified.")
+	newBrowser(h).send(verify+"?client_id="+a.id, url.Values{"token": {token}, "password": {password}}).shows(t, http.StatusOK, "Your email address is verified.")
 }
 
 // What connecting asks of a user who is signed on, or about to be.

@@ -44,7 +44,10 @@ func TestAccountLifecycle(t *testing.T) {
 		t.Fatalf("register: %d %v", r.status, r.body)
 	}
 	verifyToken := linkToken(t, h.waitMail(t, "ada@example.test", "Confirm your email address for Shop"), "https://app.example.com/verify")
-	verify := `{"token":"` + verifyToken + `"}`
+	if r := c.do("POST", "/v1/users:verifyEmail", browser, `{"token":"`+verifyToken+`"}`); r.status != http.StatusBadRequest || reason(r) == "INVALID_TOKEN" {
+		t.Fatalf("verify without the password: %d %v", r.status, r.body)
+	}
+	verify := `{"token":"` + verifyToken + `","password":"` + password + `"}`
 	if r := c.do("POST", "/v1/users:verifyEmail", browser, verify); r.status != http.StatusOK {
 		t.Fatalf("verify: %d %v", r.status, r.body)
 	}

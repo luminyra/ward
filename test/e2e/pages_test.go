@@ -104,7 +104,8 @@ func TestAccountPages(t *testing.T) {
 	b.send(link, nil)
 	b.send(link, nil).shows(t, http.StatusOK, "Verify my email address", `value="`+token+`"`)
 	action := verify + "?client_id=" + shop.id
-	b.send(action, url.Values{"token": {token}}).shows(t, http.StatusOK, "Your email address is verified.")
+	b.send(action, url.Values{"token": {token}}).shows(t, http.StatusBadRequest, "Password", `value="`+token+`"`)
+	b.send(action, url.Values{"token": {token}, "password": {password}}).shows(t, http.StatusOK, "Your email address is verified.")
 	// A link used up offers another.
 	b.send(action, url.Values{"token": {token}}).shows(t, http.StatusBadRequest, "Invalid or expired link.", `value="resend"`)
 	b.send(action, url.Values{"action": {"resend"}, "email": {"ada@example.test"}}).shows(t, http.StatusOK, "still needs verifying")
@@ -115,6 +116,19 @@ func TestAccountPages(t *testing.T) {
 		t.Fatalf("a taken address: %d %s", again.status, again.text)
 	}
 	h.waitMail(t, "ada@example.test", "Sign-up attempt for Shop")
+
+	// The owner of an address that someone else signed up with takes the
+	// account, whose earlier password and sessions end.
+	other := newBrowser(h)
+	other.send(signUp, signUpForm("owner@example.test", password))
+	session := other.send(login, passwordForm("owner@example.test", password)).location(t).String()
+	codeOf(t, other.send(session, nil), shop)
+	taken := linkToken(t, h.waitMail(t, "owner@example.test", "Confirm your email address for Shop"), verify)
+	newBrowser(h).send(action, url.Values{"token": {taken}, "action": {"discard"}}).shows(t, http.StatusOK, "the earlier password no longer works")
+	if to := other.send(session, nil).location(t); to.Path != "/oauth2/login" {
+		t.Fatalf("the earlier sign-on still leads to %s", to)
+	}
+	other.send(login, passwordForm("owner@example.test", password)).shows(t, http.StatusUnauthorized, "Sign in to Shop")
 	codeOf(t, b.send(b.send(login, passwordForm("ada@example.test", password)).location(t).String(), nil), shop)
 
 	// A forgotten password.

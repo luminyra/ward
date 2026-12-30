@@ -49,8 +49,8 @@ func (s *spy) Register(_ context.Context, r accounts.Registration) error {
 	return s.record("Register", r)
 }
 
-func (s *spy) VerifyEmail(_ context.Context, appID uuid.UUID, token string) error {
-	return s.record("VerifyEmail", appID, token)
+func (s *spy) VerifyEmail(_ context.Context, v accounts.EmailVerification) error {
+	return s.record("VerifyEmail", v)
 }
 
 func (s *spy) ResendVerificationEmail(_ context.Context, appID uuid.UUID, email string) error {
@@ -122,10 +122,11 @@ func TestUserServer(t *testing.T) {
 		},
 		"VerifyEmail": {
 			call: func(md metadata.MD) error {
-				_, err := serve(t, md, userv1.UserService_VerifyEmail_FullMethodName, server.VerifyEmail, &userv1.VerifyEmailRequest{Token: "tok"})
+				_, err := serve(t, md, userv1.UserService_VerifyEmail_FullMethodName, server.VerifyEmail,
+					&userv1.VerifyEmailRequest{Token: "tok", Password: "pw", DiscardCredentials: true})
 				return err
 			},
-			want: []any{id, "tok"}, fails: user.ErrInvalidLinkToken, code: codes.InvalidArgument,
+			want: []any{accounts.EmailVerification{AppID: id, Token: "tok", Password: "pw", Discard: true}}, fails: user.ErrInvalidLinkToken, code: codes.InvalidArgument,
 		},
 		"ResendVerificationEmail": {
 			call: func(md metadata.MD) error {

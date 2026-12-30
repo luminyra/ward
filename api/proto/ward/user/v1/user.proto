@@ -31,7 +31,11 @@ service UserService {
     option (trans.v1.access) = {public: true};
   }
 
-  // VerifyEmail marks the address of the token's user as verified. A token
+  // VerifyEmail marks the address of the token's user as verified. Anyone can
+  // sign up with an address that is not theirs, so an account with a password
+  // takes that too, or discard_credentials from an owner of the address who
+  // did not set it. Without either it fails with a violation of password, and
+  // with INVALID_PASSWORD for a wrong one; the token stays usable. A token
   // works once and expires after a day.
   rpc VerifyEmail(VerifyEmailRequest) returns (VerifyEmailResponse) {
     option (google.api.http) = {
@@ -259,6 +263,12 @@ message RegisterResponse {}
 
 message VerifyEmailRequest {
   string token = 1;
+  // The account's password, which an account without one does not need.
+  string password = 2;
+  // Removes the password instead of asking for it, with every session,
+  // passkey, connected provider and second factor of the account. Ignored for
+  // an account that has proven a phone number.
+  bool discard_credentials = 3;
 }
 
 message VerifyEmailResponse {}

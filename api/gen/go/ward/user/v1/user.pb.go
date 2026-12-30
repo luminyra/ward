@@ -143,10 +143,16 @@ func (*RegisterResponse) Descriptor() ([]byte, []int) {
 }
 
 type VerifyEmailRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Token         string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Token string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	// The account's password, which an account without one does not need.
+	Password string `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
+	// Removes the password instead of asking for it, with every session,
+	// passkey, connected provider and second factor of the account. Ignored for
+	// an account that has proven a phone number.
+	DiscardCredentials bool `protobuf:"varint,3,opt,name=discard_credentials,json=discardCredentials,proto3" json:"discard_credentials,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *VerifyEmailRequest) Reset() {
@@ -184,6 +190,20 @@ func (x *VerifyEmailRequest) GetToken() string {
 		return x.Token
 	}
 	return ""
+}
+
+func (x *VerifyEmailRequest) GetPassword() string {
+	if x != nil {
+		return x.Password
+	}
+	return ""
+}
+
+func (x *VerifyEmailRequest) GetDiscardCredentials() bool {
+	if x != nil {
+		return x.DiscardCredentials
+	}
+	return false
 }
 
 type VerifyEmailResponse struct {
@@ -2350,9 +2370,11 @@ const file_ward_user_v1_user_proto_rawDesc = "" +
 	"\busername\x18\x04 \x01(\tR\busername\x12\x1f\n" +
 	"\vinvite_code\x18\x05 \x01(\tR\n" +
 	"inviteCode\"\x12\n" +
-	"\x10RegisterResponse\"*\n" +
+	"\x10RegisterResponse\"w\n" +
 	"\x12VerifyEmailRequest\x12\x14\n" +
-	"\x05token\x18\x01 \x01(\tR\x05token\"\x15\n" +
+	"\x05token\x18\x01 \x01(\tR\x05token\x12\x1a\n" +
+	"\bpassword\x18\x02 \x01(\tR\bpassword\x12/\n" +
+	"\x13discard_credentials\x18\x03 \x01(\bR\x12discardCredentials\"\x15\n" +
 	"\x13VerifyEmailResponse\"6\n" +
 	"\x1eResendVerificationEmailRequest\x12\x14\n" +
 	"\x05email\x18\x01 \x01(\tR\x05email\"!\n" +
