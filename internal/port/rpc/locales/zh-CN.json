@@ -201,6 +201,7 @@
   "page/resend_help": "输入邮箱地址以获取新链接。",
   "page/verify_sent": "如果 {identifier} 还需要验证，链接正在发送中。",
   "page/confirm_title": "确认新邮箱",
+  "page/confirm_help": "请输入要改用这个邮箱的 {app} 账号的密码。没有密码的账号，请先在当前浏览器登录，再留空确认。如果这不是你发起的，关闭页面即可，不会有任何改变。",
   "page/confirm_email": "使用这个邮箱",
   "page/email_changed": "邮箱已更换。可以返回 {app} 了。",
   "ward.luminyra.dev/ORGANIZATION_NOT_FOUND": "找不到该组织。",

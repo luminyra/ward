@@ -101,7 +101,7 @@ type Accounts interface {
 	ResetPassword(ctx context.Context, r accounts.PasswordReset) error
 	VerifyEmail(ctx context.Context, v accounts.EmailVerification) error
 	ResendVerificationEmail(ctx context.Context, appID uuid.UUID, email string) error
-	ConfirmEmailChange(ctx context.Context, appID uuid.UUID, token string) error
+	ConfirmEmailChange(ctx context.Context, l accounts.MailedLink) error
 	LinkIdentity(ctx context.Context, appID, userID uuid.UUID, e identity.External) error
 	Handle(ctx context.Context, userID uuid.UUID) (string, error)
 }

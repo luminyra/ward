@@ -187,8 +187,8 @@ func (ward) ResetPassword(_ context.Context, r accounts.PasswordReset) error  { 
 func (ward) VerifyEmail(_ context.Context, v accounts.EmailVerification) error {
 	return link(v.Token)
 }
-func (ward) ConfirmEmailChange(_ context.Context, _ uuid.UUID, token string) error {
-	return link(token)
+func (ward) ConfirmEmailChange(_ context.Context, l accounts.MailedLink) error {
+	return link(l.Token)
 }
 func (ward) Handle(context.Context, uuid.UUID) (string, error) { return "linxia@example.com", nil }
 func (ward) LinkIdentity(context.Context, uuid.UUID, uuid.UUID, identity.External) error {

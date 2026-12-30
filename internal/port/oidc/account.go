@@ -310,7 +310,11 @@ func (p *Provider) confirmEmail(w http.ResponseWriter, r *http.Request) {
 	if a == nil {
 		return
 	}
-	if err := p.Accounts.ConfirmEmailChange(r.Context(), a.ID(), v.Token); err != nil {
+	link, ok := p.mailedLink(w, r, a, v)
+	if !ok {
+		return
+	}
+	if err := p.Accounts.ConfirmEmailChange(r.Context(), link); err != nil {
 		p.linkError(w, r, v, err)
 		return
 	}

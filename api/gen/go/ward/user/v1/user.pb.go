@@ -821,8 +821,10 @@ func (x *ListUserEventsResponse) GetNextPageToken() string {
 }
 
 type ConfirmEmailChangeRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Token         string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Token string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	// The password of the account that moves.
+	Password      string `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -860,6 +862,13 @@ func (*ConfirmEmailChangeRequest) Descriptor() ([]byte, []int) {
 func (x *ConfirmEmailChangeRequest) GetToken() string {
 	if x != nil {
 		return x.Token
+	}
+	return ""
+}
+
+func (x *ConfirmEmailChangeRequest) GetPassword() string {
+	if x != nil {
+		return x.Password
 	}
 	return ""
 }
@@ -2414,9 +2423,10 @@ const file_ward_user_v1_user_proto_rawDesc = "" +
 	"page_token\x18\x04 \x01(\tR\tpageToken\"u\n" +
 	"\x16ListUserEventsResponse\x123\n" +
 	"\x06events\x18\x01 \x03(\v2\x1b.ward.user.v1.SecurityEventR\x06events\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"1\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"M\n" +
 	"\x19ConfirmEmailChangeRequest\x12\x14\n" +
-	"\x05token\x18\x01 \x01(\tR\x05token\"\x1c\n" +
+	"\x05token\x18\x01 \x01(\tR\x05token\x12\x1a\n" +
+	"\bpassword\x18\x02 \x01(\tR\bpassword\"\x1c\n" +
 	"\x1aConfirmEmailChangeResponse\")\n" +
 	"\x0eGetUserRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\"\x90\x01\n" +

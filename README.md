@@ -601,7 +601,7 @@ Unlike your API, which verifies a token on its own, ward also checks that the to
 - **Set username** takes the password. A username another account of the pool has is refused with `USERNAME_TAKEN`. An [account without a password](#signing-in-with-codes) confirms this and the changes below by having signed in lately instead.
 - **Change phone** takes the password and texts a code to the new number, which `POST /v1/me:confirmPhoneChange` takes.
 - **Change password** takes the current one. It ends every other session, voids emailed links and mails a notice.
-- **Change email** takes the password and mails a link to the new address, and a notice to the current one if there is one; it is also how an account without an address gets its first. Nothing changes until your page posts the link's token to `POST /v1/users:confirmEmailChange`, or ward's page does it. A new request cancels the link of an earlier one. Asking for an address that already has an account is answered the same way, and its owner is told instead.
+- **Change email** takes the password and mails a link to the new address, and a notice to the current one if there is one; it is also how an account without an address gets its first. Nothing changes until the user who asked confirms it: your page posts the link's token to `POST /v1/me:confirmEmailChange` where the user is signed in, or to `POST /v1/users:confirmEmailChange` with the account's password, which works on any device. ward's page takes the password too, or a browser that is signed in to the account. An account without a password needs to be signed in there. A new request cancels the link of an earlier one. Asking for an address that already has an account is answered the same way, and its owner is told instead.
 - **Delete account** takes the password and removes the user and their sessions for good.
 - **Sessions** are listed with when they started, were last used and expire, the address and User-Agent they were last used from, the device they run on, the providers of their push tokens, and which one is asking. A browser's sign-on [at ward](#signing-in-at-ward) is one too, marked `singleSignOn`, and revoking it ends the sessions started from it. Revoking one, or all, stops their refresh tokens at once; access tokens already issued stay valid at your API until they expire, unless it [hears of the end](#hearing-of-changes).
 
@@ -1054,7 +1054,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/users:resendVerificationEmail` | Browser, backend | Mail a new verification link. |
 | `POST /v1/users:requestPasswordReset` | Browser, backend | Mail a password reset link. |
 | `POST /v1/users:resetPassword` | Browser, backend | Set a new password with the token from the link, ending every session. |
-| `POST /v1/users:confirmEmailChange` | Browser, backend | Move an account to its new address with the token from the link. |
+| `POST /v1/users:confirmEmailChange` | Browser, backend | Move an account to its new address with the `token` from the link and the account's `password`. |
 | `GET /v1/users/{user_id}` | Backend | Read one of the app's users. |
 | `POST /v1/users/{user_id}:update` | Backend | Change a user's display name and [picture](#accounts). |
 | `GET /v1/users/{user_id}/identities` | Backend | List the providers' accounts that sign in to a user, with a WeChat user's unionid and openids. |
@@ -1080,6 +1080,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/me:setUsername` | Signed-in user | Set the username they sign in with. |
 | `POST /v1/me:changePassword` | Signed-in user | Set a new password, ending their other sessions. |
 | `POST /v1/me:changeEmail` | Signed-in user | Ask to move to another address. |
+| `POST /v1/me:confirmEmailChange` | Signed-in user | Move there with the token from the link. |
 | `POST /v1/me:changePhone`, `POST /v1/me:confirmPhoneChange` | Signed-in user | Add or change their phone number with a code texted to it. |
 | `GET /v1/me/factors` | Signed-in user | Read whether two-factor authentication is on. |
 | `POST /v1/me:enrollTotp`, `POST /v1/me:confirmTotp`, `POST /v1/me:disableTotp` | Signed-in user | Turn an authenticator app on or off. |

@@ -208,8 +208,12 @@
 {{end}}
 
 {{define "confirm_email"}}
+<p>{{.L.T "page/confirm_help" "app" .App}}</p>
 <form method="post" action="{{.Action}}" id="main">
   <input type="hidden" name="token" value="{{.Token}}">
+  <label>{{.L.T "page/password"}}
+    <input name="password" type="password" autocomplete="current-password" autofocus>
+  </label>
   <button>{{.L.T "page/confirm_email"}}</button>
 </form>
 {{end}}

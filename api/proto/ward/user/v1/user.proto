@@ -77,8 +77,12 @@ service UserService {
   }
 
   // ConfirmEmailChange moves the account to the address whose mailed link
-  // carried the token; see AccountService.ChangeEmail. A token works once
-  // and expires after a day.
+  // carried the token; see AccountService.ChangeEmail. Only the user who asked
+  // finishes it, so it takes the account's password too, and fails with a
+  // violation of password without it and with INVALID_PASSWORD for a wrong
+  // one. An account without a password fails with REAUTHENTICATION_REQUIRED:
+  // it uses AccountService.ConfirmEmailChange. Each leaves the token usable,
+  // which works once and expires after a day.
   rpc ConfirmEmailChange(ConfirmEmailChangeRequest) returns (ConfirmEmailChangeResponse) {
     option (google.api.http) = {
       post: "/v1/users:confirmEmailChange"
@@ -352,6 +356,8 @@ message ListUserEventsResponse {
 
 message ConfirmEmailChangeRequest {
   string token = 1;
+  // The password of the account that moves.
+  string password = 2;
 }
 
 message ConfirmEmailChangeResponse {}

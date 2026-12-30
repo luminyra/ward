@@ -246,6 +246,10 @@ func TestChangeEmail(t *testing.T) {
 	}
 }
 
+func mailed(w *world, token, password string) accounts.MailedLink {
+	return accounts.MailedLink{AppID: w.app.ID(), Token: token, Password: password}
+}
+
 func TestConfirmEmailChange(t *testing.T) {
 	request := func(t *testing.T) (*world, session.Identity, string) {
 		w := newWorld(t)
@@ -262,7 +266,7 @@ func TestConfirmEmailChange(t *testing.T) {
 
 	w, who, plain := request(t)
 	w.issue(t, user.ResetPassword)
-	if err := w.service().ConfirmEmailChange(t.Context(), w.app.ID(), plain); err != nil {
+	if err := w.service().ConfirmEmailChange(t.Context(), mailed(w, plain, "old password")); err != nil {
 		t.Fatal(err)
 	}
 	got := w.users[who.UserID]
@@ -272,13 +276,13 @@ func TestConfirmEmailChange(t *testing.T) {
 	if !slices.Equal(w.sent(), []string{"email_changed ada@example.test"}) || w.mail[0].NewEmail != "countess@example.test" {
 		t.Fatalf("mail %v", w.sent())
 	}
-	if err := w.service().ConfirmEmailChange(t.Context(), w.app.ID(), plain); !errors.Is(err, user.ErrInvalidLinkToken) {
+	if err := w.service().ConfirmEmailChange(t.Context(), mailed(w, plain, "old password")); !errors.Is(err, user.ErrInvalidLinkToken) {
 		t.Fatal("a link worked twice")
 	}
 
 	w, _, plain = request(t)
 	w.register("countess@example.test", user.Active, true)
-	if err := w.service().ConfirmEmailChange(t.Context(), w.app.ID(), plain); !errors.Is(err, user.ErrInvalidLinkToken) {
+	if err := w.service().ConfirmEmailChange(t.Context(), mailed(w, plain, "old password")); !errors.Is(err, user.ErrInvalidLinkToken) {
 		t.Fatalf("got %v for an address taken meanwhile", err)
 	}
 	if w.ada() == nil || len(w.mail) != 0 {
@@ -288,12 +292,55 @@ func TestConfirmEmailChange(t *testing.T) {
 	for _, fails := range []string{"tokens.delete", "apps.get", "mail"} {
 		w, _, plain := request(t)
 		w.fail[fails] = errors.New("broken")
-		if err := w.service().ConfirmEmailChange(t.Context(), w.app.ID(), plain); err == nil {
+		if err := w.service().ConfirmEmailChange(t.Context(), mailed(w, plain, "old password")); err == nil {
 			t.Errorf("%s: the failure was hidden", fails)
 		}
 		if w.ada() == nil || len(w.tokens) != 1 {
 			t.Errorf("%s: a failed confirmation changed something", fails)
 		}
+	}
+}
+
+// The link reaches whoever has the new address, who may not be the user that
+// asked: only that user moves the account.
+func TestConfirmEmailChangeTakesTheUserWhoAsked(t *testing.T) {
+	w := newWorld(t)
+	ada, who := w.signedIn()
+	if err := w.service().ChangeEmail(t.Context(), who, accounts.EmailChange{NewEmail: "countess@example.test", Password: "old password"}); err != nil {
+		t.Fatal(err)
+	}
+	plain := tokenOf(t, w.mail[0].Link)
+	other := mailed(w, plain, "")
+	other.SignedInAs = uuid.NewV7()
+	for name, l := range map[string]accounts.MailedLink{"the link alone": mailed(w, plain, ""), "another's session": other} {
+		if err := w.service().ConfirmEmailChange(t.Context(), l); !slices.Equal(reasonsOf(err), []string{"password:REQUIRED"}) {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+	if err := w.service().ConfirmEmailChange(t.Context(), mailed(w, plain, "wrong")); !errors.Is(err, user.ErrWrongPassword) {
+		t.Errorf("a wrong password: got %v", err)
+	}
+	stranger := session.Identity{AppID: w.app.ID(), UserID: uuid.NewV7()}
+	if err := w.service().ConfirmOwnEmailChange(t.Context(), stranger, plain); !errors.Is(err, user.ErrInvalidLinkToken) {
+		t.Errorf("a stranger's session: got %v", err)
+	}
+	// An account without a password has its session to show.
+	bare := user.Restore(ada.ID(), ada.PoolID(), ada.Claims(), "", "", user.Active, now)
+	w.users[ada.ID()] = bare
+	if err := w.service().ConfirmEmailChange(t.Context(), mailed(w, plain, "")); !errors.Is(err, session.ErrReauthenticate) {
+		t.Errorf("without a password: got %v", err)
+	}
+	if w.ada() == nil || len(w.tokens) != 1 {
+		t.Fatal("a refused link moved the account or was used up")
+	}
+	if err := w.service().ConfirmOwnEmailChange(t.Context(), who, plain); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.users[ada.ID()]; got.Email().String() != "countess@example.test" || !got.EmailVerified() {
+		t.Fatalf("got %+v", got.Claims())
+	}
+	if err := w.service().ConfirmOwnEmailChange(t.Context(), who, plain); !errors.Is(err, user.ErrInvalidLinkToken) {
+		t.Fatalf("a link worked twice: %v", err)
 	}
 }
 
@@ -539,7 +586,7 @@ func TestChangeEmailVoidsTheEarlierLinkEitherWay(t *testing.T) {
 		request("first@example.test")
 		earlier := tokenOf(t, w.mail[0].Link)
 		request("second@example.test")
-		if err := w.service().ConfirmEmailChange(t.Context(), w.app.ID(), earlier); !errors.Is(err, user.ErrInvalidLinkToken) {
+		if err := w.service().ConfirmEmailChange(t.Context(), mailed(w, earlier, "old password")); !errors.Is(err, user.ErrInvalidLinkToken) {
 			t.Errorf("%s: the earlier link still answers %v", name, err)
 		}
 	}
@@ -600,13 +647,13 @@ func TestLinksOfAccountsThatMayNotBeUsed(t *testing.T) {
 		t.Fatal(err)
 	}
 	ada.Disable()
-	if err := w.service().ConfirmEmailChange(t.Context(), w.app.ID(), plain); !errors.Is(err, user.ErrInvalidLinkToken) || w.ada() == nil {
+	if err := w.service().ConfirmEmailChange(t.Context(), mailed(w, plain, "old password")); !errors.Is(err, user.ErrInvalidLinkToken) || w.ada() == nil {
 		t.Fatalf("a disabled account moved: %v", err)
 	}
 	// An account deleted after its link was looked up is just a bad link.
 	ada.Enable()
 	w.fail["users.lock"] = user.ErrNotFound
-	if err := w.service().ConfirmEmailChange(t.Context(), w.app.ID(), plain); !errors.Is(err, user.ErrInvalidLinkToken) {
+	if err := w.service().ConfirmEmailChange(t.Context(), mailed(w, plain, "old password")); !errors.Is(err, user.ErrInvalidLinkToken) {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -644,7 +691,7 @@ func TestAccountHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	link := w.mail[len(w.mail)-2].Link
-	if err := s.ConfirmEmailChange(ctx, w.app.ID(), tokenOf(t, link)); err != nil {
+	if err := s.ConfirmEmailChange(ctx, mailed(w, tokenOf(t, link), "a third long password")); err != nil {
 		t.Fatal(err)
 	}
 	o := w.operator()

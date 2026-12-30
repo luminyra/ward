@@ -145,7 +145,10 @@ func TestSelfService(t *testing.T) {
 	if r := c.do("GET", "/v1/me", laptop, ""); r.body["email"] != "ada@example.test" {
 		t.Fatalf("the address moved before it was confirmed: %v", r.body)
 	}
-	if r := c.do("POST", "/v1/users:confirmEmailChange", browser, `{"token":"`+moveToken+`"}`); r.status != http.StatusOK {
+	if r := c.do("POST", "/v1/users:confirmEmailChange", browser, `{"token":"`+moveToken+`"}`); r.status != http.StatusBadRequest || reason(r) == "INVALID_TOKEN" {
+		t.Fatalf("confirm without the password: %d %v", r.status, r.body)
+	}
+	if r := c.do("POST", "/v1/me:confirmEmailChange", laptop, `{"token":"`+moveToken+`"}`); r.status != http.StatusOK {
 		t.Fatalf("confirm: %d %v", r.status, r.body)
 	}
 	h.waitMail(t, "ada@example.test", "Your Shop email address was changed")

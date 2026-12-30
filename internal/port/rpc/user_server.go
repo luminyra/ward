@@ -20,7 +20,7 @@ type Accounts interface {
 	ResendVerificationEmail(ctx context.Context, appID uuid.UUID, email string) error
 	RequestPasswordReset(ctx context.Context, appID uuid.UUID, email string) error
 	ResetPassword(ctx context.Context, r accounts.PasswordReset) error
-	ConfirmEmailChange(ctx context.Context, appID uuid.UUID, token string) error
+	ConfirmEmailChange(ctx context.Context, l accounts.MailedLink) error
 }
 
 // Users are what a backend does with its app's users; see accounts.Operator.
@@ -121,7 +121,7 @@ func (s *UserServer) ConfirmEmailChange(ctx context.Context, req *userv1.Confirm
 	if err != nil {
 		return nil, err
 	}
-	if err := s.accounts.ConfirmEmailChange(ctx, appID, req.GetToken()); err != nil {
+	if err := s.accounts.ConfirmEmailChange(ctx, accounts.MailedLink{AppID: appID, Token: req.GetToken(), Password: req.GetPassword()}); err != nil {
 		return nil, err
 	}
 	return &userv1.ConfirmEmailChangeResponse{}, nil

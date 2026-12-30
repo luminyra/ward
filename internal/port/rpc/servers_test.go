@@ -65,8 +65,8 @@ func (s *spy) ResetPassword(_ context.Context, r accounts.PasswordReset) error {
 	return s.record("ResetPassword", r)
 }
 
-func (s *spy) ConfirmEmailChange(_ context.Context, appID uuid.UUID, token string) error {
-	return s.record("ConfirmEmailChange", appID, token)
+func (s *spy) ConfirmEmailChange(_ context.Context, l accounts.MailedLink) error {
+	return s.record("ConfirmEmailChange", l)
 }
 
 func (s *spy) Login(_ context.Context, c sessions.Credentials) (sessions.Tokens, error) {
@@ -155,10 +155,10 @@ func TestUserServer(t *testing.T) {
 		"ConfirmEmailChange": {
 			call: func(md metadata.MD) error {
 				_, err := serve(t, md, userv1.UserService_ConfirmEmailChange_FullMethodName, server.ConfirmEmailChange,
-					&userv1.ConfirmEmailChangeRequest{Token: "tok"})
+					&userv1.ConfirmEmailChangeRequest{Token: "tok", Password: "pw"})
 				return err
 			},
-			want: []any{id, "tok"}, fails: user.ErrInvalidLinkToken, code: codes.InvalidArgument,
+			want: []any{accounts.MailedLink{AppID: id, Token: "tok", Password: "pw"}}, fails: user.ErrInvalidLinkToken, code: codes.InvalidArgument,
 		},
 	} {
 		used.err = nil

@@ -82,11 +82,22 @@ service AccountService {
 
   // ChangeEmail mails a confirmation link to the new address and a notice to
   // the current one. The address changes when the link's token reaches
-  // UserService.ConfirmEmailChange. It succeeds the same way when the new
+  // ConfirmEmailChange, or UserService.ConfirmEmailChange with the password. It succeeds the same way when the new
   // address has an account, whose owner is told instead.
   rpc ChangeEmail(ChangeEmailRequest) returns (ChangeEmailResponse) {
     option (google.api.http) = {
       post: "/v1/me:changeEmail"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.user"]};
+  }
+
+  // ConfirmEmailChange moves the caller's account to the address whose mailed
+  // link carried the token. The link of another account fails with
+  // INVALID_TOKEN.
+  rpc ConfirmEmailChange(ConfirmEmailChangeRequest) returns (ConfirmEmailChangeResponse) {
+    option (google.api.http) = {
+      post: "/v1/me:confirmEmailChange"
       body: "*"
     };
     option (trans.v1.access) = {scopes: ["ward.user"]};
@@ -307,6 +318,12 @@ message ChangeEmailRequest {
 }
 
 message ChangeEmailResponse {}
+
+message ConfirmEmailChangeRequest {
+  string token = 1;
+}
+
+message ConfirmEmailChangeResponse {}
 
 message DeleteAccountRequest {
   string password = 1;

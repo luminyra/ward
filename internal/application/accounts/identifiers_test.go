@@ -140,7 +140,7 @@ func TestAccountWithoutAnAddress(t *testing.T) {
 	if !slices.Equal(w.sent(), []string{"change_email countess@example.test"}) {
 		t.Fatalf("mailed %v", w.sent())
 	}
-	if err := w.service().ConfirmEmailChange(t.Context(), w.app.ID(), tokenOf(t, w.mail[0].Link)); err != nil {
+	if err := w.service().ConfirmEmailChange(t.Context(), mailed(w, tokenOf(t, w.mail[0].Link), "a much longer password")); err != nil {
 		t.Fatal(err)
 	}
 	got := w.users[who.UserID]

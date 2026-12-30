@@ -69,8 +69,12 @@ type UserServiceClient interface {
 	// verifies the address, since the link reached its inbox.
 	ResetPassword(ctx context.Context, in *ResetPasswordRequest, opts ...grpc.CallOption) (*ResetPasswordResponse, error)
 	// ConfirmEmailChange moves the account to the address whose mailed link
-	// carried the token; see AccountService.ChangeEmail. A token works once
-	// and expires after a day.
+	// carried the token; see AccountService.ChangeEmail. Only the user who asked
+	// finishes it, so it takes the account's password too, and fails with a
+	// violation of password without it and with INVALID_PASSWORD for a wrong
+	// one. An account without a password fails with REAUTHENTICATION_REQUIRED:
+	// it uses AccountService.ConfirmEmailChange. Each leaves the token usable,
+	// which works once and expires after a day.
 	ConfirmEmailChange(ctx context.Context, in *ConfirmEmailChangeRequest, opts ...grpc.CallOption) (*ConfirmEmailChangeResponse, error)
 	// GetUser lets an app's backend look one of its users up, such as to learn
 	// whether an account was deleted. It takes a secret key.
@@ -249,8 +253,12 @@ type UserServiceServer interface {
 	// verifies the address, since the link reached its inbox.
 	ResetPassword(context.Context, *ResetPasswordRequest) (*ResetPasswordResponse, error)
 	// ConfirmEmailChange moves the account to the address whose mailed link
-	// carried the token; see AccountService.ChangeEmail. A token works once
-	// and expires after a day.
+	// carried the token; see AccountService.ChangeEmail. Only the user who asked
+	// finishes it, so it takes the account's password too, and fails with a
+	// violation of password without it and with INVALID_PASSWORD for a wrong
+	// one. An account without a password fails with REAUTHENTICATION_REQUIRED:
+	// it uses AccountService.ConfirmEmailChange. Each leaves the token usable,
+	// which works once and expires after a day.
 	ConfirmEmailChange(context.Context, *ConfirmEmailChangeRequest) (*ConfirmEmailChangeResponse, error)
 	// GetUser lets an app's backend look one of its users up, such as to learn
 	// whether an account was deleted. It takes a secret key.

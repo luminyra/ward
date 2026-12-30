@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"uuid"
 
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/domain/activity"
@@ -86,21 +85,42 @@ func (s *Service) ChangeEmail(ctx context.Context, who session.Identity, c Email
 
 // ConfirmEmailChange moves the account to the address whose mailed link
 // carried the token, which proves the address, voids the user's other links
-// and tells the former address. It fails with user.ErrInvalidLinkToken for
-// a token that is not valid, whose account is disabled, or whose address
-// another account has taken meanwhile.
-func (s *Service) ConfirmEmailChange(ctx context.Context, appID uuid.UUID, token string) error {
-	a, err := s.Apps.Get(ctx, appID)
+// and tells the former address. Only the user who asked for the change
+// finishes it: the owner of the address may be someone else, who would then
+// sign in to an account that is not theirs. The link's password or session
+// shows who it is. An account without a password takes the session, and fails
+// with session.ErrReauthenticate without it.
+//
+// It fails with user.ErrInvalidLinkToken for a token that is not valid, whose
+// account is disabled, or whose address another account has taken meanwhile,
+// and with a validation error or user.ErrWrongPassword without the password,
+// both of which leave the token usable.
+func (s *Service) ConfirmEmailChange(ctx context.Context, l MailedLink) error {
+	a, err := s.Apps.Get(ctx, l.AppID)
 	if err != nil {
 		return err
 	}
+	asked, err := s.peek(ctx, a, l.Token, user.ChangeEmail)
+	if err != nil {
+		return err
+	}
+	if !asked.CanSignIn() {
+		return user.ErrInvalidLinkToken
+	}
+	if err := s.owned(ctx, asked, l); err != nil {
+		return err
+	}
 	err = s.Tx.Tx(ctx, func(ctx context.Context) error {
-		u, t, err := s.redeem(ctx, a, token, user.ChangeEmail)
+		u, t, err := s.redeem(ctx, a, l.Token, user.ChangeEmail)
 		if err != nil {
 			return err
 		}
+		// The account may have changed since it was looked at.
 		if !u.CanSignIn() {
 			return user.ErrInvalidLinkToken
+		}
+		if u.PasswordHash() != asked.PasswordHash() {
+			return user.ErrWrongPassword
 		}
 		former := u.Email()
 		err = s.Users.Update(ctx, u.ID(), func(u *user.User) error {
@@ -127,4 +147,21 @@ func (s *Service) ConfirmEmailChange(ctx context.Context, appID uuid.UUID, token
 		return user.ErrInvalidLinkToken
 	}
 	return err
+}
+
+// ConfirmOwnEmailChange is ConfirmEmailChange for a signed-in user, whose
+// session stands for the password. The link of another account is not valid.
+func (s *Service) ConfirmOwnEmailChange(ctx context.Context, who session.Identity, token string) error {
+	a, err := s.Apps.Get(ctx, who.AppID)
+	if err != nil {
+		return err
+	}
+	u, err := s.peek(ctx, a, token, user.ChangeEmail)
+	if err != nil {
+		return err
+	}
+	if u.ID() != who.UserID {
+		return user.ErrInvalidLinkToken
+	}
+	return s.ConfirmEmailChange(ctx, MailedLink{AppID: who.AppID, Token: token, SignedInAs: who.UserID})
 }

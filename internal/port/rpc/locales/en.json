@@ -163,6 +163,7 @@
   "page/resend_help": "Enter your email address to get a new link.",
   "page/verify_sent": "If {identifier} still needs verifying, a link is on its way.",
   "page/confirm_title": "Confirm your new email",
+  "page/confirm_help": "Enter the password of the {app} account that moves to this address. For an account without one, sign in to it in this browser first and leave this empty. If you did not ask for this, close the page: nothing changes.",
   "page/confirm_email": "Use this address",
   "page/email_changed": "Your email address is changed. You can go back to {app}.",
   "field/password": "Password",

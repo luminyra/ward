@@ -164,7 +164,14 @@ func TestAccountPages(t *testing.T) {
 	confirm := issuer + "/oauth2/confirm-email"
 	token = linkToken(t, h.waitMail(t, "ada@new.test", "Confirm your new email address for Shop"), confirm)
 	b.send(confirm+"?client_id="+shop.id+"&token="+url.QueryEscape(token), nil).shows(t, http.StatusOK, "Confirm your new email")
+	newBrowser(h).send(confirm+"?client_id="+shop.id, url.Values{"token": {token}}).shows(t, http.StatusBadRequest, "Password", `value="`+token+`"`)
+	// This browser is signed in to the account; another takes the password.
 	b.send(confirm+"?client_id="+shop.id, url.Values{"token": {token}}).shows(t, http.StatusOK, "Your email address is changed.")
+	if r := c.do("POST", "/v1/me:changeEmail", me, `{"newEmail":"ada@newer.test","password":"`+fresh+`"}`); r.status != http.StatusOK {
+		t.Fatalf("change email: %d %v", r.status, r.body)
+	}
+	token = linkToken(t, h.waitMail(t, "ada@newer.test", "Confirm your new email address for Shop"), confirm)
+	newBrowser(h).send(confirm+"?client_id="+shop.id, url.Values{"token": {token}, "password": {fresh}}).shows(t, http.StatusOK, "Your email address is changed.")
 
 	// Usernames sign straight in, and say when they are taken.
 	if r := c.do("POST", "/v1/apps/"+shop.id+":setSignUp", admin(), `{"identifiers":["email","username"]}`); r.status != http.StatusOK {

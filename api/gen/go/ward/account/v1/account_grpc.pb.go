@@ -28,6 +28,7 @@ const (
 	AccountService_ConfirmPhoneChange_FullMethodName       = "/ward.account.v1.AccountService/ConfirmPhoneChange"
 	AccountService_ChangePassword_FullMethodName           = "/ward.account.v1.AccountService/ChangePassword"
 	AccountService_ChangeEmail_FullMethodName              = "/ward.account.v1.AccountService/ChangeEmail"
+	AccountService_ConfirmEmailChange_FullMethodName       = "/ward.account.v1.AccountService/ConfirmEmailChange"
 	AccountService_DeleteAccount_FullMethodName            = "/ward.account.v1.AccountService/DeleteAccount"
 	AccountService_GetFactors_FullMethodName               = "/ward.account.v1.AccountService/GetFactors"
 	AccountService_EnrollTotp_FullMethodName               = "/ward.account.v1.AccountService/EnrollTotp"
@@ -83,9 +84,13 @@ type AccountServiceClient interface {
 	ChangePassword(ctx context.Context, in *ChangePasswordRequest, opts ...grpc.CallOption) (*ChangePasswordResponse, error)
 	// ChangeEmail mails a confirmation link to the new address and a notice to
 	// the current one. The address changes when the link's token reaches
-	// UserService.ConfirmEmailChange. It succeeds the same way when the new
+	// ConfirmEmailChange, or UserService.ConfirmEmailChange with the password. It succeeds the same way when the new
 	// address has an account, whose owner is told instead.
 	ChangeEmail(ctx context.Context, in *ChangeEmailRequest, opts ...grpc.CallOption) (*ChangeEmailResponse, error)
+	// ConfirmEmailChange moves the caller's account to the address whose mailed
+	// link carried the token. The link of another account fails with
+	// INVALID_TOKEN.
+	ConfirmEmailChange(ctx context.Context, in *ConfirmEmailChangeRequest, opts ...grpc.CallOption) (*ConfirmEmailChangeResponse, error)
 	// DeleteAccount removes the account and its sessions for good.
 	DeleteAccount(ctx context.Context, in *DeleteAccountRequest, opts ...grpc.CallOption) (*DeleteAccountResponse, error)
 	// GetFactors tells what second factor the account has.
@@ -229,6 +234,16 @@ func (c *accountServiceClient) ChangeEmail(ctx context.Context, in *ChangeEmailR
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ChangeEmailResponse)
 	err := c.cc.Invoke(ctx, AccountService_ChangeEmail_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accountServiceClient) ConfirmEmailChange(ctx context.Context, in *ConfirmEmailChangeRequest, opts ...grpc.CallOption) (*ConfirmEmailChangeResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ConfirmEmailChangeResponse)
+	err := c.cc.Invoke(ctx, AccountService_ConfirmEmailChange_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -441,9 +456,13 @@ type AccountServiceServer interface {
 	ChangePassword(context.Context, *ChangePasswordRequest) (*ChangePasswordResponse, error)
 	// ChangeEmail mails a confirmation link to the new address and a notice to
 	// the current one. The address changes when the link's token reaches
-	// UserService.ConfirmEmailChange. It succeeds the same way when the new
+	// ConfirmEmailChange, or UserService.ConfirmEmailChange with the password. It succeeds the same way when the new
 	// address has an account, whose owner is told instead.
 	ChangeEmail(context.Context, *ChangeEmailRequest) (*ChangeEmailResponse, error)
+	// ConfirmEmailChange moves the caller's account to the address whose mailed
+	// link carried the token. The link of another account fails with
+	// INVALID_TOKEN.
+	ConfirmEmailChange(context.Context, *ConfirmEmailChangeRequest) (*ConfirmEmailChangeResponse, error)
 	// DeleteAccount removes the account and its sessions for good.
 	DeleteAccount(context.Context, *DeleteAccountRequest) (*DeleteAccountResponse, error)
 	// GetFactors tells what second factor the account has.
@@ -543,6 +562,9 @@ func (UnimplementedAccountServiceServer) ChangePassword(context.Context, *Change
 }
 func (UnimplementedAccountServiceServer) ChangeEmail(context.Context, *ChangeEmailRequest) (*ChangeEmailResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ChangeEmail not implemented")
+}
+func (UnimplementedAccountServiceServer) ConfirmEmailChange(context.Context, *ConfirmEmailChangeRequest) (*ConfirmEmailChangeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ConfirmEmailChange not implemented")
 }
 func (UnimplementedAccountServiceServer) DeleteAccount(context.Context, *DeleteAccountRequest) (*DeleteAccountResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteAccount not implemented")
@@ -738,6 +760,24 @@ func _AccountService_ChangeEmail_Handler(srv interface{}, ctx context.Context, d
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AccountServiceServer).ChangeEmail(ctx, req.(*ChangeEmailRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccountService_ConfirmEmailChange_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ConfirmEmailChangeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountServiceServer).ConfirmEmailChange(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountService_ConfirmEmailChange_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountServiceServer).ConfirmEmailChange(ctx, req.(*ConfirmEmailChangeRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1082,6 +1122,10 @@ var AccountService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ChangeEmail",
 			Handler:    _AccountService_ChangeEmail_Handler,
+		},
+		{
+			MethodName: "ConfirmEmailChange",
+			Handler:    _AccountService_ConfirmEmailChange_Handler,
 		},
 		{
 			MethodName: "DeleteAccount",

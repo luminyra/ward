@@ -6,6 +6,7 @@ import (
 
 	"github.com/luminyra/ward/internal/application/proof"
 	"github.com/luminyra/ward/internal/domain/activity"
+	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 )
 
@@ -84,11 +85,13 @@ func (s *Service) VerifyEmail(ctx context.Context, v EmailVerification) error {
 }
 
 // owned checks that whoever followed the link is the user of the account: by
-// their session, or by the password, which user.User.HasPassword says there
-// is.
+// their session, or by the password if there is one.
 func (s *Service) owned(ctx context.Context, u *user.User, l MailedLink) error {
 	if l.SignedInAs == u.ID() {
 		return nil
+	}
+	if !u.HasPassword() {
+		return session.ErrReauthenticate
 	}
 	if err := passwordGiven(u, "password", l.Password); err != nil {
 		return err

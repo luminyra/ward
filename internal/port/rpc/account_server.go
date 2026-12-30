@@ -27,6 +27,7 @@ type OwnAccount interface {
 	ChangePassword(ctx context.Context, who session.Identity, c accounts.PasswordChange) error
 	ChangeEmail(ctx context.Context, who session.Identity, c accounts.EmailChange) error
 	ChangePhone(ctx context.Context, who session.Identity, c accounts.PhoneChange) (codes.Sent, error)
+	ConfirmOwnEmailChange(ctx context.Context, who session.Identity, token string) error
 	ConfirmPhoneChange(ctx context.Context, who session.Identity, challengeID, code string) (*user.User, error)
 	Delete(ctx context.Context, who session.Identity, password string) error
 	FactorStatus(ctx context.Context, who session.Identity) (accounts.FactorStatus, error)
@@ -156,6 +157,17 @@ func (s *AccountServer) ChangeEmail(ctx context.Context, req *accountv1.ChangeEm
 		return nil, err
 	}
 	return &accountv1.ChangeEmailResponse{}, nil
+}
+
+func (s *AccountServer) ConfirmEmailChange(ctx context.Context, req *accountv1.ConfirmEmailChangeRequest) (*accountv1.ConfirmEmailChangeResponse, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.account.ConfirmOwnEmailChange(ctx, who, req.GetToken()); err != nil {
+		return nil, err
+	}
+	return &accountv1.ConfirmEmailChangeResponse{}, nil
 }
 
 func (s *AccountServer) DeleteAccount(ctx context.Context, req *accountv1.DeleteAccountRequest) (*accountv1.DeleteAccountResponse, error) {
