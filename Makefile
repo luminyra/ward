@@ -20,7 +20,8 @@ fmt: ## Format Go source files
 	gofmt -w .
 
 fmt-check: ## Verify Go source formatting
-	@files="$$(gofmt -l .)"; if [ -n "$$files" ]; then printf '%s\n' "$$files"; exit 1; fi
+	@files="$$(gofmt -l .)" || exit 1; \
+	test -z "$$files" || { echo "Run gofmt on:"; echo "$$files"; exit 1; }
 
 vet: ## Run Go static analysis
 	$(GO) vet ./...
@@ -42,21 +43,24 @@ test: ## Run unit tests
 	cd event && $(GO) test -count=1 ./...
 
 sdk-cover: ## Test the SDK module with the race detector and check its coverage
-	@set -eu; out=$$(mktemp); trap 'rm -f "$$out"' EXIT; \
-	cd sdk; $(GO) test -race -count=1 -coverprofile="$$out" ./...; \
-	$(GO) tool cover -func="$$out" | awk -v min="$(COVER_MIN)" '/^total:/ { print "sdk coverage: " $$NF " (minimum " min "%)"; found = 1; pass = $$NF+0 >= min } END { exit !(found && pass) }'
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -r "$$tmp"' EXIT; \
+	cd sdk; $(GO) test -race -count=1 -coverprofile="$$tmp/cover" ./...; \
+	$(GO) tool cover -func="$$tmp/cover" > "$$tmp/report"; \
+	awk -v min="$(COVER_MIN)" '/^total:/ { print "sdk coverage: " $$NF " (minimum " min "%)"; found = 1; pass = $$NF+0 >= min } END { exit !(found && pass) }' "$$tmp/report"
 
 fix: ## Fail if go fix would change a file in any module (the CI gate)
-	@status=0; for mod in $$(find . -name go.mod -not -path './.git/*' | sort); do \
-		dir=$$(dirname "$$mod"); out=$$(cd "$$dir" && $(GO) fix -diff ./...) || status=1; \
-		if [ -n "$$out" ]; then printf '%s\n' "$$out"; status=1; fi; \
-	done; exit $$status
+	@test -f go.mod && find . -name go.mod -not -path './.git/*' -exec sh -c ' \
+		status=0; for mod do \
+			dir=$${mod%/*}; out=$$(cd "$$dir" && $(GO) fix -diff ./...) || status=1; \
+			if [ -n "$$out" ]; then printf "%s\n" "$$out"; status=1; fi; \
+		done; exit $$status' sh {} +
 
 cover: ## Check unit and integration statement coverage with the race detector
-	@set -eu; out=$$(mktemp); source=$$(mktemp); trap 'rm -f "$$out" "$$source"' EXIT; \
-	./deploy/integration.sh "$(GO)" -shuffle=on -coverpkg=./...,github.com/luminyra/ward/authz -coverprofile="$$out"; \
-	awk '!/\.pb\.go:/' "$$out" > "$$source"; \
-	$(GO) tool cover -func="$$source" | awk -v min="$(COVER_MIN)" '/^total:/ { print "source coverage: " $$NF " (minimum " min "%)"; found = 1; pass = $$NF+0 >= min } END { exit !(found && pass) }'
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -r "$$tmp"' EXIT; \
+	./deploy/integration.sh "$(GO)" -shuffle=on -coverpkg=./...,github.com/luminyra/ward/authz -coverprofile="$$tmp/cover"; \
+	awk '!/\.pb\.go:/' "$$tmp/cover" > "$$tmp/source"; \
+	$(GO) tool cover -func="$$tmp/source" > "$$tmp/report"; \
+	awk -v min="$(COVER_MIN)" '/^total:/ { print "source coverage: " $$NF " (minimum " min "%)"; found = 1; pass = $$NF+0 >= min } END { exit !(found && pass) }' "$$tmp/report"
 
 check: fmt-check vet fix caskvet test sdk-cover cover ## Run lint, tests, and coverage
 
