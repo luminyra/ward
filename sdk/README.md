@@ -89,6 +89,8 @@ ctx, err := verifier.Authenticate(ctx, authorization)            // or ReadIdent
 if errors.Is(err, apps.ErrNotServed) { … }                       // also when none is served, apps.ErrNoApps
 ```
 
+**Apps that ward deleted.** ward keeps its events for 7 days, so a service that was down for longer never hears that an app is gone. Run an `apps.Sweep` every hour, on each replica, beside `apps.Directory.WhenDeleted` and with the same function to remove an app: it asks ward which of the service's apps it still has, and removes one that is missing at 24 checks in a row. While ward does not answer, or refuses to, nothing is missing; when most apps are, or the `Witness`, such as the console's app, it removes nothing and fails with `apps.ErrMostGone`. `apps.SealWardKey` and `OpenWardKey` seal the key of each app at ward for the service's database, and `apps.Webhook` takes new secrets while it serves.
+
 **Behind a gateway.** A gateway that verified the token passes the identity on in `Identity-*` headers signed with an HMAC secret (`pass.Signer`; `Identity.Pass()` gives what to sign). Give the services the same secret, base64 (standard or URL-safe, padded or not) of at least 32 bytes such as `openssl rand -base64 32` makes, and they take a signed request as the gateway says, without the token, and still accept bearer tokens. The decoded bytes are the HMAC key, so the string is the one that [quay](https://github.com/luminyra/quay)'s and [pier](https://github.com/luminyra/pier)'s `auth.identity.secret` take; a gateway of your own signs with `pass.NewSigner` and the decoded bytes:
 
 ```go

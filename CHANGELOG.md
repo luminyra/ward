@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- sdk: `apps.Sweep` has a service remove what it keeps of an app whose `app.deleted` it never heard, once ward left the app out of its answers for a day, and stops when most apps seem gone. `apps.SealWardKey`, `OpenWardKey` and `WardKeyBinding`, `IsWardKey`, `KeyDigest`, `IsKeyName` and `Webhook`, whose secrets change while it serves, are what services had copies of. `ward/sdk/apps` needs conf v0.7.0.
+
 ### Changed
 
 - The admission policy belongs to the pool: setting it on one app sets it for every app that shares its users, and an app that joins a pool takes the pool's policy. An account made in an open app could sign in to an invite-only one beside it.

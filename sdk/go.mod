@@ -3,6 +3,7 @@ module github.com/luminyra/ward/sdk
 go 1.27
 
 require (
+	github.com/luminyra/conf v0.7.0
 	github.com/luminyra/disc v0.6.0
 	github.com/luminyra/dove v0.6.0
 	github.com/luminyra/dove/envelope v0.2.0
