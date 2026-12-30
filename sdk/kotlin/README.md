@@ -7,7 +7,7 @@ Sign in, manage factors, passkeys, sessions, identities, push tokens and the cur
 This standalone Kotlin/JVM library uses JDK 17 and Kotlin 2.5.0. Add the build in `settings.gradle.kts`, adjusting the path to your checkout.
 
 ```kotlin
-includeBuild("../ward/clients/android") { name = "luminyra-ward" }
+includeBuild("../ward/sdk/kotlin") { name = "luminyra-ward" }
 ```
 
 In the application module's `build.gradle.kts`, use the local dependency with Maven Central enabled.
@@ -54,10 +54,10 @@ Coroutine cancellation cancels the underlying HTTP call. Catch `HttpError` for s
 
 ## Contract
 
-The generated [WardClient and models](src/main/kotlin/dev/luminyra/ward/WardClient.kt) follow ProtoJSON. Pass 64-bit integers as decimal strings. Review user permissions before changing the [RPC list](../rpc.json). After editing that list or the [service definitions](../../api/proto/), regenerate from the repository root. One [generator](../typescript/tool/generate.mjs) writes all three clients.
+The generated [WardClient and models](src/main/kotlin/dev/luminyra/ward/WardClient.kt) follow ProtoJSON. Pass 64-bit integers as decimal strings. Review user permissions before changing the [RPC list](../../clients/rpc.json). After editing that list or the [service definitions](../../api/proto/), regenerate from the repository root. One [generator](../typescript/tool/generate.mjs) writes all three clients.
 
 ```sh
-cd clients/typescript
+cd sdk/typescript
 npm ci
 npm run generate
 ```
@@ -95,4 +95,4 @@ Call `restore()` once at start. It returns null if the user has to sign in, and 
 
 ## Tests
 
-From the Luminyra workspace root run `tug dev run -C ward/clients/android -- gradle test`. Tests use a simulated transport and require no credentials. `clients/contract.sh kotlin` in the repository root also runs `ServerTest` against a real ward.
+From the Luminyra workspace root run `tug dev run -C ward/sdk/kotlin -- gradle test`. Tests use a simulated transport and require no credentials. `clients/contract.sh kotlin` in the repository root also runs `ServerTest` against a real ward.

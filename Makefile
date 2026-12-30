@@ -28,7 +28,7 @@ vet: ## Run Go static analysis
 	cd api && $(GO) vet ./...
 	cd authz && $(GO) vet ./...
 	cd event && $(GO) vet ./...
-	cd sdk && $(GO) vet ./...
+	cd sdk/go && $(GO) vet ./...
 
 caskvet: ## Check transaction context propagation
 	$(GO) tool caskvet ./...
@@ -44,13 +44,13 @@ test: ## Run unit tests
 
 sdk-cover: ## Test the SDK module with the race detector and check its coverage
 	@set -eu; tmp=$$(mktemp -d); trap 'rm -r "$$tmp"' EXIT; \
-	cd sdk; $(GO) test -race -count=1 -coverprofile="$$tmp/cover" ./...; \
+	cd sdk/go; $(GO) test -race -count=1 -coverprofile="$$tmp/cover" ./...; \
 	$(GO) tool cover -func="$$tmp/cover" > "$$tmp/report"; \
 	awk -v min="$(COVER_MIN)" '/^total:/ { print "sdk coverage: " $$NF " (minimum " min "%)"; found = 1; pass = $$NF+0 >= min } END { exit !(found && pass) }' "$$tmp/report"
 
-sdk-ward: ## Test the SDK in sdk/, released or not, against ward's token endpoint
+sdk-ward: ## Test the SDK in sdk/go/, released or not, against ward's token endpoint
 	@set -eu; root=$$(pwd); tmp=$$(mktemp -d); trap 'rm -r "$$tmp"' EXIT; \
-	(cd "$$tmp"; unset GOWORK; $(GO) work init "$$root" "$$root/sdk"); \
+	(cd "$$tmp"; unset GOWORK; $(GO) work init "$$root" "$$root/sdk/go"); \
 	GOWORK="$$tmp/go.work" $(GO) test -race -count=1 -tags=sdk_source ./test/sdk
 
 fix: ## Fail if go fix would change a file in any module (the CI gate)

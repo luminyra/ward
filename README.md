@@ -30,9 +30,9 @@ An app builds its own screens and calls ward over gRPC or HTTP/JSON, from the br
 
 <p align="center"><img src="https://images.luminyra.dev/luminyra/github/ward/cover.webp" alt="A brass lock cylinder and its key rest on a wooden stand." width="640"></p>
 
-**Client SDKs** · [TypeScript](clients/typescript) · [Swift](clients/apple) · [Kotlin](clients/android)
+**Client SDKs** · [TypeScript](sdk/typescript) · [Swift](sdk/swift) · [Kotlin](sdk/kotlin)
 
-Use these clients for sign-in, token refresh, account and device settings. Keep application secrets on the backend with the [Go SDK](sdk).
+Use these clients for sign-in, token refresh, account and device settings. Keep application secrets on the backend with the [Go SDK](sdk/go).
 
 ## Contents
 
@@ -497,7 +497,7 @@ curl -s "${admin[@]}" -d '{"readOnly":true}' "$base/v1/apps/${app}/secretKeys"  
 - **Who made it.** `GET /v1/apps/{app_id}/events` lists `secret_key_created`, `read_only_key_created` and `secret_key_revoked`, with how the key ends, `keyHint`, who did it, and from where, for `events.retention`.
 - **Which one is it?** `GET /v1/access/key` tells the holder of a key the app and whether it only reads, so that a service can refuse a full one.
 
-It suits bell, which finds people's addresses and devices, and the [`leavers`](sdk/README.md#users-deleted-unheard) commands of other services. A service that also tells ward of push tokens that no longer work, with `UnregisterPushToken`, needs a full key for that; without it, a dead token stays until its session ends.
+It suits bell, which finds people's addresses and devices, and the [`leavers`](sdk/go/README.md#users-deleted-unheard) commands of other services. A service that also tells ward of push tokens that no longer work, with `UnregisterPushToken`, needs a full key for that; without it, a dead token stays until its session ends.
 
 Send a key as a bearer token, and pass the end user's address in `X-Ward-Client-IP` so that ward applies end-user limits separately. Before it trusts the forwarded address, ward counts credential lookups against the backend address. Pass their User-Agent in `X-Ward-Client-User-Agent`, for their list of sessions and security events. ward believes those headers only from callers with a full secret key.
 
@@ -930,7 +930,7 @@ printf '{"image":"%s"}' "$(base64 < icon.png | tr -d '\n')" |
 
 - **What ward takes.** A PNG, JPEG or WebP image that is not animated, by its content and not by what it is said to be, of at most 2 MB and 128 to 2048 pixels wide and high. It takes no SVG, and fetches nothing from an address. ward reads the size before it decodes the image, decodes one at a time, refuses a JPEG of more than 100 scans, turns a photo as its camera says, cuts it to a square around the middle and encodes it anew as PNG images of 64, 128 and 256 pixels. Nothing else of the file is kept, its metadata included. A proxy in front of ward has to let a body of 3 MB through.
 - **Where it is.** ward serves the images itself, without a sign-in, at `/oauth2/apps/{app_id}/icon/{digest}/{size}.png`, with `nosniff`, a `Content-Security-Policy` that allows nothing, and `Cache-Control: public, max-age=31536000, immutable`, so that browsers and a CDN in front of ward keep them. Another icon has another digest, and so another URL; the old one leads to the new icon where it is not cached. A cache may keep an icon that was removed.
-- **Reading them.** `GET /oauth2/apps?app_id=<id>&app_id=<id>` answers anyone, from any origin, with the names and icons of up to 50 apps, `{"apps":[{"app_id":"…","name":"Shop","icon_url":"…"}]}`; `icon_url` is empty without an icon, and an ID that is no app's is left out. It lists no apps by itself. It may be cached for a minute, and an instance of ward keeps apps for `auth_cache.ttl`, so that a change shows within a minute or two. Both addresses count against `rate_limits.client_ip`, except the current icon of an app that the instance has in its cache, as the first of the two leaves it there. In Go, `ward.AppProfiles` of the [sdk](sdk/README.md) reads it; Luminyra's consoles do from the browser.
+- **Reading them.** `GET /oauth2/apps?app_id=<id>&app_id=<id>` answers anyone, from any origin, with the names and icons of up to 50 apps, `{"apps":[{"app_id":"…","name":"Shop","icon_url":"…"}]}`; `icon_url` is empty without an icon, and an ID that is no app's is left out. It lists no apps by itself. It may be cached for a minute, and an instance of ward keeps apps for `auth_cache.ttl`, so that a change shows within a minute or two. Both addresses count against `rate_limits.client_ip`, except the current icon of an app that the instance has in its cache, as the first of the two leaves it there. In Go, `ward.AppProfiles` of the [sdk](sdk/go/README.md) reads it; Luminyra's consoles do from the browser.
 - **Who changed it.** `GET /v1/apps/{app_id}/events` lists `icon_set` and `icon_removed`, among the events of [secret keys](#calling-ward-from-a-backend), newest first, with the time, the operator's user ID, empty for the admin token, and their address and User-Agent. They are kept for `events.retention`, and go with the app.
 
 ## The web console
@@ -1295,7 +1295,7 @@ Put ward behind a TLS-terminating reverse proxy on a subdomain of your apps' sit
 
 **Schema.** ward applies migrations at startup. A released migration is frozen, comments included: ward refuses a database that applied another version of it. Every change of the schema is a new file, whatever the header of `0001_init.sql` says. For a v0.27.0 database, stop ward, take a backup and follow the v0.28.0 upgrade in the [changelog](CHANGELOG.md) before starting ward. That upgrade removes delegations. Recreate the grants in coffer.
 
-**Restoring a backup.** Whoever registered after the backup is unknown to the restored ward, as if they had been deleted. So do not run the `user delete … -yes` commands of the services that keep data of ward's users before you compared whom they list: see [Users deleted unheard](sdk/README.md#users-deleted-unheard).
+**Restoring a backup.** Whoever registered after the backup is unknown to the restored ward, as if they had been deleted. So do not run the `user delete … -yes` commands of the services that keep data of ward's users before you compared whom they list: see [Users deleted unheard](sdk/go/README.md#users-deleted-unheard).
 
 **Redis.** ward needs none: PostgreSQL counts the rate limits that instances share. Every sign-in attempt, code and message then writes a row, so give ward a Redis through `redis.url` when that traffic weighs on the database. Only the counts move there, each expiring by itself; accounts and sessions stay in PostgreSQL. ward starts and stays ready without Redis: while it does not answer, each instance counts on its own, admitting up to the number of instances times each limit, and logs a warning.
 
