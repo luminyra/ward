@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-31
+
+Released as `v0.33.0`.
+
+### Dependencies
+
+- Require `dove v0.7.0`, `ward/api v0.11.1`, `ward/sdk v0.15.0`.
+
 ### Added
 
 - clients: Swift and Kotlin sessions can survive a restart: pass `KeychainSessionStore` or `KeystoreSessionStore`, or a `WardSessionStore` of your own, and call `restore`. The default stays in memory.

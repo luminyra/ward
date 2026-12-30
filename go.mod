@@ -13,7 +13,7 @@ require (
 	github.com/luminyra/conf/consul v0.7.0
 	github.com/luminyra/disc v0.6.0
 	github.com/luminyra/disc/consul v0.6.0
-	github.com/luminyra/dove v0.6.0
+	github.com/luminyra/dove v0.7.0
 	github.com/luminyra/dove/nats v0.10.0
 	github.com/luminyra/dove/outbox v0.6.0
 	github.com/luminyra/dove/smtp v0.5.0
@@ -43,10 +43,10 @@ require (
 	github.com/luminyra/trans/rest v0.7.1
 	github.com/luminyra/trans/rpc v0.8.1
 	github.com/luminyra/veto v0.4.1
-	github.com/luminyra/ward/api v0.11.0
+	github.com/luminyra/ward/api v0.11.1
 	github.com/luminyra/ward/authz v0.3.0
 	github.com/luminyra/ward/event v0.6.0
-	github.com/luminyra/ward/sdk v0.12.0
+	github.com/luminyra/ward/sdk v0.15.0
 	github.com/luminyra/writ v0.5.0
 	github.com/luminyra/writ/otelwrit v0.3.0
 	github.com/luminyra/writ/writsql v0.7.0
