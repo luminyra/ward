@@ -35,10 +35,12 @@ const assertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
 // short assertion with its private key, which ward's token endpoint trades
 // for an access token of the machine's app. Key is set in code.
 type MachineConfig struct {
-	// Issuer is ward's public URL, as its issuer setting says.
+	// Issuer is ward's public URL, as its issuer setting says. Ward takes an
+	// assertion only if it names this URL, whichever address it arrives at.
 	Issuer string `toml:"issuer" json:"issuer" env:"ISSUER" required:"true" usage:"ward's public URL"`
-	// TokenURL is ward's token endpoint. Empty selects <Issuer>/oauth2/token;
-	// set it to reach ward at another address, such as inside the cluster.
+	// TokenURL is where the token requests go. Empty selects
+	// <Issuer>/oauth2/token; set it to reach ward at another address, such as
+	// inside the cluster.
 	TokenURL string `toml:"token_url" json:"token_url" env:"TOKEN_URL" usage:"ward's token endpoint; default <issuer>/oauth2/token"`
 	// MachineID is the machine's ID, machine_ and a UUID.
 	MachineID string `toml:"machine_id" json:"machine_id" env:"MACHINE_ID" required:"true" usage:"the machine's ID, machine_..."`
@@ -60,9 +62,11 @@ type MachineConfig struct {
 // tokens, and is safe for concurrent use: a renewal does not hold up the
 // callers while the token in hand has not expired.
 type MachineTokens struct {
-	cfg      MachineConfig
-	signer   *seal.Signer
-	tokenURL string
+	cfg    MachineConfig
+	signer *seal.Signer
+	// audience names ward's token endpoint in the assertions, by the issuer,
+	// and tokenURL is where to reach it.
+	audience, tokenURL string
 
 	mu        sync.Mutex
 	token     string
@@ -110,15 +114,16 @@ func NewMachineTokens(cfg MachineConfig) (*MachineTokens, error) {
 	if cfg.Client == nil {
 		cfg.Client = &http.Client{Timeout: 10 * time.Second}
 	}
+	audience := strings.TrimSuffix(cfg.Issuer, "/") + "/oauth2/token"
 	tokenURL := cfg.TokenURL
 	if tokenURL == "" {
-		tokenURL = strings.TrimSuffix(cfg.Issuer, "/") + "/oauth2/token"
+		tokenURL = audience
 	}
 	signer, err := seal.NewSigner(seal.SignerConfig{Issuer: cfg.MachineID, Keys: ring, TTL: time.Minute, Now: cfg.Now})
 	if err != nil {
 		return nil, fmt.Errorf("ward: %w", err)
 	}
-	return &MachineTokens{cfg: cfg, signer: signer, tokenURL: tokenURL}, nil
+	return &MachineTokens{cfg: cfg, signer: signer, audience: audience, tokenURL: tokenURL}, nil
 }
 
 // KeyID returns the ID ward knows the machine's key by, its RFC 7638 JWK
@@ -201,7 +206,7 @@ func (e *TokenError) Error() string {
 }
 
 func (m *MachineTokens) fetch(ctx context.Context) (string, time.Duration, error) {
-	assertion, err := m.signer.Sign(ctx, seal.Token{Subject: m.cfg.MachineID, Audience: []string{m.tokenURL}})
+	assertion, err := m.signer.Sign(ctx, seal.Token{Subject: m.cfg.MachineID, Audience: []string{m.audience}})
 	if err != nil {
 		return "", 0, fmt.Errorf("ward: sign the assertion: %w", err)
 	}

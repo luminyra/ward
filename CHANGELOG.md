@@ -6,6 +6,19 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [sdk 0.14.0] - 2026-12-30
+
+Released as `sdk/v0.14.0`.
+
+### Added
+
+- sdk: operator RPCs and invitation management in `sdk/admin`.
+
+### Fixed
+
+- sdk: `MachineTokens` signs its assertions for `<Issuer>/oauth2/token`, whatever `TokenURL` says, so a machine can reach ward at another address, such as inside the cluster. ward answered `invalid_client` before. No change to ward is needed.
+  A wrong `Issuer` with the right `TokenURL` used to work, as `Issuer` was then not used, and now fails with `invalid_client`: set `Issuer` to ward's public URL, its `issuer` setting, before upgrading.
+
 ## [0.32.0, api 0.11.0] - 2026-12-30
 
 Released as `v0.32.0`, `api/v0.11.0`.

@@ -75,7 +75,7 @@ tokens, err := ward.NewMachineTokens(ward.MachineConfig{Issuer: issuer, MachineI
 token, err := tokens.Token(ctx) // renewed at four fifths of its lifetime without holding callers up; a seal.TokenSource
 ```
 
-`*TokenError` carries the token endpoint's OAuth error, such as `invalid_client` for a disabled machine or a removed key.
+`*TokenError` carries the token endpoint's OAuth error, such as `invalid_client` for a disabled machine or a removed key. `Issuer` must be ward's `issuer` setting, as ward takes only what was signed for it. Where the machine reaches ward at another address, set `TokenURL` to the token endpoint there.
 
 ## Serving many apps
 

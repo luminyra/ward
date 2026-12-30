@@ -174,9 +174,51 @@ func TestMachineTokenAnswers(t *testing.T) {
 	url, _ := tokenEndpoint(t, time.Now, rsaKey.Public(), rsaKID, "RS256", func(int64) (int, string) {
 		return http.StatusOK, `{"access_token":"t","expires_in":60}`
 	})
-	tokens, _ = ward.NewMachineTokens(ward.MachineConfig{Issuer: "https://elsewhere.invalid", TokenURL: url + "/oauth2/token", MachineID: machineID, Key: rsaKey})
+	tokens, _ = ward.NewMachineTokens(ward.MachineConfig{Issuer: url, TokenURL: url + "/oauth2/token", MachineID: machineID, Key: rsaKey})
 	if got, err := tokens.Token(t.Context()); err != nil || got != "t" {
 		t.Errorf("RSA: %q %v", got, err)
+	}
+}
+
+// TokenURL says where ward is reached, and Issuer alone which ward it is.
+func TestMachineTokensAtAnotherAddress(t *testing.T) {
+	const issuer = "https://auth.example.test"
+	key, _, err := ward.GenerateMachineKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var audience []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/internal/token" {
+			t.Errorf("asked at %s", r.URL.Path)
+		}
+		payload, err := base64.RawURLEncoding.DecodeString(strings.Split(r.FormValue("client_assertion")+"..", ".")[1])
+		var claims struct {
+			Audience any `json:"aud"`
+		}
+		if err != nil || json.Unmarshal(payload, &claims) != nil {
+			t.Errorf("assertion %q: %v", payload, err)
+		}
+		switch aud := claims.Audience.(type) {
+		case string:
+			audience = append(audience, aud)
+		case []any:
+			for _, a := range aud {
+				audience = append(audience, a.(string))
+			}
+		}
+		_, _ = io.WriteString(w, `{"access_token":"t","expires_in":60}`)
+	}))
+	t.Cleanup(server.Close)
+	for _, public := range []string{issuer, issuer + "/"} {
+		audience = nil
+		tokens, err := ward.NewMachineTokens(ward.MachineConfig{Issuer: public, TokenURL: server.URL + "/internal/token", MachineID: machineID, Key: key})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := tokens.Token(t.Context()); err != nil || got != "t" || len(audience) != 1 || audience[0] != issuer+"/oauth2/token" {
+			t.Errorf("issuer %s: %q %v, for %q", public, got, err, audience)
+		}
 	}
 }
 
