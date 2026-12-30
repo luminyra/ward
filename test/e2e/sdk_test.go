@@ -18,7 +18,7 @@ import (
 	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
 	"github.com/luminyra/ward/event"
-	ward "github.com/luminyra/ward/sdk"
+	ward "github.com/luminyra/ward/sdk/go"
 )
 
 // received waits for a message of the channel.

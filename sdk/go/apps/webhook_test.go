@@ -11,8 +11,8 @@ import (
 
 	"github.com/luminyra/hail"
 	"github.com/luminyra/ward/event"
-	ward "github.com/luminyra/ward/sdk"
-	"github.com/luminyra/ward/sdk/apps"
+	ward "github.com/luminyra/ward/sdk/go"
+	"github.com/luminyra/ward/sdk/go/apps"
 )
 
 func TestWebhook(t *testing.T) {

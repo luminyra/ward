@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/luminyra/ward/sdk/leavers"
+	"github.com/luminyra/ward/sdk/go/leavers"
 )
 
 // sweepChecks is at how many checks in a row an app must be missing at ward

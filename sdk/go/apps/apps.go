@@ -17,8 +17,8 @@ import (
 
 	"github.com/luminyra/seal/pass"
 	"github.com/luminyra/ward/event"
-	ward "github.com/luminyra/ward/sdk"
-	"github.com/luminyra/ward/sdk/leavers"
+	ward "github.com/luminyra/ward/sdk/go"
+	"github.com/luminyra/ward/sdk/go/leavers"
 	"google.golang.org/grpc"
 )
 

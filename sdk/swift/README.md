@@ -40,7 +40,7 @@ func example(baseURL: URL, appId: String, token: @escaping Ward.AccessToken) asy
 
 ## 维护接口
 
-[`clients/rpc.json`](../../clients/rpc.json) 是各端共用的用户接口清单。生成器依据 `api/proto` 的 HTTP 绑定和消息定义生成 Swift 方法、请求和响应类型。按 protobuf JSON 约定，64 位整数使用十进制字符串，时间戳使用 RFC 3339 字符串，字节使用 Base64 字符串。
+[`sdk/contract/rpc.json`](../../sdk/contract/rpc.json) 是各端共用的用户接口清单。生成器依据 `api/proto` 的 HTTP 绑定和消息定义生成 Swift 方法、请求和响应类型。按 protobuf JSON 约定，64 位整数使用十进制字符串，时间戳使用 RFC 3339 字符串，字节使用 Base64 字符串。
 
 三端共用[同一个生成器](../typescript/tool/generate.mjs)。使用 Node.js 在仓库根目录执行以下操作，应用构建无须 Node.js。
 
@@ -50,7 +50,7 @@ npm ci
 npm run generate
 ```
 
-在 Luminyra 工作区中，从本仓库根目录通过 `tug dev run -only ward -- swift test -j 2` 验证，远端需已配置 Swift 6.2。测试使用模拟传输，不访问真实用户数据。`clients/contract.sh swift` 另对真实 ward 运行 `ServerTests`，需要 Docker 和 Go。
+在 Luminyra 工作区中，从本仓库根目录通过 `tug dev run -only ward -- swift test -j 2` 验证，远端需已配置 Swift 6.2。测试使用模拟传输，不访问真实用户数据。`sdk/contract/contract.sh swift` 另对真实 ward 运行 `ServerTests`，需要 Docker 和 Go。
 
 ## 登录会话与自动续期
 

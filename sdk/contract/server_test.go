@@ -1,7 +1,7 @@
 //go:build integration
 
-// Package clients runs the user clients against a real ward.
-package clients
+// Package contract runs the user SDKs against a real ward.
+package contract
 
 import (
 	"context"

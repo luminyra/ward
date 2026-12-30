@@ -3,13 +3,13 @@
 What a Go backend uses [ward](https://github.com/luminyra/ward) with, without ward's server: for one app, or for the many apps that a gateway such as pier or a service such as lark serves.
 
 ```sh
-go get github.com/luminyra/ward/sdk
+go get github.com/luminyra/ward/sdk/go
 ```
 
 The package is named `ward`:
 
 ```go
-import ward "github.com/luminyra/ward/sdk"
+import ward "github.com/luminyra/ward/sdk/go"
 ```
 
 | To | Use |
@@ -227,7 +227,7 @@ interceptors. TLS is on by default.
 import (
     "context"
     appv1 "github.com/luminyra/ward/api/gen/go/ward/app/v1"
-    "github.com/luminyra/ward/sdk/admin"
+    "github.com/luminyra/ward/sdk/go/admin"
 )
 
 func listApps(ctx context.Context, c *admin.Client, token string) (*appv1.ListAppsResponse, error) {

@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	ward "github.com/luminyra/ward/sdk"
-	"github.com/luminyra/ward/sdk/apps"
+	ward "github.com/luminyra/ward/sdk/go"
+	"github.com/luminyra/ward/sdk/go/apps"
 )
 
 // checks is at how many in a row an app must be missing.

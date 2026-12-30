@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/luminyra/seal"
-	ward "github.com/luminyra/ward/sdk"
+	ward "github.com/luminyra/ward/sdk/go"
 )
 
 func TestEnded(t *testing.T) {

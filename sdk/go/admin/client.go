@@ -1,5 +1,5 @@
 // Package admin calls ward's operator API from a trusted Go backend.
-// For app-scoped operations use github.com/luminyra/ward/sdk.
+// For app-scoped operations use github.com/luminyra/ward/sdk/go.
 package admin
 
 import (

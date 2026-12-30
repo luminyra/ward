@@ -349,13 +349,13 @@ An app takes three things from ward: it signs users in, verifies the access toke
 | Verify requests | [ward's public keys](#verifying-access-tokens), with any JWT library. |
 | Hear of users and sessions | [Webhooks](#hearing-of-changes), signed as Standard Webhooks describes. |
 
-A backend in Go uses [`sdk`](https://pkg.go.dev/github.com/luminyra/ward/sdk), a module of its own that needs none of ward's server:
+A backend in Go uses [`sdk`](https://pkg.go.dev/github.com/luminyra/ward/sdk/go), a module of its own that needs none of ward's server:
 
 ```sh
-go get github.com/luminyra/ward/sdk
+go get github.com/luminyra/ward/sdk/go
 ```
 
-Its package is `ward`: `import ward "github.com/luminyra/ward/sdk"`. It verifies the tokens of one app or several (`ward.NewVerifier`) and the identity headers of a gateway, checks [roles](#organizations-and-roles), receives events by webhook (`ward.Webhook`) or from NATS (`ward.NewConsumer`), and calls the API over gRPC for each app it holds a key of (`ward.Dial`). The event types alone are in `github.com/luminyra/ward/event`, a module that depends on dove/envelope alone. Other languages generate their clients from [`api/proto`](api/proto).
+Its package is `ward`: `import ward "github.com/luminyra/ward/sdk/go"`. It verifies the tokens of one app or several (`ward.NewVerifier`) and the identity headers of a gateway, checks [roles](#organizations-and-roles), receives events by webhook (`ward.Webhook`) or from NATS (`ward.NewConsumer`), and calls the API over gRPC for each app it holds a key of (`ward.Dial`). The event types alone are in `github.com/luminyra/ward/event`, a module that depends on dove/envelope alone. Other languages generate their clients from [`api/proto`](api/proto).
 
 ## Signing in at ward
 

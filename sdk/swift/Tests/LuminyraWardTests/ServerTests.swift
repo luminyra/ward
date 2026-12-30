@@ -14,7 +14,7 @@ private final class Values: WardSessionStore, @unchecked Sendable {
     func delete(_ scope: String) { lock.withLock { values[scope] = nil } }
 }
 
-/// clients/server_test.go starts ward and sets WARD_URL.
+/// sdk/contract/server_test.go starts ward and sets WARD_URL.
 @Test(.enabled(if: environment["WARD_URL"] != nil)) func againstWard() async throws {
     let url = try #require(environment["WARD_URL"].flatMap(URL.init))
     let appId = try #require(environment["WARD_APP_ID"])

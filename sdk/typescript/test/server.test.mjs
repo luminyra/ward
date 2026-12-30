@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { WardSession } from '@luminyra/ward'
 
-// clients/server_test.go starts ward and sets these.
+// sdk/contract/server_test.go starts ward and sets these.
 const { WARD_URL: baseUrl, WARD_APP_ID: appId, WARD_ORIGIN: origin } = process.env
 
 /** The cookies of one browser, which JavaScript in the page cannot read. */

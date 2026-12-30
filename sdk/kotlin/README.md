@@ -54,7 +54,7 @@ Coroutine cancellation cancels the underlying HTTP call. Catch `HttpError` for s
 
 ## Contract
 
-The generated [WardClient and models](src/main/kotlin/dev/luminyra/ward/WardClient.kt) follow ProtoJSON. Pass 64-bit integers as decimal strings. Review user permissions before changing the [RPC list](../../clients/rpc.json). After editing that list or the [service definitions](../../api/proto/), regenerate from the repository root. One [generator](../typescript/tool/generate.mjs) writes all three clients.
+The generated [WardClient and models](src/main/kotlin/dev/luminyra/ward/WardClient.kt) follow ProtoJSON. Pass 64-bit integers as decimal strings. Review user permissions before changing the [RPC list](../../sdk/contract/rpc.json). After editing that list or the [service definitions](../../api/proto/), regenerate from the repository root. One [generator](../typescript/tool/generate.mjs) writes all three clients.
 
 ```sh
 cd sdk/typescript
@@ -95,4 +95,4 @@ Call `restore()` once at start. It returns null if the user has to sign in, and 
 
 ## Tests
 
-From the Luminyra workspace root run `tug dev run -C ward/sdk/kotlin -- gradle test`. Tests use a simulated transport and require no credentials. `clients/contract.sh kotlin` in the repository root also runs `ServerTest` against a real ward.
+From the Luminyra workspace root run `tug dev run -C ward/sdk/kotlin -- gradle test`. Tests use a simulated transport and require no credentials. `sdk/contract/contract.sh kotlin` in the repository root also runs `ServerTest` against a real ward.

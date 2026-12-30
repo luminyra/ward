@@ -26,7 +26,7 @@ import (
 	"github.com/luminyra/ward/internal/port/oidc"
 	"github.com/luminyra/ward/internal/port/rpc"
 	"github.com/luminyra/ward/pkg/clock"
-	ward "github.com/luminyra/ward/sdk"
+	ward "github.com/luminyra/ward/sdk/go"
 )
 
 // store keeps one machine and the assertions it used, and runs transactions

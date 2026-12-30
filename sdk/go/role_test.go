@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/luminyra/seal"
-	ward "github.com/luminyra/ward/sdk"
+	ward "github.com/luminyra/ward/sdk/go"
 )
 
 // verified returns a context as a verifier leaves it for a user who is an

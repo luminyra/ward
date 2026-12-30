@@ -17,5 +17,5 @@
 //
 // The package is named ward and its path ends in sdk, so import it by name:
 //
-//	import ward "github.com/luminyra/ward/sdk"
+//	import ward "github.com/luminyra/ward/sdk/go"
 package ward

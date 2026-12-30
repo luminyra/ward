@@ -4,7 +4,7 @@
 # default. Needs Docker, Go and the tools of those languages.
 set -eu
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 
 WARD_CLIENTS=${*:-typescript kotlin}
 image=$(sed -n 's/^ *image: \(postgres:.*\)$/\1/p' deploy/compose.yaml)
@@ -26,4 +26,4 @@ done
 WARD_TEST_DATABASE_URL="postgres://ward:$password@$(docker port "$database" 5432/tcp)/ward?sslmode=disable"
 export WARD_TEST_DATABASE_URL
 
-GOWORK=${GOWORK:-off} go test -count=1 -tags=integration -run '^TestClients$' -v ./clients
+GOWORK=${GOWORK:-off} go test -count=1 -tags=integration -run '^TestClients$' -v ./sdk/contract

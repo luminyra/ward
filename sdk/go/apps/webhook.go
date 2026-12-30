@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"sync/atomic"
 
-	ward "github.com/luminyra/ward/sdk"
+	ward "github.com/luminyra/ward/sdk/go"
 )
 
 // Webhook is a ward.Webhook whose secrets can change while it serves. It answers

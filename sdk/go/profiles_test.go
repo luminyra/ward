@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"testing"
 
-	ward "github.com/luminyra/ward/sdk"
+	ward "github.com/luminyra/ward/sdk/go"
 )
 
 func TestAppProfiles(t *testing.T) {

@@ -6,7 +6,7 @@ import kotlin.test.*
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 
-/** clients/server_test.go starts ward and sets WARD_URL. */
+/** sdk/contract/server_test.go starts ward and sets WARD_URL. */
 class ServerTest {
     @Test fun signsUpInRefreshesAndOut(): Unit = runBlocking {
         val url = System.getenv("WARD_URL")

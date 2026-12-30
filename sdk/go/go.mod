@@ -1,4 +1,4 @@
-module github.com/luminyra/ward/sdk
+module github.com/luminyra/ward/sdk/go
 
 go 1.27
 

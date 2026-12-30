@@ -12,7 +12,7 @@ import (
 
 	appv1 "github.com/luminyra/ward/api/gen/go/ward/app/v1"
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
-	"github.com/luminyra/ward/sdk/admin"
+	"github.com/luminyra/ward/sdk/go/admin"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
