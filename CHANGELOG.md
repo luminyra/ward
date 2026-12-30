@@ -9,6 +9,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - sdk: `apps.Sweep` has a service remove what it keeps of an app whose `app.deleted` it never heard, once ward left the app out of its answers for a day, and stops when most apps seem gone. `apps.SealWardKey`, `OpenWardKey` and `WardKeyBinding`, `IsWardKey`, `KeyDigest`, `IsKeyName` and `Webhook`, whose secrets change while it serves, are what services had copies of. `ward/sdk/apps` needs conf v0.7.0.
+- clients: Swift and Kotlin sessions can survive a restart: pass `KeychainSessionStore` or `KeystoreSessionStore`, or a `WardSessionStore` of your own, and call `restore`. The default stays in memory.
+- clients: `finishLogout` in Swift and Kotlin completes sign-outs that did not reach ward.
 
 ### Changed
 
@@ -16,11 +18,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Migration `0004_pool_admission` gives a pool with several policies the strictest of them, which closes sign-up in an app that was open beside a restricted one. Existing accounts go on signing in. Change no sign-up policy, and let no new app share users, until every instance runs this version.
 - Setting `invite_only` fails with `NO_INVITATION_KEY` while an app of the pool that takes sign-ups has no key in `beacon_tokens`. An app that is `invite_only` without a key already starts with a warning.
 - ward does not start with `beacon_tokens` that are not a JSON object of strings. It ignored them before.
+- clients: A request takes at most 30 seconds, in Swift 30 seconds without data, plus the wait of a long poll. TypeScript waited without a limit; set `timeoutMs` for another one.
+- clients: Swift returns the refresh token that ward sets as a cookie in `Tokens.refreshToken`.
 
 ### Fixed
 
 - Redeeming an invitation no longer waits for Beacon inside the database transaction. The account commits with a record of the use, in `invitation_outbox` of migration `0003_invitation_outbox`, which is confirmed after, until Beacon answers. A lost reply or a crash no longer spends a code on an account that does not exist, and a slow Beacon holds no database connection.
 - Signing up again after Beacon's reply was lost no longer fails with `INVITE_INVALID` for ten minutes. This needs the Beacon after v0.4.0: upgrade Beacon first. Either works with the previous version of the other.
+- clients: A sign-out in the browser that did not reach ward is completed before `restore()` resumes anything, also after a reload. The cookie signed the user in again. `logoutStorage` replaces localStorage, which holds no token.
+- clients: Tabs take turns refreshing where the browser has Web Locks. A tab whose request with a replaced token came late ended the session for all.
+- clients: Kotlin keeps the session when a refresh fails with 403, which is a wrong setup and not a refusal, as TypeScript and Swift do.
+- clients: Swift can refresh and sign out at a ward on `http://localhost`, where Foundation drops its cookie.
+- clients: Kotlin refuses an enrollment key with a service prefix, such as `berth_enroll_`, as TypeScript and Swift do.
 
 ## [sdk 0.14.0] - 2026-12-30
 

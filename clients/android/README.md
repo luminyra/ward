@@ -48,19 +48,18 @@ suspend fun example(endpoint: String, token: suspend () -> String?, appId: Strin
 ```
 
 Supply the public app ID for `X-Ward-App`. Use `login` or `signInWithCode` to start a session. If the result has `secondFactor`, complete that challenge before installing the access token.
-Keep one client per session. It retains the app-specific secure HttpOnly refresh cookie in memory and sends it only for `refresh` and `logout`. After login or refresh, update the access token returned by your provider. A process restart loses the cookie.
+Keep one client per session. It retains the app-specific secure HttpOnly refresh cookie in memory and sends it only for `refresh` and `logout`. After login or refresh, update the access token returned by your provider. A process restart loses the cookie. [Managed sessions](#managed-sessions) can keep it.
 
-Coroutine cancellation cancels the underlying HTTP call. Catch `HttpError` for service failures and inspect `status`, `code` and `retryAfter`. Other network failures can throw `IOException`. Avoid logging tokens, response details or request bodies. The SDK disables redirects and automatic connection retries.
+Coroutine cancellation cancels the underlying HTTP call. Catch `HttpError` for service failures and inspect `status`, `code` and `retryAfter`. Other network failures can throw `IOException`. Avoid logging tokens, response details or request bodies. The SDK disables redirects and automatic connection retries. A request takes at most 30 seconds, plus the wait of a long poll. An `OkHttpClient` with a call timeout of its own keeps it.
 
 ## Contract
 
-The generated [WardClient and models](src/main/kotlin/dev/luminyra/ward/WardClient.kt) follow ProtoJSON. Pass 64-bit integers as decimal strings. Review user permissions before changing the [RPC list](../rpc.json). After editing that list or the [service definitions](../../api/proto/), regenerate from `clients/android`.
+The generated [WardClient and models](src/main/kotlin/dev/luminyra/ward/WardClient.kt) follow ProtoJSON. Pass 64-bit integers as decimal strings. Review user permissions before changing the [RPC list](../rpc.json). After editing that list or the [service definitions](../../api/proto/), regenerate from the repository root. One [generator](../typescript/tool/generate.mjs) writes all three clients.
 
 ```sh
-cd tool
-npm install
+cd clients/typescript
+npm ci
 npm run generate
-npm run check
 ```
 
 Gradle uses the checked-in sources directly and does not require Node.js.
@@ -78,10 +77,22 @@ suspend fun signIn(session: WardSession, request: LoginRequest,
 }
 ```
 
-Create a session with `WardSession(endpoint, appId)`. Code and passkey flows use `signInWithCode` and `signInWithPasskey`. Pass `session::accessToken` to other clients. It returns null during a pending challenge or after sign-out. Concurrent readers share a refresh when the access token has at most 60 seconds remaining. Use `refresh(organizationId)` to select an organization or force renewal. A refresh rejected with HTTP 401 or 403 clears the session and throws. Business calls are never automatically replayed.
+Create a session with `WardSession(endpoint, appId)`. Code and passkey flows use `signInWithCode` and `signInWithPasskey`. Pass `session::accessToken` to other clients. It returns null during a pending challenge or after sign-out. Concurrent readers share a refresh when the access token has at most 60 seconds remaining. Use `refresh(organizationId)` to select an organization or force renewal. A refresh rejected with HTTP 401 clears the session and throws. Any other failure keeps it. Business calls are never automatically replayed.
 
-Cancel the old account's work before switching users. `logout()` detaches local credentials immediately and requests revocation. `clear()` only detaches them locally. Starting a login replaces the in-memory identity even if the new login fails. A late refresh cannot replace a newer identity's tokens or cookies.
+Cancel the old account's work before switching users. `logout()` detaches local credentials immediately and requests revocation. If ward cannot be reached it throws, and `finishLogout()` completes the sign-out later, for example when online again. `clear()` only detaches them locally. Starting a login replaces the in-memory identity even if the new login fails. A late refresh cannot replace a newer identity's tokens or cookies.
+
+### Stay signed in across restarts
+
+By default a session lives in memory only. Give it a store to keep the refresh token, encrypted by a key in the Android Keystore. Use one `WardSession` per app and ward.
+
+```kotlin
+val session = WardSession(endpoint, appId,
+    store = KeystoreSessionStore(File(context.noBackupFilesDir, "ward")))
+val signedIn = session.restore() != null
+```
+
+Call `restore()` once at start. It returns null if the user has to sign in, and throws while ward cannot be reached, with the session still stored. Each new token is stored before you get the session. The stored session is removed by `logout()`, `clear()`, a new sign-in and a refresh that ward rejects with 401. A sign-out that did not reach ward stays stored apart, only to be completed by `restore()` or `finishLogout()`. The library compiles without the Android SDK, so test the Keystore on a device. For another storage, implement `WardSessionStore`.
 
 ## Tests
 
-From the Luminyra workspace root run `tug dev run -C ward/clients/android -- gradle test`. Tests use a simulated transport and require no credentials.
+From the Luminyra workspace root run `tug dev run -C ward/clients/android -- gradle test`. Tests use a simulated transport and require no credentials. `clients/contract.sh kotlin` in the repository root also runs `ServerTest` against a real ward.

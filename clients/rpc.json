@@ -1,17 +1,27 @@
 {
-  "session/v1/session": {
-    "SessionService": "Login SendCode SignInWithCode VerifyFactor BeginPasskey SignInWithPasskey Refresh Logout"
+  "client": "Ward",
+  "targets": ["typescript", "swift", "kotlin"],
+  "appId": true,
+  "services": {
+    "session/v1/session": {
+      "SessionService": "Login SendCode SignInWithCode VerifyFactor BeginPasskey SignInWithPasskey Refresh Logout"
+    },
+    "user/v1/user": {
+      "UserService": "Register VerifyEmail ResendVerificationEmail RequestPasswordReset ResetPassword ConfirmEmailChange"
+    },
+    "account/v1/account": {
+      "AccountService": "GetProfile UpdateProfile SetUsername ChangePhone ConfirmPhoneChange ChangePassword ChangeEmail DeleteAccount GetFactors EnrollTotp ConfirmTotp DisableTotp RegenerateRecoveryCodes ListPasskeys BeginPasskeyRegistration CreatePasskey DeletePasskey ListIdentities DeleteIdentity ListSessions RevokeSession ListEvents SetPushToken RevokeAllSessions"
+    },
+    "access/v1/access": {
+      "AccessService": "ListMyOrganizations"
+    },
+    "machine/v1/machine": {
+      "MachineService": "ListMyMachines DisableMyMachine DeleteMyMachine DeleteMyMachineKey"
+    }
   },
-  "user/v1/user": {
-    "UserService": "Register VerifyEmail ResendVerificationEmail RequestPasswordReset ResetPassword ConfirmEmailChange"
-  },
-  "account/v1/account": {
-    "AccountService": "GetProfile UpdateProfile SetUsername ChangePhone ConfirmPhoneChange ChangePassword ChangeEmail DeleteAccount GetFactors EnrollTotp ConfirmTotp DisableTotp RegenerateRecoveryCodes ListPasskeys BeginPasskeyRegistration CreatePasskey DeletePasskey ListIdentities DeleteIdentity ListSessions RevokeSession ListEvents SetPushToken RevokeAllSessions"
-  },
-  "access/v1/access": {
-    "AccessService": "ListMyOrganizations"
-  },
-  "machine/v1/machine": {
-    "MachineService": "ListMyMachines DisableMyMachine DeleteMyMachine DeleteMyMachineKey"
+  "omit": {
+    "refreshToken": {
+      "languages": ["typescript", "kotlin"]
+    }
   }
 }

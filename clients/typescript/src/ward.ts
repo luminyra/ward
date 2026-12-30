@@ -6,7 +6,7 @@ export class WardClient {
   readonly #appId: string
 
   constructor(options: HttpOptions & { appId: string }) {
-    this.#http = new Http(options)
+    this.#http = new Http(options, ['refreshToken', 'refresh_token'])
     if (!options.appId?.trim()) throw new TypeError('Ward app ID required')
     this.#appId = options.appId
   }

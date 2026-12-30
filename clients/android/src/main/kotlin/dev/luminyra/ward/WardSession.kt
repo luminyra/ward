@@ -1,18 +1,29 @@
 package dev.luminyra.ward
 
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Instant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
 import okhttp3.OkHttpClient
 
-/** In-memory session for a single user. Replacing an identity also replaces its cookie jar. */
+/**
+ * Session for a single user. Replacing an identity also replaces its refresh cookie.
+ * It lives in memory unless [store] is given, for example a [KeystoreSessionStore].
+ * Then call [restore] once at start. A failing store fails the call that needed it.
+ */
 class WardSession(
     private val baseUrl: String,
     private val appId: String,
     private val httpClient: OkHttpClient = OkHttpClient(),
     private val refreshAheadMs: Long = 60_000,
     private val nowMs: () -> Long = System::currentTimeMillis,
+    private val store: WardSessionStore? = null,
 ) {
     init { require(refreshAheadMs >= 0) }
 
@@ -23,6 +34,12 @@ class WardSession(
     }
 
     private val current = AtomicReference<Identity?>()
+    private val scope = endpoint(baseUrl).toString().trimEnd('/') + " " + appId.lowercase()
+    /** Orders changes of the stored value with changes of the identity. */
+    private val storing = Any()
+    /** Takes the place of the stored value where there is no store. */
+    private var memory = StoredSessions(scope)
+    private val restoring = Mutex()
     /** Use for user operations. Call session lifecycle methods on WardSession itself. */
     val client = WardClient(baseUrl, appId, ::accessToken, httpClient)
     val expiresAtMs: Long? get() = current.get()?.tokens?.accessTokenExpireTime?.millis()
@@ -34,11 +51,11 @@ class WardSession(
     private suspend fun begin(action: suspend WardClient.() -> Tokens): Tokens {
         val identity = Identity(WardClient(baseUrl, appId, httpClient = httpClient))
         return identity.mutex.withLock {
-            current.set(identity)
             try {
+                replace(identity)
                 identity.install(identity.auth.action())
             } catch (e: Throwable) {
-                current.compareAndSet(identity, null)
+                drop(identity)
                 throw e
             }
         }
@@ -52,10 +69,114 @@ class WardSession(
         }
     }
 
-    private fun Identity.install(response: Tokens): Tokens {
-        check(current.get() === this) { "Session changed" }
-        tokens = if (response.secondFactor != null) response.copy(accessToken = null) else response
-        return checkNotNull(tokens)
+    private suspend fun Identity.install(response: Tokens): Tokens {
+        val next = if (response.secondFactor != null) response.copy(accessToken = null) else response
+        try {
+            // The old refresh token is spent, so store the new one before anyone gets the session.
+            stored {
+                check(current.get() === this) { "Session changed" }
+                if (response.secondFactor == null) update(it, auth.http.credential, organizationId) else it
+            }
+        } finally {
+            // A store that fails must not cost the running session.
+            if (current.get() === this) tokens = next
+        }
+        return next
+    }
+
+    private fun update(from: StoredSessions, credential: RefreshCredential?, organization: String? = null) =
+        StoredSessions(scope, credential, organization.takeIf { credential != null }, from.signedOut)
+
+    private suspend fun <T> stored(change: (StoredSessions) -> StoredSessions, result: (StoredSessions) -> T): T =
+        withContext(Dispatchers.IO + NonCancellable) { storedNow(change, result) }
+
+    private suspend fun stored(change: (StoredSessions) -> StoredSessions) = stored(change) {}
+
+    private fun <T> storedNow(change: (StoredSessions) -> StoredSessions, result: (StoredSessions) -> T): T = synchronized(storing) {
+        val before = if (store == null) memory else store.load(scope)?.let {
+            runCatching { codec.decodeFromString<StoredSessions>(it.decodeToString()) }.getOrNull()
+        }?.takeIf { it.scope == scope } ?: StoredSessions(scope)
+        val after = change(before)
+        when {
+            after === before -> {}
+            store == null -> memory = after
+            after.current == null && after.signedOut.isEmpty() -> store.delete(scope)
+            else -> store.save(scope, codec.encodeToString(after).encodeToByteArray())
+        }
+        result(after)
+    }
+
+    private suspend fun replace(identity: Identity) = withContext(Dispatchers.IO + NonCancellable) { install(identity) }
+
+    private fun install(identity: Identity?) = synchronized(storing) {
+        current.set(identity)
+        storedNow({ update(it, null) }) {}
+    }
+
+    private suspend fun drop(identity: Identity) = withContext(Dispatchers.IO + NonCancellable) {
+        synchronized(storing) {
+            // Ward refuses what is left in a store that fails here.
+            if (current.compareAndSet(identity, null)) try {
+                storedNow({ update(it, null) }) {}
+            } catch (_: Exception) {}
+        }
+    }
+
+    /**
+     * Resume the stored session after a process restart. Null means that the user has to
+     * sign in: nothing was stored, or ward refused it. Other failures keep it stored and
+     * throw, so call again. Also completes sign-outs that did not reach ward.
+     */
+    suspend fun restore(): Tokens? = restoring.withLock {
+        // A sign-in that has begun wins.
+        current.get()?.let { active -> return active.mutex.withLock { active.tokens } }
+        val saved = stored({ it }) { it }
+        val credential = saved.current?.takeIf { it.usable }
+        if (credential == null) {
+            finishLogout()
+            return null
+        }
+        val identity = Identity(WardClient(baseUrl, appId, httpClient = httpClient))
+        identity.organizationId = saved.organizationId
+        identity.auth.http.credential = credential
+        val tokens = identity.mutex.withLock {
+            if (!current.compareAndSet(null, identity)) return current.get()?.tokens
+            try {
+                val fresh = identity.auth.refresh(RefreshRequest(saved.organizationId))
+                if (current.get() !== identity) return current.get()?.tokens
+                identity.install(fresh)
+            } catch (e: HttpError) {
+                if (e.status != 401) {
+                    current.compareAndSet(identity, null)
+                    throw e
+                }
+                drop(identity)
+                null
+            } catch (e: Throwable) {
+                if (identity.tokens == null) current.compareAndSet(identity, null)
+                throw e
+            }
+        }
+        finishLogout()
+        return tokens
+    }
+
+    /** Retry sign-outs that did not reach ward, for example when online again. False if some remain. */
+    suspend fun finishLogout(): Boolean {
+        for (credential in stored({ it }) { it.signedOut }) {
+            if (credential.usable) try {
+                WardClient(baseUrl, appId, httpClient = httpClient).also { it.http.credential = credential }.logout()
+            } catch (_: IOException) {
+                return false
+            }
+            forget(credential.token)
+        }
+        return true
+    }
+
+    private suspend fun forget(token: String) = stored { from ->
+        if (from.signedOut.none { it.token == token }) from
+        else StoredSessions(scope, from.current, from.organizationId, from.signedOut.filter { it.token != token })
     }
 
     suspend fun accessToken(): String? = resolve(false, null)?.accessToken
@@ -76,28 +197,54 @@ class WardSession(
             val selected = organization ?: identity.organizationId
             if (active !== observed && selected == identity.organizationId) return active
             if ((active.refreshTokenExpireTime?.millis() ?: Long.MAX_VALUE) <= now) {
-                current.compareAndSet(identity, null)
+                drop(identity)
                 return null
             }
-            try {
-                val fresh = identity.auth.refresh(RefreshRequest(selected))
-                if (current.get() !== identity) return null
-                identity.organizationId = selected
-                identity.install(fresh)
+            val fresh = try {
+                identity.auth.refresh(RefreshRequest(selected))
             } catch (e: HttpError) {
-                if (e.status == 401 || e.status == 403) current.compareAndSet(identity, null)
+                // Ward refuses a refresh for good with 401 only. A 403 is a wrong setup.
+                if (e.status == 401) drop(identity)
                 throw e
             }
+            if (current.get() !== identity) return null
+            identity.organizationId = selected
+            identity.install(fresh)
         }
     }
 
-    /** Detach immediately, then revoke using this identity's latest rotated cookie. */
+    /**
+     * Detach immediately, then revoke using this identity's latest rotated cookie. If ward
+     * cannot be reached this throws. The session stays signed out here, after a restart
+     * too, and [finishLogout] or [restore] completes the sign-out.
+     */
     suspend fun logout(): LogoutResponse? {
         val identity = current.getAndSet(null) ?: return null
-        return identity.mutex.withLock { identity.auth.logout() }
+        // Ward ends a session by any of its tokens, so a refresh still in flight does not matter.
+        val leaving = identity.auth.http.credential
+        try {
+            stored { from ->
+                val signedOut = (from.signedOut + listOfNotNull(leaving)).filter { it.usable }.takeLast(8)
+                // A sign-in that has begun since owns the current entry.
+                if (current.get() == null) StoredSessions(scope, signedOut = signedOut)
+                else StoredSessions(scope, from.current, from.organizationId, signedOut)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Revoking the session makes a stored token useless as well.
+        }
+        val result = identity.mutex.withLock { identity.auth.logout() }
+        if (leaving != null) try {
+            forget(leaving.token)
+        } catch (e: IOException) {
+            // What a failing store keeps is revoked, and dropped by the next finishLogout.
+        }
+        return result
     }
 
-    fun clear() { current.set(null) }
+    /** Forget the session here, in the store too, without telling ward. */
+    fun clear() { install(null) }
 
     private fun String.millis() = Instant.parse(this).toEpochMilliseconds()
 }

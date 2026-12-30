@@ -13,3 +13,7 @@ import { WardSession, type SessionToken } from '@luminyra/ward'
 const session = new WardSession({ ...options, appId })
 const token: SessionToken = await session.token(false, new AbortController().signal)
 new WardClient({ ...options, appId, accessToken: session.accessToken })
+const stored: Record<string, string> = {}
+new WardSession({ ...options, appId, logoutStorage: {
+  getItem: key => stored[key] ?? null, setItem: (key, value) => { stored[key] = value }, removeItem: key => { delete stored[key] },
+} })

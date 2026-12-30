@@ -1,3 +1,4 @@
+// Shared by every Luminyra client and written by clients/typescript/tool/generate.mjs. Do not edit here.
 import Foundation
 import CoreFoundation
 #if canImport(FoundationNetworking)
@@ -25,7 +26,7 @@ public struct WardClient: Sendable {
     private let baseURL: URL
     private let accessToken: Ward.AccessToken
     let transport: Ward.Transport
-    private let appId: String
+    let appId: String
 
     /// Pass a fresh user token on each authenticated call. A custom transport must reject redirects.
     public init(
@@ -67,16 +68,17 @@ public struct WardClient: Sendable {
 
     func request<Value: Decodable>(
         _ method: String, _ path: String, _ input: some Encodable & Sendable = Empty(),
-        excluding keys: Set<String> = [], auth: Auth = .user, headers: [String: String] = [:]
+        excluding keys: Set<String> = [], auth: Auth = .user, headers: [String: String] = [:],
+        wait: TimeInterval = 0
     ) async throws -> Value {
-        let (data, _) = try await raw(method, path, input, excluding: keys, auth: auth, headers: headers)
+        let (data, _) = try await raw(method, path, input, excluding: keys, auth: auth, headers: headers, wait: wait)
         return try JSONDecoder().decode(Value.self, from: data.isEmpty ? Data("{}".utf8) : data)
     }
 
     func raw(
         _ method: String, _ path: String, _ input: some Encodable & Sendable = Empty(),
         excluding keys: Set<String> = [], auth: Auth = .user, headers: [String: String] = [:],
-        bytes: Data? = nil
+        bytes: Data? = nil, wait: TimeInterval = 0
     ) async throws -> (Data, HTTPURLResponse) {
         try Task.checkCancellation()
         var url = try endpoint(path)
@@ -103,6 +105,7 @@ public struct WardClient: Sendable {
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.httpShouldHandleCookies = auth == .none
+        request.timeoutInterval = requestTimeout + wait
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         for (name, value) in headers {
             try validateHeader(value)
@@ -129,11 +132,33 @@ public struct WardClient: Sendable {
                 (response.statusCode == 304 && headers["If-None-Match"] != nil) else {
             throw failure(response, data)
         }
-        return (data, response)
+        return (cookieToken(data, response, path), response)
+    }
+
+    // Ward hands an app its refresh token in a cookie. Put it into the answer, where a session can keep it.
+    private func cookieToken(_ data: Data, _ response: HTTPURLResponse, _ path: String) -> Data {
+        let fields = Dictionary(uniqueKeysWithValues: response.allHeaderFields.compactMap { key, value in
+            (key as? String).flatMap { key in (value as? String).map { (key, $0) } }
+        })
+        // Foundation drops a Secure cookie that comes over HTTP, as from a ward on this machine.
+        var secure = URLComponents()
+        secure.scheme = "https"
+        secure.host = baseURL.host
+        guard path.hasPrefix("/v1/sessions:"), let secure = secure.url,
+              let cookie = HTTPCookie.cookies(withResponseHeaderFields: fields, for: secure)
+                .last(where: { $0.name == "__Host-ward_rt_" + appId.lowercased() }), !cookie.value.isEmpty,
+              cookie.expiresDate.map({ $0 > Date() }) ?? true,
+              var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        else { return data }
+        object["refreshToken"] = cookie.value
+        return (try? JSONSerialization.data(withJSONObject: object)) ?? data
     }
 }
 
 struct Empty: Codable, Sendable {}
+
+/// The same limit as the TypeScript and Kotlin clients. Long polls add their wait.
+private let requestTimeout: TimeInterval = 30
 
 private final class RejectRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask,
@@ -159,9 +184,10 @@ func validateURL(_ url: URL) throws {
     else { throw Ward.ClientError.invalidURL }
 }
 
+/// Catches common credential mix-ups before anything is sent.
 func validateUserToken(_ token: String) throws {
     guard !token.isEmpty, !token.contains(where: \.isWhitespace),
-          token.range(of: #"^(?:[a-z0-9]+_)?(?:sk_|rk_|mk_|mo_|enroll_|-----BEGIN)"#, options: [.regularExpression, .caseInsensitive]) == nil
+          token.range(of: #"^(?:(?:[a-z0-9][a-z0-9-]*_)?(?:sk|rk|mk|mo|enroll)_|-----BEGIN)"#, options: [.regularExpression, .caseInsensitive]) == nil
     else { throw Ward.ClientError.invalidToken }
     try validateHeader(token)
 }
