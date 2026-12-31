@@ -453,27 +453,27 @@ func (*ChangeEmailResponse) Descriptor() ([]byte, []int) {
 	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{8}
 }
 
-type ConfirmEmailChangeRequest struct {
+type ConfirmOwnEmailChangeRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Token         string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ConfirmEmailChangeRequest) Reset() {
-	*x = ConfirmEmailChangeRequest{}
+func (x *ConfirmOwnEmailChangeRequest) Reset() {
+	*x = ConfirmOwnEmailChangeRequest{}
 	mi := &file_ward_account_v1_account_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ConfirmEmailChangeRequest) String() string {
+func (x *ConfirmOwnEmailChangeRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ConfirmEmailChangeRequest) ProtoMessage() {}
+func (*ConfirmOwnEmailChangeRequest) ProtoMessage() {}
 
-func (x *ConfirmEmailChangeRequest) ProtoReflect() protoreflect.Message {
+func (x *ConfirmOwnEmailChangeRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_ward_account_v1_account_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -485,38 +485,38 @@ func (x *ConfirmEmailChangeRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ConfirmEmailChangeRequest.ProtoReflect.Descriptor instead.
-func (*ConfirmEmailChangeRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ConfirmOwnEmailChangeRequest.ProtoReflect.Descriptor instead.
+func (*ConfirmOwnEmailChangeRequest) Descriptor() ([]byte, []int) {
 	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{9}
 }
 
-func (x *ConfirmEmailChangeRequest) GetToken() string {
+func (x *ConfirmOwnEmailChangeRequest) GetToken() string {
 	if x != nil {
 		return x.Token
 	}
 	return ""
 }
 
-type ConfirmEmailChangeResponse struct {
+type ConfirmOwnEmailChangeResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ConfirmEmailChangeResponse) Reset() {
-	*x = ConfirmEmailChangeResponse{}
+func (x *ConfirmOwnEmailChangeResponse) Reset() {
+	*x = ConfirmOwnEmailChangeResponse{}
 	mi := &file_ward_account_v1_account_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ConfirmEmailChangeResponse) String() string {
+func (x *ConfirmOwnEmailChangeResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ConfirmEmailChangeResponse) ProtoMessage() {}
+func (*ConfirmOwnEmailChangeResponse) ProtoMessage() {}
 
-func (x *ConfirmEmailChangeResponse) ProtoReflect() protoreflect.Message {
+func (x *ConfirmOwnEmailChangeResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_ward_account_v1_account_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -528,8 +528,8 @@ func (x *ConfirmEmailChangeResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ConfirmEmailChangeResponse.ProtoReflect.Descriptor instead.
-func (*ConfirmEmailChangeResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use ConfirmOwnEmailChangeResponse.ProtoReflect.Descriptor instead.
+func (*ConfirmOwnEmailChangeResponse) Descriptor() ([]byte, []int) {
 	return file_ward_account_v1_account_proto_rawDescGZIP(), []int{10}
 }
 
@@ -2251,10 +2251,10 @@ const file_ward_account_v1_account_proto_rawDesc = "" +
 	"\x12ChangeEmailRequest\x12\x1b\n" +
 	"\tnew_email\x18\x01 \x01(\tR\bnewEmail\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\"\x15\n" +
-	"\x13ChangeEmailResponse\"1\n" +
-	"\x19ConfirmEmailChangeRequest\x12\x14\n" +
-	"\x05token\x18\x01 \x01(\tR\x05token\"\x1c\n" +
-	"\x1aConfirmEmailChangeResponse\"2\n" +
+	"\x13ChangeEmailResponse\"4\n" +
+	"\x1cConfirmOwnEmailChangeRequest\x12\x14\n" +
+	"\x05token\x18\x01 \x01(\tR\x05token\"\x1f\n" +
+	"\x1dConfirmOwnEmailChangeResponse\"2\n" +
 	"\x14DeleteAccountRequest\x12\x1a\n" +
 	"\bpassword\x18\x01 \x01(\tR\bpassword\"\x17\n" +
 	"\x15DeleteAccountResponse\"\x13\n" +
@@ -2362,7 +2362,7 @@ const file_ward_account_v1_account_proto_rawDesc = "" +
 	"\venvironment\x18\x03 \x01(\tR\venvironment\"\x16\n" +
 	"\x14SetPushTokenResponse\"\x1a\n" +
 	"\x18RevokeAllSessionsRequest\"\x1b\n" +
-	"\x19RevokeAllSessionsResponse2\xb0\x1b\n" +
+	"\x19RevokeAllSessionsResponse2\xb9\x1b\n" +
 	"\x0eAccountService\x12c\n" +
 	"\n" +
 	"GetProfile\x12\".ward.account.v1.GetProfileRequest\x1a\x12.ward.user.v1.User\"\x1d\x9a\xff\x1a\v\x12\tward.user\x82\xd3\xe4\x93\x02\b\x12\x06/v1/me\x12s\n" +
@@ -2371,8 +2371,8 @@ const file_ward_account_v1_account_proto_rawDesc = "" +
 	"\vChangePhone\x12#.ward.account.v1.ChangePhoneRequest\x1a\x19.ward.session.v1.SentCode\",\x9a\xff\x1a\v\x12\tward.user\x82\xd3\xe4\x93\x02\x17:\x01*\"\x12/v1/me:changePhone\x12\x89\x01\n" +
 	"\x12ConfirmPhoneChange\x12*.ward.account.v1.ConfirmPhoneChangeRequest\x1a\x12.ward.user.v1.User\"3\x9a\xff\x1a\v\x12\tward.user\x82\xd3\xe4\x93\x02\x1e:\x01*\"\x19/v1/me:confirmPhoneChange\x12\x92\x01\n" +
 	"\x0eChangePassword\x12&.ward.account.v1.ChangePasswordRequest\x1a'.ward.account.v1.ChangePasswordResponse\"/\x9a\xff\x1a\v\x12\tward.user\x82\xd3\xe4\x93\x02\x1a:\x01*\"\x15/v1/me:changePassword\x12\x86\x01\n" +
-	"\vChangeEmail\x12#.ward.account.v1.ChangeEmailRequest\x1a$.ward.account.v1.ChangeEmailResponse\",\x9a\xff\x1a\v\x12\tward.user\x82\xd3\xe4\x93\x02\x17:\x01*\"\x12/v1/me:changeEmail\x12\xa2\x01\n" +
-	"\x12ConfirmEmailChange\x12*.ward.account.v1.ConfirmEmailChangeRequest\x1a+.ward.account.v1.ConfirmEmailChangeResponse\"3\x9a\xff\x1a\v\x12\tward.user\x82\xd3\xe4\x93\x02\x1e:\x01*\"\x19/v1/me:confirmEmailChange\x12\x87\x01\n" +
+	"\vChangeEmail\x12#.ward.account.v1.ChangeEmailRequest\x1a$.ward.account.v1.ChangeEmailResponse\",\x9a\xff\x1a\v\x12\tward.user\x82\xd3\xe4\x93\x02\x17:\x01*\"\x12/v1/me:changeEmail\x12\xab\x01\n" +
+	"\x15ConfirmOwnEmailChange\x12-.ward.account.v1.ConfirmOwnEmailChangeRequest\x1a..ward.account.v1.ConfirmOwnEmailChangeResponse\"3\x9a\xff\x1a\v\x12\tward.user\x82\xd3\xe4\x93\x02\x1e:\x01*\"\x19/v1/me:confirmEmailChange\x12\x87\x01\n" +
 	"\rDeleteAccount\x12%.ward.account.v1.DeleteAccountRequest\x1a&.ward.account.v1.DeleteAccountResponse\"'\x9a\xff\x1a\v\x12\tward.user\x82\xd3\xe4\x93\x02\x12:\x01*\"\r/v1/me:delete\x12q\n" +
 	"\n" +
 	"GetFactors\x12\".ward.account.v1.GetFactorsRequest\x1a\x18.ward.account.v1.Factors\"%\x9a\xff\x1a\v\x12\tward.user\x82\xd3\xe4\x93\x02\x10\x12\x0e/v1/me/factors\x12~\n" +
@@ -2417,8 +2417,8 @@ var file_ward_account_v1_account_proto_goTypes = []any{
 	(*ChangePasswordResponse)(nil),          // 6: ward.account.v1.ChangePasswordResponse
 	(*ChangeEmailRequest)(nil),              // 7: ward.account.v1.ChangeEmailRequest
 	(*ChangeEmailResponse)(nil),             // 8: ward.account.v1.ChangeEmailResponse
-	(*ConfirmEmailChangeRequest)(nil),       // 9: ward.account.v1.ConfirmEmailChangeRequest
-	(*ConfirmEmailChangeResponse)(nil),      // 10: ward.account.v1.ConfirmEmailChangeResponse
+	(*ConfirmOwnEmailChangeRequest)(nil),    // 9: ward.account.v1.ConfirmOwnEmailChangeRequest
+	(*ConfirmOwnEmailChangeResponse)(nil),   // 10: ward.account.v1.ConfirmOwnEmailChangeResponse
 	(*DeleteAccountRequest)(nil),            // 11: ward.account.v1.DeleteAccountRequest
 	(*DeleteAccountResponse)(nil),           // 12: ward.account.v1.DeleteAccountResponse
 	(*GetFactorsRequest)(nil),               // 13: ward.account.v1.GetFactorsRequest
@@ -2483,7 +2483,7 @@ var file_ward_account_v1_account_proto_depIdxs = []int32{
 	4,  // 17: ward.account.v1.AccountService.ConfirmPhoneChange:input_type -> ward.account.v1.ConfirmPhoneChangeRequest
 	5,  // 18: ward.account.v1.AccountService.ChangePassword:input_type -> ward.account.v1.ChangePasswordRequest
 	7,  // 19: ward.account.v1.AccountService.ChangeEmail:input_type -> ward.account.v1.ChangeEmailRequest
-	9,  // 20: ward.account.v1.AccountService.ConfirmEmailChange:input_type -> ward.account.v1.ConfirmEmailChangeRequest
+	9,  // 20: ward.account.v1.AccountService.ConfirmOwnEmailChange:input_type -> ward.account.v1.ConfirmOwnEmailChangeRequest
 	11, // 21: ward.account.v1.AccountService.DeleteAccount:input_type -> ward.account.v1.DeleteAccountRequest
 	13, // 22: ward.account.v1.AccountService.GetFactors:input_type -> ward.account.v1.GetFactorsRequest
 	15, // 23: ward.account.v1.AccountService.EnrollTotp:input_type -> ward.account.v1.EnrollTotpRequest
@@ -2508,7 +2508,7 @@ var file_ward_account_v1_account_proto_depIdxs = []int32{
 	50, // 42: ward.account.v1.AccountService.ConfirmPhoneChange:output_type -> ward.user.v1.User
 	6,  // 43: ward.account.v1.AccountService.ChangePassword:output_type -> ward.account.v1.ChangePasswordResponse
 	8,  // 44: ward.account.v1.AccountService.ChangeEmail:output_type -> ward.account.v1.ChangeEmailResponse
-	10, // 45: ward.account.v1.AccountService.ConfirmEmailChange:output_type -> ward.account.v1.ConfirmEmailChangeResponse
+	10, // 45: ward.account.v1.AccountService.ConfirmOwnEmailChange:output_type -> ward.account.v1.ConfirmOwnEmailChangeResponse
 	12, // 46: ward.account.v1.AccountService.DeleteAccount:output_type -> ward.account.v1.DeleteAccountResponse
 	14, // 47: ward.account.v1.AccountService.GetFactors:output_type -> ward.account.v1.Factors
 	16, // 48: ward.account.v1.AccountService.EnrollTotp:output_type -> ward.account.v1.TotpEnrollment

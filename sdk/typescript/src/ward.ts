@@ -95,6 +95,10 @@ export class WardClient {
     return this.#http.request('POST', `/v1/me:changeEmail`, input, { signal, wardApp: this.#appId })
   }
 
+  confirmOwnEmailChange(input: Ward.ConfirmOwnEmailChangeRequest = {}, signal?: AbortSignal): Promise<Ward.ConfirmOwnEmailChangeResponse> {
+    return this.#http.request('POST', `/v1/me:confirmEmailChange`, input, { signal, wardApp: this.#appId })
+  }
+
   deleteAccount(input: Ward.DeleteAccountRequest = {}, signal?: AbortSignal): Promise<Ward.DeleteAccountResponse> {
     return this.#http.request('POST', `/v1/me:delete`, input, { signal, wardApp: this.#appId })
   }
@@ -259,6 +263,8 @@ export namespace Ward {
 
   export interface VerifyEmailRequest {
     token?: string
+    password?: string
+    discardCredentials?: boolean
   }
 
   export type VerifyEmailResponse = Record<string, never>
@@ -284,6 +290,7 @@ export namespace Ward {
 
   export interface ConfirmEmailChangeRequest {
     token?: string
+    password?: string
   }
 
   export type ConfirmEmailChangeResponse = Record<string, never>
@@ -336,6 +343,12 @@ export namespace Ward {
   }
 
   export type ChangeEmailResponse = Record<string, never>
+
+  export interface ConfirmOwnEmailChangeRequest {
+    token?: string
+  }
+
+  export type ConfirmOwnEmailChangeResponse = Record<string, never>
 
   export interface DeleteAccountRequest {
     password?: string

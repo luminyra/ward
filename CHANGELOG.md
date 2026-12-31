@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- clients: `verifyEmail` takes `password` or `discardCredentials`, `confirmEmailChange` takes `password`, and `confirmOwnEmailChange` moves the signed-in user to the new address.
+
+## [0.34.0, api 0.12.0] - 2026-12-31
+
+Released as `v0.34.0` and `api/v0.12.0`.
+
 ### Changed
 
 - **Breaking:** `POST /v1/users:verifyEmail` and ward's own page ask for the account's password as well as the token of the link, when the account has one. The link alone kept the password of whoever signed up with the address, who then shared the account with its owner. Pages of your own send `password`; without it the call fails with a violation of `password` and the link stays usable, also on another device. An owner of the address who did not set the password sends `discardCredentials`, which removes it with the account's sessions, as the first sign-in by code does. ward's page takes a browser that is signed in to the account instead of the password.

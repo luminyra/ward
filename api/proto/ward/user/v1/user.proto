@@ -81,7 +81,7 @@ service UserService {
   // finishes it, so it takes the account's password too, and fails with a
   // violation of password without it and with INVALID_PASSWORD for a wrong
   // one. An account without a password fails with REAUTHENTICATION_REQUIRED:
-  // it uses AccountService.ConfirmEmailChange. Each leaves the token usable,
+  // it uses AccountService.ConfirmOwnEmailChange. Each leaves the token usable,
   // which works once and expires after a day.
   rpc ConfirmEmailChange(ConfirmEmailChangeRequest) returns (ConfirmEmailChangeResponse) {
     option (google.api.http) = {

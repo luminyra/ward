@@ -232,8 +232,8 @@ func TestAccountServer(t *testing.T) {
 	_, err = serve(t, md, accountv1.AccountService_ChangeEmail_FullMethodName, s.ChangeEmail,
 		&accountv1.ChangeEmailRequest{NewEmail: "new@example.test", Password: "pw"})
 	expect(t, used, "ChangeEmail", err)
-	_, err = serve(t, md, accountv1.AccountService_ConfirmEmailChange_FullMethodName, s.ConfirmEmailChange,
-		&accountv1.ConfirmEmailChangeRequest{Token: "tok"})
+	_, err = serve(t, md, accountv1.AccountService_ConfirmOwnEmailChange_FullMethodName, s.ConfirmOwnEmailChange,
+		&accountv1.ConfirmOwnEmailChangeRequest{Token: "tok"})
 	expect(t, used, "ConfirmOwnEmailChange", err)
 	_, err = serve(t, md, accountv1.AccountService_DeleteAccount_FullMethodName, s.DeleteAccount, &accountv1.DeleteAccountRequest{Password: "pw"})
 	expect(t, used, "Delete", err)
@@ -295,12 +295,12 @@ func TestAccountServer(t *testing.T) {
 			_, err := s.UpdateProfile(ctx, &accountv1.UpdateProfileRequest{})
 			return err
 		},
-		"SetUsername":        func(ctx context.Context) error { _, err := s.SetUsername(ctx, nil); return err },
-		"ChangePassword":     func(ctx context.Context) error { _, err := s.ChangePassword(ctx, nil); return err },
-		"ChangeEmail":        func(ctx context.Context) error { _, err := s.ChangeEmail(ctx, nil); return err },
-		"ConfirmEmailChange": func(ctx context.Context) error { _, err := s.ConfirmEmailChange(ctx, nil); return err },
-		"DeleteAccount":      func(ctx context.Context) error { _, err := s.DeleteAccount(ctx, nil); return err },
-		"ListSessions":       func(ctx context.Context) error { _, err := s.ListSessions(ctx, nil); return err },
+		"SetUsername":           func(ctx context.Context) error { _, err := s.SetUsername(ctx, nil); return err },
+		"ChangePassword":        func(ctx context.Context) error { _, err := s.ChangePassword(ctx, nil); return err },
+		"ChangeEmail":           func(ctx context.Context) error { _, err := s.ChangeEmail(ctx, nil); return err },
+		"ConfirmOwnEmailChange": func(ctx context.Context) error { _, err := s.ConfirmOwnEmailChange(ctx, nil); return err },
+		"DeleteAccount":         func(ctx context.Context) error { _, err := s.DeleteAccount(ctx, nil); return err },
+		"ListSessions":          func(ctx context.Context) error { _, err := s.ListSessions(ctx, nil); return err },
 		"RevokeSession": func(ctx context.Context) error {
 			_, err := s.RevokeSession(ctx, &accountv1.RevokeSessionRequest{SessionId: uuid.NewV7().String()})
 			return err

@@ -73,7 +73,7 @@ type UserServiceClient interface {
 	// finishes it, so it takes the account's password too, and fails with a
 	// violation of password without it and with INVALID_PASSWORD for a wrong
 	// one. An account without a password fails with REAUTHENTICATION_REQUIRED:
-	// it uses AccountService.ConfirmEmailChange. Each leaves the token usable,
+	// it uses AccountService.ConfirmOwnEmailChange. Each leaves the token usable,
 	// which works once and expires after a day.
 	ConfirmEmailChange(ctx context.Context, in *ConfirmEmailChangeRequest, opts ...grpc.CallOption) (*ConfirmEmailChangeResponse, error)
 	// GetUser lets an app's backend look one of its users up, such as to learn
@@ -257,7 +257,7 @@ type UserServiceServer interface {
 	// finishes it, so it takes the account's password too, and fails with a
 	// violation of password without it and with INVALID_PASSWORD for a wrong
 	// one. An account without a password fails with REAUTHENTICATION_REQUIRED:
-	// it uses AccountService.ConfirmEmailChange. Each leaves the token usable,
+	// it uses AccountService.ConfirmOwnEmailChange. Each leaves the token usable,
 	// which works once and expires after a day.
 	ConfirmEmailChange(context.Context, *ConfirmEmailChangeRequest) (*ConfirmEmailChangeResponse, error)
 	// GetUser lets an app's backend look one of its users up, such as to learn

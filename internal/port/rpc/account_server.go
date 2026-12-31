@@ -159,7 +159,7 @@ func (s *AccountServer) ChangeEmail(ctx context.Context, req *accountv1.ChangeEm
 	return &accountv1.ChangeEmailResponse{}, nil
 }
 
-func (s *AccountServer) ConfirmEmailChange(ctx context.Context, req *accountv1.ConfirmEmailChangeRequest) (*accountv1.ConfirmEmailChangeResponse, error) {
+func (s *AccountServer) ConfirmOwnEmailChange(ctx context.Context, req *accountv1.ConfirmOwnEmailChangeRequest) (*accountv1.ConfirmOwnEmailChangeResponse, error) {
 	who, err := signedInUser(ctx)
 	if err != nil {
 		return nil, err
@@ -167,7 +167,7 @@ func (s *AccountServer) ConfirmEmailChange(ctx context.Context, req *accountv1.C
 	if err := s.account.ConfirmOwnEmailChange(ctx, who, req.GetToken()); err != nil {
 		return nil, err
 	}
-	return &accountv1.ConfirmEmailChangeResponse{}, nil
+	return &accountv1.ConfirmOwnEmailChangeResponse{}, nil
 }
 
 func (s *AccountServer) DeleteAccount(ctx context.Context, req *accountv1.DeleteAccountRequest) (*accountv1.DeleteAccountResponse, error) {

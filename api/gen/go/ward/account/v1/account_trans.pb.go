@@ -26,7 +26,7 @@ func RegisterAccountServiceTrans(gw *rest.Gateway, impl AccountServiceServer) er
 			rest.Unary("POST /v1/me:confirmPhoneChange", client.ConfirmPhoneChange, rest.Body("*")),
 			rest.Unary("POST /v1/me:changePassword", client.ChangePassword, rest.Body("*")),
 			rest.Unary("POST /v1/me:changeEmail", client.ChangeEmail, rest.Body("*")),
-			rest.Unary("POST /v1/me:confirmEmailChange", client.ConfirmEmailChange, rest.Body("*")),
+			rest.Unary("POST /v1/me:confirmEmailChange", client.ConfirmOwnEmailChange, rest.Body("*")),
 			rest.Unary("POST /v1/me:delete", client.DeleteAccount, rest.Body("*")),
 			rest.Unary("GET /v1/me/factors", client.GetFactors),
 			rest.Unary("POST /v1/me:enrollTotp", client.EnrollTotp, rest.Body("*")),

@@ -10,7 +10,7 @@
       "UserService": "Register VerifyEmail ResendVerificationEmail RequestPasswordReset ResetPassword ConfirmEmailChange"
     },
     "account/v1/account": {
-      "AccountService": "GetProfile UpdateProfile SetUsername ChangePhone ConfirmPhoneChange ChangePassword ChangeEmail DeleteAccount GetFactors EnrollTotp ConfirmTotp DisableTotp RegenerateRecoveryCodes ListPasskeys BeginPasskeyRegistration CreatePasskey DeletePasskey ListIdentities DeleteIdentity ListSessions RevokeSession ListEvents SetPushToken RevokeAllSessions"
+      "AccountService": "GetProfile UpdateProfile SetUsername ChangePhone ConfirmPhoneChange ChangePassword ChangeEmail ConfirmOwnEmailChange DeleteAccount GetFactors EnrollTotp ConfirmTotp DisableTotp RegenerateRecoveryCodes ListPasskeys BeginPasskeyRegistration CreatePasskey DeletePasskey ListIdentities DeleteIdentity ListSessions RevokeSession ListEvents SetPushToken RevokeAllSessions"
     },
     "access/v1/access": {
       "AccessService": "ListMyOrganizations"

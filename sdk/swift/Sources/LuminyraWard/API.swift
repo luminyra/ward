@@ -85,6 +85,10 @@ extension WardClient {
         return try await request("POST", "/v1/me:changeEmail", input)
     }
 
+    public func confirmOwnEmailChange(_ input: Ward.ConfirmOwnEmailChangeRequest = .init()) async throws -> Ward.ConfirmOwnEmailChangeResponse {
+        return try await request("POST", "/v1/me:confirmEmailChange", input)
+    }
+
     public func deleteAccount(_ input: Ward.DeleteAccountRequest = .init()) async throws -> Ward.DeleteAccountResponse {
         return try await request("POST", "/v1/me:delete", input)
     }
@@ -359,11 +363,17 @@ extension Ward {
 
     public struct VerifyEmailRequest: Codable, Sendable {
         public var token: String?
+        public var password: String?
+        public var discardCredentials: Bool?
 
         public init(
-            token: String? = nil
+            token: String? = nil,
+            password: String? = nil,
+            discardCredentials: Bool? = nil
         ) {
             self.token = token
+            self.password = password
+            self.discardCredentials = discardCredentials
         }
     }
 
@@ -418,11 +428,14 @@ extension Ward {
 
     public struct ConfirmEmailChangeRequest: Codable, Sendable {
         public var token: String?
+        public var password: String?
 
         public init(
-            token: String? = nil
+            token: String? = nil,
+            password: String? = nil
         ) {
             self.token = token
+            self.password = password
         }
     }
 
@@ -554,6 +567,20 @@ extension Ward {
     }
 
     public struct ChangeEmailResponse: Codable, Sendable {
+        public init() {}
+    }
+
+    public struct ConfirmOwnEmailChangeRequest: Codable, Sendable {
+        public var token: String?
+
+        public init(
+            token: String? = nil
+        ) {
+            self.token = token
+        }
+    }
+
+    public struct ConfirmOwnEmailChangeResponse: Codable, Sendable {
         public init() {}
     }
 

@@ -76,6 +76,9 @@ class WardClient(
     suspend fun changeEmail(input: ChangeEmailRequest = ChangeEmailRequest()): ChangeEmailResponse =
         http.request("POST", "/v1/me:changeEmail", json(input))
 
+    suspend fun confirmOwnEmailChange(input: ConfirmOwnEmailChangeRequest = ConfirmOwnEmailChangeRequest()): ConfirmOwnEmailChangeResponse =
+        http.request("POST", "/v1/me:confirmEmailChange", json(input))
+
     suspend fun deleteAccount(input: DeleteAccountRequest = DeleteAccountRequest()): DeleteAccountResponse =
         http.request("POST", "/v1/me:delete", json(input))
 
@@ -246,6 +249,8 @@ class RegisterResponse
 @Serializable
 data class VerifyEmailRequest(
     val token: String? = null,
+    val password: String? = null,
+    val discardCredentials: Boolean? = null,
 ) {
     override fun toString(): String = "VerifyEmailRequest([redacted])"
 }
@@ -287,6 +292,7 @@ class ResetPasswordResponse
 @Serializable
 data class ConfirmEmailChangeRequest(
     val token: String? = null,
+    val password: String? = null,
 ) {
     override fun toString(): String = "ConfirmEmailChangeRequest([redacted])"
 }
@@ -366,6 +372,16 @@ data class ChangeEmailRequest(
 
 @Serializable
 class ChangeEmailResponse
+
+@Serializable
+data class ConfirmOwnEmailChangeRequest(
+    val token: String? = null,
+) {
+    override fun toString(): String = "ConfirmOwnEmailChangeRequest([redacted])"
+}
+
+@Serializable
+class ConfirmOwnEmailChangeResponse
 
 @Serializable
 data class DeleteAccountRequest(
