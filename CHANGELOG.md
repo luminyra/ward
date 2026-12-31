@@ -6,9 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [sdk/kotlin 0.3.0, sdk/swift 0.2.0, sdk/typescript 0.3.0] - 2027-01-01
+
+Released as `sdk/kotlin/v0.3.0`, `sdk/swift/v0.2.0` and `sdk/typescript/v0.3.0`.
+
 ### Added
 
-- clients: `User` has `nextUsernameChangeTime`.
+- clients: `User` has `nextUsernameChangeTime`, which ward v0.35.0 sends.
+- clients: In Kotlin and Swift, `verifyEmail` takes `password` or `discardCredentials`, `confirmEmailChange` takes `password`, and `confirmOwnEmailChange` moves the signed-in user to the new address. ward v0.34.0 and later need them; TypeScript has had them since 0.2.0.
 
 ## [0.35.0, api 0.13.0] - 2026-12-31
 
