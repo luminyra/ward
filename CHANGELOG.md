@@ -6,6 +6,22 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [sdk/kotlin 0.2.0] - 2026-12-31
+
+Released as `sdk/kotlin/v0.2.0`.
+
+### Added
+
+- clients: The Kotlin client is a Kotlin Multiplatform library for the JVM, Android and iOS. `KeychainSessionStore` keeps a session on iOS.
+
+### Changed
+
+- clients: **Breaking** in Kotlin: `httpClient` is a Ktor `HttpClient` instead of an `OkHttpClient`, network failures are `kotlinx.io.IOException` (still `java.io.IOException` on the JVM and Android), `KeystoreSessionStore` exists on Android only, and Android needs API 26.
+
+### Fixed
+
+- clients: In Kotlin, cancelling a caller of `accessToken`, `refresh` or `restore` no longer cancels a refresh that `WardSession` has sent. The rotated refresh token was lost, which ended the session.
+
 ## [0.33.0] - 2026-12-31
 
 Released as `v0.33.0`.

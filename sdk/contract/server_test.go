@@ -33,9 +33,9 @@ const (
 
 // commands run the tests of one language, which skip themselves without WARD_URL.
 var commands = map[string][]string{
-	"typescript": {"typescript", "sh", "-c", "npm run build && node --test test/server.test.mjs"},
-	"kotlin":     {"android", "gradle", "--console=plain", "test", "--rerun", "--tests", "*ServerTest"},
-	"swift":      {"..", "swift", "test", "--filter", "againstWard"},
+	"typescript": {"../typescript", "sh", "-c", "npm run build && node --test test/server.test.mjs"},
+	"kotlin":     {"../kotlin", "gradle", "--console=plain", "jvmTest", "--rerun", "--tests", "*ServerTest"},
+	"swift":      {"../..", "swift", "test", "--filter", "againstWard"},
 }
 
 // TestClients runs the languages of WARD_CLIENTS, such as "typescript kotlin swift".
