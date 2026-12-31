@@ -4,13 +4,13 @@
   "appId": true,
   "services": {
     "session/v1/session": {
-      "SessionService": "Login SendCode SignInWithCode VerifyFactor BeginPasskey SignInWithPasskey Refresh Logout"
+      "SessionService": "Login SendCode SignInWithCode VerifyFactor BeginPasskey SignInWithPasskey BeginDeviceLogin GetDeviceLogin SignInWithDevice CancelDeviceLogin Refresh Logout"
     },
     "user/v1/user": {
       "UserService": "Register VerifyEmail ResendVerificationEmail RequestPasswordReset ResetPassword ConfirmEmailChange"
     },
     "account/v1/account": {
-      "AccountService": "GetProfile UpdateProfile SetUsername ChangePhone ConfirmPhoneChange ChangePassword ChangeEmail ConfirmOwnEmailChange DeleteAccount GetFactors EnrollTotp ConfirmTotp DisableTotp RegenerateRecoveryCodes ListPasskeys BeginPasskeyRegistration CreatePasskey DeletePasskey ListIdentities DeleteIdentity ListSessions RevokeSession ListEvents SetPushToken RevokeAllSessions"
+      "AccountService": "GetProfile UpdateProfile SetUsername ChangePhone ConfirmPhoneChange ChangePassword ChangeEmail ConfirmOwnEmailChange DeleteAccount GetFactors EnrollTotp ConfirmTotp DisableTotp RegenerateRecoveryCodes ListPasskeys BeginPasskeyRegistration CreatePasskey DeletePasskey ListIdentities DeleteIdentity ListSessions RevokeSession ListEvents SetPushToken RevokeAllSessions ClaimDeviceLogin ApproveDeviceLogin RefuseDeviceLogin"
     },
     "access/v1/access": {
       "AccessService": "ListMyOrganizations"

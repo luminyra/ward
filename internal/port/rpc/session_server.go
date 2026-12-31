@@ -7,6 +7,7 @@ import (
 	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
 	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/application/sessions"
+	"github.com/luminyra/ward/internal/domain/devicelogin"
 	"github.com/luminyra/ward/internal/domain/org"
 	"github.com/luminyra/ward/internal/domain/passkey"
 	"github.com/luminyra/ward/internal/domain/session"
@@ -22,6 +23,10 @@ type Sessions interface {
 	VerifyFactor(ctx context.Context, c sessions.FactorCredentials) (sessions.Tokens, error)
 	BeginPasskey(ctx context.Context, appID uuid.UUID) (passkey.Request, error)
 	SignInWithPasskey(ctx context.Context, c sessions.PasskeyCredentials) (sessions.Tokens, error)
+	BeginDeviceLogin(ctx context.Context, appID uuid.UUID, method devicelogin.Method, device session.Device) (sessions.BegunDeviceLogin, error)
+	DeviceLogin(ctx context.Context, appID uuid.UUID, secret string) (sessions.DeviceLoginStatus, error)
+	SignInWithDevice(ctx context.Context, c sessions.DeviceCredentials) (sessions.Tokens, error)
+	CancelDeviceLogin(ctx context.Context, appID uuid.UUID, secret string) error
 	Refresh(ctx context.Context, appID uuid.UUID, refreshToken string, options ...sessions.RefreshOption) (sessions.Tokens, error)
 	Logout(ctx context.Context, appID uuid.UUID, refreshToken string) error
 }
@@ -120,6 +125,58 @@ func (s *SessionServer) SignInWithPasskey(ctx context.Context, req *sessionv1.Si
 		return nil, err
 	}
 	return tokensToProto(t), nil
+}
+
+func (s *SessionServer) BeginDeviceLogin(ctx context.Context, req *sessionv1.BeginDeviceLoginRequest) (*sessionv1.BegunDeviceLogin, error) {
+	appID, err := CallerApp(ctx)
+	if err != nil {
+		return nil, err
+	}
+	begun, err := s.sessions.BeginDeviceLogin(ctx, appID, devicelogin.Method(req.GetMethod()), deviceFromProto(req.GetDevice()))
+	if err != nil {
+		return nil, err
+	}
+	return &sessionv1.BegunDeviceLogin{Code: begun.Code, Secret: begun.Secret, ExpireTime: timestamppb.New(begun.ExpiresAt)}, nil
+}
+
+func (s *SessionServer) GetDeviceLogin(ctx context.Context, req *sessionv1.GetDeviceLoginRequest) (*sessionv1.DeviceLogin, error) {
+	appID, err := CallerApp(ctx)
+	if err != nil {
+		return nil, err
+	}
+	status, err := s.sessions.DeviceLogin(ctx, appID, req.GetSecret())
+	if err != nil {
+		return nil, err
+	}
+	return &sessionv1.DeviceLogin{
+		State: string(status.State), DisplayName: status.Name, Number: int32(status.Number), //nolint:gosec // Two digits.
+		ExpireTime: timestamppb.New(status.ExpiresAt),
+	}, nil
+}
+
+func (s *SessionServer) SignInWithDevice(ctx context.Context, req *sessionv1.SignInWithDeviceRequest) (*sessionv1.Tokens, error) {
+	appID, err := CallerApp(ctx)
+	if err != nil {
+		return nil, err
+	}
+	t, err := s.sessions.SignInWithDevice(ctx, sessions.DeviceCredentials{
+		AppID: appID, Secret: req.GetSecret(), Completion: req.GetCompletion(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return tokensToProto(t), nil
+}
+
+func (s *SessionServer) CancelDeviceLogin(ctx context.Context, req *sessionv1.CancelDeviceLoginRequest) (*sessionv1.CancelDeviceLoginResponse, error) {
+	appID, err := CallerApp(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.sessions.CancelDeviceLogin(ctx, appID, req.GetSecret()); err != nil {
+		return nil, err
+	}
+	return &sessionv1.CancelDeviceLoginResponse{}, nil
 }
 
 func (s *SessionServer) Refresh(ctx context.Context, req *sessionv1.RefreshRequest) (*sessionv1.Tokens, error) {

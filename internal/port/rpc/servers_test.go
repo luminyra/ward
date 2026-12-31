@@ -319,7 +319,7 @@ func TestClientIP(t *testing.T) {
 // and changes nothing a client sees.
 func TestWrappedErrorsLookTheSameToClients(t *testing.T) {
 	ctx := context.WithValue(t.Context(), clientIPKey{}, netip.MustParseAddr("203.0.113.7"))
-	_, limited := ClientLimit(limiter{}).Unary(ctx, nil, &grpc.UnaryServerInfo{}, pass)
+	_, limited := ClientLimit(limiter{}, nil).Unary(ctx, nil, &grpc.UnaryServerInfo{}, pass)
 	_, noApp := CallerApp(t.Context())
 	_, badHeader := testAuth(testAdminToken).caller(t.Context(), "Basic x", nil)
 	_, unknownApp := testAuth(testAdminToken).caller(metadata.NewIncomingContext(t.Context(), metadata.Pairs(AppHeader, uuid.NewV7().String())), "", nil)

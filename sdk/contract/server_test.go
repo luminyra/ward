@@ -51,6 +51,7 @@ func TestClients(t *testing.T) {
 	app, _ := post(t, base+"/v1/apps", `{"name":"Shop"}`)["appId"].(string)
 	post(t, base+"/v1/apps/"+app+":setAllowedOrigins", `{"allowedOrigins":["`+origin+`"]}`)
 	post(t, base+"/v1/apps/"+app+":setSignUp", `{"identifiers":["username"]}`)
+	post(t, base+"/v1/apps/"+app+":setDeviceLogin", `{"enabled":true}`)
 	env := []string{"WARD_URL=" + base, "WARD_APP_ID=" + app, "WARD_ORIGIN=" + origin}
 	for _, language := range languages {
 		if file, ok := strings.CutPrefix(language, "serve:"); ok {

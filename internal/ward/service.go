@@ -259,7 +259,7 @@ func newServer(c *ioc.Container, lifecycle *srv.App, id *workload.Identity) (*re
 	handlers[authz.Prefix] = newAuthz(c, users, id)
 
 	auth := rpc.NewAuth(directory, users, c.Need[*access.Admins](), cfg.AdminToken)
-	middleware := rpc.Middleware(auth, c.Need[limits]().client, logger, mw.LogConfig{Quiet: !cfg.AccessLog}, messages)
+	middleware := rpc.Middleware(auth, c.Need[limits]().client, c.Need[limits]().waiting, logger, mw.LogConfig{Quiet: !cfg.AccessLog}, messages)
 	httpMiddleware := []func(http.Handler) http.Handler{sl.HTTPMiddleware(logger, requestLog(cfg))}
 	if id != nil {
 		// The calling service, by its certificate or service token, apart
@@ -448,7 +448,7 @@ const expiredBatch = 500
 
 // newHousekeeping ends the sessions whose refresh token expired, telling
 // apps of each, and deletes expired sessions, one-time tokens and codes,
-// waiting sign-ins, passkey challenges, authorization codes, sign-ins with providers, machines' enrollment codes and used assertions, rate limit counts, usernames held long enough, security, machine and app events past their retention, and webhooks and
+// waiting sign-ins, those that wait for another device, passkey challenges, authorization codes, sign-ins with providers, machines' enrollment codes and used assertions, rate limit counts, usernames held long enough, security, machine and app events past their retention, and webhooks and
 // text messages long past theirs, hourly.
 func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.Scheduler {
 	sessions, tokens := c.Need[*persistence.SessionRepository](), c.Need[*persistence.LinkTokenRepository]()
@@ -460,6 +460,7 @@ func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.S
 	passkeys := c.Need[*persistence.PasskeyChallengeRepository]()
 	codes := c.Need[*persistence.CodeRepository]()
 	flows := c.Need[*persistence.FlowRepository]()
+	deviceLogins := c.Need[*persistence.DeviceLoginRepository]()
 	machineStore := c.Need[*persistence.MachineRepository]()
 	appEvents := c.Need[*persistence.AppEventRepository]()
 	users := persistence.NewUserRepository(c.Need[*cask.DB]())
@@ -480,11 +481,12 @@ func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.S
 			_, passkeyErr := passkeys.DeleteExpired(ctx, clk.Now())
 			_, grantErr := codes.DeleteExpired(ctx, clk.Now())
 			_, flowErr := flows.DeleteExpired(ctx, clk.Now())
+			_, deviceErr := deviceLogins.DeleteExpired(ctx, clk.Now())
 			_, machineErr := machineStore.DeleteExpired(ctx, clk.Now())
 			_, machineEventErr := machineStore.DeleteEventsBefore(ctx, clk.Now().Add(-retention))
 			_, appEventErr := appEvents.DeleteBefore(ctx, clk.Now().Add(-retention))
 			_, holdErr := users.DeleteExpiredHolds(ctx)
-			return errors.Join(holdErr, sessionErr, tokenErr, limitErr, eventErr, codeErr, pendingErr, passkeyErr, grantErr, flowErr,
+			return errors.Join(holdErr, deviceErr, sessionErr, tokenErr, limitErr, eventErr, codeErr, pendingErr, passkeyErr, grantErr, flowErr,
 				machineErr, machineEventErr, appEventErr,
 				webhooks.Sweep(ctx), texts.Sweep(ctx))
 		},

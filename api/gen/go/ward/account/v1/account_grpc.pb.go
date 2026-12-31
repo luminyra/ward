@@ -24,6 +24,9 @@ const (
 	AccountService_GetProfile_FullMethodName               = "/ward.account.v1.AccountService/GetProfile"
 	AccountService_UpdateProfile_FullMethodName            = "/ward.account.v1.AccountService/UpdateProfile"
 	AccountService_SetUsername_FullMethodName              = "/ward.account.v1.AccountService/SetUsername"
+	AccountService_ClaimDeviceLogin_FullMethodName         = "/ward.account.v1.AccountService/ClaimDeviceLogin"
+	AccountService_ApproveDeviceLogin_FullMethodName       = "/ward.account.v1.AccountService/ApproveDeviceLogin"
+	AccountService_RefuseDeviceLogin_FullMethodName        = "/ward.account.v1.AccountService/RefuseDeviceLogin"
 	AccountService_ChangePhone_FullMethodName              = "/ward.account.v1.AccountService/ChangePhone"
 	AccountService_ConfirmPhoneChange_FullMethodName       = "/ward.account.v1.AccountService/ConfirmPhoneChange"
 	AccountService_ChangePassword_FullMethodName           = "/ward.account.v1.AccountService/ChangePassword"
@@ -74,6 +77,23 @@ type AccountServiceClient interface {
 	// next_username_change_time of the profile, and AppService.SetUsernamePolicy
 	// for the rules. The last two are told before the password is checked.
 	SetUsername(ctx context.Context, in *SetUsernameRequest, opts ...grpc.CallOption) (*v1.User, error)
+	// ClaimDeviceLogin reads the code of a sign-in that waits on another device,
+	// and tells the caller what they are asked to approve. The sign-in is the
+	// caller's from then on: another user's claim fails. It signs nothing in; ask
+	// the caller to confirm, and to go on only if they began it themselves. Claim
+	// it again to learn how it stands. A code that is unknown, expired, another
+	// app's or another user's fails with INVALID_DEVICE_LOGIN.
+	ClaimDeviceLogin(ctx context.Context, in *ClaimDeviceLoginRequest, opts ...grpc.CallOption) (*ClaimedDeviceLogin, error)
+	// ApproveDeviceLogin lets the device of a claimed sign-in sign in as the
+	// caller. With the scan method it takes the number that the device shows:
+	// another number refuses the sign-in and fails with DEVICE_LOGIN_MISMATCH.
+	// With the browser method the answer has a completion, without which the
+	// device cannot sign in: hand it to the app on the same computer. Approving
+	// again, until the device signed in, answers with a new completion.
+	ApproveDeviceLogin(ctx context.Context, in *ApproveDeviceLoginRequest, opts ...grpc.CallOption) (*ApprovedDeviceLogin, error)
+	// RefuseDeviceLogin turns down a sign-in that the caller claimed, also one
+	// that they approved and that has not signed in yet.
+	RefuseDeviceLogin(ctx context.Context, in *RefuseDeviceLoginRequest, opts ...grpc.CallOption) (*RefuseDeviceLoginResponse, error)
 	// ChangePhone texts a code to a new number for ConfirmPhoneChange, once
 	// the caller confirms it with their password, or, having none, has signed
 	// in within the last 10 minutes; otherwise it fails with
@@ -200,6 +220,36 @@ func (c *accountServiceClient) SetUsername(ctx context.Context, in *SetUsernameR
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(v1.User)
 	err := c.cc.Invoke(ctx, AccountService_SetUsername_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accountServiceClient) ClaimDeviceLogin(ctx context.Context, in *ClaimDeviceLoginRequest, opts ...grpc.CallOption) (*ClaimedDeviceLogin, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ClaimedDeviceLogin)
+	err := c.cc.Invoke(ctx, AccountService_ClaimDeviceLogin_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accountServiceClient) ApproveDeviceLogin(ctx context.Context, in *ApproveDeviceLoginRequest, opts ...grpc.CallOption) (*ApprovedDeviceLogin, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ApprovedDeviceLogin)
+	err := c.cc.Invoke(ctx, AccountService_ApproveDeviceLogin_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accountServiceClient) RefuseDeviceLogin(ctx context.Context, in *RefuseDeviceLoginRequest, opts ...grpc.CallOption) (*RefuseDeviceLoginResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RefuseDeviceLoginResponse)
+	err := c.cc.Invoke(ctx, AccountService_RefuseDeviceLogin_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -452,6 +502,23 @@ type AccountServiceServer interface {
 	// next_username_change_time of the profile, and AppService.SetUsernamePolicy
 	// for the rules. The last two are told before the password is checked.
 	SetUsername(context.Context, *SetUsernameRequest) (*v1.User, error)
+	// ClaimDeviceLogin reads the code of a sign-in that waits on another device,
+	// and tells the caller what they are asked to approve. The sign-in is the
+	// caller's from then on: another user's claim fails. It signs nothing in; ask
+	// the caller to confirm, and to go on only if they began it themselves. Claim
+	// it again to learn how it stands. A code that is unknown, expired, another
+	// app's or another user's fails with INVALID_DEVICE_LOGIN.
+	ClaimDeviceLogin(context.Context, *ClaimDeviceLoginRequest) (*ClaimedDeviceLogin, error)
+	// ApproveDeviceLogin lets the device of a claimed sign-in sign in as the
+	// caller. With the scan method it takes the number that the device shows:
+	// another number refuses the sign-in and fails with DEVICE_LOGIN_MISMATCH.
+	// With the browser method the answer has a completion, without which the
+	// device cannot sign in: hand it to the app on the same computer. Approving
+	// again, until the device signed in, answers with a new completion.
+	ApproveDeviceLogin(context.Context, *ApproveDeviceLoginRequest) (*ApprovedDeviceLogin, error)
+	// RefuseDeviceLogin turns down a sign-in that the caller claimed, also one
+	// that they approved and that has not signed in yet.
+	RefuseDeviceLogin(context.Context, *RefuseDeviceLoginRequest) (*RefuseDeviceLoginResponse, error)
 	// ChangePhone texts a code to a new number for ConfirmPhoneChange, once
 	// the caller confirms it with their password, or, having none, has signed
 	// in within the last 10 minutes; otherwise it fails with
@@ -562,6 +629,15 @@ func (UnimplementedAccountServiceServer) UpdateProfile(context.Context, *UpdateP
 }
 func (UnimplementedAccountServiceServer) SetUsername(context.Context, *SetUsernameRequest) (*v1.User, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetUsername not implemented")
+}
+func (UnimplementedAccountServiceServer) ClaimDeviceLogin(context.Context, *ClaimDeviceLoginRequest) (*ClaimedDeviceLogin, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ClaimDeviceLogin not implemented")
+}
+func (UnimplementedAccountServiceServer) ApproveDeviceLogin(context.Context, *ApproveDeviceLoginRequest) (*ApprovedDeviceLogin, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ApproveDeviceLogin not implemented")
+}
+func (UnimplementedAccountServiceServer) RefuseDeviceLogin(context.Context, *RefuseDeviceLoginRequest) (*RefuseDeviceLoginResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RefuseDeviceLogin not implemented")
 }
 func (UnimplementedAccountServiceServer) ChangePhone(context.Context, *ChangePhoneRequest) (*v11.SentCode, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ChangePhone not implemented")
@@ -700,6 +776,60 @@ func _AccountService_SetUsername_Handler(srv interface{}, ctx context.Context, d
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AccountServiceServer).SetUsername(ctx, req.(*SetUsernameRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccountService_ClaimDeviceLogin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ClaimDeviceLoginRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountServiceServer).ClaimDeviceLogin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountService_ClaimDeviceLogin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountServiceServer).ClaimDeviceLogin(ctx, req.(*ClaimDeviceLoginRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccountService_ApproveDeviceLogin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ApproveDeviceLoginRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountServiceServer).ApproveDeviceLogin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountService_ApproveDeviceLogin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountServiceServer).ApproveDeviceLogin(ctx, req.(*ApproveDeviceLoginRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccountService_RefuseDeviceLogin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RefuseDeviceLoginRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountServiceServer).RefuseDeviceLogin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountService_RefuseDeviceLogin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountServiceServer).RefuseDeviceLogin(ctx, req.(*RefuseDeviceLoginRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1118,6 +1248,18 @@ var AccountService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetUsername",
 			Handler:    _AccountService_SetUsername_Handler,
+		},
+		{
+			MethodName: "ClaimDeviceLogin",
+			Handler:    _AccountService_ClaimDeviceLogin_Handler,
+		},
+		{
+			MethodName: "ApproveDeviceLogin",
+			Handler:    _AccountService_ApproveDeviceLogin_Handler,
+		},
+		{
+			MethodName: "RefuseDeviceLogin",
+			Handler:    _AccountService_RefuseDeviceLogin_Handler,
 		},
 		{
 			MethodName: "ChangePhone",

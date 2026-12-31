@@ -561,6 +561,382 @@ func (x *Device) GetAppVersion() string {
 	return ""
 }
 
+type BeginDeviceLoginRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// How the user gets to approve it. scan: with another device that reads the
+	// code. The approval then takes the number that this device shows once the
+	// code was read. browser: in the browser of the same computer, which hands
+	// the completion of the approval back to the app that began, such as through
+	// its URL scheme.
+	Method string `protobuf:"bytes,1,opt,name=method,proto3" json:"method,omitempty"`
+	// The device that signs in, which the approving user is shown.
+	Device        *Device `protobuf:"bytes,2,opt,name=device,proto3" json:"device,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BeginDeviceLoginRequest) Reset() {
+	*x = BeginDeviceLoginRequest{}
+	mi := &file_ward_session_v1_session_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BeginDeviceLoginRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BeginDeviceLoginRequest) ProtoMessage() {}
+
+func (x *BeginDeviceLoginRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_session_v1_session_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BeginDeviceLoginRequest.ProtoReflect.Descriptor instead.
+func (*BeginDeviceLoginRequest) Descriptor() ([]byte, []int) {
+	return file_ward_session_v1_session_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *BeginDeviceLoginRequest) GetMethod() string {
+	if x != nil {
+		return x.Method
+	}
+	return ""
+}
+
+func (x *BeginDeviceLoginRequest) GetDevice() *Device {
+	if x != nil {
+		return x.Device
+	}
+	return nil
+}
+
+// BegunDeviceLogin is a sign-in that waits for its approval.
+type BegunDeviceLogin struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What the approving device reads. Put it in the fragment of a link, which
+	// browsers send to no server.
+	Code string `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
+	// Shows that a call comes from the device that began. Keep it in memory, and
+	// never in a link.
+	Secret        string                 `protobuf:"bytes,2,opt,name=secret,proto3" json:"secret,omitempty"`
+	ExpireTime    *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=expire_time,json=expireTime,proto3" json:"expire_time,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BegunDeviceLogin) Reset() {
+	*x = BegunDeviceLogin{}
+	mi := &file_ward_session_v1_session_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BegunDeviceLogin) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BegunDeviceLogin) ProtoMessage() {}
+
+func (x *BegunDeviceLogin) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_session_v1_session_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BegunDeviceLogin.ProtoReflect.Descriptor instead.
+func (*BegunDeviceLogin) Descriptor() ([]byte, []int) {
+	return file_ward_session_v1_session_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *BegunDeviceLogin) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *BegunDeviceLogin) GetSecret() string {
+	if x != nil {
+		return x.Secret
+	}
+	return ""
+}
+
+func (x *BegunDeviceLogin) GetExpireTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpireTime
+	}
+	return nil
+}
+
+type GetDeviceLoginRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Secret        string                 `protobuf:"bytes,1,opt,name=secret,proto3" json:"secret,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetDeviceLoginRequest) Reset() {
+	*x = GetDeviceLoginRequest{}
+	mi := &file_ward_session_v1_session_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetDeviceLoginRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetDeviceLoginRequest) ProtoMessage() {}
+
+func (x *GetDeviceLoginRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_session_v1_session_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetDeviceLoginRequest.ProtoReflect.Descriptor instead.
+func (*GetDeviceLoginRequest) Descriptor() ([]byte, []int) {
+	return file_ward_session_v1_session_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *GetDeviceLoginRequest) GetSecret() string {
+	if x != nil {
+		return x.Secret
+	}
+	return ""
+}
+
+// DeviceLogin is how a sign-in stands, for the device that waits.
+type DeviceLogin struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// waiting: nobody read the code yet. claimed: a signed-in user did, and is
+	// asked to approve. approved: call SignInWithDevice. signed_in, refused and
+	// cancelled are final.
+	State string `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
+	// The display name of the user who read the code, or their username. Empty
+	// until then and for a user with neither.
+	DisplayName string `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	// The number to show with the scan method once the code was read, which the
+	// user finds again on the approving device. Zero otherwise.
+	Number        int32                  `protobuf:"varint,3,opt,name=number,proto3" json:"number,omitempty"`
+	ExpireTime    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=expire_time,json=expireTime,proto3" json:"expire_time,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeviceLogin) Reset() {
+	*x = DeviceLogin{}
+	mi := &file_ward_session_v1_session_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeviceLogin) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeviceLogin) ProtoMessage() {}
+
+func (x *DeviceLogin) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_session_v1_session_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeviceLogin.ProtoReflect.Descriptor instead.
+func (*DeviceLogin) Descriptor() ([]byte, []int) {
+	return file_ward_session_v1_session_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *DeviceLogin) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *DeviceLogin) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *DeviceLogin) GetNumber() int32 {
+	if x != nil {
+		return x.Number
+	}
+	return 0
+}
+
+func (x *DeviceLogin) GetExpireTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpireTime
+	}
+	return nil
+}
+
+type SignInWithDeviceRequest struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Secret string                 `protobuf:"bytes,1,opt,name=secret,proto3" json:"secret,omitempty"`
+	// What ApproveDeviceLogin answered, for the browser method.
+	Completion    string `protobuf:"bytes,2,opt,name=completion,proto3" json:"completion,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignInWithDeviceRequest) Reset() {
+	*x = SignInWithDeviceRequest{}
+	mi := &file_ward_session_v1_session_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignInWithDeviceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignInWithDeviceRequest) ProtoMessage() {}
+
+func (x *SignInWithDeviceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_session_v1_session_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignInWithDeviceRequest.ProtoReflect.Descriptor instead.
+func (*SignInWithDeviceRequest) Descriptor() ([]byte, []int) {
+	return file_ward_session_v1_session_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *SignInWithDeviceRequest) GetSecret() string {
+	if x != nil {
+		return x.Secret
+	}
+	return ""
+}
+
+func (x *SignInWithDeviceRequest) GetCompletion() string {
+	if x != nil {
+		return x.Completion
+	}
+	return ""
+}
+
+type CancelDeviceLoginRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Secret        string                 `protobuf:"bytes,1,opt,name=secret,proto3" json:"secret,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelDeviceLoginRequest) Reset() {
+	*x = CancelDeviceLoginRequest{}
+	mi := &file_ward_session_v1_session_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelDeviceLoginRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelDeviceLoginRequest) ProtoMessage() {}
+
+func (x *CancelDeviceLoginRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_session_v1_session_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelDeviceLoginRequest.ProtoReflect.Descriptor instead.
+func (*CancelDeviceLoginRequest) Descriptor() ([]byte, []int) {
+	return file_ward_session_v1_session_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *CancelDeviceLoginRequest) GetSecret() string {
+	if x != nil {
+		return x.Secret
+	}
+	return ""
+}
+
+type CancelDeviceLoginResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelDeviceLoginResponse) Reset() {
+	*x = CancelDeviceLoginResponse{}
+	mi := &file_ward_session_v1_session_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelDeviceLoginResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelDeviceLoginResponse) ProtoMessage() {}
+
+func (x *CancelDeviceLoginResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_session_v1_session_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelDeviceLoginResponse.ProtoReflect.Descriptor instead.
+func (*CancelDeviceLoginResponse) Descriptor() ([]byte, []int) {
+	return file_ward_session_v1_session_proto_rawDescGZIP(), []int{15}
+}
+
 type RefreshRequest struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	RefreshToken string                 `protobuf:"bytes,1,opt,name=refresh_token,json=refreshToken,proto3" json:"refresh_token,omitempty"`
@@ -575,7 +951,7 @@ type RefreshRequest struct {
 
 func (x *RefreshRequest) Reset() {
 	*x = RefreshRequest{}
-	mi := &file_ward_session_v1_session_proto_msgTypes[9]
+	mi := &file_ward_session_v1_session_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -587,7 +963,7 @@ func (x *RefreshRequest) String() string {
 func (*RefreshRequest) ProtoMessage() {}
 
 func (x *RefreshRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_session_v1_session_proto_msgTypes[9]
+	mi := &file_ward_session_v1_session_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -600,7 +976,7 @@ func (x *RefreshRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefreshRequest.ProtoReflect.Descriptor instead.
 func (*RefreshRequest) Descriptor() ([]byte, []int) {
-	return file_ward_session_v1_session_proto_rawDescGZIP(), []int{9}
+	return file_ward_session_v1_session_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *RefreshRequest) GetRefreshToken() string {
@@ -626,7 +1002,7 @@ type LogoutRequest struct {
 
 func (x *LogoutRequest) Reset() {
 	*x = LogoutRequest{}
-	mi := &file_ward_session_v1_session_proto_msgTypes[10]
+	mi := &file_ward_session_v1_session_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -638,7 +1014,7 @@ func (x *LogoutRequest) String() string {
 func (*LogoutRequest) ProtoMessage() {}
 
 func (x *LogoutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_session_v1_session_proto_msgTypes[10]
+	mi := &file_ward_session_v1_session_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -651,7 +1027,7 @@ func (x *LogoutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogoutRequest.ProtoReflect.Descriptor instead.
 func (*LogoutRequest) Descriptor() ([]byte, []int) {
-	return file_ward_session_v1_session_proto_rawDescGZIP(), []int{10}
+	return file_ward_session_v1_session_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *LogoutRequest) GetRefreshToken() string {
@@ -669,7 +1045,7 @@ type LogoutResponse struct {
 
 func (x *LogoutResponse) Reset() {
 	*x = LogoutResponse{}
-	mi := &file_ward_session_v1_session_proto_msgTypes[11]
+	mi := &file_ward_session_v1_session_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -681,7 +1057,7 @@ func (x *LogoutResponse) String() string {
 func (*LogoutResponse) ProtoMessage() {}
 
 func (x *LogoutResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_session_v1_session_proto_msgTypes[11]
+	mi := &file_ward_session_v1_session_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -694,7 +1070,7 @@ func (x *LogoutResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogoutResponse.ProtoReflect.Descriptor instead.
 func (*LogoutResponse) Descriptor() ([]byte, []int) {
-	return file_ward_session_v1_session_proto_rawDescGZIP(), []int{11}
+	return file_ward_session_v1_session_proto_rawDescGZIP(), []int{18}
 }
 
 // Tokens is a signed-in session. The access token is a JWT for the app's
@@ -716,7 +1092,7 @@ type Tokens struct {
 
 func (x *Tokens) Reset() {
 	*x = Tokens{}
-	mi := &file_ward_session_v1_session_proto_msgTypes[12]
+	mi := &file_ward_session_v1_session_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -728,7 +1104,7 @@ func (x *Tokens) String() string {
 func (*Tokens) ProtoMessage() {}
 
 func (x *Tokens) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_session_v1_session_proto_msgTypes[12]
+	mi := &file_ward_session_v1_session_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -741,7 +1117,7 @@ func (x *Tokens) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Tokens.ProtoReflect.Descriptor instead.
 func (*Tokens) Descriptor() ([]byte, []int) {
-	return file_ward_session_v1_session_proto_rawDescGZIP(), []int{12}
+	return file_ward_session_v1_session_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *Tokens) GetAccessToken() string {
@@ -792,7 +1168,7 @@ type SecondFactor struct {
 
 func (x *SecondFactor) Reset() {
 	*x = SecondFactor{}
-	mi := &file_ward_session_v1_session_proto_msgTypes[13]
+	mi := &file_ward_session_v1_session_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -804,7 +1180,7 @@ func (x *SecondFactor) String() string {
 func (*SecondFactor) ProtoMessage() {}
 
 func (x *SecondFactor) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_session_v1_session_proto_msgTypes[13]
+	mi := &file_ward_session_v1_session_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -817,7 +1193,7 @@ func (x *SecondFactor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecondFactor.ProtoReflect.Descriptor instead.
 func (*SecondFactor) Descriptor() ([]byte, []int) {
-	return file_ward_session_v1_session_proto_rawDescGZIP(), []int{13}
+	return file_ward_session_v1_session_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *SecondFactor) GetChallengeId() string {
@@ -887,7 +1263,31 @@ const file_ward_session_v1_session_proto_rawDesc = "" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12\x14\n" +
 	"\x05model\x18\x04 \x01(\tR\x05model\x12\x1f\n" +
 	"\vapp_version\x18\x05 \x01(\tR\n" +
-	"appVersion\"w\n" +
+	"appVersion\"b\n" +
+	"\x17BeginDeviceLoginRequest\x12\x16\n" +
+	"\x06method\x18\x01 \x01(\tR\x06method\x12/\n" +
+	"\x06device\x18\x02 \x01(\v2\x17.ward.session.v1.DeviceR\x06device\"{\n" +
+	"\x10BegunDeviceLogin\x12\x12\n" +
+	"\x04code\x18\x01 \x01(\tR\x04code\x12\x16\n" +
+	"\x06secret\x18\x02 \x01(\tR\x06secret\x12;\n" +
+	"\vexpire_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"expireTime\"/\n" +
+	"\x15GetDeviceLoginRequest\x12\x16\n" +
+	"\x06secret\x18\x01 \x01(\tR\x06secret\"\x9b\x01\n" +
+	"\vDeviceLogin\x12\x14\n" +
+	"\x05state\x18\x01 \x01(\tR\x05state\x12!\n" +
+	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x16\n" +
+	"\x06number\x18\x03 \x01(\x05R\x06number\x12;\n" +
+	"\vexpire_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"expireTime\"Q\n" +
+	"\x17SignInWithDeviceRequest\x12\x16\n" +
+	"\x06secret\x18\x01 \x01(\tR\x06secret\x12\x1e\n" +
+	"\n" +
+	"completion\x18\x02 \x01(\tR\n" +
+	"completion\"2\n" +
+	"\x18CancelDeviceLoginRequest\x12\x16\n" +
+	"\x06secret\x18\x01 \x01(\tR\x06secret\"\x1b\n" +
+	"\x19CancelDeviceLoginResponse\"w\n" +
 	"\x0eRefreshRequest\x12#\n" +
 	"\rrefresh_token\x18\x01 \x01(\tR\frefreshToken\x12,\n" +
 	"\x0forganization_id\x18\x02 \x01(\tH\x00R\x0eorganizationId\x88\x01\x01B\x12\n" +
@@ -905,14 +1305,18 @@ const file_ward_session_v1_session_proto_rawDesc = "" +
 	"\fchallenge_id\x18\x01 \x01(\tR\vchallengeId\x12\x18\n" +
 	"\amethods\x18\x02 \x03(\tR\amethods\x12;\n" +
 	"\vexpire_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"expireTime2\xcf\a\n" +
+	"expireTime2\x8e\f\n" +
 	"\x0eSessionService\x12d\n" +
 	"\x05Login\x12\x1d.ward.session.v1.LoginRequest\x1a\x17.ward.session.v1.Tokens\"#\x9a\xff\x1a\x02\b\x01\x82\xd3\xe4\x93\x02\x17:\x01*\"\x12/v1/sessions:login\x12o\n" +
 	"\bSendCode\x12 .ward.session.v1.SendCodeRequest\x1a\x19.ward.session.v1.SentCode\"&\x9a\xff\x1a\x02\b\x01\x82\xd3\xe4\x93\x02\x1a:\x01*\"\x15/v1/sessions:sendCode\x12\x7f\n" +
 	"\x0eSignInWithCode\x12&.ward.session.v1.SignInWithCodeRequest\x1a\x17.ward.session.v1.Tokens\",\x9a\xff\x1a\x02\b\x01\x82\xd3\xe4\x93\x02 :\x01*\"\x1b/v1/sessions:signInWithCode\x12y\n" +
 	"\fVerifyFactor\x12$.ward.session.v1.VerifyFactorRequest\x1a\x17.ward.session.v1.Tokens\"*\x9a\xff\x1a\x02\b\x01\x82\xd3\xe4\x93\x02\x1e:\x01*\"\x19/v1/sessions:verifyFactor\x12\x81\x01\n" +
 	"\fBeginPasskey\x12$.ward.session.v1.BeginPasskeyRequest\x1a\x1f.ward.session.v1.PasskeyRequest\"*\x9a\xff\x1a\x02\b\x01\x82\xd3\xe4\x93\x02\x1e:\x01*\"\x19/v1/sessions:beginPasskey\x12\x88\x01\n" +
-	"\x11SignInWithPasskey\x12).ward.session.v1.SignInWithPasskeyRequest\x1a\x17.ward.session.v1.Tokens\"/\x9a\xff\x1a\x02\b\x01\x82\xd3\xe4\x93\x02#:\x01*\"\x1e/v1/sessions:signInWithPasskey\x12j\n" +
+	"\x11SignInWithPasskey\x12).ward.session.v1.SignInWithPasskeyRequest\x1a\x17.ward.session.v1.Tokens\"/\x9a\xff\x1a\x02\b\x01\x82\xd3\xe4\x93\x02#:\x01*\"\x1e/v1/sessions:signInWithPasskey\x12\x8f\x01\n" +
+	"\x10BeginDeviceLogin\x12(.ward.session.v1.BeginDeviceLoginRequest\x1a!.ward.session.v1.BegunDeviceLogin\".\x9a\xff\x1a\x02\b\x01\x82\xd3\xe4\x93\x02\":\x01*\"\x1d/v1/sessions:beginDeviceLogin\x12\x84\x01\n" +
+	"\x0eGetDeviceLogin\x12&.ward.session.v1.GetDeviceLoginRequest\x1a\x1c.ward.session.v1.DeviceLogin\",\x9a\xff\x1a\x02\b\x01\x82\xd3\xe4\x93\x02 :\x01*\"\x1b/v1/sessions:getDeviceLogin\x12\x85\x01\n" +
+	"\x10SignInWithDevice\x12(.ward.session.v1.SignInWithDeviceRequest\x1a\x17.ward.session.v1.Tokens\".\x9a\xff\x1a\x02\b\x01\x82\xd3\xe4\x93\x02\":\x01*\"\x1d/v1/sessions:signInWithDevice\x12\x9b\x01\n" +
+	"\x11CancelDeviceLogin\x12).ward.session.v1.CancelDeviceLoginRequest\x1a*.ward.session.v1.CancelDeviceLoginResponse\"/\x9a\xff\x1a\x02\b\x01\x82\xd3\xe4\x93\x02#:\x01*\"\x1e/v1/sessions:cancelDeviceLogin\x12j\n" +
 	"\aRefresh\x12\x1f.ward.session.v1.RefreshRequest\x1a\x17.ward.session.v1.Tokens\"%\x9a\xff\x1a\x02\b\x01\x82\xd3\xe4\x93\x02\x19:\x01*\"\x14/v1/sessions:refresh\x12o\n" +
 	"\x06Logout\x12\x1e.ward.session.v1.LogoutRequest\x1a\x1f.ward.session.v1.LogoutResponse\"$\x9a\xff\x1a\x02\b\x01\x82\xd3\xe4\x93\x02\x18:\x01*\"\x13/v1/sessions:logoutB?Z=github.com/luminyra/ward/api/gen/go/ward/session/v1;sessionv1b\x06proto3"
 
@@ -928,58 +1332,76 @@ func file_ward_session_v1_session_proto_rawDescGZIP() []byte {
 	return file_ward_session_v1_session_proto_rawDescData
 }
 
-var file_ward_session_v1_session_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_ward_session_v1_session_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_ward_session_v1_session_proto_goTypes = []any{
-	(*LoginRequest)(nil),             // 0: ward.session.v1.LoginRequest
-	(*SendCodeRequest)(nil),          // 1: ward.session.v1.SendCodeRequest
-	(*SentCode)(nil),                 // 2: ward.session.v1.SentCode
-	(*SignInWithCodeRequest)(nil),    // 3: ward.session.v1.SignInWithCodeRequest
-	(*VerifyFactorRequest)(nil),      // 4: ward.session.v1.VerifyFactorRequest
-	(*BeginPasskeyRequest)(nil),      // 5: ward.session.v1.BeginPasskeyRequest
-	(*PasskeyRequest)(nil),           // 6: ward.session.v1.PasskeyRequest
-	(*SignInWithPasskeyRequest)(nil), // 7: ward.session.v1.SignInWithPasskeyRequest
-	(*Device)(nil),                   // 8: ward.session.v1.Device
-	(*RefreshRequest)(nil),           // 9: ward.session.v1.RefreshRequest
-	(*LogoutRequest)(nil),            // 10: ward.session.v1.LogoutRequest
-	(*LogoutResponse)(nil),           // 11: ward.session.v1.LogoutResponse
-	(*Tokens)(nil),                   // 12: ward.session.v1.Tokens
-	(*SecondFactor)(nil),             // 13: ward.session.v1.SecondFactor
-	(*timestamppb.Timestamp)(nil),    // 14: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),          // 15: google.protobuf.Struct
+	(*LoginRequest)(nil),              // 0: ward.session.v1.LoginRequest
+	(*SendCodeRequest)(nil),           // 1: ward.session.v1.SendCodeRequest
+	(*SentCode)(nil),                  // 2: ward.session.v1.SentCode
+	(*SignInWithCodeRequest)(nil),     // 3: ward.session.v1.SignInWithCodeRequest
+	(*VerifyFactorRequest)(nil),       // 4: ward.session.v1.VerifyFactorRequest
+	(*BeginPasskeyRequest)(nil),       // 5: ward.session.v1.BeginPasskeyRequest
+	(*PasskeyRequest)(nil),            // 6: ward.session.v1.PasskeyRequest
+	(*SignInWithPasskeyRequest)(nil),  // 7: ward.session.v1.SignInWithPasskeyRequest
+	(*Device)(nil),                    // 8: ward.session.v1.Device
+	(*BeginDeviceLoginRequest)(nil),   // 9: ward.session.v1.BeginDeviceLoginRequest
+	(*BegunDeviceLogin)(nil),          // 10: ward.session.v1.BegunDeviceLogin
+	(*GetDeviceLoginRequest)(nil),     // 11: ward.session.v1.GetDeviceLoginRequest
+	(*DeviceLogin)(nil),               // 12: ward.session.v1.DeviceLogin
+	(*SignInWithDeviceRequest)(nil),   // 13: ward.session.v1.SignInWithDeviceRequest
+	(*CancelDeviceLoginRequest)(nil),  // 14: ward.session.v1.CancelDeviceLoginRequest
+	(*CancelDeviceLoginResponse)(nil), // 15: ward.session.v1.CancelDeviceLoginResponse
+	(*RefreshRequest)(nil),            // 16: ward.session.v1.RefreshRequest
+	(*LogoutRequest)(nil),             // 17: ward.session.v1.LogoutRequest
+	(*LogoutResponse)(nil),            // 18: ward.session.v1.LogoutResponse
+	(*Tokens)(nil),                    // 19: ward.session.v1.Tokens
+	(*SecondFactor)(nil),              // 20: ward.session.v1.SecondFactor
+	(*timestamppb.Timestamp)(nil),     // 21: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),           // 22: google.protobuf.Struct
 }
 var file_ward_session_v1_session_proto_depIdxs = []int32{
 	8,  // 0: ward.session.v1.LoginRequest.device:type_name -> ward.session.v1.Device
-	14, // 1: ward.session.v1.SentCode.expire_time:type_name -> google.protobuf.Timestamp
+	21, // 1: ward.session.v1.SentCode.expire_time:type_name -> google.protobuf.Timestamp
 	8,  // 2: ward.session.v1.SignInWithCodeRequest.device:type_name -> ward.session.v1.Device
-	15, // 3: ward.session.v1.PasskeyRequest.options:type_name -> google.protobuf.Struct
-	14, // 4: ward.session.v1.PasskeyRequest.expire_time:type_name -> google.protobuf.Timestamp
-	15, // 5: ward.session.v1.SignInWithPasskeyRequest.credential:type_name -> google.protobuf.Struct
+	22, // 3: ward.session.v1.PasskeyRequest.options:type_name -> google.protobuf.Struct
+	21, // 4: ward.session.v1.PasskeyRequest.expire_time:type_name -> google.protobuf.Timestamp
+	22, // 5: ward.session.v1.SignInWithPasskeyRequest.credential:type_name -> google.protobuf.Struct
 	8,  // 6: ward.session.v1.SignInWithPasskeyRequest.device:type_name -> ward.session.v1.Device
-	14, // 7: ward.session.v1.Tokens.access_token_expire_time:type_name -> google.protobuf.Timestamp
-	14, // 8: ward.session.v1.Tokens.refresh_token_expire_time:type_name -> google.protobuf.Timestamp
-	13, // 9: ward.session.v1.Tokens.second_factor:type_name -> ward.session.v1.SecondFactor
-	14, // 10: ward.session.v1.SecondFactor.expire_time:type_name -> google.protobuf.Timestamp
-	0,  // 11: ward.session.v1.SessionService.Login:input_type -> ward.session.v1.LoginRequest
-	1,  // 12: ward.session.v1.SessionService.SendCode:input_type -> ward.session.v1.SendCodeRequest
-	3,  // 13: ward.session.v1.SessionService.SignInWithCode:input_type -> ward.session.v1.SignInWithCodeRequest
-	4,  // 14: ward.session.v1.SessionService.VerifyFactor:input_type -> ward.session.v1.VerifyFactorRequest
-	5,  // 15: ward.session.v1.SessionService.BeginPasskey:input_type -> ward.session.v1.BeginPasskeyRequest
-	7,  // 16: ward.session.v1.SessionService.SignInWithPasskey:input_type -> ward.session.v1.SignInWithPasskeyRequest
-	9,  // 17: ward.session.v1.SessionService.Refresh:input_type -> ward.session.v1.RefreshRequest
-	10, // 18: ward.session.v1.SessionService.Logout:input_type -> ward.session.v1.LogoutRequest
-	12, // 19: ward.session.v1.SessionService.Login:output_type -> ward.session.v1.Tokens
-	2,  // 20: ward.session.v1.SessionService.SendCode:output_type -> ward.session.v1.SentCode
-	12, // 21: ward.session.v1.SessionService.SignInWithCode:output_type -> ward.session.v1.Tokens
-	12, // 22: ward.session.v1.SessionService.VerifyFactor:output_type -> ward.session.v1.Tokens
-	6,  // 23: ward.session.v1.SessionService.BeginPasskey:output_type -> ward.session.v1.PasskeyRequest
-	12, // 24: ward.session.v1.SessionService.SignInWithPasskey:output_type -> ward.session.v1.Tokens
-	12, // 25: ward.session.v1.SessionService.Refresh:output_type -> ward.session.v1.Tokens
-	11, // 26: ward.session.v1.SessionService.Logout:output_type -> ward.session.v1.LogoutResponse
-	19, // [19:27] is the sub-list for method output_type
-	11, // [11:19] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	8,  // 7: ward.session.v1.BeginDeviceLoginRequest.device:type_name -> ward.session.v1.Device
+	21, // 8: ward.session.v1.BegunDeviceLogin.expire_time:type_name -> google.protobuf.Timestamp
+	21, // 9: ward.session.v1.DeviceLogin.expire_time:type_name -> google.protobuf.Timestamp
+	21, // 10: ward.session.v1.Tokens.access_token_expire_time:type_name -> google.protobuf.Timestamp
+	21, // 11: ward.session.v1.Tokens.refresh_token_expire_time:type_name -> google.protobuf.Timestamp
+	20, // 12: ward.session.v1.Tokens.second_factor:type_name -> ward.session.v1.SecondFactor
+	21, // 13: ward.session.v1.SecondFactor.expire_time:type_name -> google.protobuf.Timestamp
+	0,  // 14: ward.session.v1.SessionService.Login:input_type -> ward.session.v1.LoginRequest
+	1,  // 15: ward.session.v1.SessionService.SendCode:input_type -> ward.session.v1.SendCodeRequest
+	3,  // 16: ward.session.v1.SessionService.SignInWithCode:input_type -> ward.session.v1.SignInWithCodeRequest
+	4,  // 17: ward.session.v1.SessionService.VerifyFactor:input_type -> ward.session.v1.VerifyFactorRequest
+	5,  // 18: ward.session.v1.SessionService.BeginPasskey:input_type -> ward.session.v1.BeginPasskeyRequest
+	7,  // 19: ward.session.v1.SessionService.SignInWithPasskey:input_type -> ward.session.v1.SignInWithPasskeyRequest
+	9,  // 20: ward.session.v1.SessionService.BeginDeviceLogin:input_type -> ward.session.v1.BeginDeviceLoginRequest
+	11, // 21: ward.session.v1.SessionService.GetDeviceLogin:input_type -> ward.session.v1.GetDeviceLoginRequest
+	13, // 22: ward.session.v1.SessionService.SignInWithDevice:input_type -> ward.session.v1.SignInWithDeviceRequest
+	14, // 23: ward.session.v1.SessionService.CancelDeviceLogin:input_type -> ward.session.v1.CancelDeviceLoginRequest
+	16, // 24: ward.session.v1.SessionService.Refresh:input_type -> ward.session.v1.RefreshRequest
+	17, // 25: ward.session.v1.SessionService.Logout:input_type -> ward.session.v1.LogoutRequest
+	19, // 26: ward.session.v1.SessionService.Login:output_type -> ward.session.v1.Tokens
+	2,  // 27: ward.session.v1.SessionService.SendCode:output_type -> ward.session.v1.SentCode
+	19, // 28: ward.session.v1.SessionService.SignInWithCode:output_type -> ward.session.v1.Tokens
+	19, // 29: ward.session.v1.SessionService.VerifyFactor:output_type -> ward.session.v1.Tokens
+	6,  // 30: ward.session.v1.SessionService.BeginPasskey:output_type -> ward.session.v1.PasskeyRequest
+	19, // 31: ward.session.v1.SessionService.SignInWithPasskey:output_type -> ward.session.v1.Tokens
+	10, // 32: ward.session.v1.SessionService.BeginDeviceLogin:output_type -> ward.session.v1.BegunDeviceLogin
+	12, // 33: ward.session.v1.SessionService.GetDeviceLogin:output_type -> ward.session.v1.DeviceLogin
+	19, // 34: ward.session.v1.SessionService.SignInWithDevice:output_type -> ward.session.v1.Tokens
+	15, // 35: ward.session.v1.SessionService.CancelDeviceLogin:output_type -> ward.session.v1.CancelDeviceLoginResponse
+	19, // 36: ward.session.v1.SessionService.Refresh:output_type -> ward.session.v1.Tokens
+	18, // 37: ward.session.v1.SessionService.Logout:output_type -> ward.session.v1.LogoutResponse
+	26, // [26:38] is the sub-list for method output_type
+	14, // [14:26] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_ward_session_v1_session_proto_init() }
@@ -987,14 +1409,14 @@ func file_ward_session_v1_session_proto_init() {
 	if File_ward_session_v1_session_proto != nil {
 		return
 	}
-	file_ward_session_v1_session_proto_msgTypes[9].OneofWrappers = []any{}
+	file_ward_session_v1_session_proto_msgTypes[16].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ward_session_v1_session_proto_rawDesc), len(file_ward_session_v1_session_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -27,7 +27,7 @@ func from(t *testing.T, ip string) context.Context {
 }
 
 func TestClientLimit(t *testing.T) {
-	limit := ClientLimit(limiter{"203.0.113.7": true})
+	limit := ClientLimit(limiter{"203.0.113.7": true}, nil)
 	run := func(ip string, c caller) error {
 		ctx := from(t, ip)
 		if c.kind != anonymous {
@@ -64,7 +64,7 @@ func (r keyRecorder) Allow(key string) bool {
 // IPv4 addresses count one by one, IPv6 ones by their /64.
 func TestClientLimitKey(t *testing.T) {
 	ips := keyRecorder{}
-	limit := ClientLimit(ips)
+	limit := ClientLimit(ips, nil)
 	for _, ip := range []string{
 		"203.0.113.7", "203.0.113.8",
 		"2001:db8:1:2::1", "2001:db8:1:2:ffff:ffff:ffff:ffff", "2001:db8:1:3::1",

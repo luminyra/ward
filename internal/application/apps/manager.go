@@ -79,6 +79,7 @@ type commands struct {
 	setSignUp           writ.Command[SetSignUp, *app.App]
 	setSignIn           writ.Command[SetSignIn, *app.App]
 	setUsernamePolicy   writ.Command[SetUsernamePolicy, *app.App]
+	setDeviceLogin      writ.Command[SetDeviceLogin, *app.App]
 	setAllowedOrigins   writ.Command[SetAllowedOrigins, *app.App]
 	setEmailLinks       writ.Command[SetEmailLinks, *app.App]
 	setLoginPolicy      writ.Command[SetLoginPolicy, *app.App]
@@ -111,6 +112,7 @@ func (m *Manager) commands() *commands {
 			setSignUp:           writ.NewCommand("apps.SetSignUp", setSignUp{m}, layers...),
 			setSignIn:           writ.NewCommand("apps.SetSignIn", updateApp[SetSignIn]{m}, layers...),
 			setUsernamePolicy:   writ.NewCommand("apps.SetUsernamePolicy", setUsernamePolicy{m}, layers...),
+			setDeviceLogin:      writ.NewCommand("apps.SetDeviceLogin", updateApp[SetDeviceLogin]{m}, layers...),
 			setAllowedOrigins:   writ.NewCommand("apps.SetAllowedOrigins", updateApp[SetAllowedOrigins]{m}, layers...),
 			setEmailLinks:       writ.NewCommand("apps.SetEmailLinks", updateApp[SetEmailLinks]{m}, layers...),
 			setLoginPolicy:      writ.NewCommand("apps.SetLoginPolicy", updateApp[SetLoginPolicy]{m}, layers...),
@@ -197,6 +199,12 @@ func (m *Manager) SetSignIn(ctx context.Context, id uuid.UUID, methods []app.Met
 // validation error.
 func (m *Manager) SetUsernamePolicy(ctx context.Context, id uuid.UUID, p user.UsernamePolicy) (*app.App, error) {
 	return m.commands().setUsernamePolicy.Handle(ctx, SetUsernamePolicy{ID: id, Policy: p})
+}
+
+// SetDeviceLogin says whether users may sign in to the app by approving it on
+// another device. It fails with app.ErrNotFound for an unknown app.
+func (m *Manager) SetDeviceLogin(ctx context.Context, id uuid.UUID, on bool) (*app.App, error) {
+	return m.commands().setDeviceLogin.Handle(ctx, SetDeviceLogin{ID: id, On: on})
 }
 
 // Get fails with app.ErrNotFound for an unknown app.

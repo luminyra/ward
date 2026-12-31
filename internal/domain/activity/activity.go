@@ -58,13 +58,17 @@ func ClientFrom(ctx context.Context) Client {
 type Kind string
 
 const (
-	Registered           Kind = "registered"
-	Created              Kind = "created"
-	EmailVerified        Kind = "email_verified"
-	SignedIn             Kind = "signed_in"
-	SignInFailed         Kind = "sign_in_failed"
-	SignInRejected       Kind = "sign_in_rejected"
-	SignedOut            Kind = "signed_out"
+	Registered     Kind = "registered"
+	Created        Kind = "created"
+	EmailVerified  Kind = "email_verified"
+	SignedIn       Kind = "signed_in"
+	SignInFailed   Kind = "sign_in_failed"
+	SignInRejected Kind = "sign_in_rejected"
+	SignedOut      Kind = "signed_out"
+	// SignInApproved and SignInRefused: the user let another device sign in, or
+	// turned it down. The first is followed by that device's SignedIn.
+	SignInApproved       Kind = "sign_in_approved"
+	SignInRefused        Kind = "sign_in_refused"
 	TokenReused          Kind = "token_reused"
 	PasswordRejected     Kind = "password_rejected"
 	PasswordChanged      Kind = "password_changed"

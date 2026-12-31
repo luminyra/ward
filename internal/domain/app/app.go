@@ -21,6 +21,7 @@ type App struct {
 	signUp         []user.Kind
 	admission      string
 	usernames      user.UsernamePolicy
+	deviceLogin    bool
 	name           string
 	allowedOrigins []Origin
 	emailLinks     EmailLinks
@@ -215,6 +216,13 @@ func (a *App) UsernamePolicy() user.UsernamePolicy {
 	p.Reserved = slices.Clone(p.Reserved)
 	return p
 }
+
+// SetDeviceLogin says whether users may sign in on a device by approving it on
+// another one where they are signed in.
+func (a *App) SetDeviceLogin(on bool) { a.deviceLogin = on }
+
+// DeviceLogin reports whether users may sign in that way.
+func (a *App) DeviceLogin() bool { return a.deviceLogin }
 
 func (a *App) ID() uuid.UUID            { return a.id }
 func (a *App) PoolID() uuid.UUID        { return a.poolID }

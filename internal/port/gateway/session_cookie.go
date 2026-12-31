@@ -27,13 +27,18 @@ var (
 	factorPath     = sessionPath("VerifyFactor")
 	passkeyPath    = sessionPath("BeginPasskey")
 	passkeyInPath  = sessionPath("SignInWithPasskey")
+	beginDevice    = sessionPath("BeginDeviceLogin")
+	getDevice      = sessionPath("GetDeviceLogin")
+	deviceInPath   = sessionPath("SignInWithDevice")
+	cancelDevice   = sessionPath("CancelDeviceLogin")
 	refreshPath    = sessionPath("Refresh")
 	logoutPath     = sessionPath("Logout")
 )
 
 // sessionPaths are the paths SessionCookies handles.
 var sessionPaths = []string{
-	loginPath, sendCodePath, codeSignInPath, factorPath, passkeyPath, passkeyInPath, refreshPath, logoutPath,
+	loginPath, sendCodePath, codeSignInPath, factorPath, passkeyPath, passkeyInPath,
+	beginDevice, getDevice, deviceInPath, cancelDevice, refreshPath, logoutPath,
 }
 
 // maxSessionBody bounds the session requests this wrapper reads.

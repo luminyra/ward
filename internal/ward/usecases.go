@@ -152,6 +152,8 @@ func registerUseCases(c *ioc.Container) {
 
 			Passkeys:          c.Need[*persistence.PasskeyRepository](),
 			PasskeyChallenges: c.Need[*persistence.PasskeyChallengeRepository](),
+			DeviceLogins:      c.Need[*persistence.DeviceLoginRepository](),
+			DeviceThrottle:    c.Need[limits]().devices,
 			Identities:        c.Need[*persistence.IdentityRepository](),
 
 			Tx:     c.Need[*usecase.Unit](),

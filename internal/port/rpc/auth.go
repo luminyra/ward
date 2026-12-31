@@ -151,6 +151,8 @@ type (
 
 // Directory looks up the app that a request names.
 type Directory interface {
+	// CachedApp never loads a missing app.
+	CachedApp(id uuid.UUID) (*app.App, bool)
 	// App fails with app.ErrNotFound for an unknown app.
 	App(ctx context.Context, id uuid.UUID) (*app.App, error)
 	// CachedSecretKey never loads missing keys.
@@ -215,7 +217,7 @@ func (a *Auth) SetAdminToken(token string) {
 // caller's app and address; log the call, with the caller known; hold a key
 // that only reads to reading; check access; limit the client; note the language of the call; and turn domain errors into ward's public ones,
 // so the servers return them as they are.
-func Middleware(auth *Auth, clients Limiter, logger *slog.Logger, logs mw.LogConfig, messages *glot.Bundle) []mw.Server {
+func Middleware(auth *Auth, clients, waiting Limiter, logger *slog.Logger, logs mw.LogConfig, messages *glot.Bundle) []mw.Server {
 	return []mw.Server{
 		mw.Identify(func(ctx context.Context, authorization string) (context.Context, error) {
 			return auth.identify(ctx, authorization, clients)
@@ -223,7 +225,7 @@ func Middleware(auth *Auth, clients Limiter, logger *slog.Logger, logs mw.LogCon
 		mw.Log(logger, logs),
 		readOnlyKeys(),
 		mw.Authorize(auth.authorize),
-		ClientLimit(clients),
+		ClientLimit(clients, waiting),
 		Language(messages),
 		mw.MapErrors(toPublic),
 	}
@@ -419,11 +421,14 @@ func (a *Auth) forApp(ctx context.Context, c caller) (caller, error) {
 }
 
 // app looks up the app a header names, counting it against the client's
-// address unless clients is nil.
+// address unless clients is nil or the lookup costs no query.
 func (a *Auth) app(ctx context.Context, named string, clients Limiter) (*app.App, error) {
 	id, err := app.ParseID(named)
 	if err != nil {
 		return nil, errs.Wrap(errUnknownApp, "malformed app ID")
+	}
+	if found, ok := a.apps.CachedApp(id); ok {
+		return found, nil
 	}
 	if err := CheckLookup(clients, clientIP(ctx, caller{})); err != nil {
 		return nil, err

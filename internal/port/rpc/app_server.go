@@ -32,6 +32,7 @@ type Apps interface {
 	SetSignUp(ctx context.Context, id uuid.UUID, kinds []user.Kind, admission string) (*app.App, error)
 	SetSignIn(ctx context.Context, id uuid.UUID, methods []app.Method) (*app.App, error)
 	SetUsernamePolicy(ctx context.Context, id uuid.UUID, p user.UsernamePolicy) (*app.App, error)
+	SetDeviceLogin(ctx context.Context, id uuid.UUID, on bool) (*app.App, error)
 	Delete(ctx context.Context, id uuid.UUID, confirmName string) error
 	MailTemplates(ctx context.Context, appID uuid.UUID) ([]apps.MailTemplate, error)
 	SetMailTemplate(ctx context.Context, appID uuid.UUID, t app.MailTemplate) (apps.MailTemplate, error)
@@ -157,6 +158,18 @@ func (s *AppServer) SetUsernamePolicy(ctx context.Context, req *appv1.SetUsernam
 	a, err := s.apps.SetUsernamePolicy(ctx, id, user.UsernamePolicy{
 		ChangeInterval: req.GetChangeInterval().AsDuration(), Hold: req.GetHold().AsDuration(), Reserved: req.GetReserved(),
 	})
+	if err != nil {
+		return nil, err
+	}
+	return s.toProto(a), nil
+}
+
+func (s *AppServer) SetDeviceLogin(ctx context.Context, req *appv1.SetDeviceLoginRequest) (*appv1.App, error) {
+	id, err := app.ParseID(req.GetAppId())
+	if err != nil {
+		return nil, err
+	}
+	a, err := s.apps.SetDeviceLogin(ctx, id, req.GetEnabled())
 	if err != nil {
 		return nil, err
 	}

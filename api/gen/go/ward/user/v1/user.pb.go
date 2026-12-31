@@ -633,7 +633,7 @@ func (x *User) GetNextUsernameChangeTime() *timestamppb.Timestamp {
 type SecurityEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// registered, created, email_verified, signed_in, sign_in_failed,
-	// sign_in_rejected, signed_out,
+	// sign_in_rejected, signed_out, sign_in_approved, sign_in_refused,
 	// token_reused, password_rejected, password_changed, password_reset,
 	// email_change_requested, email_changed, username_changed, phone_changed,
 	// password_removed, session_revoked, sessions_revoked, disabled, enabled,

@@ -113,6 +113,57 @@ service SessionService {
     option (trans.v1.access) = {public: true};
   }
 
+  // BeginDeviceLogin starts a sign-in on this device that a user approves on
+  // another one where they are signed in to the app, or in this computer's
+  // browser. The device shows the code to approve, as a QR code or in a link it
+  // opens, and keeps the secret to itself: whoever has only the code can
+  // approve or refuse the sign-in, never collect its session. A sign-in waits
+  // three minutes; begin another one before that. It fails with
+  // SIGN_IN_METHOD_OFF unless the app signs in that way; see
+  // AppService.SetDeviceLogin.
+  rpc BeginDeviceLogin(BeginDeviceLoginRequest) returns (BegunDeviceLogin) {
+    option (google.api.http) = {
+      post: "/v1/sessions:beginDeviceLogin"
+      body: "*"
+    };
+    option (trans.v1.access) = {public: true};
+  }
+
+  // GetDeviceLogin tells the waiting device how its sign-in stands. Ask every
+  // two or three seconds while the page is in view. An unknown or expired one
+  // fails with INVALID_DEVICE_LOGIN.
+  rpc GetDeviceLogin(GetDeviceLoginRequest) returns (DeviceLogin) {
+    option (google.api.http) = {
+      post: "/v1/sessions:getDeviceLogin"
+      body: "*"
+    };
+    option (trans.v1.access) = {public: true};
+  }
+
+  // SignInWithDevice starts the session of an approved sign-in, once, within a
+  // minute of the approval. The session is of the approving user on the waiting
+  // device, by the app's login policy, and asks for no second factor, which the
+  // approving session gave. It fails with INVALID_DEVICE_LOGIN for a sign-in
+  // that is not approved, was used or expired, without the completion that the
+  // browser method takes, and when the session that approved it has ended since.
+  rpc SignInWithDevice(SignInWithDeviceRequest) returns (Tokens) {
+    option (google.api.http) = {
+      post: "/v1/sessions:signInWithDevice"
+      body: "*"
+    };
+    option (trans.v1.access) = {public: true};
+  }
+
+  // CancelDeviceLogin takes a sign-in back, which can then no longer be
+  // approved. Cancelling an unknown one, or one that is over, succeeds.
+  rpc CancelDeviceLogin(CancelDeviceLoginRequest) returns (CancelDeviceLoginResponse) {
+    option (google.api.http) = {
+      post: "/v1/sessions:cancelDeviceLogin"
+      body: "*"
+    };
+    option (trans.v1.access) = {public: true};
+  }
+
   // Refresh exchanges a refresh token for new tokens. Each refresh token
   // works once: presenting a used one ends the whole session.
   rpc Refresh(RefreshRequest) returns (Tokens) {
@@ -210,6 +261,59 @@ message Device {
   // The version of the client app, at most 50 characters.
   string app_version = 5;
 }
+
+message BeginDeviceLoginRequest {
+  // How the user gets to approve it. scan: with another device that reads the
+  // code. The approval then takes the number that this device shows once the
+  // code was read. browser: in the browser of the same computer, which hands
+  // the completion of the approval back to the app that began, such as through
+  // its URL scheme.
+  string method = 1;
+  // The device that signs in, which the approving user is shown.
+  Device device = 2;
+}
+
+// BegunDeviceLogin is a sign-in that waits for its approval.
+message BegunDeviceLogin {
+  // What the approving device reads. Put it in the fragment of a link, which
+  // browsers send to no server.
+  string code = 1;
+  // Shows that a call comes from the device that began. Keep it in memory, and
+  // never in a link.
+  string secret = 2;
+  google.protobuf.Timestamp expire_time = 3;
+}
+
+message GetDeviceLoginRequest {
+  string secret = 1;
+}
+
+// DeviceLogin is how a sign-in stands, for the device that waits.
+message DeviceLogin {
+  // waiting: nobody read the code yet. claimed: a signed-in user did, and is
+  // asked to approve. approved: call SignInWithDevice. signed_in, refused and
+  // cancelled are final.
+  string state = 1;
+  // The display name of the user who read the code, or their username. Empty
+  // until then and for a user with neither.
+  string display_name = 2;
+  // The number to show with the scan method once the code was read, which the
+  // user finds again on the approving device. Zero otherwise.
+  int32 number = 3;
+  google.protobuf.Timestamp expire_time = 4;
+}
+
+message SignInWithDeviceRequest {
+  string secret = 1;
+  // What ApproveDeviceLogin answered, for the browser method.
+  string completion = 2;
+}
+
+message CancelDeviceLoginRequest {
+  string secret = 1;
+}
+
+message CancelDeviceLoginResponse {}
 
 message RefreshRequest {
   string refresh_token = 1;

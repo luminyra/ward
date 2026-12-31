@@ -10,6 +10,7 @@ import (
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/application/codes"
+	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/identity"
 	"github.com/luminyra/ward/internal/domain/passkey"
@@ -53,6 +54,9 @@ type OwnSessions interface {
 	RevokeAll(ctx context.Context, who session.Identity) error
 	SetPush(ctx context.Context, who session.Identity, p session.PushTarget) error
 	PushRegistrations(ctx context.Context, who session.Identity) ([]session.PushRegistration, error)
+	ClaimDeviceLogin(ctx context.Context, who session.Identity, code string) (sessions.ClaimedDeviceLogin, error)
+	ApproveDeviceLogin(ctx context.Context, who session.Identity, code string, number int) (completion string, err error)
+	RefuseDeviceLogin(ctx context.Context, who session.Identity, code string) error
 }
 
 // AccountServer implements AccountService for signed-in users.
@@ -110,6 +114,48 @@ func (s *AccountServer) SetUsername(ctx context.Context, req *accountv1.SetUsern
 	return s.own(ctx, func(who session.Identity) (*user.User, error) {
 		return s.account.SetUsername(ctx, who, req.GetUsername(), req.GetPassword())
 	})
+}
+
+func (s *AccountServer) ClaimDeviceLogin(ctx context.Context, req *accountv1.ClaimDeviceLoginRequest) (*accountv1.ClaimedDeviceLogin, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	l, err := s.sessions.ClaimDeviceLogin(ctx, who, req.GetCode())
+	if err != nil {
+		return nil, err
+	}
+	numbers := make([]int32, len(l.Numbers))
+	for i, n := range l.Numbers {
+		numbers[i] = int32(n) //nolint:gosec // Two digits.
+	}
+	return &accountv1.ClaimedDeviceLogin{
+		State: string(l.State), Method: string(l.Method), Device: deviceToProto(l.Device), SameNetwork: l.SameNetwork, Numbers: numbers,
+		CreateTime: timestamppb.New(l.CreatedAt), ExpireTime: timestamppb.New(l.ExpiresAt),
+	}, nil
+}
+
+func (s *AccountServer) ApproveDeviceLogin(ctx context.Context, req *accountv1.ApproveDeviceLoginRequest) (*accountv1.ApprovedDeviceLogin, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	completion, err := s.sessions.ApproveDeviceLogin(ctx, who, req.GetCode(), int(req.GetNumber()))
+	if err != nil {
+		return nil, err
+	}
+	return &accountv1.ApprovedDeviceLogin{Completion: completion}, nil
+}
+
+func (s *AccountServer) RefuseDeviceLogin(ctx context.Context, req *accountv1.RefuseDeviceLoginRequest) (*accountv1.RefuseDeviceLoginResponse, error) {
+	who, err := signedInUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.sessions.RefuseDeviceLogin(ctx, who, req.GetCode()); err != nil {
+		return nil, err
+	}
+	return &accountv1.RefuseDeviceLoginResponse{}, nil
 }
 
 func (s *AccountServer) ChangePhone(ctx context.Context, req *accountv1.ChangePhoneRequest) (*sessionv1.SentCode, error) {

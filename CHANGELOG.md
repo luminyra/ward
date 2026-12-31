@@ -6,6 +6,22 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Signing in from another device: a signed-out device shows a code or opens a page, and a user who is signed in elsewhere allows it. `SessionService` has `BeginDeviceLogin`, `GetDeviceLogin`, `SignInWithDevice` and `CancelDeviceLogin`, `AccountService` has `ClaimDeviceLogin`, `ApproveDeviceLogin` and `RefuseDeviceLogin`. The code names the sign-in and cannot collect the session. A scan is confirmed by a number shown on the waiting device, a sign-in through the browser by a value that comes back on the same computer.
+- `AppService.SetDeviceLogin` (`POST /v1/apps/{app_id}:setDeviceLogin`) turns it on for an app, and `App.device_login` shows it. It is off by default.
+- The errors `INVALID_DEVICE_LOGIN` and `DEVICE_LOGIN_MISMATCH`, the security events `sign_in_approved` and `sign_in_refused`, and `rate_limits.device_logins`.
+- Migration `0006_device_logins` adds `apps.device_login` and the table `device_logins`. Turn it on for no app until every instance runs this version.
+- clients: The new user methods, and `WardSession.signInWithDevice` in Kotlin.
+
+### Changed
+
+- Calls of an app that an instance has in its cache no longer count against the budget for looking apps up.
+
+### Dependencies
+
+- Requires `ward/api v0.14.0`.
+
 ## [sdk/kotlin 0.3.0, sdk/swift 0.2.0, sdk/typescript 0.3.0] - 2027-01-01
 
 Released as `sdk/kotlin/v0.3.0`, `sdk/swift/v0.2.0` and `sdk/typescript/v0.3.0`.

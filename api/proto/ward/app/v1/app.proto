@@ -113,6 +113,18 @@ service AppService {
     option (trans.v1.access) = {scopes: ["ward.admin"]};
   }
 
+  // SetDeviceLogin lets users sign in to the app on a device by approving it on
+  // another one where they are signed in, or stops it, as by default. Turn it on
+  // once the app has a page that asks for the approval. Sign-ins that wait when
+  // it is turned off go no further.
+  rpc SetDeviceLogin(SetDeviceLoginRequest) returns (App) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}:setDeviceLogin"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
   // SetRedirectURIs lets the app sign its users in at ward's login page, as an
   // OpenID Connect client whose client_id is the app_id, or stops it with no
   // redirect_uris.
@@ -394,6 +406,8 @@ message App {
   string admission = 20;
   // How users may choose usernames. Apps with the same pool_id have one policy.
   UsernamePolicy username_policy = 21;
+  // Whether users may sign in by approving it on another device.
+  bool device_login = 22;
 }
 
 // UsernamePolicy is how the users of a pool may choose usernames; see
@@ -725,6 +739,11 @@ message SetUsernamePolicyRequest {
   // Replaces every reserved name. At most 1000 usernames, compared ignoring
   // case.
   repeated string reserved = 4;
+}
+
+message SetDeviceLoginRequest {
+  string app_id = 1;
+  bool enabled = 2;
 }
 
 message SetSignInRequest {

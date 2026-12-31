@@ -12,6 +12,7 @@ import (
 	"github.com/luminyra/ward/internal/application/federation"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/challenge"
+	"github.com/luminyra/ward/internal/domain/devicelogin"
 	"github.com/luminyra/ward/internal/domain/factor"
 	"github.com/luminyra/ward/internal/domain/identity"
 	"github.com/luminyra/ward/internal/domain/machine"
@@ -67,6 +68,8 @@ var (
 	errInviteInvalid     = ErrorDomain.Error(trans.FailedPrecondition, "INVITE_INVALID", "This invitation code cannot be used.")
 	errInviteUnavailable = ErrorDomain.Error(trans.Unavailable, "INVITE_UNAVAILABLE", "Invitations are temporarily unavailable.")
 	errMethodOff         = ErrorDomain.Error(trans.FailedPrecondition, "SIGN_IN_METHOD_OFF", "This app does not sign in that way.")
+	errDeviceLogin       = ErrorDomain.Error(trans.InvalidArgument, "INVALID_DEVICE_LOGIN", "This sign-in request is no longer valid. Start again on the device that wants to sign in.")
+	errDeviceNumber      = ErrorDomain.Error(trans.InvalidArgument, "DEVICE_LOGIN_MISMATCH", "That is not the number the other device shows, so the sign-in was refused.")
 	errNoTexts           = ErrorDomain.Error(trans.FailedPrecondition, "TEXTS_UNAVAILABLE", "Text messages are not available.")
 	errSignInExpired     = ErrorDomain.Error(trans.Unauthenticated, "SIGN_IN_EXPIRED", "The sign-in expired. Sign in again.")
 	errNoTwoFactor       = ErrorDomain.Error(trans.FailedPrecondition, "TWO_FACTOR_UNAVAILABLE", "Two-factor authentication is not available.")
@@ -194,6 +197,10 @@ func toPublic(err error) error {
 		return errInviteUnavailable
 	case errors.Is(err, app.ErrMethodDisabled):
 		return errMethodOff
+	case errors.Is(err, devicelogin.ErrInvalid):
+		return errDeviceLogin
+	case errors.Is(err, devicelogin.ErrMismatch):
+		return errDeviceNumber
 	case errors.Is(err, codes.ErrNoTexts):
 		return errNoTexts
 	case errors.Is(err, session.ErrReauthenticate):

@@ -25,6 +25,10 @@ const (
 	SessionService_VerifyFactor_FullMethodName      = "/ward.session.v1.SessionService/VerifyFactor"
 	SessionService_BeginPasskey_FullMethodName      = "/ward.session.v1.SessionService/BeginPasskey"
 	SessionService_SignInWithPasskey_FullMethodName = "/ward.session.v1.SessionService/SignInWithPasskey"
+	SessionService_BeginDeviceLogin_FullMethodName  = "/ward.session.v1.SessionService/BeginDeviceLogin"
+	SessionService_GetDeviceLogin_FullMethodName    = "/ward.session.v1.SessionService/GetDeviceLogin"
+	SessionService_SignInWithDevice_FullMethodName  = "/ward.session.v1.SessionService/SignInWithDevice"
+	SessionService_CancelDeviceLogin_FullMethodName = "/ward.session.v1.SessionService/CancelDeviceLogin"
 	SessionService_Refresh_FullMethodName           = "/ward.session.v1.SessionService/Refresh"
 	SessionService_Logout_FullMethodName            = "/ward.session.v1.SessionService/Logout"
 )
@@ -95,6 +99,29 @@ type SessionServiceClient interface {
 	// disabled account fail with INVALID_PASSKEY. It takes a device as Login
 	// does, and the app's login policy applies.
 	SignInWithPasskey(ctx context.Context, in *SignInWithPasskeyRequest, opts ...grpc.CallOption) (*Tokens, error)
+	// BeginDeviceLogin starts a sign-in on this device that a user approves on
+	// another one where they are signed in to the app, or in this computer's
+	// browser. The device shows the code to approve, as a QR code or in a link it
+	// opens, and keeps the secret to itself: whoever has only the code can
+	// approve or refuse the sign-in, never collect its session. A sign-in waits
+	// three minutes; begin another one before that. It fails with
+	// SIGN_IN_METHOD_OFF unless the app signs in that way; see
+	// AppService.SetDeviceLogin.
+	BeginDeviceLogin(ctx context.Context, in *BeginDeviceLoginRequest, opts ...grpc.CallOption) (*BegunDeviceLogin, error)
+	// GetDeviceLogin tells the waiting device how its sign-in stands. Ask every
+	// two or three seconds while the page is in view. An unknown or expired one
+	// fails with INVALID_DEVICE_LOGIN.
+	GetDeviceLogin(ctx context.Context, in *GetDeviceLoginRequest, opts ...grpc.CallOption) (*DeviceLogin, error)
+	// SignInWithDevice starts the session of an approved sign-in, once, within a
+	// minute of the approval. The session is of the approving user on the waiting
+	// device, by the app's login policy, and asks for no second factor, which the
+	// approving session gave. It fails with INVALID_DEVICE_LOGIN for a sign-in
+	// that is not approved, was used or expired, without the completion that the
+	// browser method takes, and when the session that approved it has ended since.
+	SignInWithDevice(ctx context.Context, in *SignInWithDeviceRequest, opts ...grpc.CallOption) (*Tokens, error)
+	// CancelDeviceLogin takes a sign-in back, which can then no longer be
+	// approved. Cancelling an unknown one, or one that is over, succeeds.
+	CancelDeviceLogin(ctx context.Context, in *CancelDeviceLoginRequest, opts ...grpc.CallOption) (*CancelDeviceLoginResponse, error)
 	// Refresh exchanges a refresh token for new tokens. Each refresh token
 	// works once: presenting a used one ends the whole session.
 	Refresh(ctx context.Context, in *RefreshRequest, opts ...grpc.CallOption) (*Tokens, error)
@@ -165,6 +192,46 @@ func (c *sessionServiceClient) SignInWithPasskey(ctx context.Context, in *SignIn
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Tokens)
 	err := c.cc.Invoke(ctx, SessionService_SignInWithPasskey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *sessionServiceClient) BeginDeviceLogin(ctx context.Context, in *BeginDeviceLoginRequest, opts ...grpc.CallOption) (*BegunDeviceLogin, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BegunDeviceLogin)
+	err := c.cc.Invoke(ctx, SessionService_BeginDeviceLogin_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *sessionServiceClient) GetDeviceLogin(ctx context.Context, in *GetDeviceLoginRequest, opts ...grpc.CallOption) (*DeviceLogin, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeviceLogin)
+	err := c.cc.Invoke(ctx, SessionService_GetDeviceLogin_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *sessionServiceClient) SignInWithDevice(ctx context.Context, in *SignInWithDeviceRequest, opts ...grpc.CallOption) (*Tokens, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Tokens)
+	err := c.cc.Invoke(ctx, SessionService_SignInWithDevice_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *sessionServiceClient) CancelDeviceLogin(ctx context.Context, in *CancelDeviceLoginRequest, opts ...grpc.CallOption) (*CancelDeviceLoginResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CancelDeviceLoginResponse)
+	err := c.cc.Invoke(ctx, SessionService_CancelDeviceLogin_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -257,6 +324,29 @@ type SessionServiceServer interface {
 	// disabled account fail with INVALID_PASSKEY. It takes a device as Login
 	// does, and the app's login policy applies.
 	SignInWithPasskey(context.Context, *SignInWithPasskeyRequest) (*Tokens, error)
+	// BeginDeviceLogin starts a sign-in on this device that a user approves on
+	// another one where they are signed in to the app, or in this computer's
+	// browser. The device shows the code to approve, as a QR code or in a link it
+	// opens, and keeps the secret to itself: whoever has only the code can
+	// approve or refuse the sign-in, never collect its session. A sign-in waits
+	// three minutes; begin another one before that. It fails with
+	// SIGN_IN_METHOD_OFF unless the app signs in that way; see
+	// AppService.SetDeviceLogin.
+	BeginDeviceLogin(context.Context, *BeginDeviceLoginRequest) (*BegunDeviceLogin, error)
+	// GetDeviceLogin tells the waiting device how its sign-in stands. Ask every
+	// two or three seconds while the page is in view. An unknown or expired one
+	// fails with INVALID_DEVICE_LOGIN.
+	GetDeviceLogin(context.Context, *GetDeviceLoginRequest) (*DeviceLogin, error)
+	// SignInWithDevice starts the session of an approved sign-in, once, within a
+	// minute of the approval. The session is of the approving user on the waiting
+	// device, by the app's login policy, and asks for no second factor, which the
+	// approving session gave. It fails with INVALID_DEVICE_LOGIN for a sign-in
+	// that is not approved, was used or expired, without the completion that the
+	// browser method takes, and when the session that approved it has ended since.
+	SignInWithDevice(context.Context, *SignInWithDeviceRequest) (*Tokens, error)
+	// CancelDeviceLogin takes a sign-in back, which can then no longer be
+	// approved. Cancelling an unknown one, or one that is over, succeeds.
+	CancelDeviceLogin(context.Context, *CancelDeviceLoginRequest) (*CancelDeviceLoginResponse, error)
 	// Refresh exchanges a refresh token for new tokens. Each refresh token
 	// works once: presenting a used one ends the whole session.
 	Refresh(context.Context, *RefreshRequest) (*Tokens, error)
@@ -290,6 +380,18 @@ func (UnimplementedSessionServiceServer) BeginPasskey(context.Context, *BeginPas
 }
 func (UnimplementedSessionServiceServer) SignInWithPasskey(context.Context, *SignInWithPasskeyRequest) (*Tokens, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SignInWithPasskey not implemented")
+}
+func (UnimplementedSessionServiceServer) BeginDeviceLogin(context.Context, *BeginDeviceLoginRequest) (*BegunDeviceLogin, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method BeginDeviceLogin not implemented")
+}
+func (UnimplementedSessionServiceServer) GetDeviceLogin(context.Context, *GetDeviceLoginRequest) (*DeviceLogin, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetDeviceLogin not implemented")
+}
+func (UnimplementedSessionServiceServer) SignInWithDevice(context.Context, *SignInWithDeviceRequest) (*Tokens, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SignInWithDevice not implemented")
+}
+func (UnimplementedSessionServiceServer) CancelDeviceLogin(context.Context, *CancelDeviceLoginRequest) (*CancelDeviceLoginResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CancelDeviceLogin not implemented")
 }
 func (UnimplementedSessionServiceServer) Refresh(context.Context, *RefreshRequest) (*Tokens, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Refresh not implemented")
@@ -426,6 +528,78 @@ func _SessionService_SignInWithPasskey_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _SessionService_BeginDeviceLogin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BeginDeviceLoginRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SessionServiceServer).BeginDeviceLogin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SessionService_BeginDeviceLogin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SessionServiceServer).BeginDeviceLogin(ctx, req.(*BeginDeviceLoginRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _SessionService_GetDeviceLogin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetDeviceLoginRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SessionServiceServer).GetDeviceLogin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SessionService_GetDeviceLogin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SessionServiceServer).GetDeviceLogin(ctx, req.(*GetDeviceLoginRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _SessionService_SignInWithDevice_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SignInWithDeviceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SessionServiceServer).SignInWithDevice(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SessionService_SignInWithDevice_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SessionServiceServer).SignInWithDevice(ctx, req.(*SignInWithDeviceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _SessionService_CancelDeviceLogin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CancelDeviceLoginRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SessionServiceServer).CancelDeviceLogin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SessionService_CancelDeviceLogin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SessionServiceServer).CancelDeviceLogin(ctx, req.(*CancelDeviceLoginRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _SessionService_Refresh_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RefreshRequest)
 	if err := dec(in); err != nil {
@@ -492,6 +666,22 @@ var SessionService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SignInWithPasskey",
 			Handler:    _SessionService_SignInWithPasskey_Handler,
+		},
+		{
+			MethodName: "BeginDeviceLogin",
+			Handler:    _SessionService_BeginDeviceLogin_Handler,
+		},
+		{
+			MethodName: "GetDeviceLogin",
+			Handler:    _SessionService_GetDeviceLogin_Handler,
+		},
+		{
+			MethodName: "SignInWithDevice",
+			Handler:    _SessionService_SignInWithDevice_Handler,
+		},
+		{
+			MethodName: "CancelDeviceLogin",
+			Handler:    _SessionService_CancelDeviceLogin_Handler,
 		},
 		{
 			MethodName: "Refresh",

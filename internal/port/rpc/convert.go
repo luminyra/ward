@@ -46,6 +46,7 @@ func appToProto(a *app.App) *appv1.App {
 		UsernamePolicy: &appv1.UsernamePolicy{
 			ChangeInterval: durationpb.New(usernames.ChangeInterval), Hold: durationpb.New(usernames.Hold), Reserved: usernames.Reserved,
 		},
+		DeviceLogin: a.DeviceLogin(),
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/luminyra/errs"
 	"github.com/luminyra/trans/rpc/mw"
+	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
 	"github.com/luminyra/ward/internal/domain/factor"
 	"github.com/luminyra/ward/internal/domain/user"
 	"google.golang.org/grpc"
@@ -26,8 +27,16 @@ type Limiter interface {
 // a backend forwarding many users' calls does not share one budget among
 // them. It runs after Auth's middleware, which finds the caller and the
 // client address. A nil Limiter allows everything.
-func ClientLimit(l Limiter) mw.Server {
+//
+// A device that waits for its approval elsewhere asks every few seconds how the
+// sign-in stands. Those calls count against waiting instead, so that the open
+// sign-in pages of one office do not keep it from signing in.
+func ClientLimit(l, waiting Limiter) mw.Server {
 	return mw.Server{Unary: func(ctx context.Context, req any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
+		l := l
+		if info.FullMethod == sessionv1.SessionService_GetDeviceLogin_FullMethodName {
+			l = waiting
+		}
 		if key := clientKey(ctx); key != "" && !allow(l, key) {
 			return nil, errs.Wrap(errRateLimited, "client over its limit")
 		}
@@ -174,6 +183,21 @@ func (t TextLimit) Allow(ctx context.Context, appID, userID uuid.UUID) error {
 		}
 	}
 	return take(ctx, t.PerApp, appID.String())
+}
+
+// DeviceLoginLimit limits the sign-ins that one client address begins and that
+// wait for another device.
+type DeviceLoginLimit struct {
+	PerAddress Counter
+}
+
+// AllowBegin counts a sign-in begun from the client address of ctx. A call
+// without one, from a backend that reports none, counts against nothing.
+func (d DeviceLoginLimit) AllowBegin(ctx context.Context) error {
+	if ip := ClientIP(ctx); ip.IsValid() {
+		return take(ctx, d.PerAddress, ipKey(ip))
+	}
+	return nil
 }
 
 // MachineLimit limits the token requests of one machine, from wherever it

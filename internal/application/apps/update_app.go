@@ -117,6 +117,19 @@ func (m *Manager) poolOf(ctx context.Context, id uuid.UUID) ([]*app.App, error) 
 	return slices.DeleteFunc(all, func(other *app.App) bool { return other.PoolID() != a.PoolID() }), nil
 }
 
+// SetDeviceLogin says whether users of the app ID may sign in by approving it on
+// another device.
+type SetDeviceLogin struct {
+	ID uuid.UUID
+	On bool
+}
+
+func (c SetDeviceLogin) appID() uuid.UUID { return c.ID }
+func (c SetDeviceLogin) apply(a *app.App) error {
+	a.SetDeviceLogin(c.On)
+	return nil
+}
+
 // SetSignIn replaces the ways users may sign in to the app ID by Methods.
 type SetSignIn struct {
 	ID      uuid.UUID

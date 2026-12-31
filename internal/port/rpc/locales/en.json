@@ -88,6 +88,8 @@
   "ward.luminyra.dev/INVALID_PASSKEY": "The passkey was not accepted. Try again.",
   "ward.luminyra.dev/PASSKEY_NOT_FOUND": "Passkey not found.",
   "ward.luminyra.dev/PASSKEY_EXISTS": "The passkey is registered already.",
+  "ward.luminyra.dev/INVALID_DEVICE_LOGIN": "This sign-in request is no longer valid. Start again on the device that wants to sign in.",
+  "ward.luminyra.dev/DEVICE_LOGIN_MISMATCH": "That is not the number the other device shows, so the sign-in was refused.",
   "ward.luminyra.dev/PASSKEY_LIMIT": "The account has as many passkeys as it may.",
   "ward.luminyra.dev/IDENTITY_NOT_FOUND": "Connected account not found.",
   "ward.luminyra.dev/IDENTITY_TAKEN": "That account is already connected to another user.",

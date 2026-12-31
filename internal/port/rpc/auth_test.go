@@ -32,6 +32,7 @@ const (
 var (
 	shop       = app.Restore(uuid.NewV7(), "Shop", nil, app.EmailLinks{}, time.Now())
 	backendApp = app.Restore(uuid.NewV7(), "Backend", nil, app.EmailLinks{}, time.Now())
+	cachedApp  = app.Restore(uuid.NewV7(), "Cached", nil, app.EmailLinks{}, time.Now())
 	brokenApp  = uuid.NewV7()
 	errBroken  = errors.New("database down")
 )
@@ -51,6 +52,9 @@ func (directory) App(_ context.Context, id uuid.UUID) (*app.App, error) {
 	}
 	return nil, app.ErrNotFound
 }
+
+// CachedApp knows cachedApp alone, which App fails for.
+func (directory) CachedApp(id uuid.UUID) (*app.App, bool) { return cachedApp, id == cachedApp.ID() }
 
 func (directory) CachedSecretKey(secret string) (*app.App, bool) {
 	if secret == "sk_cached" {
@@ -120,7 +124,7 @@ func code(err error) codes.Code { return status.Code(rpc.Public(err)) }
 // with the metadata md reaches it.
 func chain(ctx context.Context, a *Auth, clients Limiter, method string, md metadata.MD, req any, handler grpc.UnaryHandler) (any, error) {
 	info := &grpc.UnaryServerInfo{FullMethod: method}
-	for _, m := range slices.Backward(Middleware(a, clients, slog.New(slog.DiscardHandler), mw.LogConfig{}, translations())) {
+	for _, m := range slices.Backward(Middleware(a, clients, clients, slog.New(slog.DiscardHandler), mw.LogConfig{}, translations())) {
 		next := handler
 		handler = func(ctx context.Context, req any) (any, error) { return m.Unary(ctx, req, info, next) }
 	}

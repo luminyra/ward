@@ -12,6 +12,7 @@ import (
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/challenge"
+	"github.com/luminyra/ward/internal/domain/devicelogin"
 	"github.com/luminyra/ward/internal/domain/factor"
 	"github.com/luminyra/ward/internal/domain/identity"
 	"github.com/luminyra/ward/internal/domain/oauth"
@@ -54,6 +55,10 @@ type Service struct {
 	// are asked to sign.
 	Passkeys          passkey.Repository
 	PasskeyChallenges passkey.ChallengeRepository
+	// DeviceLogins are the sign-ins that wait for an approval on another
+	// device, and DeviceThrottle limits how many begin.
+	DeviceLogins   devicelogin.Repository
+	DeviceThrottle DeviceThrottle
 	// Identities link users to the providers they sign in with.
 	Identities identity.Repository
 	Throttle   Throttle

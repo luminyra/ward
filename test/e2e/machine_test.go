@@ -177,6 +177,10 @@ func TestMachines(t *testing.T) {
 	}
 	// It is no user: ward's account API and userinfo refuse it.
 	want(c.do("GET", "/v1/me", map[string]string{"Authorization": "Bearer " + access}, ""), http.StatusUnauthorized, "INVALID_ACCESS_TOKEN")
+	// Nor does it let another device sign in.
+	for _, method := range []string{"claimDeviceLogin", "approveDeviceLogin", "refuseDeviceLogin"} {
+		want(c.do("POST", "/v1/me:"+method, map[string]string{"Authorization": "Bearer " + access}, `{"code":"x"}`), http.StatusUnauthorized, "INVALID_ACCESS_TOKEN")
+	}
 	if r := c.do("GET", "/oauth2/userinfo", map[string]string{"Authorization": "Bearer " + access}, ""); r.status != http.StatusUnauthorized {
 		t.Fatalf("userinfo: %d", r.status)
 	}

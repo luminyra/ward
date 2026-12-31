@@ -26,6 +26,7 @@ type appPO struct {
 	UsernameChangeInterval int64  `db:"username_change_interval"`
 	UsernameHold           int64  `db:"username_hold"`
 	ReservedUsernames      string `db:"reserved_usernames"`
+	DeviceLogin            bool   `db:"device_login"`
 
 	SignUp           string `db:"sign_up"`
 	Name             string `db:"name"`
@@ -114,8 +115,8 @@ func newAppPO(a *app.App) (appPO, error) {
 		ID: a.ID(), PoolID: a.PoolID(), SignIn: join(a.SignIn()), SignUp: join(a.SignUp()), Admission: a.Admission(), Name: a.Name(), VerifyEmailURL: string(links.VerifyEmail),
 		ResetPasswordURL: string(links.ResetPassword), ChangeEmailURL: string(links.ChangeEmail), CreatedAt: a.CreatedAt(),
 		UsernameChangeInterval: int64(usernames.ChangeInterval / time.Second), UsernameHold: int64(usernames.Hold / time.Second),
-		ReservedUsernames: strings.Join(usernames.Reserved, ","),
-		PlatformRules:     string(encoded), MaxSessions: policy.MaxSessions,
+		ReservedUsernames: strings.Join(usernames.Reserved, ","), DeviceLogin: a.DeviceLogin(),
+		PlatformRules: string(encoded), MaxSessions: policy.MaxSessions,
 		PasskeyRPID: a.Passkeys().RPID, PasskeyOrigins: strings.Join(a.Passkeys().Origins, ","),
 		RedirectURIs: strings.Join(a.Redirects().URIs, " "), PostLogoutRedirectURIs: strings.Join(a.Redirects().PostLogoutURIs, " "),
 	}, nil
@@ -194,6 +195,7 @@ func (po appPO) toDomain(origins []appOriginPO) (*app.App, error) {
 	if err := a.SetUsernamePolicy(po.usernamePolicy()); err != nil {
 		return nil, err
 	}
+	a.SetDeviceLogin(po.DeviceLogin)
 	var rules map[session.Platform]session.Conflict
 	if err := json.Unmarshal([]byte(po.PlatformRules), &rules); err != nil {
 		return nil, err
@@ -329,7 +331,7 @@ func (r *AppRepository) Update(ctx context.Context, id uuid.UUID, fn func(*app.A
 		if err != nil {
 			return err
 		}
-		if err := r.apps.Update(ctx, &po, &po.SignIn, &po.SignUp, &po.Admission, &po.UsernameChangeInterval, &po.UsernameHold, &po.ReservedUsernames, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL, &po.ChangeEmailURL,
+		if err := r.apps.Update(ctx, &po, &po.SignIn, &po.SignUp, &po.Admission, &po.UsernameChangeInterval, &po.UsernameHold, &po.ReservedUsernames, &po.DeviceLogin, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL, &po.ChangeEmailURL,
 			&po.PlatformRules, &po.MaxSessions, &po.PasskeyRPID, &po.PasskeyOrigins, &po.RedirectURIs, &po.PostLogoutRedirectURIs,
 			&po.Providers, &po.PictureURL, &po.Icon); err != nil {
 			return err

@@ -36,7 +36,7 @@ Use these clients for sign-in, token refresh, account and device settings. Keep 
 
 ## Contents
 
-- [When to use it](#when-to-use-it) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Accounts](#accounts) · [Signing in with codes](#signing-in-with-codes) · [Two-factor authentication](#two-factor-authentication) · [Passkeys](#passkeys) · [Signing in at ward](#signing-in-at-ward)
+- [When to use it](#when-to-use-it) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Accounts](#accounts) · [Signing in with codes](#signing-in-with-codes) · [Two-factor authentication](#two-factor-authentication) · [Passkeys](#passkeys) · [Signing in from another device](#signing-in-from-another-device) · [Signing in at ward](#signing-in-at-ward)
 - [Organizations and roles](#organizations-and-roles) · [Calling ward from a browser](#calling-ward-from-a-browser) · [Calling ward from a backend](#calling-ward-from-a-backend) · [Devices and push](#devices-and-push) · [Signed-in users](#signed-in-users) · [Machines](#machines) · [Verifying access tokens](#verifying-access-tokens) · [Hearing of changes](#hearing-of-changes) · [The web console](#the-web-console) · [Managing users and apps](#managing-users-and-apps) · [Wording the emails](#wording-the-emails) · [Languages](#languages)
 - [API](#api) · [Configuration](#configuration) · [Operating ward](#operating-ward) · [Development](#development)
 
@@ -354,6 +354,38 @@ Android apps hand `options` to Credential Manager as JSON, and send back the JSO
 - **The domain** is what a passkey belongs to. Apps that share a pool and a domain take each other's. Passkeys of a domain that you change away from stay, unused until you set it again.
 - **Lost devices.** `:resetFactors` removes an account's passkeys, along with its second factor and connected providers.
 
+## Signing in from another device
+
+Someone signed in on one device can sign in another without typing anything there: they scan the code it shows, or, where both are on one computer, confirm in the browser. It is off until the operator turns it on for the app:
+
+```sh
+curl -s "${admin[@]}" -d '{"enabled":true}' "$base/v1/apps/${app}:setDeviceLogin"
+```
+
+The device that signs in begins, describing itself as in [any other sign-in](#devices-and-push), and gets two values:
+
+```js
+const { code, secret, expireTime } = await post("/v1/sessions:beginDeviceLogin", { method: "scan", device });
+showQR(`https://app.example.com/device#${code}`);  // the code, and nothing else, leaves this device
+const { state, displayName, number } = await post("/v1/sessions:getDeviceLogin", { secret });  // every few seconds
+if (state === "approved") tokens = await post("/v1/sessions:signInWithDevice", { secret });
+```
+
+The device that is signed in takes the code, shows its user who asks, and answers with their choice:
+
+```js
+const { method, device, sameNetwork, numbers } = await post("/v1/me:claimDeviceLogin", { code });
+await post("/v1/me:approveDeviceLogin", { code, number });  // or /v1/me:refuseDeviceLogin
+```
+
+- **The code is not enough.** It names the sign-in to whoever approves it; only the `secret`, which the waiting device keeps to itself, collects the session, once. Both are 256 random bits, kept as hashes. Put the code in the fragment of a link, which browsers send to no server and no `Referer`, and drop it from the address once read. The tokens go to the device that signs in, a browser's refresh token into its cookie as ever; the approving device never sees them.
+- **`scan` asks for a number.** Once the code is claimed, the waiting device gets a `number` of two digits to show, and the approving one three `numbers` to choose from. A wrong choice refuses the sign-in and answers `DEVICE_LOGIN_MISMATCH`. Someone who was only sent a stranger's code has no screen to read the number from.
+- **`browser` asks for the way back.** `:approveDeviceLogin` answers with a `completion`, which the page hands to the app on the same computer by a link that only that app opens, such as `shop://device/done#…`; `:signInWithDevice` wants it beside the secret. A stranger whose link was approved elsewhere never gets it. Don't pass it through a server.
+- **Say what is asked.** Show the device's name and platform, both of its own telling, and `sameNetwork`, which says whether the two have the same address, and is often false for a phone on mobile data. Tell the user to go on only if they started this themselves. The waiting device shows `displayName`, so that nobody ends up in someone else's account unawares.
+- **States** are `waiting`, `claimed`, `approved`, `signed_in`, `refused` and `cancelled`. The first user to claim a code keeps it, and `:claimDeviceLogin` answers them again with the present state. `:cancelDeviceLogin` lets the waiting device give up. A sign-in must be approved within three minutes and collected within one more; ask for a new code before that. Anything unknown, expired, used or someone else's is `INVALID_DEVICE_LOGIN`.
+- **Who may approve:** a user, with an open session of the same app that is still open when the new one is collected. Machines, secret keys and operators cannot. The account must still be allowed to sign in.
+- **The new session** is one like any other, under the app's [login policy](#devices-and-push), and ended with the others by signing out everywhere. No second factor is asked, as the approving session passed it; but the new one counts as signed in when the approving one was, not now, so it opens nothing that wants a recent sign-in. The account's [security events](#signed-in-users) show `sign_in_approved` or `sign_in_refused` with the address of the approving device, and `signed_in` with that of the new one.
+
 ## Using ward from an app
 
 An app takes three things from ward: it signs users in, verifies the access tokens of its requests, and hears of changes to its users.
@@ -622,7 +654,7 @@ Unlike your API, which verifies a token on its own, ward also checks that the to
 
 A wrong password on any of these counts against the same per-account limit as a failed sign-in.
 
-**Security events.** `GET /v1/me/events` lists what happened to the account, newest first, with the time, address and User-Agent: `registered`, `email_verified`, `signed_in`, `sign_in_failed`, `sign_in_rejected`, `signed_out`, `token_reused`, `password_rejected`, `password_changed`, `password_reset`, `email_change_requested`, `email_changed`, `username_changed`, `phone_changed`, `password_removed`, `session_revoked`, `sessions_revoked`, `totp_enabled`, `totp_disabled`, `recovery_codes_regenerated`, `recovery_code_used`, `factor_rejected`, `passkey_added`, `passkey_removed`, `identity_linked`, `identity_removed`, `factors_reset`, `created`, `disabled` and `enabled`. The last four are the operator's doing and carry no address or User-Agent. The operator reads the same list at `GET /v1/apps/{app_id}/users/{user_id}/events`. Events are kept for `events.retention`, 90 days by default, and go with the account.
+**Security events.** `GET /v1/me/events` lists what happened to the account, newest first, with the time, address and User-Agent: `registered`, `email_verified`, `signed_in`, `sign_in_approved`, `sign_in_refused`, `sign_in_failed`, `sign_in_rejected`, `signed_out`, `token_reused`, `password_rejected`, `password_changed`, `password_reset`, `email_change_requested`, `email_changed`, `username_changed`, `phone_changed`, `password_removed`, `session_revoked`, `sessions_revoked`, `totp_enabled`, `totp_disabled`, `recovery_codes_regenerated`, `recovery_code_used`, `factor_rejected`, `passkey_added`, `passkey_removed`, `identity_linked`, `identity_removed`, `factors_reset`, `created`, `disabled` and `enabled`. The last four are the operator's doing and carry no address or User-Agent. The operator reads the same list at `GET /v1/apps/{app_id}/users/{user_id}/events`. Events are kept for `events.retention`, 90 days by default, and go with the account.
 
 The address and User-Agent are what was reported, and are not proof of anything. For a backend that calls with its secret key they come from `X-Ward-Client-IP` and `X-Ward-Client-User-Agent`; send both. A backend that calls `/v1/me` with a user's access token is recorded as itself: ward ignores those headers there.
 
@@ -1087,6 +1119,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/sessions:signInWithCode` | Browser, backend | Sign in with the code, making the account if there is none. |
 | `POST /v1/sessions:verifyFactor` | Browser, backend | Finish a sign-in with the second factor. |
 | `POST /v1/sessions:beginPasskey`, `POST /v1/sessions:signInWithPasskey` | Browser, backend | Sign in with a passkey. |
+| `POST /v1/sessions:beginDeviceLogin`, `:getDeviceLogin`, `:signInWithDevice`, `:cancelDeviceLogin` | The device that signs in | [Sign in from another device](#signing-in-from-another-device): begin, ask how it stands, collect the session, give up. |
 | `POST /v1/sessions:refresh` | Browser, backend | Exchange a refresh token for new tokens. |
 | `POST /v1/sessions:logout` | Browser, backend | End the session of a refresh token. |
 | `/.well-known/openid-configuration`, `/oauth2/*` | OpenID Connect clients and browsers | [Sign in at ward](#signing-in-at-ward). |
@@ -1112,6 +1145,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `GET /v1/machines/{machine_id}/events` | Backend | List what happened to a machine, newest first. |
 | `POST /v1/machines:enroll` | Anyone with a code | Register a machine's public key with an enrollment code. |
 | `GET /v1/me/machines`, `POST /v1/me/machines/{machine_id}:disable`, `:delete`, `POST /v1/me/machines/{machine_id}/keys/{key_id}:delete` | Signed-in user | List the machines they own, stop or delete one, or remove a key. |
+| `POST /v1/me:claimDeviceLogin`, `:approveDeviceLogin`, `:refuseDeviceLogin` | Signed-in user | Read who asks to be [signed in](#signing-in-from-another-device), and allow or refuse it. |
 | `GET /v1/me/sessions` | Signed-in user | List their open sessions. |
 | `POST /v1/me/sessions/{session_id}:revoke`, `POST /v1/me/sessions:revokeAll` | Signed-in user | End one session, or all of them. |
 | `POST /v1/me:setPushToken` | Signed-in user | Set or clear the push token of the calling session. |
@@ -1132,6 +1166,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/apps/{app_id}:setUsernamePolicy` | Operator | Set how often users may change their [username](#accounts), how long one they left is held, and which are reserved. |
 | `POST /v1/apps/{app_id}:setSignIn` | Operator | Set whether users sign in by password, code or either. |
 | `POST /v1/apps/{app_id}:setPasskeys` | Operator | Set the domain of an app's passkeys, or turn them off. |
+| `POST /v1/apps/{app_id}:setDeviceLogin` | Operator | Turn [signing in from another device](#signing-in-from-another-device) on or off. |
 | `POST /v1/apps/{app_id}:setRedirectURIs` | Operator | Set where ward's login page may send the app's users back. |
 | `POST /v1/apps/{app_id}:setIdentityProvider`, `:removeIdentityProvider` | Operator | Offer a provider such as Google or WeChat on the login page, or stop. |
 | `POST /v1/apps/{app_id}:setAllowedOrigins` | Operator | Set the browser origins of an app. |
@@ -1170,6 +1205,8 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 400 | `INVALID_ENROLLMENT_CODE` | A machine's enrollment code is unknown, used or expired, or its machine is disabled. |
 | 400 | `MACHINE_KEY_LIMIT` | The machine has as many keys as it may, 10. |
 | 400 | `INVALID_PASSKEY` | The device's answer came too late or twice, does not fit what was asked, names a passkey that ward does not know, or the account may not be used. |
+| 400 | `INVALID_DEVICE_LOGIN` | The code or secret of a [sign-in from another device](#signing-in-from-another-device) is unknown, expired, used, another app's or another user's, or its approval no longer counts. |
+| 400 | `DEVICE_LOGIN_MISMATCH` | The number chosen is not the one the waiting device shows. The sign-in is refused. |
 | 400 | `PASSKEY_LIMIT` | The account has as many passkeys as it may. |
 | 400 | `IDENTITY_LIMIT` | The account has as many connected providers as it may. |
 | 400 | `IDENTITY_REFUSED` | A provider did not confirm who signed in; ward's log says why. |
@@ -1271,6 +1308,7 @@ The file may hold ward's secrets, as before, so make it readable by ward's user 
 | `rate_limits.mail.per_source`, `per_account` | `5/1h burst=3`, `10/1h burst=6` | Emails and codes per address or number, requested from one client address, and from all of them. |
 | `rate_limits.codes.per_source`, `per_account`, `per_address` | `10/24h burst=10`, `30/24h burst=30`, `300/24h burst=300` | Entries of one-time codes, right or wrong: per address or number from one client address and from all of them, and from one client address for whatever numbers. |
 | `rate_limits.factors.per_source`, `per_account`, `per_address` | `20/24h burst=20`, `30/24h burst=30`, `300/24h burst=300` | Entries of second factors, right or wrong: per account and password from one client address and from all of them, and from one client address for whatever accounts. |
+| `rate_limits.device_logins.per_address`, `polls` | `600/1h burst=200`, `600/1m burst=120` | [Sign-ins from another device](#signing-in-from-another-device) begun from one client address, and the calls that ask how one stands. The latter have a budget of their own on each instance, and spend nothing of `client_ip`. |
 | `rate_limits.texts.per_source`, `per_app` | `10/1h burst=5`, `600/1h burst=300` | Texts caused by one client address or signed-in user, and texts of one app. |
 | `mail.transport` | `smtp` | `smtp` sends mail through the server above, `bell` hands it to [bell](#mail-through-bell). |
 | `mail.bell.url`, `mail.bell.secret` | Empty | bell's endpoint for ward's mail, https or http on a private network, and the `whsec_` secret that signs requests to it. Required with `bell`, and otherwise not checked. The secret is secret. |

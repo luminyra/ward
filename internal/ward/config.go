@@ -407,6 +407,8 @@ type RateLimitConfig struct {
 	Codes    CodeLimitConfig     `toml:"codes" env:"CODES"`
 	Factors  FactorLimitConfig   `toml:"factors" env:"FACTORS"`
 	Texts    TextLimitConfig     `toml:"texts" env:"TEXTS"`
+	// DeviceLogins are the sign-ins that wait for an approval elsewhere.
+	DeviceLogins DeviceLoginLimitConfig `toml:"device_logins" env:"DEVICE_LOGINS"`
 	// MachineTokens counts the token requests of one machine, whatever key
 	// or address it asks from, once its assertion is verified.
 	MachineTokens resil.LimiterConfig `toml:"machine_tokens" env:"MACHINE_TOKENS" default:"120/1h burst=30" usage:"token requests of one machine"`
@@ -462,6 +464,15 @@ type FactorLimitConfig struct {
 type TextLimitConfig struct {
 	PerSource resil.LimiterConfig `toml:"per_source" env:"PER_SOURCE" default:"10/1h burst=5" usage:"texts caused by one client address or signed-in user"`
 	PerApp    resil.LimiterConfig `toml:"per_app" env:"PER_APP" default:"600/1h burst=300" usage:"texts of one app"`
+}
+
+// DeviceLoginLimitConfig limits the sign-ins that wait on one device for their
+// approval on another. PerAddress counts those begun from one client address,
+// where every open sign-in page begins another each few minutes; Polls the
+// calls that ask how one stands, which each instance counts on its own.
+type DeviceLoginLimitConfig struct {
+	PerAddress resil.LimiterConfig `toml:"per_address" env:"PER_ADDRESS" default:"600/1h burst=200" usage:"sign-ins awaiting another device begun from one client address"`
+	Polls      resil.LimiterConfig `toml:"polls" env:"POLLS" default:"600/1m burst=120" usage:"calls from one client address that ask how such a sign-in stands"`
 }
 
 // AuthzConfig sets up /v1/authz/, where services that keep their own

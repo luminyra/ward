@@ -14,13 +14,15 @@ import (
 	"github.com/luminyra/ward/internal/port/rpc"
 )
 
-// limits are the rate limiters: of each client address, which each instance
-// counts on its own, and, counted in one store for all of them, of each
+// limits are the rate limiters: of each client address, and of the devices
+// waiting for their approval at one, which each instance counts on its own, and, counted in one store for all of them, of each
 // account for sign-in, mail, codes and second factors, of text messages, and
 // of each machine's token requests.
 type limits struct {
 	client             rpc.Limiter
 	services           rpc.Limiter
+	waiting            rpc.Limiter
+	devices            rpc.DeviceLoginLimit
 	login, mail, codes rpc.AccountLimit
 	factors            rpc.FactorLimit
 	texts              rpc.TextLimit
@@ -40,8 +42,11 @@ func newLimits(cfg RateLimitConfig, store resil.CounterStore, logger *slog.Logge
 	errs = append(errs, err)
 	services, err := resil.NewKeyedLimiter(cfg.ServiceLookups, cfg.MaxKeys)
 	errs = append(errs, err)
+	waiting, err := resil.NewKeyedLimiter(cfg.DeviceLogins.Polls, cfg.MaxKeys)
+	errs = append(errs, err)
 	built := limits{
-		client: client, services: services,
+		client: client, services: services, waiting: waiting,
+		devices: rpc.DeviceLoginLimit{PerAddress: shared("devices/address", cfg.DeviceLogins.PerAddress)},
 		login: rpc.AccountLimit{
 			PerSource:  shared("login/source", cfg.Login.PerSource),
 			PerAccount: shared("login/account", cfg.Login.PerAccount),

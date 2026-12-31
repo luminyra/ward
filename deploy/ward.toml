@@ -209,6 +209,10 @@ per_source = "20/24h burst=20"  # second factors entered for an account, from on
 per_account = "30/24h burst=30"  # second factors entered for an account, from all addresses
 per_address = "300/24h burst=300"  # second factors entered from one address
 
+[rate_limits.device_logins]
+per_address = "600/1h burst=200"  # sign-ins awaiting an approval on another device, begun from one address
+polls = "600/1m burst=120"  # calls from one address that ask how such a sign-in stands, per instance
+
 [rate_limits.texts]
 per_source = "10/1h burst=5"  # texts caused by one address, or one signed-in user
 per_app = "600/1h burst=300"  # texts of one app, to whatever numbers
