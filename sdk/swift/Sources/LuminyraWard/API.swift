@@ -25,6 +25,22 @@ extension WardClient {
         return try await request("POST", "/v1/sessions:signInWithPasskey", input, auth: .none)
     }
 
+    public func beginDeviceLogin(_ input: Ward.BeginDeviceLoginRequest = .init()) async throws -> Ward.BegunDeviceLogin {
+        return try await request("POST", "/v1/sessions:beginDeviceLogin", input, auth: .none)
+    }
+
+    public func getDeviceLogin(_ input: Ward.GetDeviceLoginRequest = .init()) async throws -> Ward.DeviceLogin {
+        return try await request("POST", "/v1/sessions:getDeviceLogin", input, auth: .none)
+    }
+
+    public func signInWithDevice(_ input: Ward.SignInWithDeviceRequest = .init()) async throws -> Ward.Tokens {
+        return try await request("POST", "/v1/sessions:signInWithDevice", input, auth: .none)
+    }
+
+    public func cancelDeviceLogin(_ input: Ward.CancelDeviceLoginRequest = .init()) async throws -> Ward.CancelDeviceLoginResponse {
+        return try await request("POST", "/v1/sessions:cancelDeviceLogin", input, auth: .none)
+    }
+
     public func refresh(_ input: Ward.RefreshRequest = .init()) async throws -> Ward.Tokens {
         return try await request("POST", "/v1/sessions:refresh", input, auth: .none)
     }
@@ -155,6 +171,18 @@ extension WardClient {
 
     public func revokeAllSessions(_ input: Ward.RevokeAllSessionsRequest = .init()) async throws -> Ward.RevokeAllSessionsResponse {
         return try await request("POST", "/v1/me/sessions:revokeAll", input)
+    }
+
+    public func claimDeviceLogin(_ input: Ward.ClaimDeviceLoginRequest = .init()) async throws -> Ward.ClaimedDeviceLogin {
+        return try await request("POST", "/v1/me:claimDeviceLogin", input)
+    }
+
+    public func approveDeviceLogin(_ input: Ward.ApproveDeviceLoginRequest = .init()) async throws -> Ward.ApprovedDeviceLogin {
+        return try await request("POST", "/v1/me:approveDeviceLogin", input)
+    }
+
+    public func refuseDeviceLogin(_ input: Ward.RefuseDeviceLoginRequest = .init()) async throws -> Ward.RefuseDeviceLoginResponse {
+        return try await request("POST", "/v1/me:refuseDeviceLogin", input)
     }
 
     public func listMyOrganizations(_ input: Ward.ListMyOrganizationsRequest = .init()) async throws -> Ward.ListMyOrganizationsResponse {
@@ -306,6 +334,91 @@ extension Ward {
             self.credential = credential
             self.device = device
         }
+    }
+
+    public struct BeginDeviceLoginRequest: Codable, Sendable {
+        public var method: String?
+        public var device: Device?
+
+        public init(
+            method: String? = nil,
+            device: Device? = nil
+        ) {
+            self.method = method
+            self.device = device
+        }
+    }
+
+    public struct BegunDeviceLogin: Codable, Sendable {
+        public var code: String?
+        public var secret: String?
+        public var expireTime: String?
+
+        public init(
+            code: String? = nil,
+            secret: String? = nil,
+            expireTime: String? = nil
+        ) {
+            self.code = code
+            self.secret = secret
+            self.expireTime = expireTime
+        }
+    }
+
+    public struct GetDeviceLoginRequest: Codable, Sendable {
+        public var secret: String?
+
+        public init(
+            secret: String? = nil
+        ) {
+            self.secret = secret
+        }
+    }
+
+    public struct DeviceLogin: Codable, Sendable {
+        public var state: String?
+        public var displayName: String?
+        public var number: Int32?
+        public var expireTime: String?
+
+        public init(
+            state: String? = nil,
+            displayName: String? = nil,
+            number: Int32? = nil,
+            expireTime: String? = nil
+        ) {
+            self.state = state
+            self.displayName = displayName
+            self.number = number
+            self.expireTime = expireTime
+        }
+    }
+
+    public struct SignInWithDeviceRequest: Codable, Sendable {
+        public var secret: String?
+        public var completion: String?
+
+        public init(
+            secret: String? = nil,
+            completion: String? = nil
+        ) {
+            self.secret = secret
+            self.completion = completion
+        }
+    }
+
+    public struct CancelDeviceLoginRequest: Codable, Sendable {
+        public var secret: String?
+
+        public init(
+            secret: String? = nil
+        ) {
+            self.secret = secret
+        }
+    }
+
+    public struct CancelDeviceLoginResponse: Codable, Sendable {
+        public init() {}
     }
 
     public struct RefreshRequest: Codable, Sendable {
@@ -877,6 +990,81 @@ extension Ward {
     }
 
     public struct RevokeAllSessionsResponse: Codable, Sendable {
+        public init() {}
+    }
+
+    public struct ClaimDeviceLoginRequest: Codable, Sendable {
+        public var code: String?
+
+        public init(
+            code: String? = nil
+        ) {
+            self.code = code
+        }
+    }
+
+    public struct ClaimedDeviceLogin: Codable, Sendable {
+        public var state: String?
+        public var method: String?
+        public var device: Device?
+        public var sameNetwork: Bool?
+        public var numbers: [Int32]?
+        public var createTime: String?
+        public var expireTime: String?
+
+        public init(
+            state: String? = nil,
+            method: String? = nil,
+            device: Device? = nil,
+            sameNetwork: Bool? = nil,
+            numbers: [Int32]? = nil,
+            createTime: String? = nil,
+            expireTime: String? = nil
+        ) {
+            self.state = state
+            self.method = method
+            self.device = device
+            self.sameNetwork = sameNetwork
+            self.numbers = numbers
+            self.createTime = createTime
+            self.expireTime = expireTime
+        }
+    }
+
+    public struct ApproveDeviceLoginRequest: Codable, Sendable {
+        public var code: String?
+        public var number: Int32?
+
+        public init(
+            code: String? = nil,
+            number: Int32? = nil
+        ) {
+            self.code = code
+            self.number = number
+        }
+    }
+
+    public struct ApprovedDeviceLogin: Codable, Sendable {
+        public var completion: String?
+
+        public init(
+            completion: String? = nil
+        ) {
+            self.completion = completion
+        }
+    }
+
+    public struct RefuseDeviceLoginRequest: Codable, Sendable {
+        public var code: String?
+
+        public init(
+            code: String? = nil
+        ) {
+            self.code = code
+        }
+    }
+
+    public struct RefuseDeviceLoginResponse: Codable, Sendable {
         public init() {}
     }
 

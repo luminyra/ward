@@ -59,7 +59,7 @@ function defaultStorage(): WardLogoutStorage {
   }
 }
 
-const signIns = /\/v1\/sessions:(?:login|signInWithCode|verifyFactor|signInWithPasskey)$/
+const signIns = /\/v1\/sessions:(?:login|signInWithCode|verifyFactor|signInWithPasskey|signInWithDevice)$/
 
 // A cancelled waiter must not cancel cookie rotation for other consumers.
 function wait<T>(pending: Promise<T>, signal?: AbortSignal): Promise<T> {

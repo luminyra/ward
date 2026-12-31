@@ -31,6 +31,18 @@ class WardClient(
     suspend fun signInWithPasskey(input: SignInWithPasskeyRequest = SignInWithPasskeyRequest()): Tokens =
         http.request("POST", "/v1/sessions:signInWithPasskey", json(input), auth = Auth.PUBLIC)
 
+    suspend fun beginDeviceLogin(input: BeginDeviceLoginRequest = BeginDeviceLoginRequest()): BegunDeviceLogin =
+        http.request("POST", "/v1/sessions:beginDeviceLogin", json(input), auth = Auth.PUBLIC)
+
+    suspend fun getDeviceLogin(input: GetDeviceLoginRequest = GetDeviceLoginRequest()): DeviceLogin =
+        http.request("POST", "/v1/sessions:getDeviceLogin", json(input), auth = Auth.PUBLIC)
+
+    suspend fun signInWithDevice(input: SignInWithDeviceRequest = SignInWithDeviceRequest()): Tokens =
+        http.request("POST", "/v1/sessions:signInWithDevice", json(input), auth = Auth.PUBLIC)
+
+    suspend fun cancelDeviceLogin(input: CancelDeviceLoginRequest = CancelDeviceLoginRequest()): CancelDeviceLoginResponse =
+        http.request("POST", "/v1/sessions:cancelDeviceLogin", json(input), auth = Auth.PUBLIC)
+
     suspend fun refresh(input: RefreshRequest = RefreshRequest()): Tokens =
         http.request("POST", "/v1/sessions:refresh", json(input), auth = Auth.PUBLIC)
 
@@ -130,6 +142,15 @@ class WardClient(
     suspend fun revokeAllSessions(input: RevokeAllSessionsRequest = RevokeAllSessionsRequest()): RevokeAllSessionsResponse =
         http.request("POST", "/v1/me/sessions:revokeAll", json(input))
 
+    suspend fun claimDeviceLogin(input: ClaimDeviceLoginRequest = ClaimDeviceLoginRequest()): ClaimedDeviceLogin =
+        http.request("POST", "/v1/me:claimDeviceLogin", json(input))
+
+    suspend fun approveDeviceLogin(input: ApproveDeviceLoginRequest = ApproveDeviceLoginRequest()): ApprovedDeviceLogin =
+        http.request("POST", "/v1/me:approveDeviceLogin", json(input))
+
+    suspend fun refuseDeviceLogin(input: RefuseDeviceLoginRequest = RefuseDeviceLoginRequest()): RefuseDeviceLoginResponse =
+        http.request("POST", "/v1/me:refuseDeviceLogin", json(input))
+
     suspend fun listMyOrganizations(input: ListMyOrganizationsRequest = ListMyOrganizationsRequest()): ListMyOrganizationsResponse =
         http.request("GET", "/v1/me/organizations", json(input))
 
@@ -218,6 +239,58 @@ data class SignInWithPasskeyRequest(
 ) {
     override fun toString(): String = "SignInWithPasskeyRequest([redacted])"
 }
+
+@Serializable
+data class BeginDeviceLoginRequest(
+    val method: String? = null,
+    val device: Device? = null,
+) {
+    override fun toString(): String = "BeginDeviceLoginRequest([redacted])"
+}
+
+@Serializable
+data class BegunDeviceLogin(
+    val code: String? = null,
+    val secret: String? = null,
+    val expireTime: String? = null,
+) {
+    override fun toString(): String = "BegunDeviceLogin([redacted])"
+}
+
+@Serializable
+data class GetDeviceLoginRequest(
+    val secret: String? = null,
+) {
+    override fun toString(): String = "GetDeviceLoginRequest([redacted])"
+}
+
+@Serializable
+data class DeviceLogin(
+    val state: String? = null,
+    val displayName: String? = null,
+    val number: Int? = null,
+    val expireTime: String? = null,
+) {
+    override fun toString(): String = "DeviceLogin([redacted])"
+}
+
+@Serializable
+data class SignInWithDeviceRequest(
+    val secret: String? = null,
+    val completion: String? = null,
+) {
+    override fun toString(): String = "SignInWithDeviceRequest([redacted])"
+}
+
+@Serializable
+data class CancelDeviceLoginRequest(
+    val secret: String? = null,
+) {
+    override fun toString(): String = "CancelDeviceLoginRequest([redacted])"
+}
+
+@Serializable
+class CancelDeviceLoginResponse
 
 @Serializable
 data class RefreshRequest(
@@ -574,6 +647,51 @@ class RevokeAllSessionsRequest
 
 @Serializable
 class RevokeAllSessionsResponse
+
+@Serializable
+data class ClaimDeviceLoginRequest(
+    val code: String? = null,
+) {
+    override fun toString(): String = "ClaimDeviceLoginRequest([redacted])"
+}
+
+@Serializable
+data class ClaimedDeviceLogin(
+    val state: String? = null,
+    val method: String? = null,
+    val device: Device? = null,
+    val sameNetwork: Boolean? = null,
+    val numbers: List<Int>? = null,
+    val createTime: String? = null,
+    val expireTime: String? = null,
+) {
+    override fun toString(): String = "ClaimedDeviceLogin([redacted])"
+}
+
+@Serializable
+data class ApproveDeviceLoginRequest(
+    val code: String? = null,
+    val number: Int? = null,
+) {
+    override fun toString(): String = "ApproveDeviceLoginRequest([redacted])"
+}
+
+@Serializable
+data class ApprovedDeviceLogin(
+    val completion: String? = null,
+) {
+    override fun toString(): String = "ApprovedDeviceLogin([redacted])"
+}
+
+@Serializable
+data class RefuseDeviceLoginRequest(
+    val code: String? = null,
+) {
+    override fun toString(): String = "RefuseDeviceLoginRequest([redacted])"
+}
+
+@Serializable
+class RefuseDeviceLoginResponse
 
 @Serializable
 class ListMyOrganizationsRequest

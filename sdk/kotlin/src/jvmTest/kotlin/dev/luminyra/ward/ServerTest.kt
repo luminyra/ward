@@ -31,4 +31,28 @@ class ServerTest {
         // Ward ended the session, not only this device.
         assertNull(WardSession(url, appId, store = copy).restore())
     }
+
+    @Test fun signsInFromASignedInDevice(): Unit = runBlocking {
+        val url = System.getenv("WARD_URL")
+        assumeTrue(url != null)
+        val appId = System.getenv("WARD_APP_ID")
+        fun open() = WardSession(url, appId, store = MemoryStore())
+        val username = "dev" + System.currentTimeMillis()
+        val password = "correct horse battery"
+        val phone = open()
+        phone.client.register(RegisterRequest(username = username, password = password))
+        phone.login(LoginRequest(username, password))
+
+        val tablet = open()
+        val begun = tablet.client.beginDeviceLogin(BeginDeviceLoginRequest("scan", Device(name = "iPad", platform = "ios")))
+        val asked = phone.client.claimDeviceLogin(ClaimDeviceLoginRequest(begun.code))
+        val number = tablet.client.getDeviceLogin(GetDeviceLoginRequest(begun.secret)).number
+        assertTrue(number in asked.numbers.orEmpty())
+        phone.client.approveDeviceLogin(ApproveDeviceLoginRequest(begun.code, number))
+        tablet.signInWithDevice(SignInWithDeviceRequest(begun.secret))
+        assertEquals(username, tablet.client.getProfile().username)
+        assertNotNull(tablet.refresh())
+        val again = assertFailsWith<HttpError> { tablet.client.signInWithDevice(SignInWithDeviceRequest(begun.secret)) }
+        assertEquals("INVALID_DEVICE_LOGIN", again.code)
+    }
 }

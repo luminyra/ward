@@ -35,6 +35,22 @@ export class WardClient {
     return this.#http.request('POST', `/v1/sessions:signInWithPasskey`, input, { signal, auth: 'public', wardApp: this.#appId })
   }
 
+  beginDeviceLogin(input: Ward.BeginDeviceLoginRequest = {}, signal?: AbortSignal): Promise<Ward.BegunDeviceLogin> {
+    return this.#http.request('POST', `/v1/sessions:beginDeviceLogin`, input, { signal, auth: 'public', wardApp: this.#appId })
+  }
+
+  getDeviceLogin(input: Ward.GetDeviceLoginRequest = {}, signal?: AbortSignal): Promise<Ward.DeviceLogin> {
+    return this.#http.request('POST', `/v1/sessions:getDeviceLogin`, input, { signal, auth: 'public', wardApp: this.#appId })
+  }
+
+  signInWithDevice(input: Ward.SignInWithDeviceRequest = {}, signal?: AbortSignal): Promise<Ward.Tokens> {
+    return this.#http.request('POST', `/v1/sessions:signInWithDevice`, input, { signal, auth: 'public', wardApp: this.#appId })
+  }
+
+  cancelDeviceLogin(input: Ward.CancelDeviceLoginRequest = {}, signal?: AbortSignal): Promise<Ward.CancelDeviceLoginResponse> {
+    return this.#http.request('POST', `/v1/sessions:cancelDeviceLogin`, input, { signal, auth: 'public', wardApp: this.#appId })
+  }
+
   refresh(input: Ward.RefreshRequest = {}, signal?: AbortSignal): Promise<Ward.Tokens> {
     return this.#http.request('POST', `/v1/sessions:refresh`, input, { signal, auth: 'public', wardApp: this.#appId })
   }
@@ -170,6 +186,18 @@ export class WardClient {
     return this.#http.request('POST', `/v1/me/sessions:revokeAll`, input, { signal, wardApp: this.#appId })
   }
 
+  claimDeviceLogin(input: Ward.ClaimDeviceLoginRequest = {}, signal?: AbortSignal): Promise<Ward.ClaimedDeviceLogin> {
+    return this.#http.request('POST', `/v1/me:claimDeviceLogin`, input, { signal, wardApp: this.#appId })
+  }
+
+  approveDeviceLogin(input: Ward.ApproveDeviceLoginRequest = {}, signal?: AbortSignal): Promise<Ward.ApprovedDeviceLogin> {
+    return this.#http.request('POST', `/v1/me:approveDeviceLogin`, input, { signal, wardApp: this.#appId })
+  }
+
+  refuseDeviceLogin(input: Ward.RefuseDeviceLoginRequest = {}, signal?: AbortSignal): Promise<Ward.RefuseDeviceLoginResponse> {
+    return this.#http.request('POST', `/v1/me:refuseDeviceLogin`, input, { signal, wardApp: this.#appId })
+  }
+
   listMyOrganizations(input: Ward.ListMyOrganizationsRequest = {}, signal?: AbortSignal): Promise<Ward.ListMyOrganizationsResponse> {
     return this.#http.request('GET', `/v1/me/organizations`, input, { signal, wardApp: this.#appId })
   }
@@ -242,6 +270,39 @@ export namespace Ward {
     credential?: Record<string, unknown>
     device?: Device
   }
+
+  export interface BeginDeviceLoginRequest {
+    method?: string
+    device?: Device
+  }
+
+  export interface BegunDeviceLogin {
+    code?: string
+    secret?: string
+    expireTime?: string
+  }
+
+  export interface GetDeviceLoginRequest {
+    secret?: string
+  }
+
+  export interface DeviceLogin {
+    state?: string
+    displayName?: string
+    number?: number
+    expireTime?: string
+  }
+
+  export interface SignInWithDeviceRequest {
+    secret?: string
+    completion?: string
+  }
+
+  export interface CancelDeviceLoginRequest {
+    secret?: string
+  }
+
+  export type CancelDeviceLoginResponse = Record<string, never>
 
   export interface RefreshRequest {
     organizationId?: string
@@ -469,6 +530,35 @@ export namespace Ward {
   export type RevokeAllSessionsRequest = Record<string, never>
 
   export type RevokeAllSessionsResponse = Record<string, never>
+
+  export interface ClaimDeviceLoginRequest {
+    code?: string
+  }
+
+  export interface ClaimedDeviceLogin {
+    state?: string
+    method?: string
+    device?: Device
+    sameNetwork?: boolean
+    numbers?: number[]
+    createTime?: string
+    expireTime?: string
+  }
+
+  export interface ApproveDeviceLoginRequest {
+    code?: string
+    number?: number
+  }
+
+  export interface ApprovedDeviceLogin {
+    completion?: string
+  }
+
+  export interface RefuseDeviceLoginRequest {
+    code?: string
+  }
+
+  export type RefuseDeviceLoginResponse = Record<string, never>
 
   export type ListMyOrganizationsRequest = Record<string, never>
 

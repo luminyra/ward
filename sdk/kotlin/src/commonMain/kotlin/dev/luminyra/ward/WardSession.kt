@@ -58,6 +58,8 @@ class WardSession(
     suspend fun login(input: LoginRequest) = begin { login(input) }
     suspend fun signInWithCode(input: SignInWithCodeRequest) = begin { signInWithCode(input) }
     suspend fun signInWithPasskey(input: SignInWithPasskeyRequest) = begin { signInWithPasskey(input) }
+    /** Call it once [WardClient.getDeviceLogin] says approved. */
+    suspend fun signInWithDevice(input: SignInWithDeviceRequest) = begin { signInWithDevice(input) }
 
     private suspend fun begin(action: suspend WardClient.() -> Tokens): Tokens {
         val identity = Identity(WardClient(baseUrl, appId, httpClient = httpClient))
