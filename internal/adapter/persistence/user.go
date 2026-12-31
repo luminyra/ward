@@ -20,10 +20,12 @@ type userPO struct {
 	Picture      string    `db:"picture"`
 	PasswordHash string    `db:"password_hash"`
 	Temporary    bool      `db:"password_temporary"`
-	Status       string    `db:"status"`
-	CreatedAt    time.Time `db:"created_at"`
-	UpdatedAt    time.Time `db:"updated_at,updated"`
-	Version      int64     `db:"version,version"`
+	// UsernameChosenAt is when the user last chose their username.
+	UsernameChosenAt *time.Time `db:"username_chosen_at"`
+	Status           string     `db:"status"`
+	CreatedAt        time.Time  `db:"created_at"`
+	UpdatedAt        time.Time  `db:"updated_at,updated"`
+	Version          int64      `db:"version,version"`
 }
 
 type identifierPO struct {
@@ -38,7 +40,7 @@ type identifierPO struct {
 func newUserPO(u *user.User) userPO {
 	return userPO{
 		ID: u.ID(), PoolID: u.PoolID(), DisplayName: u.DisplayName(), Picture: string(u.Picture()),
-		PasswordHash: u.PasswordHash(), Temporary: u.PasswordTemporary(), Status: string(u.Status()), CreatedAt: u.CreatedAt(),
+		PasswordHash: u.PasswordHash(), Temporary: u.PasswordTemporary(), UsernameChosenAt: u.UsernameChosenAt(), Status: string(u.Status()), CreatedAt: u.CreatedAt(),
 	}
 }
 
@@ -49,6 +51,7 @@ func (po userPO) toDomain(identifiers []identifierPO) *user.User {
 	}
 	u := user.Restore(po.ID, po.PoolID, claims, po.DisplayName, po.PasswordHash, user.Status(po.Status), po.CreatedAt)
 	u.SetPicture(user.Picture(po.Picture))
+	u.RestoreUsernameChosenAt(po.UsernameChosenAt)
 	if po.Temporary {
 		u.MakePasswordTemporary()
 	}
@@ -94,11 +97,66 @@ func (r *UserRepository) claim(ctx context.Context, u *user.User, claims []user.
 		if errors.Is(err, cask.ErrConflict) {
 			return taken[c.Kind()]
 		}
+		if err == nil && c.Kind() == user.UsernameKind {
+			err = r.unhold(ctx, u, c.Key())
+		}
 		if err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// holdOf is how long the usernames of the pool @pool are held.
+const holdOf = `(SELECT coalesce(max(username_hold), 0) FROM apps WHERE pool_id = @pool)`
+
+// hold keeps the username of the user, unless its key is the one they stay
+// with, from others for as long as their pool holds usernames.
+func (r *UserRepository) hold(ctx context.Context, u *user.User, stay string) error {
+	_, err := r.db.Exec(ctx, `
+		INSERT INTO username_holds (pool_id, key, user_id, left_at)
+		SELECT pool_id, key, user_id, now() FROM identifiers
+		WHERE user_id = @user AND kind = @kind AND key <> @stay AND `+holdOf+` > 0
+		ON CONFLICT (pool_id, key) DO UPDATE SET user_id = excluded.user_id, left_at = excluded.left_at`,
+		cask.Args{"user": u.ID(), "pool": u.PoolID(), "kind": string(user.UsernameKind), "stay": stay})
+	return err
+}
+
+// unhold ends the hold on a username that u was just given, or reports
+// user.ErrUsernameTaken if it is held for someone else. It comes after the
+// insert into identifiers, which waits for whoever is leaving the username at
+// this moment: only then is their hold there to be seen.
+func (r *UserRepository) unhold(ctx context.Context, u *user.User, key string) error {
+	args := cask.Args{"pool": u.PoolID(), "key": key, "user": u.ID()}
+	if _, err := r.db.Exec(ctx, `
+		DELETE FROM username_holds
+		WHERE pool_id = @pool AND key = @key AND (user_id = @user OR left_at + `+holdOf+` * interval '1 second' <= now())`, args); err != nil {
+		return err
+	}
+	held, err := r.db.List[holdPO](ctx, `SELECT key FROM username_holds WHERE pool_id = @pool AND key = @key`, args)
+	if err != nil {
+		return err
+	}
+	if len(held) != 0 {
+		return user.ErrUsernameTaken
+	}
+	return nil
+}
+
+type holdPO struct {
+	Key string `db:"key"`
+}
+
+// DeleteExpiredHolds forgets who left the usernames that are free again, and
+// returns how many there were.
+func (r *UserRepository) DeleteExpiredHolds(ctx context.Context) (int64, error) {
+	res, err := r.db.Exec(ctx, `
+		DELETE FROM username_holds h
+		WHERE left_at + (SELECT coalesce(max(username_hold), 0) FROM apps WHERE pool_id = h.pool_id) * interval '1 second' <= now()`)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 // load completes a row, read by row, with the user's identifiers.
@@ -158,7 +216,7 @@ func (r *UserRepository) Update(ctx context.Context, id uuid.UUID, fn func(*user
 		}
 		next := newUserPO(u)
 		next.UpdatedAt, next.Version = po.UpdatedAt, po.Version
-		if err := r.users.Update(ctx, &next, &next.DisplayName, &next.Picture, &next.PasswordHash, &next.Temporary, &next.Status); err != nil {
+		if err := r.users.Update(ctx, &next, &next.DisplayName, &next.Picture, &next.PasswordHash, &next.Temporary, &next.UsernameChosenAt, &next.Status); err != nil {
 			return err
 		}
 		return r.reclaim(ctx, u, before)
@@ -179,6 +237,11 @@ func (r *UserRepository) reclaim(ctx context.Context, u *user.User, before []use
 			return b.VerifiedAt.Equal(*c.VerifiedAt)
 		}) {
 			continue
+		}
+		if c.Kind() == user.UsernameKind {
+			if err := r.hold(ctx, u, c.Key()); err != nil {
+				return err
+			}
 		}
 		if _, err := r.identifiers.DeleteWhere(ctx, cask.Args{"user_id": u.ID(), "kind": string(c.Kind())}); err != nil {
 			return err
@@ -216,10 +279,16 @@ func (r *UserRepository) List(ctx context.Context, poolID uuid.UUID, page user.P
 	return users, nil
 }
 
+// Delete removes the user, whose username is held as one they left.
 func (r *UserRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	err := r.users.Delete(ctx, id)
-	if errors.Is(err, cask.ErrNotFound) {
-		return user.ErrNotFound
-	}
-	return err
+	return r.db.Tx(ctx, func(ctx context.Context) error {
+		u, err := r.Lock(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := r.hold(ctx, u, ""); err != nil {
+			return err
+		}
+		return r.users.Delete(ctx, id)
+	})
 }

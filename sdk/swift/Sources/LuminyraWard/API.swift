@@ -458,6 +458,7 @@ extension Ward {
         public var phone: String?
         public var phoneVerified: Bool?
         public var picture: String?
+        public var nextUsernameChangeTime: String?
 
         public init(
             userId: String? = nil,
@@ -469,7 +470,8 @@ extension Ward {
             username: String? = nil,
             phone: String? = nil,
             phoneVerified: Bool? = nil,
-            picture: String? = nil
+            picture: String? = nil,
+            nextUsernameChangeTime: String? = nil
         ) {
             self.userId = userId
             self.email = email
@@ -481,6 +483,7 @@ extension Ward {
             self.phone = phone
             self.phoneVerified = phoneVerified
             self.picture = picture
+            self.nextUsernameChangeTime = nextUsernameChangeTime
         }
     }
 

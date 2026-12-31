@@ -49,7 +49,8 @@ type UserServiceClient interface {
 	// Register creates an account with an unverified email address, or with a
 	// username, as the app's sign_up allows. It succeeds the same way when the
 	// address is already registered, so the response never reveals whether an
-	// address has an account. A taken username fails with USERNAME_TAKEN.
+	// address has an account. A username that is taken or held fails with
+	// USERNAME_TAKEN, and a reserved one with USERNAME_RESERVED.
 	Register(ctx context.Context, in *RegisterRequest, opts ...grpc.CallOption) (*RegisterResponse, error)
 	// VerifyEmail marks the address of the token's user as verified. Anyone can
 	// sign up with an address that is not theirs, so an account with a password
@@ -233,7 +234,8 @@ type UserServiceServer interface {
 	// Register creates an account with an unverified email address, or with a
 	// username, as the app's sign_up allows. It succeeds the same way when the
 	// address is already registered, so the response never reveals whether an
-	// address has an account. A taken username fails with USERNAME_TAKEN.
+	// address has an account. A username that is taken or held fails with
+	// USERNAME_TAKEN, and a reserved one with USERNAME_RESERVED.
 	Register(context.Context, *RegisterRequest) (*RegisterResponse, error)
 	// VerifyEmail marks the address of the token's user as verified. Anyone can
 	// sign up with an address that is not theirs, so an account with a password
@@ -622,7 +624,9 @@ const (
 type UserAdminServiceClient interface {
 	// CreateUser creates an account and sends no mail, such as to move users
 	// from another system. An identifier that has an account is refused with
-	// EMAIL_TAKEN, USERNAME_TAKEN or PHONE_TAKEN.
+	// EMAIL_TAKEN, USERNAME_TAKEN or PHONE_TAKEN, the second also for a username
+	// that is held for whoever left it. A reserved username is not refused, and
+	// the user may change the one they are given at once.
 	CreateUser(ctx context.Context, in *CreateUserRequest, opts ...grpc.CallOption) (*User, error)
 	// ListUsers returns a page of the app's users, oldest first.
 	ListUsers(ctx context.Context, in *ListUsersRequest, opts ...grpc.CallOption) (*ListUsersResponse, error)
@@ -794,7 +798,9 @@ func (c *userAdminServiceClient) ListUserEvents(ctx context.Context, in *ListUse
 type UserAdminServiceServer interface {
 	// CreateUser creates an account and sends no mail, such as to move users
 	// from another system. An identifier that has an account is refused with
-	// EMAIL_TAKEN, USERNAME_TAKEN or PHONE_TAKEN.
+	// EMAIL_TAKEN, USERNAME_TAKEN or PHONE_TAKEN, the second also for a username
+	// that is held for whoever left it. A reserved username is not refused, and
+	// the user may change the one they are given at once.
 	CreateUser(context.Context, *CreateUserRequest) (*User, error)
 	// ListUsers returns a page of the app's users, oldest first.
 	ListUsers(context.Context, *ListUsersRequest) (*ListUsersResponse, error)

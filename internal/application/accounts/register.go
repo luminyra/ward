@@ -31,7 +31,8 @@ type Registration struct {
 // A duplicate address succeeds the same way after the same hashing work, and
 // its owner gets a notice instead, so that neither the response nor its
 // timing reveals which addresses are registered. A username is chosen to be
-// seen, and a taken one fails with user.ErrUsernameTaken.
+// seen, and a taken one fails with user.ErrUsernameTaken, and a reserved one
+// with user.ErrUsernameReserved.
 func (s *Service) Register(ctx context.Context, r Registration) error {
 	a, err := s.Apps.Get(ctx, r.AppID)
 	if err != nil {
@@ -44,6 +45,9 @@ func (s *Service) Register(ctx context.Context, r Registration) error {
 	password, passwordErr := s.newPassword(ctx, "password", r.Password, id)
 	if err := veto.All(idErr, passwordErr); err != nil {
 		return err
+	}
+	if id.Kind() == user.UsernameKind && a.UsernamePolicy().Reserves(id) {
+		return user.ErrUsernameReserved
 	}
 	if err := s.Throttle.Allow(ctx, a.PoolID(), id); err != nil {
 		return err

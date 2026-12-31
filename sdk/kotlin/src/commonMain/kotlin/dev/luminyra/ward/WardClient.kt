@@ -315,6 +315,7 @@ data class User(
     val phone: String? = null,
     val phoneVerified: Boolean? = null,
     val picture: String? = null,
+    val nextUsernameChangeTime: String? = null,
 ) {
     override fun toString(): String = "User([redacted])"
 }

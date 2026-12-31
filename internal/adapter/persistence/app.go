@@ -19,8 +19,14 @@ type appPO struct {
 	PoolID uuid.UUID `db:"pool_id"`
 	// SignIn is the ways to sign in, and SignUp the kinds a new account may be
 	// made with, both comma-separated.
-	SignIn           string `db:"sign_in"`
-	Admission        string `db:"admission"`
+	SignIn    string `db:"sign_in"`
+	Admission string `db:"admission"`
+	// The username policy, in seconds, and its reserved names
+	// comma-separated.
+	UsernameChangeInterval int64  `db:"username_change_interval"`
+	UsernameHold           int64  `db:"username_hold"`
+	ReservedUsernames      string `db:"reserved_usernames"`
+
 	SignUp           string `db:"sign_up"`
 	Name             string `db:"name"`
 	VerifyEmailURL   string `db:"verify_email_url"`
@@ -86,7 +92,7 @@ func (po providerPO) toDomain() app.Provider {
 }
 
 func newAppPO(a *app.App) (appPO, error) {
-	links, policy := a.EmailLinks(), a.LoginPolicy()
+	links, policy, usernames := a.EmailLinks(), a.LoginPolicy(), a.UsernamePolicy()
 	rules := make(map[session.Platform]session.Conflict, len(policy.Rules))
 	for _, r := range policy.Rules {
 		rules[r.Platform] = r.Conflict
@@ -107,10 +113,22 @@ func newAppPO(a *app.App) (appPO, error) {
 		Providers: string(stored), PictureURL: string(a.PictureURL()), Icon: a.Icon(),
 		ID: a.ID(), PoolID: a.PoolID(), SignIn: join(a.SignIn()), SignUp: join(a.SignUp()), Admission: a.Admission(), Name: a.Name(), VerifyEmailURL: string(links.VerifyEmail),
 		ResetPasswordURL: string(links.ResetPassword), ChangeEmailURL: string(links.ChangeEmail), CreatedAt: a.CreatedAt(),
-		PlatformRules: string(encoded), MaxSessions: policy.MaxSessions,
+		UsernameChangeInterval: int64(usernames.ChangeInterval / time.Second), UsernameHold: int64(usernames.Hold / time.Second),
+		ReservedUsernames: strings.Join(usernames.Reserved, ","),
+		PlatformRules:     string(encoded), MaxSessions: policy.MaxSessions,
 		PasskeyRPID: a.Passkeys().RPID, PasskeyOrigins: strings.Join(a.Passkeys().Origins, ","),
 		RedirectURIs: strings.Join(a.Redirects().URIs, " "), PostLogoutRedirectURIs: strings.Join(a.Redirects().PostLogoutURIs, " "),
 	}, nil
+}
+
+func (po appPO) usernamePolicy() user.UsernamePolicy {
+	p := user.UsernamePolicy{
+		ChangeInterval: time.Duration(po.UsernameChangeInterval) * time.Second, Hold: time.Duration(po.UsernameHold) * time.Second,
+	}
+	if po.ReservedUsernames != "" {
+		p.Reserved = split[string](po.ReservedUsernames)
+	}
+	return p
 }
 
 type appOriginPO struct {
@@ -172,6 +190,9 @@ func (po appPO) toDomain(origins []appOriginPO) (*app.App, error) {
 		if err := a.SetAdmission(po.Admission); err != nil {
 			return nil, err
 		}
+	}
+	if err := a.SetUsernamePolicy(po.usernamePolicy()); err != nil {
+		return nil, err
 	}
 	var rules map[session.Platform]session.Conflict
 	if err := json.Unmarshal([]byte(po.PlatformRules), &rules); err != nil {
@@ -248,8 +269,8 @@ func (r *AppRepository) Add(ctx context.Context, a *app.App) error {
 }
 
 // enterPool creates a new app's own pool, or holds the one it joins, so that
-// neither is it deleted nor does its policy change before the app is in it, and
-// gives the app that policy. It fails with app.ErrNotFound when that pool is
+// neither is it deleted nor do its policies change before the app is in it, and
+// gives the app those policies. It fails with app.ErrNotFound when that pool is
 // gone with its last app.
 func (r *AppRepository) enterPool(ctx context.Context, a *app.App) error {
 	args := cask.Args{"id": a.PoolID()}
@@ -271,7 +292,10 @@ func (r *AppRepository) enterPool(ctx context.Context, a *app.App) error {
 	if err != nil {
 		return err
 	}
-	return a.SetAdmission(sibling.Admission)
+	if err := a.SetAdmission(sibling.Admission); err != nil {
+		return err
+	}
+	return a.SetUsernamePolicy(sibling.usernamePolicy())
 }
 
 type poolPO struct {
@@ -284,7 +308,7 @@ func (r *AppRepository) Get(ctx context.Context, id uuid.UUID) (*app.App, error)
 	})
 }
 
-// Update locks the app's pool, whose apps share a policy, and then its row, in
+// Update locks the app's pool, whose apps share their policies, and then its row, in
 // Delete's order, so concurrent updates apply one after another. Sign-ups only
 // share the pool's key, so they go on.
 func (r *AppRepository) Update(ctx context.Context, id uuid.UUID, fn func(*app.App) error) error {
@@ -305,13 +329,19 @@ func (r *AppRepository) Update(ctx context.Context, id uuid.UUID, fn func(*app.A
 		if err != nil {
 			return err
 		}
-		if err := r.apps.Update(ctx, &po, &po.SignIn, &po.SignUp, &po.Admission, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL, &po.ChangeEmailURL,
+		if err := r.apps.Update(ctx, &po, &po.SignIn, &po.SignUp, &po.Admission, &po.UsernameChangeInterval, &po.UsernameHold, &po.ReservedUsernames, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL, &po.ChangeEmailURL,
 			&po.PlatformRules, &po.MaxSessions, &po.PasskeyRPID, &po.PasskeyOrigins, &po.RedirectURIs, &po.PostLogoutRedirectURIs,
 			&po.Providers, &po.PictureURL, &po.Icon); err != nil {
 			return err
 		}
-		if _, err := r.db.Exec(ctx, `UPDATE apps SET admission = @admission WHERE pool_id = @pool AND admission <> @admission`,
-			cask.Args{"admission": a.Admission(), "pool": a.PoolID()}); err != nil {
+		if _, err := r.db.Exec(ctx, `
+			UPDATE apps SET admission = p.admission, username_change_interval = p.username_change_interval,
+				username_hold = p.username_hold, reserved_usernames = p.reserved_usernames
+			FROM apps p
+			WHERE p.id = @id AND apps.pool_id = p.pool_id
+				AND (apps.admission, apps.username_change_interval, apps.username_hold, apps.reserved_usernames)
+					<> (p.admission, p.username_change_interval, p.username_hold, p.reserved_usernames)`,
+			cask.Args{"id": a.ID()}); err != nil {
 			return err
 		}
 		if _, err := r.origins.DeleteWhere(ctx, cask.Args{"app_id": a.ID()}); err != nil {

@@ -24,6 +24,7 @@ type OwnAccount interface {
 	Profile(ctx context.Context, who session.Identity) (*user.User, error)
 	UpdateProfile(ctx context.Context, who session.Identity, change accounts.ProfileChange) (*user.User, error)
 	SetUsername(ctx context.Context, who session.Identity, username, password string) (*user.User, error)
+	UsernamePolicy(ctx context.Context, who session.Identity) (user.UsernamePolicy, error)
 	ChangePassword(ctx context.Context, who session.Identity, c accounts.PasswordChange) error
 	ChangeEmail(ctx context.Context, who session.Identity, c accounts.EmailChange) error
 	ChangePhone(ctx context.Context, who session.Identity, c accounts.PhoneChange) (codes.Sent, error)
@@ -68,45 +69,47 @@ func NewAccountServer(account OwnAccount, sessions OwnSessions) *AccountServer {
 }
 
 func (s *AccountServer) GetProfile(ctx context.Context, _ *accountv1.GetProfileRequest) (*userv1.User, error) {
+	return s.own(ctx, func(who session.Identity) (*user.User, error) { return s.account.Profile(ctx, who) })
+}
+
+// own answers with the signed-in user as get returns them, and with what only
+// they are told.
+func (s *AccountServer) own(ctx context.Context, get func(who session.Identity) (*user.User, error)) (*userv1.User, error) {
 	who, err := signedInUser(ctx)
 	if err != nil {
 		return nil, err
 	}
-	u, err := s.account.Profile(ctx, who)
+	// The policy comes first, so that no change that get makes is answered with
+	// the failure to read it.
+	policy, err := s.account.UsernamePolicy(ctx, who)
 	if err != nil {
 		return nil, err
 	}
-	return userToProto(u), nil
+	u, err := get(who)
+	if err != nil {
+		return nil, err
+	}
+	out := userToProto(u)
+	if next := u.NextUsernameChange(policy); !next.IsZero() {
+		out.NextUsernameChangeTime = timestamppb.New(next)
+	}
+	return out, nil
 }
 
 func (s *AccountServer) UpdateProfile(ctx context.Context, req *accountv1.UpdateProfileRequest) (*userv1.User, error) {
-	who, err := signedInUser(ctx)
-	if err != nil {
-		return nil, err
-	}
 	change := accounts.ProfileChange{Picture: req.Picture}
 	// An empty name cannot be told from one left out, and a client that sets
 	// a picture alone does not mean to clear it.
 	if name := req.GetDisplayName(); name != "" || req.Picture == nil {
 		change.DisplayName = &name
 	}
-	u, err := s.account.UpdateProfile(ctx, who, change)
-	if err != nil {
-		return nil, err
-	}
-	return userToProto(u), nil
+	return s.own(ctx, func(who session.Identity) (*user.User, error) { return s.account.UpdateProfile(ctx, who, change) })
 }
 
 func (s *AccountServer) SetUsername(ctx context.Context, req *accountv1.SetUsernameRequest) (*userv1.User, error) {
-	who, err := signedInUser(ctx)
-	if err != nil {
-		return nil, err
-	}
-	u, err := s.account.SetUsername(ctx, who, req.GetUsername(), req.GetPassword())
-	if err != nil {
-		return nil, err
-	}
-	return userToProto(u), nil
+	return s.own(ctx, func(who session.Identity) (*user.User, error) {
+		return s.account.SetUsername(ctx, who, req.GetUsername(), req.GetPassword())
+	})
 }
 
 func (s *AccountServer) ChangePhone(ctx context.Context, req *accountv1.ChangePhoneRequest) (*sessionv1.SentCode, error) {
@@ -122,15 +125,9 @@ func (s *AccountServer) ChangePhone(ctx context.Context, req *accountv1.ChangePh
 }
 
 func (s *AccountServer) ConfirmPhoneChange(ctx context.Context, req *accountv1.ConfirmPhoneChangeRequest) (*userv1.User, error) {
-	who, err := signedInUser(ctx)
-	if err != nil {
-		return nil, err
-	}
-	u, err := s.account.ConfirmPhoneChange(ctx, who, req.GetChallengeId(), req.GetCode())
-	if err != nil {
-		return nil, err
-	}
-	return userToProto(u), nil
+	return s.own(ctx, func(who session.Identity) (*user.User, error) {
+		return s.account.ConfirmPhoneChange(ctx, who, req.GetChallengeId(), req.GetCode())
+	})
 }
 
 func (s *AccountServer) ChangePassword(ctx context.Context, req *accountv1.ChangePasswordRequest) (*accountv1.ChangePasswordResponse, error) {

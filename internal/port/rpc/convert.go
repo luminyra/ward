@@ -11,6 +11,7 @@ import (
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/passkey"
+	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -28,7 +29,7 @@ func appToProto(a *app.App) *appv1.App {
 	for i, m := range a.SignIn() {
 		signIn[i] = string(m)
 	}
-	links, policy := a.EmailLinks(), a.LoginPolicy()
+	links, policy, usernames := a.EmailLinks(), a.LoginPolicy(), a.UsernamePolicy()
 	rules := make([]*appv1.PlatformRule, len(policy.Rules))
 	for i, r := range policy.Rules {
 		rules[i] = &appv1.PlatformRule{Platform: string(r.Platform), Conflict: string(r.Conflict)}
@@ -42,6 +43,9 @@ func appToProto(a *app.App) *appv1.App {
 		RedirectUris:      a.Redirects().URIs, PostLogoutRedirectUris: a.Redirects().PostLogoutURIs,
 		PictureUrl:  string(a.PictureURL()),
 		LoginPolicy: &appv1.LoginPolicy{PlatformRules: rules, MaxSessions: int32(policy.MaxSessions)}, //nolint:gosec // At most session.MaxSessionsLimit.
+		UsernamePolicy: &appv1.UsernamePolicy{
+			ChangeInterval: durationpb.New(usernames.ChangeInterval), Hold: durationpb.New(usernames.Hold), Reserved: usernames.Reserved,
+		},
 	}
 }
 

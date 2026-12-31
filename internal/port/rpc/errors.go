@@ -2,9 +2,11 @@ package rpc
 
 import (
 	"errors"
+	"time"
 
 	"github.com/luminyra/errs"
 	"github.com/luminyra/trans"
+	"github.com/luminyra/trans/rpc"
 	"github.com/luminyra/ward/internal/application/admission"
 	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/application/federation"
@@ -17,6 +19,9 @@ import (
 	"github.com/luminyra/ward/internal/domain/passkey"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
+	grpccodes "google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // ErrorDomain qualifies ward's error reasons, here and in the gateway's
@@ -46,6 +51,8 @@ var (
 	errUserNotFound      = ErrorDomain.Error(trans.NotFound, "USER_NOT_FOUND", "User not found.")
 	errEmailTaken        = ErrorDomain.Error(trans.AlreadyExists, "EMAIL_TAKEN", "The address already has an account.")
 	errUsernameTaken     = ErrorDomain.Error(trans.AlreadyExists, "USERNAME_TAKEN", "The username is taken.")
+	errUsernameReserved  = ErrorDomain.Error(trans.InvalidArgument, "USERNAME_RESERVED", "This username cannot be used. Choose another.")
+	errUsernameTooSoon   = ErrorDomain.Error(trans.FailedPrecondition, "USERNAME_CHANGED_RECENTLY", "The username was changed recently. It cannot be changed again yet.")
 	errPhoneTaken        = ErrorDomain.Error(trans.AlreadyExists, "PHONE_TAKEN", "The number already has an account.")
 	errNoSession         = ErrorDomain.Error(trans.NotFound, "SESSION_NOT_FOUND", "Session not found.")
 	errNoEmailChange     = ErrorDomain.Error(trans.FailedPrecondition, "EMAIL_CHANGE_UNAVAILABLE", "This app does not support changing the email address.")
@@ -92,6 +99,9 @@ var ErrAuthzDisabled = ErrorDomain.Error(trans.NotFound, "AUTHZ_DISABLED", "Prin
 // toPublic translates domain errors for mw.MapErrors. Validation errors and unexpected
 // failures pass through: trans maps the former to 400 and hides the latter.
 func toPublic(err error) error {
+	if recent, ok := errors.AsType[*user.UsernameChangedRecentlyError](err); ok {
+		return withMetadata(errUsernameTooSoon, map[string]string{"nextUsernameChangeTime": recent.Next.UTC().Format(time.RFC3339)})
+	}
 	switch {
 	case errors.Is(err, app.ErrNotFound):
 		return errAppNotFound
@@ -125,6 +135,8 @@ func toPublic(err error) error {
 		return errEmailTaken
 	case errors.Is(err, user.ErrUsernameTaken):
 		return errUsernameTaken
+	case errors.Is(err, user.ErrUsernameReserved):
+		return errUsernameReserved
 	case errors.Is(err, user.ErrPhoneTaken):
 		return errPhoneTaken
 	case errors.Is(err, org.ErrNotFound):
@@ -202,6 +214,17 @@ func toPublic(err error) error {
 		return errUnverifiedText
 	}
 	return err
+}
+
+// withMetadata is the public error public with metadata in its ErrorInfo, for
+// clients to act on.
+func withMetadata(public error, metadata map[string]string) error {
+	p := trans.Public(public)
+	st, err := status.New(grpccodes.Code(p.Code), p.Message).WithDetails(&errdetails.ErrorInfo{Domain: p.Domain, Reason: p.Reason, Metadata: metadata})
+	if err != nil {
+		return public
+	}
+	return rpc.Public(st.Err())
 }
 
 // Status returns the HTTP status with which ward answers a call that fails

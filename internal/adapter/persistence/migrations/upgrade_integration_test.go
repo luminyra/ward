@@ -45,6 +45,37 @@ INSERT INTO apps (id, pool_id, name, created_at, admission) VALUES (gen_random_u
 	}
 }
 
+// TestUpgradeLimitsNoUsernames upgrades a username that was chosen before ward
+// kept when: nothing limits it, and nobody knows that it was chosen.
+func TestUpgradeLimitsNoUsernames(t *testing.T) {
+	released := fstest.MapFS{}
+	for _, name := range []string{"0001_init.sql", "0002_admission.sql", "0003_invitation_outbox.sql", "0004_pool_admission.sql"} {
+		data, err := migrations.FS.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		released[name] = &fstest.MapFile{Data: data}
+	}
+	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", released)
+	if _, err := db.Pool().ExecContext(t.Context(), `
+INSERT INTO pools (id) VALUES ('00000000-0000-0000-0000-000000000001');
+INSERT INTO apps (id, pool_id, name, created_at) SELECT gen_random_uuid(), id, 'shop', now() FROM pools;
+INSERT INTO users (id, pool_id, display_name, password_hash, status, created_at, updated_at, version)
+    SELECT gen_random_uuid(), id, 'Ada', 'fixture', 'active', now(), now(), 1 FROM pools;
+INSERT INTO identifiers (user_id, kind, pool_id, value, key) SELECT id, 'username', pool_id, 'Ada', 'ada' FROM users;`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(t.Context(), migrations.FS); err != nil {
+		t.Fatal(err)
+	}
+	var free bool
+	if err := db.Pool().QueryRowContext(t.Context(), `
+SELECT a.username_change_interval = 0 AND a.username_hold = 0 AND a.reserved_usernames = '' AND u.username_chosen_at IS NULL AND i.value = 'Ada'
+FROM apps a JOIN users u USING (pool_id) JOIN identifiers i ON i.user_id = u.id`).Scan(&free); err != nil || !free {
+		t.Fatalf("free %t, %v", free, err)
+	}
+}
+
 // TestUpgrade keeps the account and session of a v0.29.0 database
 // across an upgrade and a second startup with no pending migrations.
 func TestUpgrade(t *testing.T) {

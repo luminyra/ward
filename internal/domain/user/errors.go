@@ -7,8 +7,12 @@ var (
 	// address, compared case-insensitively.
 	ErrEmailTaken = errors.New("user: email address already registered")
 	// ErrUsernameTaken reports that the pool already has a user with the
-	// username, compared case-insensitively.
+	// username, compared case-insensitively, or holds it for the one who left
+	// it; see UsernamePolicy.Hold.
 	ErrUsernameTaken = errors.New("user: username already taken")
+	// ErrUsernameReserved reports a username that users cannot choose; see
+	// UsernamePolicy.Reserved.
+	ErrUsernameReserved = errors.New("user: username is reserved")
 	// ErrPhoneTaken reports that the pool already has a user with the phone
 	// number.
 	ErrPhoneTaken = errors.New("user: phone number already registered")

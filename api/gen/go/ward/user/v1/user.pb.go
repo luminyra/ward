@@ -513,9 +513,13 @@ type User struct {
 	// and checks only the form: a user may name any URL or key, so show
 	// pictures as what users wrote. OpenID Connect clients are told URLs
 	// alone; see AppService.SetPictureURL.
-	Picture       string `protobuf:"bytes,10,opt,name=picture,proto3" json:"picture,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Picture string `protobuf:"bytes,10,opt,name=picture,proto3" json:"picture,omitempty"`
+	// When the user may change their username again, which may be past, by the
+	// app's username policy. Unset when nothing makes them wait. Only the methods
+	// of AccountService tell it.
+	NextUsernameChangeTime *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=next_username_change_time,json=nextUsernameChangeTime,proto3" json:"next_username_change_time,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *User) Reset() {
@@ -616,6 +620,13 @@ func (x *User) GetPicture() string {
 		return x.Picture
 	}
 	return ""
+}
+
+func (x *User) GetNextUsernameChangeTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.NextUsernameChangeTime
+	}
+	return nil
 }
 
 // SecurityEvent is one thing that happened to a user's account.
@@ -2394,7 +2405,7 @@ const file_ward_user_v1_user_proto_rawDesc = "" +
 	"\x14ResetPasswordRequest\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\"\x17\n" +
-	"\x15ResetPasswordResponse\"\xcb\x02\n" +
+	"\x15ResetPasswordResponse\"\xa2\x03\n" +
 	"\x04User\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12%\n" +
@@ -2407,7 +2418,8 @@ const file_ward_user_v1_user_proto_rawDesc = "" +
 	"\x05phone\x18\b \x01(\tR\x05phone\x12%\n" +
 	"\x0ephone_verified\x18\t \x01(\bR\rphoneVerified\x12\x18\n" +
 	"\apicture\x18\n" +
-	" \x01(\tR\apicture\"\x91\x01\n" +
+	" \x01(\tR\apicture\x12U\n" +
+	"\x19next_username_change_time\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\x16nextUsernameChangeTime\"\x91\x01\n" +
 	"\rSecurityEvent\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12.\n" +
 	"\x04time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x1d\n" +
@@ -2649,69 +2661,70 @@ var file_ward_user_v1_user_proto_goTypes = []any{
 }
 var file_ward_user_v1_user_proto_depIdxs = []int32{
 	42, // 0: ward.user.v1.User.create_time:type_name -> google.protobuf.Timestamp
-	42, // 1: ward.user.v1.SecurityEvent.time:type_name -> google.protobuf.Timestamp
-	11, // 2: ward.user.v1.ListUserEventsResponse.events:type_name -> ward.user.v1.SecurityEvent
-	20, // 3: ward.user.v1.ListPushTargetsResponse.push_targets:type_name -> ward.user.v1.PushTarget
-	43, // 4: ward.user.v1.PushTarget.device:type_name -> ward.session.v1.Device
-	42, // 5: ward.user.v1.PushTarget.update_time:type_name -> google.protobuf.Timestamp
-	24, // 6: ward.user.v1.CreateUserRequest.identities:type_name -> ward.user.v1.ImportedIdentity
-	40, // 7: ward.user.v1.ImportedIdentity.open_ids:type_name -> ward.user.v1.ImportedIdentity.OpenIdsEntry
-	24, // 8: ward.user.v1.ImportIdentityRequest.identity:type_name -> ward.user.v1.ImportedIdentity
-	41, // 9: ward.user.v1.UserIdentity.open_ids:type_name -> ward.user.v1.UserIdentity.OpenIdsEntry
-	42, // 10: ward.user.v1.UserIdentity.create_time:type_name -> google.protobuf.Timestamp
-	26, // 11: ward.user.v1.ListUserIdentitiesResponse.identities:type_name -> ward.user.v1.UserIdentity
-	10, // 12: ward.user.v1.ListUsersResponse.users:type_name -> ward.user.v1.User
-	0,  // 13: ward.user.v1.UserService.Register:input_type -> ward.user.v1.RegisterRequest
-	2,  // 14: ward.user.v1.UserService.VerifyEmail:input_type -> ward.user.v1.VerifyEmailRequest
-	4,  // 15: ward.user.v1.UserService.ResendVerificationEmail:input_type -> ward.user.v1.ResendVerificationEmailRequest
-	6,  // 16: ward.user.v1.UserService.RequestPasswordReset:input_type -> ward.user.v1.RequestPasswordResetRequest
-	8,  // 17: ward.user.v1.UserService.ResetPassword:input_type -> ward.user.v1.ResetPasswordRequest
-	14, // 18: ward.user.v1.UserService.ConfirmEmailChange:input_type -> ward.user.v1.ConfirmEmailChangeRequest
-	16, // 19: ward.user.v1.UserService.GetUser:input_type -> ward.user.v1.GetUserRequest
-	17, // 20: ward.user.v1.UserService.UpdateUser:input_type -> ward.user.v1.UpdateUserRequest
-	27, // 21: ward.user.v1.UserService.ListUserIdentities:input_type -> ward.user.v1.ListUserIdentitiesRequest
-	18, // 22: ward.user.v1.UserService.ListPushTargets:input_type -> ward.user.v1.ListPushTargetsRequest
-	21, // 23: ward.user.v1.UserService.UnregisterPushToken:input_type -> ward.user.v1.UnregisterPushTokenRequest
-	23, // 24: ward.user.v1.UserAdminService.CreateUser:input_type -> ward.user.v1.CreateUserRequest
-	30, // 25: ward.user.v1.UserAdminService.ListUsers:input_type -> ward.user.v1.ListUsersRequest
-	32, // 26: ward.user.v1.UserAdminService.GetAppUser:input_type -> ward.user.v1.GetAppUserRequest
-	33, // 27: ward.user.v1.UserAdminService.UpdateAppUser:input_type -> ward.user.v1.UpdateAppUserRequest
-	34, // 28: ward.user.v1.UserAdminService.DisableUser:input_type -> ward.user.v1.DisableUserRequest
-	35, // 29: ward.user.v1.UserAdminService.EnableUser:input_type -> ward.user.v1.EnableUserRequest
-	38, // 30: ward.user.v1.UserAdminService.DeleteUser:input_type -> ward.user.v1.DeleteUserRequest
-	36, // 31: ward.user.v1.UserAdminService.SetPassword:input_type -> ward.user.v1.SetPasswordRequest
-	37, // 32: ward.user.v1.UserAdminService.ResetFactors:input_type -> ward.user.v1.ResetFactorsRequest
-	25, // 33: ward.user.v1.UserAdminService.ImportIdentity:input_type -> ward.user.v1.ImportIdentityRequest
-	28, // 34: ward.user.v1.UserAdminService.ListAppUserIdentities:input_type -> ward.user.v1.ListAppUserIdentitiesRequest
-	12, // 35: ward.user.v1.UserAdminService.ListUserEvents:input_type -> ward.user.v1.ListUserEventsRequest
-	1,  // 36: ward.user.v1.UserService.Register:output_type -> ward.user.v1.RegisterResponse
-	3,  // 37: ward.user.v1.UserService.VerifyEmail:output_type -> ward.user.v1.VerifyEmailResponse
-	5,  // 38: ward.user.v1.UserService.ResendVerificationEmail:output_type -> ward.user.v1.ResendVerificationEmailResponse
-	7,  // 39: ward.user.v1.UserService.RequestPasswordReset:output_type -> ward.user.v1.RequestPasswordResetResponse
-	9,  // 40: ward.user.v1.UserService.ResetPassword:output_type -> ward.user.v1.ResetPasswordResponse
-	15, // 41: ward.user.v1.UserService.ConfirmEmailChange:output_type -> ward.user.v1.ConfirmEmailChangeResponse
-	10, // 42: ward.user.v1.UserService.GetUser:output_type -> ward.user.v1.User
-	10, // 43: ward.user.v1.UserService.UpdateUser:output_type -> ward.user.v1.User
-	29, // 44: ward.user.v1.UserService.ListUserIdentities:output_type -> ward.user.v1.ListUserIdentitiesResponse
-	19, // 45: ward.user.v1.UserService.ListPushTargets:output_type -> ward.user.v1.ListPushTargetsResponse
-	22, // 46: ward.user.v1.UserService.UnregisterPushToken:output_type -> ward.user.v1.UnregisterPushTokenResponse
-	10, // 47: ward.user.v1.UserAdminService.CreateUser:output_type -> ward.user.v1.User
-	31, // 48: ward.user.v1.UserAdminService.ListUsers:output_type -> ward.user.v1.ListUsersResponse
-	10, // 49: ward.user.v1.UserAdminService.GetAppUser:output_type -> ward.user.v1.User
-	10, // 50: ward.user.v1.UserAdminService.UpdateAppUser:output_type -> ward.user.v1.User
-	10, // 51: ward.user.v1.UserAdminService.DisableUser:output_type -> ward.user.v1.User
-	10, // 52: ward.user.v1.UserAdminService.EnableUser:output_type -> ward.user.v1.User
-	39, // 53: ward.user.v1.UserAdminService.DeleteUser:output_type -> ward.user.v1.DeleteUserResponse
-	10, // 54: ward.user.v1.UserAdminService.SetPassword:output_type -> ward.user.v1.User
-	10, // 55: ward.user.v1.UserAdminService.ResetFactors:output_type -> ward.user.v1.User
-	26, // 56: ward.user.v1.UserAdminService.ImportIdentity:output_type -> ward.user.v1.UserIdentity
-	29, // 57: ward.user.v1.UserAdminService.ListAppUserIdentities:output_type -> ward.user.v1.ListUserIdentitiesResponse
-	13, // 58: ward.user.v1.UserAdminService.ListUserEvents:output_type -> ward.user.v1.ListUserEventsResponse
-	36, // [36:59] is the sub-list for method output_type
-	13, // [13:36] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	42, // 1: ward.user.v1.User.next_username_change_time:type_name -> google.protobuf.Timestamp
+	42, // 2: ward.user.v1.SecurityEvent.time:type_name -> google.protobuf.Timestamp
+	11, // 3: ward.user.v1.ListUserEventsResponse.events:type_name -> ward.user.v1.SecurityEvent
+	20, // 4: ward.user.v1.ListPushTargetsResponse.push_targets:type_name -> ward.user.v1.PushTarget
+	43, // 5: ward.user.v1.PushTarget.device:type_name -> ward.session.v1.Device
+	42, // 6: ward.user.v1.PushTarget.update_time:type_name -> google.protobuf.Timestamp
+	24, // 7: ward.user.v1.CreateUserRequest.identities:type_name -> ward.user.v1.ImportedIdentity
+	40, // 8: ward.user.v1.ImportedIdentity.open_ids:type_name -> ward.user.v1.ImportedIdentity.OpenIdsEntry
+	24, // 9: ward.user.v1.ImportIdentityRequest.identity:type_name -> ward.user.v1.ImportedIdentity
+	41, // 10: ward.user.v1.UserIdentity.open_ids:type_name -> ward.user.v1.UserIdentity.OpenIdsEntry
+	42, // 11: ward.user.v1.UserIdentity.create_time:type_name -> google.protobuf.Timestamp
+	26, // 12: ward.user.v1.ListUserIdentitiesResponse.identities:type_name -> ward.user.v1.UserIdentity
+	10, // 13: ward.user.v1.ListUsersResponse.users:type_name -> ward.user.v1.User
+	0,  // 14: ward.user.v1.UserService.Register:input_type -> ward.user.v1.RegisterRequest
+	2,  // 15: ward.user.v1.UserService.VerifyEmail:input_type -> ward.user.v1.VerifyEmailRequest
+	4,  // 16: ward.user.v1.UserService.ResendVerificationEmail:input_type -> ward.user.v1.ResendVerificationEmailRequest
+	6,  // 17: ward.user.v1.UserService.RequestPasswordReset:input_type -> ward.user.v1.RequestPasswordResetRequest
+	8,  // 18: ward.user.v1.UserService.ResetPassword:input_type -> ward.user.v1.ResetPasswordRequest
+	14, // 19: ward.user.v1.UserService.ConfirmEmailChange:input_type -> ward.user.v1.ConfirmEmailChangeRequest
+	16, // 20: ward.user.v1.UserService.GetUser:input_type -> ward.user.v1.GetUserRequest
+	17, // 21: ward.user.v1.UserService.UpdateUser:input_type -> ward.user.v1.UpdateUserRequest
+	27, // 22: ward.user.v1.UserService.ListUserIdentities:input_type -> ward.user.v1.ListUserIdentitiesRequest
+	18, // 23: ward.user.v1.UserService.ListPushTargets:input_type -> ward.user.v1.ListPushTargetsRequest
+	21, // 24: ward.user.v1.UserService.UnregisterPushToken:input_type -> ward.user.v1.UnregisterPushTokenRequest
+	23, // 25: ward.user.v1.UserAdminService.CreateUser:input_type -> ward.user.v1.CreateUserRequest
+	30, // 26: ward.user.v1.UserAdminService.ListUsers:input_type -> ward.user.v1.ListUsersRequest
+	32, // 27: ward.user.v1.UserAdminService.GetAppUser:input_type -> ward.user.v1.GetAppUserRequest
+	33, // 28: ward.user.v1.UserAdminService.UpdateAppUser:input_type -> ward.user.v1.UpdateAppUserRequest
+	34, // 29: ward.user.v1.UserAdminService.DisableUser:input_type -> ward.user.v1.DisableUserRequest
+	35, // 30: ward.user.v1.UserAdminService.EnableUser:input_type -> ward.user.v1.EnableUserRequest
+	38, // 31: ward.user.v1.UserAdminService.DeleteUser:input_type -> ward.user.v1.DeleteUserRequest
+	36, // 32: ward.user.v1.UserAdminService.SetPassword:input_type -> ward.user.v1.SetPasswordRequest
+	37, // 33: ward.user.v1.UserAdminService.ResetFactors:input_type -> ward.user.v1.ResetFactorsRequest
+	25, // 34: ward.user.v1.UserAdminService.ImportIdentity:input_type -> ward.user.v1.ImportIdentityRequest
+	28, // 35: ward.user.v1.UserAdminService.ListAppUserIdentities:input_type -> ward.user.v1.ListAppUserIdentitiesRequest
+	12, // 36: ward.user.v1.UserAdminService.ListUserEvents:input_type -> ward.user.v1.ListUserEventsRequest
+	1,  // 37: ward.user.v1.UserService.Register:output_type -> ward.user.v1.RegisterResponse
+	3,  // 38: ward.user.v1.UserService.VerifyEmail:output_type -> ward.user.v1.VerifyEmailResponse
+	5,  // 39: ward.user.v1.UserService.ResendVerificationEmail:output_type -> ward.user.v1.ResendVerificationEmailResponse
+	7,  // 40: ward.user.v1.UserService.RequestPasswordReset:output_type -> ward.user.v1.RequestPasswordResetResponse
+	9,  // 41: ward.user.v1.UserService.ResetPassword:output_type -> ward.user.v1.ResetPasswordResponse
+	15, // 42: ward.user.v1.UserService.ConfirmEmailChange:output_type -> ward.user.v1.ConfirmEmailChangeResponse
+	10, // 43: ward.user.v1.UserService.GetUser:output_type -> ward.user.v1.User
+	10, // 44: ward.user.v1.UserService.UpdateUser:output_type -> ward.user.v1.User
+	29, // 45: ward.user.v1.UserService.ListUserIdentities:output_type -> ward.user.v1.ListUserIdentitiesResponse
+	19, // 46: ward.user.v1.UserService.ListPushTargets:output_type -> ward.user.v1.ListPushTargetsResponse
+	22, // 47: ward.user.v1.UserService.UnregisterPushToken:output_type -> ward.user.v1.UnregisterPushTokenResponse
+	10, // 48: ward.user.v1.UserAdminService.CreateUser:output_type -> ward.user.v1.User
+	31, // 49: ward.user.v1.UserAdminService.ListUsers:output_type -> ward.user.v1.ListUsersResponse
+	10, // 50: ward.user.v1.UserAdminService.GetAppUser:output_type -> ward.user.v1.User
+	10, // 51: ward.user.v1.UserAdminService.UpdateAppUser:output_type -> ward.user.v1.User
+	10, // 52: ward.user.v1.UserAdminService.DisableUser:output_type -> ward.user.v1.User
+	10, // 53: ward.user.v1.UserAdminService.EnableUser:output_type -> ward.user.v1.User
+	39, // 54: ward.user.v1.UserAdminService.DeleteUser:output_type -> ward.user.v1.DeleteUserResponse
+	10, // 55: ward.user.v1.UserAdminService.SetPassword:output_type -> ward.user.v1.User
+	10, // 56: ward.user.v1.UserAdminService.ResetFactors:output_type -> ward.user.v1.User
+	26, // 57: ward.user.v1.UserAdminService.ImportIdentity:output_type -> ward.user.v1.UserIdentity
+	29, // 58: ward.user.v1.UserAdminService.ListAppUserIdentities:output_type -> ward.user.v1.ListUserIdentitiesResponse
+	13, // 59: ward.user.v1.UserAdminService.ListUserEvents:output_type -> ward.user.v1.ListUserEventsResponse
+	37, // [37:60] is the sub-list for method output_type
+	14, // [14:37] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_ward_user_v1_user_proto_init() }

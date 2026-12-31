@@ -66,14 +66,14 @@ func TestIdentifiersAreUniquePerPool(t *testing.T) {
 			t.Fatalf("Find(%s): %v", id, err)
 		}
 	}
-	if err := repo.Update(ctx, grace.ID(), func(u *user.User) error { return u.SetUsername(name("ada")) }); !errors.Is(err, user.ErrUsernameTaken) {
+	if err := repo.Update(ctx, grace.ID(), func(u *user.User) error { return u.SetUsername(name("ada"), user.UsernamePolicy{}, time.Now()) }); !errors.Is(err, user.ErrUsernameTaken) {
 		t.Fatalf("got %v, want ErrUsernameTaken", err)
 	}
 	// A name given up is free to take.
-	if err := repo.Update(ctx, ada.ID(), func(u *user.User) error { return u.SetUsername(name("countess")) }); err != nil {
+	if err := repo.Update(ctx, ada.ID(), func(u *user.User) error { return u.SetUsername(name("countess"), user.UsernamePolicy{}, time.Now()) }); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Update(ctx, grace.ID(), func(u *user.User) error { return u.SetUsername(name("ada")) }); err != nil {
+	if err := repo.Update(ctx, grace.ID(), func(u *user.User) error { return u.SetUsername(name("ada"), user.UsernamePolicy{}, time.Now()) }); err != nil {
 		t.Fatal(err)
 	}
 	listed, err := repo.List(ctx, shop.PoolID(), user.Page{Limit: 10})

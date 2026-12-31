@@ -68,14 +68,40 @@ func (h setSignUp) Handle(ctx context.Context, c SetSignUp) (*app.App, error) {
 			})
 		}
 	}
+	return h.m.updatePool(ctx, pool, c)
+}
+
+// SetUsernamePolicy replaces how the users of the app ID's pool may choose
+// usernames by Policy.
+type SetUsernamePolicy struct {
+	ID     uuid.UUID
+	Policy user.UsernamePolicy
+}
+
+func (c SetUsernamePolicy) appID() uuid.UUID       { return c.ID }
+func (c SetUsernamePolicy) apply(a *app.App) error { return a.SetUsernamePolicy(c.Policy) }
+
+type setUsernamePolicy struct{ m *Manager }
+
+func (h setUsernamePolicy) Handle(ctx context.Context, c SetUsernamePolicy) (*app.App, error) {
+	pool, err := h.m.poolOf(ctx, c.ID)
+	if err != nil {
+		return nil, err
+	}
+	return h.m.updatePool(ctx, pool, c)
+}
+
+// updatePool applies a change of what the apps of a pool share, making the
+// cache forget them all.
+func (m *Manager) updatePool(ctx context.Context, pool []*app.App, c appChange) (*app.App, error) {
 	defer func() {
 		for _, a := range pool {
-			if a.ID() != c.ID {
-				h.m.Cache.ForgetApp(a.ID())
+			if a.ID() != c.appID() {
+				m.Cache.ForgetApp(a.ID())
 			}
 		}
 	}()
-	return h.m.update(ctx, c.ID, c.apply)
+	return m.update(ctx, c.appID(), c.apply)
 }
 
 // poolOf returns the app and those that share its users.

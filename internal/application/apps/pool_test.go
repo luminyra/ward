@@ -120,3 +120,28 @@ func TestInviteOnlyNeedsTheKeysOfThePool(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAPoolSharesItsUsernamePolicy(t *testing.T) {
+	ctx := t.Context()
+	s, c := newStore(), &cache{}
+	m := &apps.Manager{Apps: s, Reads: poolReads{appReads{store: s}}, Cache: c, Clock: clock.Fixed(now)}
+	shop, err := m.Create(ctx, apps.NewApp{Name: "Shop"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	blog, err := m.Create(ctx, apps.NewApp{Name: "Blog", ShareUsersWith: shop.ID().String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.forgot()
+	got, err := m.SetUsernamePolicy(ctx, shop.ID(), user.UsernamePolicy{Reserved: []string{"Admin"}})
+	if err != nil || !slices.Equal(got.UsernamePolicy().Reserved, []string{"admin"}) {
+		t.Fatalf("set: %v", err)
+	}
+	if forgot := c.forgot(); !slices.Contains(forgot, "app "+shop.ID().String()) || !slices.Contains(forgot, "app "+blog.ID().String()) {
+		t.Fatalf("forgot %v", forgot)
+	}
+	if _, err := m.SetUsernamePolicy(ctx, uuid.NewV7(), user.UsernamePolicy{}); !errors.Is(err, app.ErrNotFound) {
+		t.Fatalf("unknown app: %v", err)
+	}
+}

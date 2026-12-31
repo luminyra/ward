@@ -308,6 +308,7 @@ export namespace Ward {
     phone?: string
     phoneVerified?: boolean
     picture?: string
+    nextUsernameChangeTime?: string
   }
 
   export interface UpdateProfileRequest {

@@ -36,8 +36,13 @@ service AccountService {
   }
 
   // SetUsername sets the username the caller signs in with besides any
-  // email address. A username that another account of the pool has fails with
-  // USERNAME_TAKEN.
+  // email address. A username that another account of the pool has, or that is
+  // held for whoever left it, fails with USERNAME_TAKEN, and a reserved one
+  // with USERNAME_RESERVED. A change too soon after the last one fails with
+  // USERNAME_CHANGED_RECENTLY, whose ErrorInfo says in the metadata
+  // nextUsernameChangeTime, in RFC 3339, when it is possible again; see
+  // next_username_change_time of the profile, and AppService.SetUsernamePolicy
+  // for the rules. The last two are told before the password is checked.
   rpc SetUsername(SetUsernameRequest) returns (ward.user.v1.User) {
     option (google.api.http) = {
       post: "/v1/me:setUsername"

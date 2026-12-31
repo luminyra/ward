@@ -146,8 +146,9 @@ func (n NewUser) claims(now time.Time) ([]user.Claim, error) {
 
 // Create stores a NewUser in the app's pool and mails nothing. It fails with
 // app.ErrNotFound for an unknown app, the errors of user.Repository.Add for an
-// identifier that has an account, and reports invalid fields as a validation
-// error.
+// identifier that has an account or is held, and reports invalid fields as a
+// validation error. The operator may give a reserved username, and the user may
+// change the one they were given at once.
 func (o *Operator) Create(ctx context.Context, n NewUser) (*user.User, error) {
 	if n.Password != "" {
 		if n.PasswordHash != "" {

@@ -122,12 +122,15 @@ func (s *Service) addAccount(ctx context.Context, a *app.App, e identity.Externa
 	if email != nil {
 		claim = user.Claim{Identifier: email.Identifier(), VerifiedAt: &now}
 	}
-	// A made-up username another account took is made up again.
+	// A made-up username that is taken, held or reserved is made up again.
 	for range 3 {
 		if email == nil {
 			name, err := madeUpUsername()
 			if err != nil {
 				return nil, err
+			}
+			if a.UsernamePolicy().Reserves(name) {
+				continue
 			}
 			claim = user.Claim{Identifier: name}
 		}

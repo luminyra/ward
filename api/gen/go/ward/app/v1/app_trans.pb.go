@@ -26,6 +26,7 @@ func RegisterAppServiceTrans(gw *rest.Gateway, impl AppServiceServer) error {
 			rest.Unary("POST /v1/apps/{app_id}:setEmailLinks", client.SetEmailLinks, rest.Body("*")),
 			rest.Unary("POST /v1/apps/{app_id}:setLoginPolicy", client.SetLoginPolicy, rest.Body("*")),
 			rest.Unary("POST /v1/apps/{app_id}:setSignUp", client.SetSignUp, rest.Body("*")),
+			rest.Unary("POST /v1/apps/{app_id}:setUsernamePolicy", client.SetUsernamePolicy, rest.Body("*")),
 			rest.Unary("POST /v1/apps/{app_id}:setPasskeys", client.SetPasskeys, rest.Body("*")),
 			rest.Unary("POST /v1/apps/{app_id}:setRedirectURIs", client.SetRedirectURIs, rest.Body("*")),
 			rest.Unary("POST /v1/apps/{app_id}:setSignIn", client.SetSignIn, rest.Body("*")),

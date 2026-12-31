@@ -53,8 +53,8 @@ func (s *Service) UpdateProfile(ctx context.Context, who session.Identity, chang
 // SetUsername sets what the user signs in with besides any address, once they
 // confirm it with their password, or, having none, by a recent sign-in. It
 // fails with user.ErrWrongPassword, with session.ErrReauthenticate, with
-// user.ErrUsernameTaken, and reports a malformed username as a validation
-// error.
+// user.ErrUsernameTaken, as user.User.SetUsername does within the policy of the
+// user's pool, and reports a malformed username as a validation error.
 func (s *Service) SetUsername(ctx context.Context, who session.Identity, username, password string) (*user.User, error) {
 	u, err := s.Users.Get(ctx, who.UserID)
 	if err != nil {
@@ -68,6 +68,16 @@ func (s *Service) SetUsername(ctx context.Context, who session.Identity, usernam
 	); err != nil {
 		return nil, err
 	}
+	policy, err := s.UsernamePolicy(ctx, who)
+	if err != nil {
+		return nil, err
+	}
+	// Tried on a copy first, so that no password is asked for a change that the
+	// policy refuses.
+	attempt := *u
+	if err := attempt.SetUsername(id, policy, s.Clock.Now()); err != nil {
+		return nil, err
+	}
 	if err := s.confirm(ctx, who, u, password); err != nil {
 		return nil, err
 	}
@@ -75,7 +85,7 @@ func (s *Service) SetUsername(ctx context.Context, who session.Identity, usernam
 	err = s.confirmed(ctx, who, u, func(ctx context.Context, current *user.User) error {
 		err := s.Users.Update(ctx, current.ID(), func(u *user.User) error {
 			named = u
-			return u.SetUsername(id)
+			return u.SetUsername(id, policy, s.Clock.Now())
 		})
 		if err != nil {
 			return err
@@ -86,6 +96,15 @@ func (s *Service) SetUsername(ctx context.Context, who session.Identity, usernam
 		return nil, err
 	}
 	return named, nil
+}
+
+// UsernamePolicy is how the signed-in user may choose their username.
+func (s *Service) UsernamePolicy(ctx context.Context, who session.Identity) (user.UsernamePolicy, error) {
+	a, err := s.Apps.Get(ctx, who.AppID)
+	if err != nil {
+		return user.UsernamePolicy{}, err
+	}
+	return a.UsernamePolicy(), nil
 }
 
 // History returns a page of what happened to the account, newest first, and

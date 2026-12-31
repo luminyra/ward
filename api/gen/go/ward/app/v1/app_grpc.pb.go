@@ -26,6 +26,7 @@ const (
 	AppService_SetEmailLinks_FullMethodName          = "/ward.app.v1.AppService/SetEmailLinks"
 	AppService_SetLoginPolicy_FullMethodName         = "/ward.app.v1.AppService/SetLoginPolicy"
 	AppService_SetSignUp_FullMethodName              = "/ward.app.v1.AppService/SetSignUp"
+	AppService_SetUsernamePolicy_FullMethodName      = "/ward.app.v1.AppService/SetUsernamePolicy"
 	AppService_SetPasskeys_FullMethodName            = "/ward.app.v1.AppService/SetPasskeys"
 	AppService_SetRedirectURIs_FullMethodName        = "/ward.app.v1.AppService/SetRedirectURIs"
 	AppService_SetSignIn_FullMethodName              = "/ward.app.v1.AppService/SetSignIn"
@@ -84,6 +85,17 @@ type AppServiceClient interface {
 	// with in the app, email by default. None closes sign-up: only the operator
 	// makes accounts. Accounts sign in with whatever they have.
 	SetSignUp(ctx context.Context, in *SetSignUpRequest, opts ...grpc.CallOption) (*App, error)
+	// SetUsernamePolicy replaces how users may choose usernames: how often they
+	// may change theirs, how long one that its owner left is kept from others,
+	// and which nobody can choose. Usernames are unique within a pool, so the
+	// policy is that of every app with the same pool_id. Without fields it
+	// limits nothing, as by default.
+	//
+	// It holds for users: signing up with a username, SetUsername of
+	// AccountService, and the usernames that ward makes up. The operator, with
+	// CreateUser, may give a reserved username, but none that an account has or
+	// that is held.
+	SetUsernamePolicy(ctx context.Context, in *SetUsernamePolicyRequest, opts ...grpc.CallOption) (*App, error)
 	// SetPasskeys lets users sign in to the app with passkeys of a domain, the
 	// one its web pages are on, or turns passkeys off with an empty rp_id. A
 	// passkey belongs to the domain: apps of one pool and domain take each
@@ -257,6 +269,16 @@ func (c *appServiceClient) SetSignUp(ctx context.Context, in *SetSignUpRequest, 
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(App)
 	err := c.cc.Invoke(ctx, AppService_SetSignUp_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *appServiceClient) SetUsernamePolicy(ctx context.Context, in *SetUsernamePolicyRequest, opts ...grpc.CallOption) (*App, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(App)
+	err := c.cc.Invoke(ctx, AppService_SetUsernamePolicy_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -526,6 +548,17 @@ type AppServiceServer interface {
 	// with in the app, email by default. None closes sign-up: only the operator
 	// makes accounts. Accounts sign in with whatever they have.
 	SetSignUp(context.Context, *SetSignUpRequest) (*App, error)
+	// SetUsernamePolicy replaces how users may choose usernames: how often they
+	// may change theirs, how long one that its owner left is kept from others,
+	// and which nobody can choose. Usernames are unique within a pool, so the
+	// policy is that of every app with the same pool_id. Without fields it
+	// limits nothing, as by default.
+	//
+	// It holds for users: signing up with a username, SetUsername of
+	// AccountService, and the usernames that ward makes up. The operator, with
+	// CreateUser, may give a reserved username, but none that an account has or
+	// that is held.
+	SetUsernamePolicy(context.Context, *SetUsernamePolicyRequest) (*App, error)
 	// SetPasskeys lets users sign in to the app with passkeys of a domain, the
 	// one its web pages are on, or turns passkeys off with an empty rp_id. A
 	// passkey belongs to the domain: apps of one pool and domain take each
@@ -655,6 +688,9 @@ func (UnimplementedAppServiceServer) SetLoginPolicy(context.Context, *SetLoginPo
 }
 func (UnimplementedAppServiceServer) SetSignUp(context.Context, *SetSignUpRequest) (*App, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetSignUp not implemented")
+}
+func (UnimplementedAppServiceServer) SetUsernamePolicy(context.Context, *SetUsernamePolicyRequest) (*App, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetUsernamePolicy not implemented")
 }
 func (UnimplementedAppServiceServer) SetPasskeys(context.Context, *SetPasskeysRequest) (*App, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetPasskeys not implemented")
@@ -868,6 +904,24 @@ func _AppService_SetSignUp_Handler(srv interface{}, ctx context.Context, dec fun
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AppServiceServer).SetSignUp(ctx, req.(*SetSignUpRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AppService_SetUsernamePolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetUsernamePolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AppServiceServer).SetUsernamePolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AppService_SetUsernamePolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AppServiceServer).SetUsernamePolicy(ctx, req.(*SetUsernamePolicyRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1320,6 +1374,10 @@ var AppService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetSignUp",
 			Handler:    _AppService_SetSignUp_Handler,
+		},
+		{
+			MethodName: "SetUsernamePolicy",
+			Handler:    _AppService_SetUsernamePolicy_Handler,
 		},
 		{
 			MethodName: "SetPasskeys",

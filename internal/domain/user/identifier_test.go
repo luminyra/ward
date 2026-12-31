@@ -81,11 +81,11 @@ func TestUserIdentifiers(t *testing.T) {
 	if u.Handle().Kind() != EmailKind || u.Username() != "Ada" {
 		t.Fatalf("the address should be the handle: %+v", u.Claims())
 	}
-	if err := u.SetUsername(u.Handle()); err == nil {
+	if err := u.SetUsername(u.Handle(), UsernamePolicy{}, now); err == nil {
 		t.Fatal("an address was set as a username")
 	}
 	other, _ := ParseUsername("countess")
-	if err := u.SetUsername(other); err != nil || u.Username() != "countess" || len(u.Claims()) != 2 {
+	if err := u.SetUsername(other, UsernamePolicy{}, now); err != nil || u.Username() != "countess" || len(u.Claims()) != 2 {
 		t.Fatalf("SetUsername: %+v, %v", u.Claims(), err)
 	}
 

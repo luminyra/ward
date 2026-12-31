@@ -50,6 +50,11 @@ func (o ownAccount) SetUsername(_ context.Context, who session.Identity, usernam
 	return ada, o.record("SetUsername", who, username, password)
 }
 
+// The policy makes nobody wait a year who did not choose a username.
+func (o ownAccount) UsernamePolicy(context.Context, session.Identity) (user.UsernamePolicy, error) {
+	return user.UsernamePolicy{ChangeInterval: 365 * 24 * time.Hour}, nil
+}
+
 func (o ownAccount) ChangePassword(_ context.Context, who session.Identity, c accounts.PasswordChange) error {
 	return o.record("ChangePassword", who, c)
 }

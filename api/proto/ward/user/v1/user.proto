@@ -22,7 +22,8 @@ service UserService {
   // Register creates an account with an unverified email address, or with a
   // username, as the app's sign_up allows. It succeeds the same way when the
   // address is already registered, so the response never reveals whether an
-  // address has an account. A taken username fails with USERNAME_TAKEN.
+  // address has an account. A username that is taken or held fails with
+  // USERNAME_TAKEN, and a reserved one with USERNAME_RESERVED.
   rpc Register(RegisterRequest) returns (RegisterResponse) {
     option (google.api.http) = {
       post: "/v1/users:register"
@@ -143,7 +144,9 @@ service UserService {
 service UserAdminService {
   // CreateUser creates an account and sends no mail, such as to move users
   // from another system. An identifier that has an account is refused with
-  // EMAIL_TAKEN, USERNAME_TAKEN or PHONE_TAKEN.
+  // EMAIL_TAKEN, USERNAME_TAKEN or PHONE_TAKEN, the second also for a username
+  // that is held for whoever left it. A reserved username is not refused, and
+  // the user may change the one they are given at once.
   rpc CreateUser(CreateUserRequest) returns (User) {
     option (google.api.http) = {
       post: "/v1/apps/{app_id}/users"
@@ -319,6 +322,10 @@ message User {
   // pictures as what users wrote. OpenID Connect clients are told URLs
   // alone; see AppService.SetPictureURL.
   string picture = 10;
+  // When the user may change their username again, which may be past, by the
+  // app's username policy. Unset when nothing makes them wait. Only the methods
+  // of AccountService tell it.
+  google.protobuf.Timestamp next_username_change_time = 11;
 }
 
 // SecurityEvent is one thing that happened to a user's account.

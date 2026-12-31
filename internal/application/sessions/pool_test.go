@@ -20,7 +20,7 @@ func TestAppsOfOnePoolShareAccounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := ada.SetUsername(name); err != nil {
+	if err := ada.SetUsername(name, user.UsernamePolicy{}, now); err != nil {
 		t.Fatal(err)
 	}
 	issued := &claims{}
@@ -62,7 +62,7 @@ func TestTriesCountAgainstTheAccount(t *testing.T) {
 	f := setup(now)
 	ada := f.users.add("ada@example.test", "hashed:pw", user.Active)
 	name, _ := user.ParseUsername("countess")
-	if err := ada.SetUsername(name); err != nil {
+	if err := ada.SetUsername(name, user.UsernamePolicy{}, now); err != nil {
 		t.Fatal(err)
 	}
 	counted := &keyed{}

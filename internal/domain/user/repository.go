@@ -7,7 +7,9 @@ import (
 )
 
 // Repository stores users with their identifiers, of which no two users of a
-// pool share one.
+// pool share one. A username that a user leaves, by changing it or by being
+// deleted, stays theirs for UsernamePolicy.Hold of the pool: only they may have
+// it again before, and it is ErrUsernameTaken to others.
 type Repository interface {
 	// Add stores a new user, or returns ErrEmailTaken, ErrUsernameTaken or
 	// ErrPhoneTaken.

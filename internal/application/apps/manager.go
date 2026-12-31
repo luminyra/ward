@@ -78,6 +78,7 @@ type commands struct {
 	create              writ.Command[CreateApp, *app.App]
 	setSignUp           writ.Command[SetSignUp, *app.App]
 	setSignIn           writ.Command[SetSignIn, *app.App]
+	setUsernamePolicy   writ.Command[SetUsernamePolicy, *app.App]
 	setAllowedOrigins   writ.Command[SetAllowedOrigins, *app.App]
 	setEmailLinks       writ.Command[SetEmailLinks, *app.App]
 	setLoginPolicy      writ.Command[SetLoginPolicy, *app.App]
@@ -109,6 +110,7 @@ func (m *Manager) commands() *commands {
 			create:              writ.NewCommand("apps.CreateApp", createApp{m}, layers...),
 			setSignUp:           writ.NewCommand("apps.SetSignUp", setSignUp{m}, layers...),
 			setSignIn:           writ.NewCommand("apps.SetSignIn", updateApp[SetSignIn]{m}, layers...),
+			setUsernamePolicy:   writ.NewCommand("apps.SetUsernamePolicy", setUsernamePolicy{m}, layers...),
 			setAllowedOrigins:   writ.NewCommand("apps.SetAllowedOrigins", updateApp[SetAllowedOrigins]{m}, layers...),
 			setEmailLinks:       writ.NewCommand("apps.SetEmailLinks", updateApp[SetEmailLinks]{m}, layers...),
 			setLoginPolicy:      writ.NewCommand("apps.SetLoginPolicy", updateApp[SetLoginPolicy]{m}, layers...),
@@ -138,7 +140,7 @@ func (m *Manager) commands() *commands {
 type NewApp struct {
 	Name string
 	// ShareUsersWith is the ID of an app whose pool of users the new one
-	// joins, taking its admission policy, or empty for a pool of its own.
+	// joins, taking its admission and username policies, or empty for a pool of its own.
 	ShareUsersWith string
 	// CloseSignUp disables the default email sign-up before insertion.
 	CloseSignUp bool
@@ -187,6 +189,14 @@ func (m *Manager) SetSignUp(ctx context.Context, id uuid.UUID, kinds []user.Kind
 // validation error.
 func (m *Manager) SetSignIn(ctx context.Context, id uuid.UUID, methods []app.Method) (*app.App, error) {
 	return m.commands().setSignIn.Handle(ctx, SetSignIn{ID: id, Methods: methods})
+}
+
+// SetUsernamePolicy replaces how users may choose usernames, in every app that
+// shares the app's users; the zero policy limits nothing. It fails with
+// app.ErrNotFound for an unknown app, and reports an invalid policy as a
+// validation error.
+func (m *Manager) SetUsernamePolicy(ctx context.Context, id uuid.UUID, p user.UsernamePolicy) (*app.App, error) {
+	return m.commands().setUsernamePolicy.Handle(ctx, SetUsernamePolicy{ID: id, Policy: p})
 }
 
 // Get fails with app.ErrNotFound for an unknown app.

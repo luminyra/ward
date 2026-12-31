@@ -130,6 +130,9 @@ func TestWeChatIdentities(t *testing.T) {
 	for _, u := range f.users {
 		made = u
 	}
+	if made.UsernameChosenAt() != nil {
+		t.Fatal("the made-up username counts as the user's choice")
+	}
 	if !strings.HasPrefix(made.Username(), "wx_") || made.HasPassword() || !made.Email().IsZero() || made.DisplayName() != "Ada" {
 		t.Fatalf("made %s %q", made.Username(), made.DisplayName())
 	}

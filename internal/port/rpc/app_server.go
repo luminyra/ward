@@ -31,6 +31,7 @@ type Apps interface {
 	History(ctx context.Context, id, before uuid.UUID, size int) ([]*app.Event, uuid.UUID, error)
 	SetSignUp(ctx context.Context, id uuid.UUID, kinds []user.Kind, admission string) (*app.App, error)
 	SetSignIn(ctx context.Context, id uuid.UUID, methods []app.Method) (*app.App, error)
+	SetUsernamePolicy(ctx context.Context, id uuid.UUID, p user.UsernamePolicy) (*app.App, error)
 	Delete(ctx context.Context, id uuid.UUID, confirmName string) error
 	MailTemplates(ctx context.Context, appID uuid.UUID) ([]apps.MailTemplate, error)
 	SetMailTemplate(ctx context.Context, appID uuid.UUID, t app.MailTemplate) (apps.MailTemplate, error)
@@ -142,6 +143,20 @@ func (s *AppServer) SetSignIn(ctx context.Context, req *appv1.SetSignInRequest) 
 		methods[i] = app.Method(m)
 	}
 	a, err := s.apps.SetSignIn(ctx, id, methods)
+	if err != nil {
+		return nil, err
+	}
+	return s.toProto(a), nil
+}
+
+func (s *AppServer) SetUsernamePolicy(ctx context.Context, req *appv1.SetUsernamePolicyRequest) (*appv1.App, error) {
+	id, err := app.ParseID(req.GetAppId())
+	if err != nil {
+		return nil, err
+	}
+	a, err := s.apps.SetUsernamePolicy(ctx, id, user.UsernamePolicy{
+		ChangeInterval: req.GetChangeInterval().AsDuration(), Hold: req.GetHold().AsDuration(), Reserved: req.GetReserved(),
+	})
 	if err != nil {
 		return nil, err
 	}

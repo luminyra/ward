@@ -448,7 +448,7 @@ const expiredBatch = 500
 
 // newHousekeeping ends the sessions whose refresh token expired, telling
 // apps of each, and deletes expired sessions, one-time tokens and codes,
-// waiting sign-ins, passkey challenges, authorization codes, sign-ins with providers, machines' enrollment codes and used assertions, rate limit counts, security, machine and app events past their retention, and webhooks and
+// waiting sign-ins, passkey challenges, authorization codes, sign-ins with providers, machines' enrollment codes and used assertions, rate limit counts, usernames held long enough, security, machine and app events past their retention, and webhooks and
 // text messages long past theirs, hourly.
 func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.Scheduler {
 	sessions, tokens := c.Need[*persistence.SessionRepository](), c.Need[*persistence.LinkTokenRepository]()
@@ -462,6 +462,7 @@ func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.S
 	flows := c.Need[*persistence.FlowRepository]()
 	machineStore := c.Need[*persistence.MachineRepository]()
 	appEvents := c.Need[*persistence.AppEventRepository]()
+	users := persistence.NewUserRepository(c.Need[*cask.DB]())
 	ins := c.Need[*telemetry.Instruments]()
 	s := &tick.Scheduler{Logger: c.Need[*slog.Logger](), Observe: oteltick.Observe(ins, nil)}
 	s.Add(oteltick.Job(ins, tick.Job{
@@ -482,7 +483,8 @@ func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.S
 			_, machineErr := machineStore.DeleteExpired(ctx, clk.Now())
 			_, machineEventErr := machineStore.DeleteEventsBefore(ctx, clk.Now().Add(-retention))
 			_, appEventErr := appEvents.DeleteBefore(ctx, clk.Now().Add(-retention))
-			return errors.Join(sessionErr, tokenErr, limitErr, eventErr, codeErr, pendingErr, passkeyErr, grantErr, flowErr,
+			_, holdErr := users.DeleteExpiredHolds(ctx)
+			return errors.Join(holdErr, sessionErr, tokenErr, limitErr, eventErr, codeErr, pendingErr, passkeyErr, grantErr, flowErr,
 				machineErr, machineEventErr, appEventErr,
 				webhooks.Sweep(ctx), texts.Sweep(ctx))
 		},

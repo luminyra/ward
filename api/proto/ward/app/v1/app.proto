@@ -3,6 +3,7 @@ syntax = "proto3";
 package ward.app.v1;
 
 import "google/api/annotations.proto";
+import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import "trans/v1/access.proto";
 
@@ -75,6 +76,24 @@ service AppService {
   rpc SetSignUp(SetSignUpRequest) returns (App) {
     option (google.api.http) = {
       post: "/v1/apps/{app_id}:setSignUp"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // SetUsernamePolicy replaces how users may choose usernames: how often they
+  // may change theirs, how long one that its owner left is kept from others,
+  // and which nobody can choose. Usernames are unique within a pool, so the
+  // policy is that of every app with the same pool_id. Without fields it
+  // limits nothing, as by default.
+  //
+  // It holds for users: signing up with a username, SetUsername of
+  // AccountService, and the usernames that ward makes up. The operator, with
+  // CreateUser, may give a reserved username, but none that an account has or
+  // that is held.
+  rpc SetUsernamePolicy(SetUsernamePolicyRequest) returns (App) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}:setUsernamePolicy"
       body: "*"
     };
     option (trans.v1.access) = {scopes: ["ward.admin"]};
@@ -373,6 +392,27 @@ message App {
   // Self-registration policy: open, invite_only or closed. Apps with the same
   // pool_id have one policy.
   string admission = 20;
+  // How users may choose usernames. Apps with the same pool_id have one policy.
+  UsernamePolicy username_policy = 21;
+}
+
+// UsernamePolicy is how the users of a pool may choose usernames; see
+// AppService.SetUsernamePolicy.
+message UsernamePolicy {
+  // The least time between a user's choice of a username and their next, zero
+  // for none. The first username of an account without one is free at any time.
+  // Choosing one, at sign-up too, starts the time; one that the operator or
+  // ward gave the user does not.
+  google.protobuf.Duration change_interval = 1;
+  // How long a username that its owner left, by changing it or with their
+  // account, stays unavailable to others, zero for not at all. Meanwhile it is
+  // answered with USERNAME_TAKEN, but for the former owner, who may have it
+  // again when they may change theirs. That of a deleted account is held for
+  // everyone.
+  google.protobuf.Duration hold = 2;
+  // The usernames that nobody can choose, in lower case and in order. Whoever
+  // has one keeps it.
+  repeated string reserved = 3;
 }
 
 message IdentityProvider {
@@ -543,8 +583,8 @@ message SecretKey {
 message CreateAppRequest {
   string name = 1;
   // The ID of an app whose users the new one shares: an account of either
-  // signs in to both. The new app takes their admission policy. Empty for a
-  // pool of its own.
+  // signs in to both. The new app takes their admission and username policies.
+  // Empty for a pool of its own.
   string share_users_with = 2;
   // Start with sign-up closed, before the app is visible. By default an
   // email address can sign up, as for clients that omit this field.
@@ -672,6 +712,19 @@ message SetSignUpRequest {
   // an invitation key in ward's configuration for each of them that takes
   // sign-ups.
   string admission = 3;
+}
+
+message SetUsernamePolicyRequest {
+  string app_id = 1;
+  // Whole seconds, up to 3650 days, such as 31536000s for a year. Zero lets
+  // users change their username at any time.
+  google.protobuf.Duration change_interval = 2;
+  // Whole seconds, up to 3650 days. A change applies to the usernames that are
+  // held already, and zero frees them. Those left while it was zero are free.
+  google.protobuf.Duration hold = 3;
+  // Replaces every reserved name. At most 1000 usernames, compared ignoring
+  // case.
+  repeated string reserved = 4;
 }
 
 message SetSignInRequest {

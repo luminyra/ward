@@ -20,6 +20,7 @@ type App struct {
 	signIn         []Method
 	signUp         []user.Kind
 	admission      string
+	usernames      user.UsernamePolicy
 	name           string
 	allowedOrigins []Origin
 	emailLinks     EmailLinks
@@ -196,6 +197,23 @@ func (a *App) SetLoginPolicy(p session.LoginPolicy) error {
 	}
 	a.loginPolicy = p.Normalized()
 	return nil
+}
+
+// SetUsernamePolicy replaces how the app's users may choose usernames, and with
+// it that of its pool, in which usernames are unique.
+func (a *App) SetUsernamePolicy(p user.UsernamePolicy) error {
+	if err := p.Validate(); err != nil {
+		return err
+	}
+	a.usernames = p.Normalized()
+	return nil
+}
+
+// UsernamePolicy is how the users of the app's pool may choose usernames.
+func (a *App) UsernamePolicy() user.UsernamePolicy {
+	p := a.usernames
+	p.Reserved = slices.Clone(p.Reserved)
+	return p
 }
 
 func (a *App) ID() uuid.UUID            { return a.id }

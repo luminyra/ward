@@ -142,6 +142,21 @@ No identifiers (`{"identifiers":[]}`) close sign-up: nobody can make an account 
 
 Registering with a password gives an address or a username, not both; a phone number is signed up with by [entering a code](#signing-in-with-codes) texted to it, as an address can be too. A taken username is refused with `USERNAME_TAKEN`, since usernames are chosen to be seen, while a taken address is answered like a new one. The setting limits sign-up only: every account signs in with whatever identifiers it has, and can add an address by [changing email](#signed-in-users). An account without an address gets no mail, so it cannot reset a forgotten password until it has one.
 
+**Choosing usernames.** Users may change their username as often as they like, and one that is left is free at once. An app that shows usernames, for people to find or know each other by, can limit that:
+
+```sh
+curl -s "${admin[@]}" "$base/v1/apps/${app}:setUsernamePolicy" \
+  -d '{"changeInterval":"31536000s","hold":"7776000s","reserved":["admin","official"]}'
+```
+
+The call replaces the whole policy, `usernamePolicy` of the app, and one without fields turns it off, as it is by default. Usernames are unique within a pool, so the policy is that of every app with the same `poolId`, as the [admission policy](#invitation-only-registration) is.
+
+- **`changeInterval`** is the least time between a user's choice of a username and their next. An account without one chooses its first at any time, and that starts the time, as choosing one at sign-up does. A username that the operator or [WeChat](#wechat) sign-up gave the user does not: they may change it at once. Another case of the same letters is a change too. A change too soon is refused with `USERNAME_CHANGED_RECENTLY`, before the password is checked. `nextUsernameChangeTime` in the metadata of its `ErrorInfo` says when it is possible again. The user's own profile, `GET /v1/me`, has the same field, for an app to say so before it asks for anything. It may be past, and is left out when nothing makes the user wait.
+- **`hold`** keeps a username from others once its owner left it, by changing it or by deleting the account, so that nobody can pose as them. To everyone else it is taken, `USERNAME_TAKEN`, the operator included. The former owner may have it again, when they may change theirs: a `hold` no longer than `changeInterval` is over before that. That of a deleted account comes back to nobody before the hold is over, not to the same person with a new account either. Until then ward keeps the username and the ID of who left it.
+- **`reserved`** names, at most 1000, are compared ignoring case and refused with `USERNAME_RESERVED`. Whoever has one keeps it. The operator may give one to a user they [create](#managing-users-and-apps).
+
+ward applies the policy it has at the moment. A longer or shorter `hold` counts for the usernames that are held already, and none frees them. Those left while there was none are not held afterwards. ward notes when a user chooses a username without a `changeInterval` too, so one that is set later counts from there. Usernames chosen before migration `0005_username_policy` may be changed once at any time.
+
 **Pictures.** An account has a `displayName` and a `picture`, both optional. ward stores no files: `picture` says where the picture is, in one of two forms, told apart by how it starts.
 
 | `picture` | What it is |
@@ -598,7 +613,7 @@ const res = await fetch(`${ward}/v1/me`, {
 Unlike your API, which verifies a token on its own, ward also checks that the token's session is still open and the account enabled. Signing out, a password reset or disabling the account therefore takes effect here at once. Send the token only to `/v1/me`: every other method rejects an expired one, except the browser's calls to `/v1/sessions:*`, which ignore it.
 
 - **Update profile** sets the display name and the [picture](#accounts).
-- **Set username** takes the password. A username another account of the pool has is refused with `USERNAME_TAKEN`. An [account without a password](#signing-in-with-codes) confirms this and the changes below by having signed in lately instead.
+- **Set username** takes the password. A username another account of the pool has is refused with `USERNAME_TAKEN`. The app may limit [how often it changes and to what](#accounts). An [account without a password](#signing-in-with-codes) confirms this and the changes below by having signed in lately instead.
 - **Change phone** takes the password and texts a code to the new number, which `POST /v1/me:confirmPhoneChange` takes.
 - **Change password** takes the current one. It ends every other session, voids emailed links and mails a notice.
 - **Change email** takes the password and mails a link to the new address, and a notice to the current one if there is one; it is also how an account without an address gets its first. Nothing changes until the user who asked confirms it: your page posts the link's token to `POST /v1/me:confirmEmailChange` where the user is signed in, or to `POST /v1/users:confirmEmailChange` with the account's password, which works on any device. ward's page takes the password too, or a browser that is signed in to the account. An account without a password needs to be signed in there. A new request cancels the link of an earlier one. Asking for an address that already has an account is answered the same way, and its owner is told instead.
@@ -975,7 +990,7 @@ A user is created with any of `email`, `username` and `phone`, and at least one,
 
 `picture` takes the user's [picture](#accounts), a URL or a key.
 
-No mail is sent. An identifier that already has an account is refused with `EMAIL_TAKEN`, `USERNAME_TAKEN` or `PHONE_TAKEN` and left as it is, so a move that stopped half way can run again and skip those. Webhooks created beforehand hear of every user created.
+No mail is sent. An identifier that already has an account is refused with `EMAIL_TAKEN`, `USERNAME_TAKEN` or `PHONE_TAKEN` and left as it is, and so is a username that is [held](#accounts) for whoever left it, so a move that stopped half way can run again and skip those. Webhooks created beforehand hear of every user created.
 
 **Providers they signed in with.** A user moved in keeps the [providers](#google-apple-and-other-providers) they signed in with there, [WeChat](#wechat) included, given in `identities` when creating them, or afterwards one at a time:
 
@@ -1114,6 +1129,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/apps/{app_id}/users/{user_id}/identities`, `GET` the same path | Operator | Connect a moved user to a provider's account, such as their WeChat, and list what a user has. |
 | `GET /v1/apps/{app_id}/users/{user_id}/events` | Operator | List a user's security events. |
 | `POST /v1/apps/{app_id}:setSignUp` | Operator | Set which identifiers new users sign up with. |
+| `POST /v1/apps/{app_id}:setUsernamePolicy` | Operator | Set how often users may change their [username](#accounts), how long one they left is held, and which are reserved. |
 | `POST /v1/apps/{app_id}:setSignIn` | Operator | Set whether users sign in by password, code or either. |
 | `POST /v1/apps/{app_id}:setPasskeys` | Operator | Set the domain of an app's passkeys, or turn them off. |
 | `POST /v1/apps/{app_id}:setRedirectURIs` | Operator | Set where ward's login page may send the app's users back. |
@@ -1142,6 +1158,8 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 400 | `UNKNOWN_APP` | The request names no app, or an unknown one. |
 | 400 | `INVALID_TOKEN` | An emailed link is unknown, used or expired. |
 | 400 | `INVALID_PASSWORD` | The password that confirms a change to one's own account is wrong. |
+| 400 | `USERNAME_RESERVED` | The app's [username policy](#accounts) lets no user choose this username. |
+| 400 | `USERNAME_CHANGED_RECENTLY` | The user may not change their username again yet; `nextUsernameChangeTime` in the metadata of the `ErrorInfo` says when. |
 | 400 | `EMAIL_CHANGE_UNAVAILABLE` | The app has no page to confirm a new address. |
 | 400 | `EMAIL_NOT_VERIFIED` | An account with an unverified email address may not add a phone number, an authenticator or a passkey. |
 | 400 | `PHONE_NOT_VERIFIED` | An account with a phone number and nothing verified may not add an authenticator or a passkey. |
@@ -1169,7 +1187,7 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 403 | `READ_ONLY_KEY` | The secret key [only reads](#calling-ward-from-a-backend), and the method is not one for such keys. |
 | 403 | `ORIGIN_NOT_ALLOWED`, `CREDENTIAL_NOT_ALLOWED`, or none | A browser's origin is not one of the app's, it sent a credential that is not a user's access token, or the caller may not use the method. |
 | 404 | `APP_NOT_FOUND`, `SECRET_KEY_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND`, `PASSKEY_NOT_FOUND`, `MAIL_TEMPLATE_NOT_FOUND`, `ORGANIZATION_NOT_FOUND`, `IDENTITY_NOT_FOUND`, `IDENTITY_PROVIDER_NOT_FOUND`, `MACHINE_NOT_FOUND`, `MACHINE_KEY_NOT_FOUND` | The request names something that does not exist, or is not the caller's. |
-| 409 | `USERNAME_TAKEN` | The username of a sign-up, a new name or a created user has an account. |
+| 409 | `USERNAME_TAKEN` | The username of a sign-up, a new name or a created user has an account, or is [held](#accounts) for whoever left it. |
 | 409 | `EMAIL_TAKEN`, `PHONE_TAKEN` | The operator created a user whose address or number has an account. |
 | 409 | `PASSKEY_EXISTS` | The device's passkey is registered already. |
 | 409 | `IDENTITY_TAKEN` | The provider's account is connected to another user. |

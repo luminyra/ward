@@ -30,8 +30,12 @@ type User struct {
 	passwordHash string
 	// passwordTemporary marks a password that someone gave the user.
 	passwordTemporary bool
-	status            Status
-	createdAt         time.Time
+	// usernameChosenAt is when the user last chose their username, or nil if
+	// they never did: they have none, or one that the operator or ward gave
+	// them.
+	usernameChosenAt *time.Time
+	status           Status
+	createdAt        time.Time
 }
 
 // Claim is an identifier a user holds.
@@ -50,13 +54,18 @@ func ParseID(s string) (uuid.UUID, error) {
 	return id, nil
 }
 
-// Register creates an active user of the pool, named by id, which is not yet
-// verified. passwordHash is the hasher's encoding of a valid Password.
+// Register creates an active user of the pool, named by id, which they chose
+// and is not yet verified. passwordHash is the hasher's encoding of a valid
+// Password.
 func Register(userID, poolID uuid.UUID, id Identifier, displayName, passwordHash string, now time.Time) (*User, error) {
 	if passwordHash == "" {
 		return nil, errors.New("user: missing password hash")
 	}
-	return create(userID, poolID, []Claim{{Identifier: id}}, displayName, passwordHash, now)
+	u, err := create(userID, poolID, []Claim{{Identifier: id}}, displayName, passwordHash, now)
+	if err == nil && id.Kind() == UsernameKind {
+		u.choseUsername(now)
+	}
+	return u, err
 }
 
 // Import creates an active user brought from elsewhere, with the identifiers
@@ -244,14 +253,52 @@ func (u *User) ChangeEmail(email Email, now time.Time) {
 	u.claim(Claim{Identifier: email.Identifier(), VerifiedAt: &now})
 }
 
-// SetUsername sets the username, which is a user's to choose.
-func (u *User) SetUsername(username Identifier) error {
+// SetUsername sets the username that the user chose, within the policy of
+// their pool. It fails with an *UsernameChangedRecentlyError before
+// NextUsernameChange, and with ErrUsernameReserved. The username they have is no
+// change. The same one in another case is, but they may keep it even if it is
+// reserved by now.
+func (u *User) SetUsername(username Identifier, policy UsernamePolicy, now time.Time) error {
 	if username.Kind() != UsernameKind {
 		return errors.New("user: not a username")
 	}
+	held := u.claimOf(UsernameKind)
+	if held.Identifier == username {
+		return nil
+	}
+	if next := u.NextUsernameChange(policy); now.Before(next) {
+		return &UsernameChangedRecentlyError{Next: next}
+	}
+	if held.Key() != username.Key() && policy.Reserves(username) {
+		return ErrUsernameReserved
+	}
 	u.claim(Claim{Identifier: username})
+	u.choseUsername(now)
 	return nil
 }
+
+// choseUsername starts the time until the next change, in whole seconds, so
+// that the user is told the same time in every place.
+func (u *User) choseUsername(now time.Time) {
+	u.usernameChosenAt = new(now.Truncate(time.Second))
+}
+
+// NextUsernameChange is when the policy lets the user change their username
+// again, which may be past, or the zero time if nothing makes them wait. A
+// username they did not choose themselves does not.
+func (u *User) NextUsernameChange(policy UsernamePolicy) time.Time {
+	if policy.ChangeInterval == 0 || u.usernameChosenAt == nil {
+		return time.Time{}
+	}
+	return u.usernameChosenAt.Add(policy.ChangeInterval)
+}
+
+// UsernameChosenAt is when the user last chose their username, or nil if they
+// never did.
+func (u *User) UsernameChosenAt() *time.Time { return u.usernameChosenAt }
+
+// RestoreUsernameChosenAt sets UsernameChosenAt. Only repositories call it.
+func (u *User) RestoreUsernameChosenAt(at *time.Time) { u.usernameChosenAt = at }
 
 // Disable stops the user signing in.
 func (u *User) Disable() { u.status = Disabled }
