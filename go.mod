@@ -38,12 +38,12 @@ require (
 	github.com/luminyra/seal v0.11.0
 	github.com/luminyra/sl v0.7.1
 	github.com/luminyra/srv v0.10.0
-	github.com/luminyra/tick v0.4.0
+	github.com/luminyra/tick v0.4.2
 	github.com/luminyra/trans v0.8.1
 	github.com/luminyra/trans/rest v0.7.1
 	github.com/luminyra/trans/rpc v0.8.1
 	github.com/luminyra/veto v0.4.1
-	github.com/luminyra/ward/api v0.11.1
+	github.com/luminyra/ward/api v0.12.0
 	github.com/luminyra/ward/authz v0.3.0
 	github.com/luminyra/ward/event v0.6.0
 	github.com/luminyra/ward/sdk/go v0.1.0
