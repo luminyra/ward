@@ -8,11 +8,22 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- clients: `User` has `nextUsernameChangeTime`.
+
+## [0.35.0, api 0.13.0] - 2026-12-31
+
+Released as `v0.35.0` and `api/v0.13.0`.
+
+### Added
+
 - `AppService.SetUsernamePolicy` (`POST /v1/apps/{app_id}:setUsernamePolicy`) limits how users choose usernames: `change_interval` is the least time between two changes by the user, `hold` keeps a username from others once its owner changed it or deleted their account, and `reserved` names can be chosen by nobody. It is off by default. Like the admission policy it belongs to the pool, and `App.username_policy` shows it. The operator may give a reserved username, but none that is held.
 - The errors `USERNAME_CHANGED_RECENTLY`, with `nextUsernameChangeTime` in the metadata of its `ErrorInfo`, and `USERNAME_RESERVED`. A held username answers `USERNAME_TAKEN`.
 - `User.next_username_change_time` tells a signed-in user, in the answers of `/v1/me`, when they may change their username again.
 - Migration `0005_username_policy` adds the policy to `apps`, `username_chosen_at` to `users` and the table `username_holds`. Set no policy, and let no new app share users, until every instance runs this version: an older one neither applies the policy nor gives it to an app that joins the pool.
-- clients: `User` has `nextUsernameChangeTime`.
+
+### Dependencies
+
+- Requires `ward/api v0.13.0`.
 
 ## [sdk/typescript 0.2.0] - 2026-12-31
 
