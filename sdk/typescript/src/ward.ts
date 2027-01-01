@@ -83,6 +83,10 @@ export class WardClient {
     return this.#http.request('POST', `/v1/users:confirmEmailChange`, input, { signal, auth: 'public', wardApp: this.#appId })
   }
 
+  getAccountRules(input: Ward.GetAccountRulesRequest = {}, signal?: AbortSignal): Promise<Ward.AccountRules> {
+    return this.#http.request('GET', `/v1/accountRules`, input, { signal, auth: 'public', wardApp: this.#appId })
+  }
+
   getProfile(input: Ward.GetProfileRequest = {}, signal?: AbortSignal): Promise<Ward.User> {
     return this.#http.request('GET', `/v1/me`, input, { signal, wardApp: this.#appId })
   }
@@ -355,6 +359,16 @@ export namespace Ward {
   }
 
   export type ConfirmEmailChangeResponse = Record<string, never>
+
+  export type GetAccountRulesRequest = Record<string, never>
+
+  export interface AccountRules {
+    minPasswordLength?: number
+    maxPasswordLength?: number
+    signIn?: string[]
+    signUp?: string[]
+    admission?: string
+  }
 
   export type GetProfileRequest = Record<string, never>
 

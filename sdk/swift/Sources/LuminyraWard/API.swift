@@ -73,6 +73,10 @@ extension WardClient {
         return try await request("POST", "/v1/users:confirmEmailChange", input, auth: .none)
     }
 
+    public func getAccountRules(_ input: Ward.GetAccountRulesRequest = .init()) async throws -> Ward.AccountRules {
+        return try await request("GET", "/v1/accountRules", input, auth: .none)
+    }
+
     public func getProfile(_ input: Ward.GetProfileRequest = .init()) async throws -> Ward.User {
         return try await request("GET", "/v1/me", input)
     }
@@ -554,6 +558,32 @@ extension Ward {
 
     public struct ConfirmEmailChangeResponse: Codable, Sendable {
         public init() {}
+    }
+
+    public struct GetAccountRulesRequest: Codable, Sendable {
+        public init() {}
+    }
+
+    public struct AccountRules: Codable, Sendable {
+        public var minPasswordLength: Int32?
+        public var maxPasswordLength: Int32?
+        public var signIn: [String]?
+        public var signUp: [String]?
+        public var admission: String?
+
+        public init(
+            minPasswordLength: Int32? = nil,
+            maxPasswordLength: Int32? = nil,
+            signIn: [String]? = nil,
+            signUp: [String]? = nil,
+            admission: String? = nil
+        ) {
+            self.minPasswordLength = minPasswordLength
+            self.maxPasswordLength = maxPasswordLength
+            self.signIn = signIn
+            self.signUp = signUp
+            self.admission = admission
+        }
     }
 
     public struct GetProfileRequest: Codable, Sendable {

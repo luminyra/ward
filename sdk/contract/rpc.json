@@ -7,7 +7,7 @@
       "SessionService": "Login SendCode SignInWithCode VerifyFactor BeginPasskey SignInWithPasskey BeginDeviceLogin GetDeviceLogin SignInWithDevice CancelDeviceLogin Refresh Logout"
     },
     "user/v1/user": {
-      "UserService": "Register VerifyEmail ResendVerificationEmail RequestPasswordReset ResetPassword ConfirmEmailChange"
+      "UserService": "Register VerifyEmail ResendVerificationEmail RequestPasswordReset ResetPassword ConfirmEmailChange GetAccountRules"
     },
     "account/v1/account": {
       "AccountService": "GetProfile UpdateProfile SetUsername ChangePhone ConfirmPhoneChange ChangePassword ChangeEmail ConfirmOwnEmailChange DeleteAccount GetFactors EnrollTotp ConfirmTotp DisableTotp RegenerateRecoveryCodes ListPasskeys BeginPasskeyRegistration CreatePasskey DeletePasskey ListIdentities DeleteIdentity ListSessions RevokeSession ListEvents SetPushToken RevokeAllSessions ClaimDeviceLogin ApproveDeviceLogin RefuseDeviceLogin"

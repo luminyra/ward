@@ -67,6 +67,9 @@ class WardClient(
     suspend fun confirmEmailChange(input: ConfirmEmailChangeRequest = ConfirmEmailChangeRequest()): ConfirmEmailChangeResponse =
         http.request("POST", "/v1/users:confirmEmailChange", json(input), auth = Auth.PUBLIC)
 
+    suspend fun getAccountRules(input: GetAccountRulesRequest = GetAccountRulesRequest()): AccountRules =
+        http.request("GET", "/v1/accountRules", json(input), auth = Auth.PUBLIC)
+
     suspend fun getProfile(input: GetProfileRequest = GetProfileRequest()): User =
         http.request("GET", "/v1/me", json(input))
 
@@ -372,6 +375,20 @@ data class ConfirmEmailChangeRequest(
 
 @Serializable
 class ConfirmEmailChangeResponse
+
+@Serializable
+class GetAccountRulesRequest
+
+@Serializable
+data class AccountRules(
+    val minPasswordLength: Int? = null,
+    val maxPasswordLength: Int? = null,
+    val signIn: List<String>? = null,
+    val signUp: List<String>? = null,
+    val admission: String? = null,
+) {
+    override fun toString(): String = "AccountRules([redacted])"
+}
 
 @Serializable
 class GetProfileRequest

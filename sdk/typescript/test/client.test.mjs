@@ -13,7 +13,7 @@ function recording(...responses) {
 }
 
 test('only the reviewed user methods are exposed', () => {
-  assert.equal(Object.getOwnPropertyNames(WardClient.prototype).length - 1, 51)
+  assert.equal(Object.getOwnPropertyNames(WardClient.prototype).length - 1, 52)
 })
 
 test('Ward sends the browser app ID on every call and isolates its refresh cookie', async () => {
