@@ -37,8 +37,9 @@ const failureFloor = 250 * time.Millisecond
 
 // Login starts a session on the device, ending such open sessions of the
 // user in the app as its login policy says; see session.LoginPolicy.Admit. It
-// fails with session.ErrInvalidCredentials for an unknown identifier, a wrong
-// password and a disabled account alike, after the same time, and with
+// fails with session.ErrInvalidCredentials for an unknown identifier and a
+// wrong password alike, after the same time; with a *session.DisabledError,
+// once the password matched, for a disabled account; and with
 // session.ErrSignInRejected, once the password matched, when the policy
 // refuses the sign-in. A temporary password that matched starts no session:
 // for a sign-on the Tokens hold what NewPassword says, and otherwise Login
@@ -127,6 +128,9 @@ func (s *Service) signIn(ctx context.Context, c Credentials, a *app.App, id user
 		if err := s.record(ctx, u.ID(), activity.SignInFailed); err != nil {
 			return Tokens{}, err
 		}
+		if matched {
+			return Tokens{}, disabled(u)
+		}
 		return Tokens{}, session.ErrInvalidCredentials
 	}
 	// The slow hashing happens before the transaction, which therefore
@@ -176,13 +180,18 @@ const (
 	bothFactors
 )
 
+// disabled is the error of a sign-in of the disabled user.
+func disabled(u *user.User) error { return &session.DisabledError{Until: u.Disabling().Until} }
+
 // open starts a session of the app, with the ID, for the user on the device and returns
 // its tokens, ending the app's open sessions that its policy says the new one
 // ends. It locks the user, so that a password reset either comes first and is
 // seen by prepare, or comes after and ends the session, and so that sign-ins
 // of one user apply the policy one after another. prepare accepts the user as
 // found under the lock, or refuses, and returns them as they are to be, or
-// none to keep what it did and start no session. A user who may not sign in fails with session.ErrInvalidCredentials. A user
+// none to keep what it did and start no session. What prepare refuses is told
+// first, so that only who proved to be the user hears, by a
+// *session.DisabledError, that the account is disabled. A user
 // with a second factor still to give gets no session, only the sign-in held
 // for VerifyFactor. In a context of ForSignOn the session is a sign-on, which
 // no policy counts and which has no access token. shape, if given, changes
@@ -211,11 +220,16 @@ func (s *Service) open(ctx context.Context, a *app.App, id, userID uuid.UUID, de
 			return session.ErrInvalidCredentials
 		case err != nil:
 			return err
-		case !found.CanSignIn():
-			return session.ErrInvalidCredentials
 		}
-		if current, err = prepare(ctx, found); err != nil || current == nil {
+		may := found.CanSignIn()
+		if current, err = prepare(ctx, found); err != nil {
 			return err
+		}
+		if !may {
+			return disabled(found)
+		}
+		if current == nil {
+			return nil
 		}
 		if done == firstFactor {
 			if waiting, err = s.hold(ctx, a, current, device); waiting != nil || err != nil {

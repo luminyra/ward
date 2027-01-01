@@ -100,7 +100,7 @@ func (s *Service) SignInWithPasskey(ctx context.Context, c PasskeyCredentials) (
 		}
 		return current, s.Passkeys.Used(ctx, p)
 	})
-	if errors.Is(err, session.ErrInvalidCredentials) {
+	if errors.Is(err, session.ErrInvalidCredentials) && !isDisabled(err) {
 		return Tokens{}, errs.Wrap(passkey.ErrInvalid, "the account may not sign in")
 	}
 	return t, err

@@ -35,9 +35,8 @@ type IdentityCredentials struct {
 // verified address that no account has gets an account, if the app signs up
 // email addresses. Otherwise it fails with ErrNotLinked: an account that has
 // the address is not given the identity, since only its owner signing in to
-// it says they are the same person. It fails with
-// session.ErrInvalidCredentials for a disabled account, and as Login does
-// when the policy refuses.
+// it says they are the same person. It fails as
+// Login does for a disabled account and when the policy refuses.
 func (s *Service) SignInWithIdentity(ctx context.Context, c IdentityCredentials) (Tokens, error) {
 	e := c.Identity
 	a, err := s.Apps.Get(ctx, c.AppID)

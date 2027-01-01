@@ -15,6 +15,7 @@
   "ward.luminyra.dev/SECRET_KEY_NOT_FOUND": "Secret key not found.",
   "ward.luminyra.dev/WEBHOOK_NOT_FOUND": "Webhook not found.",
   "ward.luminyra.dev/WEBHOOK_LIMIT": "The app has as many webhooks as it may.",
+  "ward.luminyra.dev/ACCOUNT_DISABLED": "This account is disabled.",
   "ward.luminyra.dev/INVALID_LOGIN": "Wrong account or password.",
   "ward.luminyra.dev/INVALID_REFRESH_TOKEN": "Invalid or expired refresh token.",
   "ward.luminyra.dev/INVALID_TOKEN": "Invalid or expired link.",

@@ -246,8 +246,11 @@ func TestOperatorManagesUsersAndApps(t *testing.T) {
 		t.Fatalf("a disabled user's session works: %d", r.status)
 	}
 	login := `{"identifier":"ada@example.test","password":"` + password + `"}`
-	if r := c.do("POST", "/v1/sessions:login", browser, login); r.status != http.StatusUnauthorized {
-		t.Fatalf("a disabled user signed in: %d", r.status)
+	if r := c.do("POST", "/v1/sessions:login", browser, login); r.status != http.StatusForbidden || reason(r) != "ACCOUNT_DISABLED" {
+		t.Fatalf("a disabled user signed in: %d %v", r.status, r.body)
+	}
+	if r := c.do("POST", "/v1/sessions:login", browser, `{"identifier":"ada@example.test","password":"not the password"}`); reason(r) != "INVALID_LOGIN" {
+		t.Fatalf("a wrong password tells of the account: %d %v", r.status, r.body)
 	}
 	if r := c.do("POST", users+"/"+userID+":enable", admin(), `{}`); r.status != http.StatusOK || r.body["disabled"] == true {
 		t.Fatalf("enable: %d %v", r.status, r.body)

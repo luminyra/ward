@@ -222,8 +222,7 @@ func TestSendCodeWithholds(t *testing.T) {
 	f := setupCodes()
 	f.apps.methods = []app.Method{app.Password, app.Code}
 	f.apps.signUp = []user.Kind{user.UsernameKind}
-	f.users.add("off@example.test", "hashed:pw", user.Disabled)
-	for _, identifier := range []string{"nobody@example.test", "+8613800138000", "off@example.test"} {
+	for _, identifier := range []string{"nobody@example.test", "+8613800138000"} {
 		c := f.send(t, identifier)
 		if len(f.mail.sent)+len(f.text.sent) != 0 {
 			t.Fatalf("%s was sent a code", identifier)
@@ -294,9 +293,15 @@ func TestCodeSignInOfAChangedAccount(t *testing.T) {
 	ada := f.users.add("ada@example.test", "hashed:pw", user.Active)
 	c := f.send(t, "ada@example.test")
 	ada.Disable(user.Disabling{})
-	if _, err := f.service.SignInWithCode(t.Context(), c); !errors.Is(err, challenge.ErrInvalidCode) {
-		t.Fatalf("a disabled account: %v", err)
+	disabled := func(what string, c sessions.CodeCredentials) {
+		t.Helper()
+		_, err := f.service.SignInWithCode(t.Context(), c)
+		if _, ok := errors.AsType[*session.DisabledError](err); !ok {
+			t.Fatalf("%s: %v", what, err)
+		}
 	}
+	disabled("disabled since", c)
+	disabled("disabled before", f.send(t, "ada@example.test"))
 	f.apps.methods, f.apps.signUp = []app.Method{app.Password, app.Code}, []user.Kind{user.UsernameKind}
 	ada.Enable()
 	c = f.send(t, "ada@example.test")

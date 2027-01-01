@@ -8,6 +8,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/trans"
 	accountv1 "github.com/luminyra/ward/api/gen/go/ward/account/v1"
 	appv1 "github.com/luminyra/ward/api/gen/go/ward/app/v1"
 	"github.com/luminyra/ward/internal/domain/app"
@@ -83,6 +84,26 @@ func TestProfileTellsTheNextUsernameChange(t *testing.T) {
 	account.broken = errors.New("database down")
 	if _, err := NewAccountServer(account, nil).GetProfile(ctx, &accountv1.GetProfileRequest{}); !errors.Is(err, account.broken) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// Who may not sign in for a time is told until when.
+func TestDisabledError(t *testing.T) {
+	for until, want := range map[time.Time]string{{}: "", time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC): "2027-01-02T03:04:05Z"} {
+		err := &session.DisabledError{Until: until}
+		public := toPublic(err)
+		if p := trans.Public(public); p.Reason != "ACCOUNT_DISABLED" || Status(err) != 403 {
+			t.Errorf("got %+v, HTTP %d", p, Status(err))
+		}
+		var got string
+		for _, d := range status.Convert(public).Details() {
+			if info, ok := d.(*errdetails.ErrorInfo); ok {
+				got = info.GetMetadata()["enableTime"]
+			}
+		}
+		if got != want {
+			t.Errorf("until %q, not %q", got, want)
+		}
 	}
 }
 

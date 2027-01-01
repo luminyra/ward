@@ -42,6 +42,7 @@ var (
 	errNoWebhook         = ErrorDomain.Error(trans.NotFound, "WEBHOOK_NOT_FOUND", "Webhook not found.")
 	errTooManyHooks      = ErrorDomain.Error(trans.FailedPrecondition, "WEBHOOK_LIMIT", "The app has as many webhooks as it may.")
 	errLogin             = ErrorDomain.Error(trans.Unauthenticated, "INVALID_LOGIN", "Wrong account or password.")
+	errDisabled          = ErrorDomain.Error(trans.PermissionDenied, "ACCOUNT_DISABLED", "This account is disabled.")
 	errClientRequired    = ErrorDomain.Error(trans.Unauthenticated, "CLIENT_AUTHENTICATION_REQUIRED", "Refresh this session with the app's secret key.")
 	errRefreshToken      = ErrorDomain.Error(trans.Unauthenticated, "INVALID_REFRESH_TOKEN", "Invalid or expired refresh token.")
 	errLinkToken         = ErrorDomain.Error(trans.InvalidArgument, "INVALID_TOKEN", "Invalid or expired link.")
@@ -107,6 +108,12 @@ var ErrAuthzDisabled = ErrorDomain.Error(trans.NotFound, "AUTHZ_DISABLED", "Prin
 func toPublic(err error) error {
 	if recent, ok := errors.AsType[*user.UsernameChangedRecentlyError](err); ok {
 		return withMetadata(errUsernameTooSoon, map[string]string{"nextUsernameChangeTime": recent.Next.UTC().Format(time.RFC3339)})
+	}
+	if disabled, ok := errors.AsType[*session.DisabledError](err); ok {
+		if disabled.Until.IsZero() {
+			return errDisabled
+		}
+		return withMetadata(errDisabled, map[string]string{"enableTime": disabled.Until.UTC().Format(time.RFC3339)})
 	}
 	switch {
 	case errors.Is(err, app.ErrNotFound):

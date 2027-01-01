@@ -256,7 +256,7 @@ curl -s "${user[@]}" "$base/v1/sessions:signInWithCode" -d '{"challengeId":"…"
 ```
 
 - **Methods come first.** Every kind an app signs up needs a method that can sign it up: a phone number the code method, a username the password one. Turn the method on before adding the kind, and drop the kind before turning the method off. Without the password method, `/v1/users:register` fails with `SIGN_IN_METHOD_OFF`.
-- **No separate sign-up.** An address or number without an account gets one at its first sign-in, verified and without a password, when the app's sign-up includes its kind. Where it does not, no code is sent, but the answer is the same, so it tells nothing. The same holds for a disabled account.
+- **No separate sign-up.** An address or number without an account gets one at its first sign-in, verified and without a password, when the app's sign-up includes its kind. Where it does not, no code is sent, but the answer is the same, so it tells nothing. A disabled account is sent one, and entering it fails with `ACCOUNT_DISABLED`.
 - **Codes are short-lived, and guesses few.** One works once, for 10 minutes, for at most 5 tries, unless the app [says otherwise](#sign-in-policies). Asking for another does not stop it, so nobody else can void the code you are typing. What bounds guessing is how often codes may be entered for an address or number: 10 times a day from one client address and 30 from all, right or wrong. Sending them counts against the same limit as other mail, 3 in 36 minutes from one address by default.
 - **Proof wins.** A code proves that whoever enters it receives at the address or number. When nothing on the account was proven before, someone else may have made it, to sign in as you once you use it. So the first such sign-in removes the account's password, ends its sessions and voids its emailed links, and records `password_removed`. A link that verifies an address has the same rule: on an account with a password it also takes that password, or a browser signed in to the account, and an owner of the address who did not set the password removes it instead. An account that has proven a phone number always asks for the password. For the same reason, an account whose email address is unproven gets no other way in: it cannot add a phone number. An unproven address or number of an account that has a proven one, such as a number copied wrong from another system, does not sign in by code at all.
 - **Accounts without a password** can set one with `POST /v1/me:changePassword` and an empty `currentPassword`. Wherever a change to the account asks for the password, they instead need to have signed in within the last 10 minutes, or get `REAUTHENTICATION_REQUIRED`: sign in again with a code and retry.
@@ -1017,7 +1017,7 @@ curl -s "${admin[@]}" "$base/v1/apps/${app}/users?identifier=ada@example.test"
 curl -s "${admin[@]}" -d '{}' "$base/v1/apps/${app}/users/${user_id}:disable"
 ```
 
-`identifier` finds a user by email address, username or phone number. The list is oldest first, 50 users a page unless `pageSize` says otherwise, at most 200; pass `nextPageToken` as `pageToken` for the next. Disabling a user ends their sessions, voids their emailed links and stops them signing in until they are enabled again. From v0.37.0 it takes a `reason`, of up to 500 characters, and an `endTime`, such as `2026-03-08T00:00:00Z`, when ward enables them by itself, within a minute or so. The user's apps read both as `disableReason` and `disableEndTime`, and disabling again changes them. `:update` changes a user's `displayName` and [`picture`](#accounts), whichever is given, such as to take one down. `:setPassword` gives a user a new `password`, for one who cannot reset it by mail: it ends their sessions, voids their emailed links and mails them a notice. Deleting removes them for good, without mailing them.
+`identifier` finds a user by email address, username or phone number. The list is oldest first, 50 users a page unless `pageSize` says otherwise, at most 200; pass `nextPageToken` as `pageToken` for the next. Disabling a user ends their sessions, voids their emailed links and stops them signing in until they are enabled again. From v0.37.0 it takes a `reason`, of up to 500 characters, and an `endTime`, such as `2026-03-08T00:00:00Z`, when ward enables them by itself, within a minute or so. The user's apps read both as `disableReason` and `disableEndTime`, and disabling again changes them. Whoever signs in to a disabled account with the right password, code, passkey or provider gets `ACCOUNT_DISABLED`, with the `endTime` but not the reason; anyone else learns nothing of it. `:update` changes a user's `displayName` and [`picture`](#accounts), whichever is given, such as to take one down. `:setPassword` gives a user a new `password`, for one who cannot reset it by mail: it ends their sessions, voids their emailed links and mails them a notice. Deleting removes them for good, without mailing them.
 
 ### Sign-in policies
 
@@ -1276,7 +1276,7 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 400 | `NOT_A_MEMBER` | The user is not in the organization. |
 | 400 | `INVALID_ENROLLMENT_CODE` | A machine's enrollment code is unknown, used or expired, or its machine is disabled. |
 | 400 | `MACHINE_KEY_LIMIT` | The machine has as many keys as it may, 10. |
-| 400 | `INVALID_PASSKEY` | The device's answer came too late or twice, does not fit what was asked, names a passkey that ward does not know, or the account may not be used. |
+| 400 | `INVALID_PASSKEY` | The device's answer came too late or twice, does not fit what was asked, or names a passkey that ward does not know. |
 | 400 | `INVALID_DEVICE_LOGIN` | The code or secret of a [sign-in from another device](#signing-in-from-another-device) is unknown, expired, used, another app's or another user's, or its approval no longer counts. |
 | 400 | `DEVICE_LOGIN_MISMATCH` | The number chosen is not the one the waiting device shows. The sign-in is refused. |
 | 400 | `PASSKEY_LIMIT` | The account has as many passkeys as it may. |
@@ -1287,12 +1287,13 @@ Errors are `application/problem+json` documents with a gRPC-style `code`. Valida
 | 400 | `PASSWORD_CHANGE_REQUIRED` | The password is [temporary](#the-first-administrator): the user chooses their own on ward's login page first. |
 | 400 | `LAST_ADMINISTRATOR` | The change would leave ward without an [administrator](#the-first-administrator). |
 | 400 | `CONSOLE_APP` | Administrators sign in to this app, so it cannot be deleted. |
-| 401 | `INVALID_LOGIN` | Wrong identifier or password, or a disabled account. |
+| 401 | `INVALID_LOGIN` | Wrong identifier or password. |
 | 401 | `SIGN_IN_EXPIRED` | A sign-in waited too long for its second factor, took too many codes, or the password changed. Sign in again. |
 | 401 | `CLIENT_AUTHENTICATION_REQUIRED` | The session was got with a secret key, which refreshing it takes too. |
 | 401 | `INVALID_REFRESH_TOKEN` | The refresh token is unknown, used, expired, or its session ended. |
 | 401 | `INVALID_ACCESS_TOKEN` | The access token is not ward's or has expired, its session ended, or the account may not be used. |
 | 401 | `INVALID_CREDENTIALS` | A method needs a credential that is missing, or the bearer token is not a valid secret key or admin token. |
+| 403 | `ACCOUNT_DISABLED` | The password, code, passkey or provider was right, and the account is [disabled](#managing-users-and-apps). The metadata field `enableTime` says until when, if it ends by itself. |
 | 403 | `READ_ONLY_KEY` | The secret key [only reads](#calling-ward-from-a-backend), and the method is not one for such keys. |
 | 403 | `ORIGIN_NOT_ALLOWED`, `CREDENTIAL_NOT_ALLOWED`, or none | A browser's origin is not one of the app's, it sent a credential that is not a user's access token, or the caller may not use the method. |
 | 404 | `APP_NOT_FOUND`, `SECRET_KEY_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND`, `PASSKEY_NOT_FOUND`, `MAIL_TEMPLATE_NOT_FOUND`, `ORGANIZATION_NOT_FOUND`, `IDENTITY_NOT_FOUND`, `IDENTITY_PROVIDER_NOT_FOUND`, `MACHINE_NOT_FOUND`, `MACHINE_KEY_NOT_FOUND` | The request names something that does not exist, or is not the caller's. |

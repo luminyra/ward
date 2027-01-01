@@ -233,8 +233,8 @@ func (p *Provider) renderError(w http.ResponseWriter, r *http.Request, v view, e
 		p.Logger.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "error", err)
 	}
 	// The sign-in waiting for a second factor, or the passkey challenge, is
-	// gone: only the start can help.
-	if slices.Contains([]string{"SIGN_IN_EXPIRED", "INVALID_PASSKEY"}, problem.Reason) {
+	// gone, or the code is used: only the start can help.
+	if slices.Contains([]string{"SIGN_IN_EXPIRED", "INVALID_PASSKEY", "ACCOUNT_DISABLED"}, problem.Reason) {
 		v.Step = stepIdentify
 	}
 	if v.Step == stepCode && strings.HasPrefix(problem.Reason, "INVITE_") {

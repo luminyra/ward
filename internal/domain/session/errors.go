@@ -3,6 +3,7 @@ package session
 import (
 	"errors"
 	"fmt"
+	"time"
 )
 
 var (
@@ -16,7 +17,8 @@ var (
 	// and came back, which ends its session.
 	ErrTokenReused = fmt.Errorf("%w: reused", ErrInvalidToken)
 	// ErrInvalidCredentials reports a failed sign-in. It does not say
-	// whether the address, the password or the account was at fault.
+	// whether the address, the password or the account was at fault, unless
+	// it is a *DisabledError.
 	ErrInvalidCredentials = errors.New("session: invalid credentials")
 	// ErrInvalidAccessToken reports an access token that is not ward's, has
 	// expired, or belongs to a session or account that may not be used.
@@ -31,3 +33,14 @@ var (
 	// sign-in than the session's.
 	ErrReauthenticate = errors.New("session: sign in again")
 )
+
+// DisabledError reports a sign-in to a disabled account by someone who proved
+// that it is theirs. It is an ErrInvalidCredentials.
+type DisabledError struct {
+	// Until is when the user is to be enabled again, or zero.
+	Until time.Time
+}
+
+func (*DisabledError) Error() string { return "session: the account is disabled" }
+
+func (*DisabledError) Unwrap() error { return ErrInvalidCredentials }

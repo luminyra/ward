@@ -6,6 +6,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- A sign-in to a disabled account fails with 403 `ACCOUNT_DISABLED` once the password, code, passkey or provider was right, instead of `INVALID_LOGIN`, `INVALID_CODE` or `INVALID_PASSKEY`. Its metadata field `enableTime` says until when, if the disabling ends by itself. A wrong password still gets `INVALID_LOGIN`, which tells nothing of the account.
+- A disabled account is sent the code it asks to sign in with, so that its owner learns of this.
+
+### Dependencies
+
+- Requires `ward/api v0.16.1`.
+
 ## [api 0.16.1] - 2027-01-01
 
 Released as `api/v0.16.1`.

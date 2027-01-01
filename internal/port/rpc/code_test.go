@@ -140,6 +140,7 @@ func TestAppServerSetsSignIn(t *testing.T) {
 func TestCodeErrorsAreReported(t *testing.T) {
 	for err, want := range map[error]error{
 		challenge.ErrInvalidCode:  errCode,
+		&session.DisabledError{}:  errDisabled,
 		app.ErrMethodDisabled:     errMethodOff,
 		codeuse.ErrNoTexts:        errNoTexts,
 		session.ErrReauthenticate: errReauthenticate,

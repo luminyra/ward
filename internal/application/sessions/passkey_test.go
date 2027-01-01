@@ -175,7 +175,10 @@ func TestSignInWithPasskeyRefusals(t *testing.T) {
 	f.service.Clock = clock.Fixed(now)
 
 	f.users[f.ada.ID()] = user.Restore(f.ada.ID(), appID, f.ada.Claims(), "", "hashed:pw", user.Disabled, now)
-	refused("a disabled account", f.answer(t), passkey.ErrInvalid)
+	refused("a disabled account", f.answer(t), session.ErrInvalidCredentials)
+	f.device.Origin = "https://evil.test"
+	refused("another origin, disabled", f.answer(t), passkey.ErrInvalid)
+	f.device.Origin = "https://example.com"
 	// The passkey of a user that is gone.
 	delete(f.users, f.ada.ID())
 	refused("no account", f.answer(t), passkey.ErrInvalid)

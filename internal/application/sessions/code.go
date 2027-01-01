@@ -80,7 +80,8 @@ func (s *Service) sendCode(ctx context.Context, a *app.App, id user.Identifier) 
 		if held, ok := u.Claim(id.Kind()); ok {
 			r.To = held.Identifier
 		}
-		r.Withhold = !u.CanSignIn() || !u.SignsInByCode(r.To)
+		// A disabled account gets one, to learn of it with the code.
+		r.Withhold = !u.SignsInByCode(r.To)
 	}
 	return s.Codes.Send(ctx, r)
 }
@@ -90,7 +91,7 @@ func (s *Service) sendCode(ctx context.Context, a *app.App, id user.Identifier) 
 // them up. Entering the code proves the address or number: if it was not
 // proven before, whatever password the account had goes, with its sessions,
 // since someone else may have set it. It fails with challenge.ErrInvalidCode,
-// also for a disabled account, with ErrNoAccount, and as Login does when the
+// with ErrNoAccount, and as Login does for a disabled account and when the
 // policy refuses.
 func (s *Service) SignInWithCode(ctx context.Context, c CodeCredentials) (Tokens, error) {
 	if err := veto.All(
@@ -118,10 +119,16 @@ func (s *Service) SignInWithCode(ctx context.Context, c CodeCredentials) (Tokens
 	t, err := s.open(ctx, a, uuid.NewV7(), u.ID(), c.Device, firstFactor, func(ctx context.Context, current *user.User) (*user.User, error) {
 		return s.prove(ctx, current, used.To())
 	})
-	if errors.Is(err, session.ErrInvalidCredentials) {
+	if errors.Is(err, session.ErrInvalidCredentials) && !isDisabled(err) {
 		return Tokens{}, challenge.ErrInvalidCode
 	}
 	return t, err
+}
+
+// isDisabled reports whether err says that the account is disabled.
+func isDisabled(err error) bool {
+	_, ok := errors.AsType[*session.DisabledError](err)
+	return ok
 }
 
 // wrongCode records a failed sign-in on the account, if any, that the code

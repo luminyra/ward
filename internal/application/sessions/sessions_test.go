@@ -447,20 +447,27 @@ func TestLogin(t *testing.T) {
 		t.Fatalf("got %+v", tokens)
 	}
 
-	f.users.add("off@example.test", "hashed:correct horse battery", user.Disabled)
+	off := f.users.add("off@example.test", "hashed:correct horse battery", user.Active)
+	off.Disable(user.Disabling{Until: now.Add(time.Hour)})
 	for name, cmd := range map[string]sessions.Credentials{
-		"wrong password":   {AppID: appID, Identifier: "ada@example.test", Password: "wrong horse battery"},
-		"unknown address":  {AppID: appID, Identifier: "nobody@example.test", Password: "correct horse battery"},
-		"other app":        {AppID: otherID, Identifier: "ada@example.test", Password: "correct horse battery"},
-		"disabled account": {AppID: appID, Identifier: "off@example.test", Password: "correct horse battery"},
+		"wrong password":  {AppID: appID, Identifier: "ada@example.test", Password: "wrong horse battery"},
+		"unknown address": {AppID: appID, Identifier: "nobody@example.test", Password: "correct horse battery"},
+		"other app":       {AppID: otherID, Identifier: "ada@example.test", Password: "correct horse battery"},
+		"wrong, disabled": {AppID: appID, Identifier: "off@example.test", Password: "wrong horse battery"},
 	} {
 		before := f.hasher.verified
-		if _, err := f.service.Login(t.Context(), cmd); !errors.Is(err, session.ErrInvalidCredentials) {
+		_, err := f.service.Login(t.Context(), cmd)
+		if _, told := errors.AsType[*session.DisabledError](err); told || !errors.Is(err, session.ErrInvalidCredentials) {
 			t.Errorf("%s: got %v, want ErrInvalidCredentials", name, err)
 		}
 		if f.hasher.verified != before+1 {
 			t.Errorf("%s: the password was not checked once", name)
 		}
+	}
+	// Who knows the password hears that the account is disabled.
+	_, err = f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Identifier: "off@example.test", Password: "correct horse battery"})
+	if got, ok := errors.AsType[*session.DisabledError](err); !ok || !got.Until.Equal(now.Add(time.Hour)) {
+		t.Errorf("a disabled account: %v", err)
 	}
 
 	_, err = f.service.Login(t.Context(), sessions.Credentials{AppID: appID, Identifier: "n"})
