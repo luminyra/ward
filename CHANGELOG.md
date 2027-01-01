@@ -22,6 +22,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Requires `ward/api v0.14.0`.
 
+## [api 0.14.0] - 2027-01-01
+
+Released as `api/v0.14.0`.
+
+### Added
+
+- [`api`](https://github.com/luminyra/ward/compare/api/v0.13.0...api/v0.14.0): the calls for signing in from another device, `AppService.SetDeviceLogin` and `App.device_login`. Servers before `v0.36.0` do not know them.
+
 ## [sdk/kotlin 0.3.0, sdk/swift 0.2.0, sdk/typescript 0.3.0] - 2027-01-01
 
 Released as `sdk/kotlin/v0.3.0`, `sdk/swift/v0.2.0` and `sdk/typescript/v0.3.0`.
