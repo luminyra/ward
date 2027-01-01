@@ -6,6 +6,7 @@ import (
 
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
 	"github.com/luminyra/ward/internal/application/accounts"
+	"github.com/luminyra/ward/internal/application/reports"
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/identity"
 	"github.com/luminyra/ward/internal/domain/session"
@@ -44,12 +45,19 @@ type UserServer struct {
 	accounts Accounts
 	users    Users
 	pushes   PushTargets
+	reports  Reports
 }
 
-// NewUserServer serves UserService with the account and push token use
-// cases.
-func NewUserServer(accounts Accounts, users Users, pushes PushTargets) *UserServer {
-	return &UserServer{accounts: accounts, users: users, pushes: pushes}
+// Reports takes what an app's users report of one another; see
+// reports.Service.
+type Reports interface {
+	Report(ctx context.Context, c reports.ReportUser) (reports.Reported, error)
+}
+
+// NewUserServer serves UserService with the account, push token and report
+// use cases.
+func NewUserServer(accounts Accounts, users Users, pushes PushTargets, reports Reports) *UserServer {
+	return &UserServer{accounts: accounts, users: users, pushes: pushes, reports: reports}
 }
 
 func (s *UserServer) Register(ctx context.Context, req *userv1.RegisterRequest) (*userv1.RegisterResponse, error) {
@@ -212,8 +220,28 @@ func (s *UserServer) UnregisterPushToken(ctx context.Context, req *userv1.Unregi
 	return &userv1.UnregisterPushTokenResponse{}, nil
 }
 
+func (s *UserServer) ReportUser(ctx context.Context, req *userv1.ReportUserRequest) (*userv1.ReportUserResponse, error) {
+	appID, err := CallerApp(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := user.ParseID(req.GetUserId())
+	if err != nil {
+		return nil, err
+	}
+	reporter, err := user.ParseID(req.GetReporterId())
+	if err != nil {
+		return nil, err
+	}
+	r, err := s.reports.Report(ctx, reports.ReportUser{AppID: appID, UserID: id, ReporterID: reporter, Kind: req.GetKind(), Note: req.GetNote()})
+	if err != nil {
+		return nil, err
+	}
+	return &userv1.ReportUserResponse{CaseId: r.CaseID.String(), Duplicate: r.Duplicate}, nil
+}
+
 func userToProto(u *user.User) *userv1.User {
-	return &userv1.User{
+	out := &userv1.User{
 		UserId:        u.ID().String(),
 		Email:         u.Email().String(),
 		EmailVerified: u.EmailVerified(),
@@ -224,5 +252,10 @@ func userToProto(u *user.User) *userv1.User {
 		Picture:       string(u.Picture()),
 		CreateTime:    timestamppb.New(u.CreatedAt()),
 		Disabled:      !u.CanSignIn(),
+		DisableReason: u.Disabling().Reason,
 	}
+	if until := u.Disabling().Until; !until.IsZero() {
+		out.DisableEndTime = timestamppb.New(until)
+	}
+	return out
 }

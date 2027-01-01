@@ -81,7 +81,7 @@ func registerAdapters(c *ioc.Container) {
 		return usecase.NewUnit(c.Need[*cask.DB](), c.Need[webhookPublisher](), webhook.Mapper(c.Need[*persistence.AppRepository]())), nil
 	})
 	c.Provide(func(c *ioc.Container) (*changes.Users, error) {
-		return changes.NewUsers(persistence.NewUserRepository(c.Need[*cask.DB]()), c.Need[*usecase.Unit](), c.Need[clock.Clock]()).
+		return changes.NewUsers(c.Need[*persistence.UserRepository](), c.Need[*usecase.Unit](), c.Need[clock.Clock]()).
 			WithMachines(c.Need[*changes.Machines]()), nil
 	})
 	// A deleted user's machines go with them.
@@ -165,6 +165,8 @@ func registerAdapters(c *ioc.Container) {
 	repository(c, persistence.NewIconRepository)
 	repository(c, persistence.NewAppEventRepository)
 	repository(c, persistence.NewMachineRepository)
+	repository(c, persistence.NewUserRepository)
+	repository(c, persistence.NewReportRepository)
 }
 
 // rateCounters is where the rate limits that instances share are counted,

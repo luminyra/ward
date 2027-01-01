@@ -51,7 +51,7 @@ func TestSignInWithIdentity(t *testing.T) {
 	}
 
 	for _, held := range f.users {
-		held.Disable()
+		held.Disable(user.Disabling{})
 	}
 	if _, err := signIn(ada); !errors.Is(err, session.ErrInvalidCredentials) {
 		t.Errorf("a disabled account: %v", err)

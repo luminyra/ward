@@ -205,7 +205,7 @@ func TestApprovalNeedsAnOpenSession(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
-		"disabled":       func(_ *testing.T, f *approver) { f.ada.Disable() },
+		"disabled":       func(_ *testing.T, f *approver) { f.ada.Disable(user.Disabling{}) },
 		"deleted":        func(_ *testing.T, f *approver) { delete(f.users, f.ada.ID()) },
 		"session forgot": func(_ *testing.T, f *approver) { clear(f.sessions.byToken) },
 	} {

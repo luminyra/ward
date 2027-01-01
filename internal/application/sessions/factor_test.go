@@ -167,7 +167,7 @@ func TestVerifyFactorRefusals(t *testing.T) {
 		"a changed password": {func(f *enrolled, _ *sessions.Service, _ *sessions.FactorCredentials) {
 			_ = f.ada.ChangePassword("hashed:another")
 		}, factor.ErrNoPending},
-		"a disabled account": {func(f *enrolled, _ *sessions.Service, _ *sessions.FactorCredentials) { f.ada.Disable() }, factor.ErrNoPending},
+		"a disabled account": {func(f *enrolled, _ *sessions.Service, _ *sessions.FactorCredentials) { f.ada.Disable(user.Disabling{}) }, factor.ErrNoPending},
 		"a deleted account":  {func(f *enrolled, _ *sessions.Service, _ *sessions.FactorCredentials) { delete(f.users, f.ada.ID()) }, factor.ErrNoPending},
 		"a removed authenticator": {func(f *enrolled, _ *sessions.Service, _ *sessions.FactorCredentials) {
 			delete(f.factors.TOTPs, f.ada.ID())

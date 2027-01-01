@@ -522,7 +522,7 @@ func TestOperator(t *testing.T) {
 	}
 
 	w.issue(t, user.ResetPassword)
-	off, err := o.Disable(ctx, appID, ada.ID())
+	off, err := o.Disable(ctx, appID, ada.ID(), user.Disabling{})
 	if err != nil || off.CanSignIn() || w.users[ada.ID()].CanSignIn() {
 		t.Fatalf("disable: %v", err)
 	}
@@ -535,7 +535,7 @@ func TestOperator(t *testing.T) {
 
 	for name, call := range map[string]func() error{
 		"Get":     func() error { _, err := o.Get(ctx, w.other.ID(), ada.ID()); return err },
-		"Disable": func() error { _, err := o.Disable(ctx, w.other.ID(), ada.ID()); return err },
+		"Disable": func() error { _, err := o.Disable(ctx, w.other.ID(), ada.ID(), user.Disabling{}); return err },
 		"Enable":  func() error { _, err := o.Enable(ctx, appID, uuid.NewV7()); return err },
 		"Delete":  func() error { return o.Delete(ctx, w.other.ID(), ada.ID()) },
 	} {
@@ -549,7 +549,7 @@ func TestOperator(t *testing.T) {
 
 	for _, fails := range []string{"sessions", "tokens.delete"} {
 		w.fail = map[string]error{fails: errors.New("broken")}
-		if _, err := o.Disable(ctx, appID, ada.ID()); err == nil || !w.users[ada.ID()].CanSignIn() {
+		if _, err := o.Disable(ctx, appID, ada.ID(), user.Disabling{}); err == nil || !w.users[ada.ID()].CanSignIn() {
 			t.Errorf("%s: %v", fails, err)
 		}
 	}
@@ -608,7 +608,7 @@ func TestChangesLoseToADisableOrASignOutMadeMeanwhile(t *testing.T) {
 	meanwhile := map[string]func(w *world, who session.Identity){
 		"disabled": func(w *world, who session.Identity) {
 			c := *w.users[who.UserID]
-			c.Disable()
+			c.Disable(user.Disabling{})
 			w.users[who.UserID] = &c
 		},
 		"signed out":    func(w *world, who session.Identity) { w.open[who.SessionID].End(now, session.Logout) },
@@ -646,7 +646,7 @@ func TestLinksOfAccountsThatMayNotBeUsed(t *testing.T) {
 	if err := (tokens{w}).Replace(t.Context(), tok); err != nil {
 		t.Fatal(err)
 	}
-	ada.Disable()
+	ada.Disable(user.Disabling{})
 	if err := w.service().ConfirmEmailChange(t.Context(), mailed(w, plain, "old password")); !errors.Is(err, user.ErrInvalidLinkToken) || w.ada() == nil {
 		t.Fatalf("a disabled account moved: %v", err)
 	}
@@ -695,7 +695,7 @@ func TestAccountHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := w.operator()
-	if _, err := o.Disable(ctx, w.app.ID(), ada.ID()); err != nil {
+	if _, err := o.Disable(ctx, w.app.ID(), ada.ID(), user.Disabling{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := o.Enable(ctx, w.app.ID(), ada.ID()); err != nil {
@@ -733,7 +733,7 @@ func TestAccountHistory(t *testing.T) {
 	}
 
 	w.fail["events"] = errors.New("broken")
-	if _, err := o.Disable(t.Context(), w.app.ID(), ada.ID()); err == nil || !w.users[ada.ID()].CanSignIn() {
+	if _, err := o.Disable(t.Context(), w.app.ID(), ada.ID(), user.Disabling{}); err == nil || !w.users[ada.ID()].CanSignIn() {
 		t.Fatalf("an unrecorded disable stuck: %v", err)
 	}
 	if err := s.ChangePassword(t.Context(), who, accounts.PasswordChange{Current: "wrong", New: "a fourth long password"}); !errors.Is(err, w.fail["events"]) {

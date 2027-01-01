@@ -35,7 +35,30 @@ type User struct {
 	// them.
 	usernameChosenAt *time.Time
 	status           Status
-	createdAt        time.Time
+	// disabled is why a disabled user is, and until when.
+	disabled  Disabling
+	createdAt time.Time
+}
+
+// MaxDisableReason is the most characters there are in Disabling.Reason.
+const MaxDisableReason = 500
+
+// Disabling is why a user is disabled, and until when. The zero value gives
+// no reason and lasts until Enable.
+type Disabling struct {
+	// Reason is the operator's, which the apps of the user are told.
+	Reason string
+	// Until is when the user is to be enabled again, or zero.
+	Until time.Time
+}
+
+// NewDisabling returns a Disabling that begins now and ends later, if it does.
+func NewDisabling(reason string, until, now time.Time) (Disabling, error) {
+	reason = strings.TrimSpace(reason)
+	return Disabling{Reason: reason, Until: until.UTC().Truncate(time.Second)}, veto.All(
+		veto.Field("reason", reason, veto.MaxRunes(MaxDisableReason), veto.Printable),
+		veto.Field("end_time", until, veto.NewRule("FUTURE", "must be in the future", func(t time.Time) bool { return t.IsZero() || t.After(now) })),
+	)
 }
 
 // Claim is an identifier a user holds.
@@ -300,11 +323,21 @@ func (u *User) UsernameChosenAt() *time.Time { return u.usernameChosenAt }
 // RestoreUsernameChosenAt sets UsernameChosenAt. Only repositories call it.
 func (u *User) RestoreUsernameChosenAt(at *time.Time) { u.usernameChosenAt = at }
 
-// Disable stops the user signing in.
-func (u *User) Disable() { u.status = Disabled }
+// Disable stops the user signing in. Of a user who is disabled already, it
+// changes why and until when.
+func (u *User) Disable(d Disabling) { u.status, u.disabled = Disabled, d }
 
 // Enable lets a disabled user sign in again.
-func (u *User) Enable() { u.status = Active }
+func (u *User) Enable() { u.status, u.disabled = Active, Disabling{} }
+
+// Disabling is why a disabled user is, and until when. It is zero for any
+// other.
+func (u *User) Disabling() Disabling { return u.disabled }
+
+// DueToBeEnabled reports a disabled user whose Disabling is over at now.
+func (u *User) DueToBeEnabled(now time.Time) bool {
+	return u.status == Disabled && !u.disabled.Until.IsZero() && !now.Before(u.disabled.Until)
+}
 
 func (u *User) ID() uuid.UUID     { return u.id }
 func (u *User) PoolID() uuid.UUID { return u.poolID }

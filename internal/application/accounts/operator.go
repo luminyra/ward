@@ -62,6 +62,7 @@ type operatorCommands struct {
 	updateUser     writ.Command[UpdateUser, *user.User]
 	disableUser    writ.Command[DisableUser, *user.User]
 	enableUser     writ.Command[EnableUser, *user.User]
+	enableDue      writ.Command[EnableDue, struct{}]
 	setPassword    writ.Command[SetPassword, *user.User]
 	resetFactors   writ.Command[ResetFactors, *user.User]
 	deleteUser     writ.Command[DeleteUser, struct{}]
@@ -78,6 +79,7 @@ func (o *Operator) commands() *operatorCommands {
 			disableUser:    writ.NewCommand("accounts.DisableUser", disableUser{o}, layers...),
 			setPassword:    writ.NewCommand("accounts.SetPassword", setPassword{o}, layers...),
 			enableUser:     writ.NewCommand("accounts.EnableUser", enableUser{o}, layers...),
+			enableDue:      writ.NewCommand("accounts.EnableDue", enableDue{o}, layers...),
 			resetFactors:   writ.NewCommand("accounts.ResetFactors", resetFactors{o}, layers...),
 			deleteUser:     writ.NewCommand("accounts.DeleteUser", deleteUser{o}, layers...),
 			importIdentity: writ.NewCommand("accounts.ImportIdentity", importIdentity{o}, layers...),
@@ -236,9 +238,9 @@ func (o *Operator) Update(ctx context.Context, appID, userID uuid.UUID, change P
 }
 
 // Disable stops the user signing in, ends their sessions and voids their
-// mailed links.
-func (o *Operator) Disable(ctx context.Context, appID, userID uuid.UUID) (*user.User, error) {
-	return o.commands().disableUser.Handle(ctx, DisableUser{AppID: appID, UserID: userID})
+// mailed links. why and its end are checked as by user.NewDisabling.
+func (o *Operator) Disable(ctx context.Context, appID, userID uuid.UUID, why user.Disabling) (*user.User, error) {
+	return o.commands().disableUser.Handle(ctx, DisableUser{AppID: appID, UserID: userID, Why: why})
 }
 
 // SetPassword gives the user a new password, by the rules of sign-up, ends
@@ -280,6 +282,13 @@ func (o *Operator) hash(ctx context.Context, plain string, invalid error, ids ..
 // Enable lets a disabled user sign in again.
 func (o *Operator) Enable(ctx context.Context, appID, userID uuid.UUID) (*user.User, error) {
 	return o.commands().enableUser.Handle(ctx, EnableUser{AppID: appID, UserID: userID})
+}
+
+// EnableDue lets a user sign in again whose Disabling is over, and does
+// nothing if it is not, or they are gone.
+func (o *Operator) EnableDue(ctx context.Context, userID uuid.UUID) error {
+	_, err := o.commands().enableDue.Handle(ctx, EnableDue{UserID: userID})
+	return err
 }
 
 // ResetFactors turns the user's second factor off, removes their passkeys and

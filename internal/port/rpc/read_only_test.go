@@ -32,7 +32,7 @@ var forReaders = map[string]map[string]bool{
 	"ward.user.v1.UserService": {
 		"Register": no, "VerifyEmail": no, "ResendVerificationEmail": no, "RequestPasswordReset": no, "ResetPassword": no,
 		"ConfirmEmailChange": no, "GetUser": reads, "UpdateUser": no, "ListUserIdentities": reads, "ListPushTargets": reads,
-		"UnregisterPushToken": no,
+		"UnregisterPushToken": no, "ReportUser": no,
 	},
 	"ward.machine.v1.MachineService": {
 		"CreateMachine": no, "ListMachines": no, "GetMachine": reads, "UpdateMachine": no, "DisableMachine": no, "EnableMachine": no,
@@ -50,6 +50,7 @@ var forReaders = map[string]map[string]bool{
 	},
 	"ward.user.v1.UserAdminService": {
 		"CreateUser": no, "ListUsers": no, "GetAppUser": no, "UpdateAppUser": no, "DisableUser": no, "EnableUser": no, "DeleteUser": no, "SetPassword": no, "ResetFactors": no, "ImportIdentity": no, "ListAppUserIdentities": no, "ListUserEvents": no,
+		"ListReportCases": no, "GetReportCase": no, "ListCaseReports": no, "SettleReportCase": no,
 	},
 }
 

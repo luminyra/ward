@@ -6,9 +6,29 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.37.0] - 2027-01-01
+
+Released as `v0.37.0`.
+
 ### Added
 
-- clients: `User` has `disableReason` and `disableEndTime`.
+- Reports of users: an app's backend passes on that one of its users reported another with `UserService.ReportUser` (`POST /v1/users/{user_id}:report`). The operator finds them, grouped into a case for each user, with `UserAdminService.ListReportCases`, `GetReportCase` and `ListCaseReports` under `/v1/apps/{app_id}/reportCases`, and closes a case with `SettleReportCase`. Settled cases are kept for `events.retention`.
+- `UserAdminService.DisableUser` takes a `reason` and an `end_time`, at which ward enables the user again by itself, within a minute or so. `User` has `disable_reason` and `disable_end_time`, and so do the events of users, as `disableReason` and `disableEndTime`.
+- The errors `REPORT_CASE_NOT_FOUND` and `REPORT_CASE_SETTLED`.
+- Migration `0007_reports` adds `users.disabled_reason` and `users.disabled_until` and the tables `report_cases` and `user_reports`.
+- The events `report.created` and `report.settled`. A webhook that takes every type gets them too.
+
+### Dependencies
+
+- Requires ward api 0.15.0, event 0.7.0 and sdk/go 0.2.0.
+
+## [sdk/kotlin 0.5.0, sdk/swift 0.4.0, sdk/typescript 0.5.0] - 2027-01-01
+
+Released as `sdk/kotlin/v0.5.0`, `sdk/swift/v0.4.0` and `sdk/typescript/v0.5.0`.
+
+### Added
+
+- clients: `User` has `disableReason` and `disableEndTime`, which ward v0.37.0 sends.
 
 ## [sdk/go 0.2.0] - 2027-01-01
 

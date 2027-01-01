@@ -293,7 +293,7 @@ func TestCodeSignInOfAChangedAccount(t *testing.T) {
 	f := setupCodes()
 	ada := f.users.add("ada@example.test", "hashed:pw", user.Active)
 	c := f.send(t, "ada@example.test")
-	ada.Disable()
+	ada.Disable(user.Disabling{})
 	if _, err := f.service.SignInWithCode(t.Context(), c); !errors.Is(err, challenge.ErrInvalidCode) {
 		t.Fatalf("a disabled account: %v", err)
 	}

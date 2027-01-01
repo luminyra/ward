@@ -21,7 +21,7 @@ type UserAdmin interface {
 	List(ctx context.Context, q accounts.UserQuery) ([]*user.User, uuid.UUID, error)
 	Get(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
 	Update(ctx context.Context, appID, userID uuid.UUID, change accounts.ProfileChange) (*user.User, error)
-	Disable(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
+	Disable(ctx context.Context, appID, userID uuid.UUID, why user.Disabling) (*user.User, error)
 	SetPassword(ctx context.Context, appID, userID uuid.UUID, password string) (*user.User, error)
 	Enable(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
 	ResetFactors(ctx context.Context, appID, userID uuid.UUID) (*user.User, error)
@@ -36,11 +36,12 @@ type UserAdmin interface {
 type UserAdminServer struct {
 	userv1.UnimplementedUserAdminServiceServer
 	users UserAdmin
+	cases ReportCases
 }
 
 // NewUserAdminServer serves UserAdminService with the operator's use cases.
-func NewUserAdminServer(users UserAdmin) *UserAdminServer {
-	return &UserAdminServer{users: users}
+func NewUserAdminServer(users UserAdmin, cases ReportCases) *UserAdminServer {
+	return &UserAdminServer{users: users, cases: cases}
 }
 
 func (s *UserAdminServer) CreateUser(ctx context.Context, req *userv1.CreateUserRequest) (*userv1.User, error) {
@@ -92,7 +93,13 @@ func (s *UserAdminServer) UpdateAppUser(ctx context.Context, req *userv1.UpdateA
 }
 
 func (s *UserAdminServer) DisableUser(ctx context.Context, req *userv1.DisableUserRequest) (*userv1.User, error) {
-	return oneUser(ctx, req.GetAppId(), req.GetUserId(), s.users.Disable)
+	return oneUser(ctx, req.GetAppId(), req.GetUserId(), func(ctx context.Context, appID, userID uuid.UUID) (*user.User, error) {
+		why := user.Disabling{Reason: req.GetReason()}
+		if end := req.GetEndTime(); end != nil {
+			why.Until = end.AsTime()
+		}
+		return s.users.Disable(ctx, appID, userID, why)
+	})
 }
 
 func (s *UserAdminServer) EnableUser(ctx context.Context, req *userv1.EnableUserRequest) (*userv1.User, error) {

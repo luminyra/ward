@@ -29,6 +29,7 @@ import (
 	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/application/federation"
 	"github.com/luminyra/ward/internal/application/machines"
+	"github.com/luminyra/ward/internal/application/reports"
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/application/usecase"
 	"github.com/luminyra/ward/internal/domain/session"
@@ -202,6 +203,16 @@ func registerUseCases(c *ioc.Container) {
 			Tx:            c.Need[*usecase.Unit](),
 			Clock:         c.Need[clock.Clock](),
 			Layers:        c.Need[commandLayers](),
+		}, nil
+	})
+	c.Provide(func(c *ioc.Container) (*reports.Service, error) {
+		return &reports.Service{
+			Apps:    c.Need[*persistence.AppRepository](),
+			Users:   c.Need[*persistence.UserRepository](),
+			Reports: changes.NewReports(c.Need[*persistence.ReportRepository](), c.Need[*usecase.Unit]()),
+			Tx:      c.Need[*usecase.Unit](),
+			Clock:   c.Need[clock.Clock](),
+			Layers:  c.Need[commandLayers](),
 		}, nil
 	})
 	c.Provide(func(c *ioc.Container) (*apps.Manager, error) {

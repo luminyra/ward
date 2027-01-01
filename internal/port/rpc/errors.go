@@ -18,6 +18,7 @@ import (
 	"github.com/luminyra/ward/internal/domain/machine"
 	"github.com/luminyra/ward/internal/domain/org"
 	"github.com/luminyra/ward/internal/domain/passkey"
+	"github.com/luminyra/ward/internal/domain/report"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
@@ -92,6 +93,8 @@ var (
 	errNoMachineKey      = ErrorDomain.Error(trans.NotFound, "MACHINE_KEY_NOT_FOUND", "Machine key not found.")
 	errMachineKeyDup     = ErrorDomain.Error(trans.AlreadyExists, "MACHINE_KEY_EXISTS", "The machine has this key already.")
 	errMachineKeys       = ErrorDomain.Error(trans.FailedPrecondition, "MACHINE_KEY_LIMIT", "The machine has as many keys as it may.")
+	errNoReportCase      = ErrorDomain.Error(trans.NotFound, "REPORT_CASE_NOT_FOUND", "Report case not found.")
+	errReportSettled     = ErrorDomain.Error(trans.FailedPrecondition, "REPORT_CASE_SETTLED", "These reports were settled in another way already.")
 	errEnrollment        = ErrorDomain.Error(trans.InvalidArgument, "INVALID_ENROLLMENT_CODE", "Invalid or expired enrollment code.")
 )
 
@@ -215,6 +218,10 @@ func toPublic(err error) error {
 		return errMachineKeys
 	case errors.Is(err, machine.ErrInvalidEnrollment):
 		return errEnrollment
+	case errors.Is(err, report.ErrNotFound):
+		return errNoReportCase
+	case errors.Is(err, report.ErrSettled):
+		return errReportSettled
 	case errors.Is(err, user.ErrEmailUnverified):
 		return errUnverified
 	case errors.Is(err, user.ErrPhoneUnverified):

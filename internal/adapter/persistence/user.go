@@ -23,6 +23,8 @@ type userPO struct {
 	// UsernameChosenAt is when the user last chose their username.
 	UsernameChosenAt *time.Time `db:"username_chosen_at"`
 	Status           string     `db:"status"`
+	DisabledReason   string     `db:"disabled_reason"`
+	DisabledUntil    *time.Time `db:"disabled_until"`
 	CreatedAt        time.Time  `db:"created_at"`
 	UpdatedAt        time.Time  `db:"updated_at,updated"`
 	Version          int64      `db:"version,version"`
@@ -38,10 +40,15 @@ type identifierPO struct {
 }
 
 func newUserPO(u *user.User) userPO {
-	return userPO{
+	po := userPO{
 		ID: u.ID(), PoolID: u.PoolID(), DisplayName: u.DisplayName(), Picture: string(u.Picture()),
 		PasswordHash: u.PasswordHash(), Temporary: u.PasswordTemporary(), UsernameChosenAt: u.UsernameChosenAt(), Status: string(u.Status()), CreatedAt: u.CreatedAt(),
+		DisabledReason: u.Disabling().Reason,
 	}
+	if until := u.Disabling().Until; !until.IsZero() {
+		po.DisabledUntil = &until
+	}
+	return po
 }
 
 func (po userPO) toDomain(identifiers []identifierPO) *user.User {
@@ -52,6 +59,13 @@ func (po userPO) toDomain(identifiers []identifierPO) *user.User {
 	u := user.Restore(po.ID, po.PoolID, claims, po.DisplayName, po.PasswordHash, user.Status(po.Status), po.CreatedAt)
 	u.SetPicture(user.Picture(po.Picture))
 	u.RestoreUsernameChosenAt(po.UsernameChosenAt)
+	if u.Status() == user.Disabled {
+		d := user.Disabling{Reason: po.DisabledReason}
+		if po.DisabledUntil != nil {
+			d.Until = po.DisabledUntil.UTC()
+		}
+		u.Disable(d)
+	}
 	if po.Temporary {
 		u.MakePasswordTemporary()
 	}
@@ -216,7 +230,7 @@ func (r *UserRepository) Update(ctx context.Context, id uuid.UUID, fn func(*user
 		}
 		next := newUserPO(u)
 		next.UpdatedAt, next.Version = po.UpdatedAt, po.Version
-		if err := r.users.Update(ctx, &next, &next.DisplayName, &next.Picture, &next.PasswordHash, &next.Temporary, &next.UsernameChosenAt, &next.Status); err != nil {
+		if err := r.users.Update(ctx, &next, &next.DisplayName, &next.Picture, &next.PasswordHash, &next.Temporary, &next.UsernameChosenAt, &next.Status, &next.DisabledReason, &next.DisabledUntil); err != nil {
 			return err
 		}
 		return r.reclaim(ctx, u, before)
@@ -257,8 +271,45 @@ func (r *UserRepository) List(ctx context.Context, poolID uuid.UUID, page user.P
 		WHERE pool_id = @pool AND id > @after AND (@kind = '' OR id IN (`+byIdentifier+`))
 		ORDER BY id LIMIT @limit`,
 		cask.Args{"pool": poolID, "after": page.After, "kind": string(page.Identifier.Kind()), "key": page.Identifier.Key(), "limit": page.Limit})
-	if err != nil || len(pos) == 0 {
+	if err != nil {
 		return nil, err
+	}
+	return r.loadAll(ctx, pos)
+}
+
+// ByID returns the users with the IDs, without those there are none of.
+func (r *UserRepository) ByID(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]*user.User, error) {
+	found := map[uuid.UUID]*user.User{}
+	if len(ids) == 0 {
+		return found, nil
+	}
+	pos, err := r.db.List[userPO](ctx, `SELECT * FROM users WHERE id IN (@ids)`, cask.Args{"ids": ids})
+	if err != nil {
+		return nil, err
+	}
+	users, err := r.loadAll(ctx, pos)
+	for _, u := range users {
+		found[u.ID()] = u
+	}
+	return found, err
+}
+
+// DueToBeEnabled returns up to limit disabled users whose time is over at
+// now, those longest over first.
+func (r *UserRepository) DueToBeEnabled(ctx context.Context, now time.Time, limit int) ([]uuid.UUID, error) {
+	pos, err := r.db.List[userPO](ctx, `SELECT * FROM users WHERE disabled_until <= @now ORDER BY disabled_until LIMIT @limit`,
+		cask.Args{"now": now, "limit": limit})
+	ids := make([]uuid.UUID, len(pos))
+	for i, po := range pos {
+		ids[i] = po.ID
+	}
+	return ids, err
+}
+
+// loadAll completes rows with the users' identifiers.
+func (r *UserRepository) loadAll(ctx context.Context, pos []userPO) ([]*user.User, error) {
+	if len(pos) == 0 {
+		return nil, nil
 	}
 	ids := make([]uuid.UUID, len(pos))
 	for i, po := range pos {

@@ -53,7 +53,7 @@ func TestLastAdministratorStays(t *testing.T) {
 	o, s := w.operator(), w.service()
 	o.Admins, s.Admins = lastAdmin(root.ID()), lastAdmin(root.ID())
 	ctx := t.Context()
-	if _, err := o.Disable(ctx, w.app.ID(), root.ID()); !errors.Is(err, user.ErrLastAdmin) {
+	if _, err := o.Disable(ctx, w.app.ID(), root.ID(), user.Disabling{}); !errors.Is(err, user.ErrLastAdmin) {
 		t.Errorf("disable: %v", err)
 	}
 	if err := o.Delete(ctx, w.app.ID(), root.ID()); !errors.Is(err, user.ErrLastAdmin) {
@@ -63,7 +63,7 @@ func TestLastAdministratorStays(t *testing.T) {
 	if err := s.Delete(ctx, who, "old password"); !errors.Is(err, user.ErrLastAdmin) {
 		t.Errorf("delete their own: %v", err)
 	}
-	if _, err := o.Disable(ctx, w.app.ID(), ada.ID()); err != nil {
+	if _, err := o.Disable(ctx, w.app.ID(), ada.ID(), user.Disabling{}); err != nil {
 		t.Errorf("disable another: %v", err)
 	}
 	if err := o.Delete(ctx, w.app.ID(), ada.ID()); err != nil {

@@ -156,8 +156,8 @@ func (o operatorUsers) Update(_ context.Context, appID, userID uuid.UUID, change
 	return ada, o.record("Update", appID, userID, change)
 }
 
-func (o operatorUsers) Disable(_ context.Context, appID, userID uuid.UUID) (*user.User, error) {
-	return ada, o.record("Disable", appID, userID)
+func (o operatorUsers) Disable(_ context.Context, appID, userID uuid.UUID, why user.Disabling) (*user.User, error) {
+	return ada, o.record("Disable", appID, userID, why)
 }
 
 func (o operatorUsers) SetPassword(ctx context.Context, appID, userID uuid.UUID, _ string) (*user.User, error) {
@@ -330,7 +330,7 @@ func TestAccountServer(t *testing.T) {
 
 func TestGetUser(t *testing.T) {
 	used := &spy{}
-	s := NewUserServer(used, operatorUsers{spy: used}, nil)
+	s := NewUserServer(used, operatorUsers{spy: used}, nil, nil)
 	id := uuid.NewV7()
 	get := func(md metadata.MD, userID string) (*userv1.User, error) {
 		return serve(t, md, userv1.UserService_GetUser_FullMethodName, s.GetUser, &userv1.GetUserRequest{UserId: userID})
@@ -357,7 +357,7 @@ func TestGetUser(t *testing.T) {
 
 func TestUpdateUser(t *testing.T) {
 	used := &spy{}
-	s := NewUserServer(used, operatorUsers{spy: used}, nil)
+	s := NewUserServer(used, operatorUsers{spy: used}, nil, nil)
 	update := func(md metadata.MD, userID string) (*userv1.User, error) {
 		return serve(t, md, userv1.UserService_UpdateUser_FullMethodName, s.UpdateUser, &userv1.UpdateUserRequest{UserId: userID, Picture: new("a.png")})
 	}
@@ -391,7 +391,7 @@ func TestPushTargets(t *testing.T) {
 	phone.SetDevice(session.Device{ID: "d-1", Platform: session.IOS})
 	s := NewUserServer(used, nil, pushes{spy: used, targets: []sessions.PushTarget{{Session: phone,
 		SessionID: phone.ID(), SetAt: set,
-		Provider: session.APNsVoIP, Token: "abc", Environment: session.Production}}})
+		Provider: session.APNsVoIP, Token: "abc", Environment: session.Production}}}, nil)
 	backend := bearer("sk_backend")
 
 	listed, err := serve(t, backend, userv1.UserService_ListPushTargets_FullMethodName, s.ListPushTargets,
@@ -444,7 +444,7 @@ func TestPushTargets(t *testing.T) {
 func TestUserAdminServer(t *testing.T) {
 	used := &spy{}
 	next := uuid.NewV7()
-	s := NewUserAdminServer(operatorUsers{spy: used, next: next})
+	s := NewUserAdminServer(operatorUsers{spy: used, next: next}, nil)
 	ctx := t.Context()
 	appID, userID := shop.ID().String(), ada.ID().String()
 
@@ -454,7 +454,7 @@ func TestUserAdminServer(t *testing.T) {
 	if len(listed.GetUsers()) != 1 || listed.GetNextPageToken() != next.String() || used.args[0] != want {
 		t.Fatalf("got %v from %v", listed, used.args)
 	}
-	last, err := NewUserAdminServer(operatorUsers{spy: used}).ListUsers(ctx, &userv1.ListUsersRequest{AppId: appID})
+	last, err := NewUserAdminServer(operatorUsers{spy: used}, nil).ListUsers(ctx, &userv1.ListUsersRequest{AppId: appID})
 	if err != nil || last.GetNextPageToken() != "" {
 		t.Fatalf("the last page: %v, %v", last, err)
 	}
@@ -814,7 +814,7 @@ func TestListingEvents(t *testing.T) {
 		e.GetUserAgent() != "browser" || e.GetTime().GetSeconds() != 1 || !slices.Equal(used.args, []any{signedInAs, before, 5}) {
 		t.Fatalf("got %v from %v", got, used.args)
 	}
-	admin := NewUserAdminServer(operatorUsers{spy: used})
+	admin := NewUserAdminServer(operatorUsers{spy: used}, nil)
 	ids := &userv1.ListUserEventsRequest{AppId: shop.ID().String(), UserId: ada.ID().String()}
 	listed, err := admin.ListUserEvents(t.Context(), ids)
 	expect(t, used, "History", err)

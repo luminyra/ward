@@ -114,7 +114,7 @@ func TestUsersStagesWhatAnAppCanSee(t *testing.T) {
 	change(func(u *user.User) error { u.VerifyEmail(now); return nil })
 	change(func(u *user.User) error { u.VerifyEmail(now); return nil })
 	change(func(u *user.User) error { u.SetPicture("ada.png"); return nil })
-	change(func(u *user.User) error { u.Disable(); return nil })
+	change(func(u *user.User) error { u.Disable(user.Disabling{}); return nil })
 	if err := users.Delete(ctx, u.ID()); err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestUsersStagesNothingForAFailedChange(t *testing.T) {
 	ctx := context.Background()
 	for name, err := range map[string]error{
 		"add":    users.Add(ctx, u),
-		"update": users.Update(ctx, u.ID(), func(u *user.User) error { u.Disable(); return nil }),
+		"update": users.Update(ctx, u.ID(), func(u *user.User) error { u.Disable(user.Disabling{}); return nil }),
 		"fn":     users.Update(ctx, u.ID(), func(*user.User) error { return boom }),
 		"delete": users.Delete(ctx, u.ID()),
 	} {

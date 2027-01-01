@@ -48,6 +48,7 @@ import (
 	"github.com/luminyra/ward/internal/application/apps"
 	"github.com/luminyra/ward/internal/application/federation"
 	"github.com/luminyra/ward/internal/application/machines"
+	"github.com/luminyra/ward/internal/application/reports"
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/port/gateway"
@@ -285,12 +286,13 @@ func newServer(c *ioc.Container, lifecycle *srv.App, id *workload.Identity) (*re
 		TrustedProxies:  cfg.HTTP.TrustedProxies,
 	})
 	account, signIns, operator := c.Need[*accounts.Service](), c.Need[*sessions.Service](), c.Need[*accounts.Operator]()
+	cases := c.Need[*reports.Service]()
 	return server, auth, rpc.RegisterServices(server.Gateway(), rpc.Servers{
-		User:      rpc.NewUserServer(account, operator, signIns),
+		User:      rpc.NewUserServer(account, operator, signIns, cases),
 		Account:   rpc.NewAccountServer(account, signIns),
 		Session:   rpc.NewSessionServer(signIns),
 		App:       rpc.NewAppServer(c.Need[*apps.Manager](), func(a *app.App) string { return oidc.IconURL(cfg.Issuer, a) }),
-		UserAdmin: rpc.NewUserAdminServer(operator),
+		UserAdmin: rpc.NewUserAdminServer(operator, cases),
 		Access:    rpc.NewAccessServer(c.Need[*access.Service]()),
 		Machine:   rpc.NewMachineServer(c.Need[*machines.Service]()),
 	})
@@ -448,8 +450,9 @@ const expiredBatch = 500
 
 // newHousekeeping ends the sessions whose refresh token expired, telling
 // apps of each, and deletes expired sessions, one-time tokens and codes,
-// waiting sign-ins, those that wait for another device, passkey challenges, authorization codes, sign-ins with providers, machines' enrollment codes and used assertions, rate limit counts, usernames held long enough, security, machine and app events past their retention, and webhooks and
-// text messages long past theirs, hourly.
+// waiting sign-ins, those that wait for another device, passkey challenges, authorization codes, sign-ins with providers, machines' enrollment codes and used assertions, rate limit counts, usernames held long enough, settled reports and security, machine and app events past their retention, and webhooks and
+// text messages long past theirs, hourly. Every minute, it enables the users
+// who were disabled until then.
 func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.Scheduler {
 	sessions, tokens := c.Need[*persistence.SessionRepository](), c.Need[*persistence.LinkTokenRepository]()
 	ending := c.Need[*changes.Sessions]()
@@ -463,7 +466,8 @@ func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.S
 	deviceLogins := c.Need[*persistence.DeviceLoginRepository]()
 	machineStore := c.Need[*persistence.MachineRepository]()
 	appEvents := c.Need[*persistence.AppEventRepository]()
-	users := persistence.NewUserRepository(c.Need[*cask.DB]())
+	users, cases := c.Need[*persistence.UserRepository](), c.Need[*persistence.ReportRepository]()
+	operator := c.Need[*accounts.Operator]()
 	ins := c.Need[*telemetry.Instruments]()
 	s := &tick.Scheduler{Logger: c.Need[*slog.Logger](), Observe: oteltick.Observe(ins, nil)}
 	s.Add(oteltick.Job(ins, tick.Job{
@@ -486,12 +490,39 @@ func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.S
 			_, machineEventErr := machineStore.DeleteEventsBefore(ctx, clk.Now().Add(-retention))
 			_, appEventErr := appEvents.DeleteBefore(ctx, clk.Now().Add(-retention))
 			_, holdErr := users.DeleteExpiredHolds(ctx)
-			return errors.Join(holdErr, deviceErr, sessionErr, tokenErr, limitErr, eventErr, codeErr, pendingErr, passkeyErr, grantErr, flowErr,
+			_, reportErr := cases.DeleteSettledBefore(ctx, clk.Now().Add(-retention))
+			return errors.Join(holdErr, reportErr, deviceErr, sessionErr, tokenErr, limitErr, eventErr, codeErr, pendingErr, passkeyErr, grantErr, flowErr,
 				machineErr, machineEventErr, appEventErr,
 				webhooks.Sweep(ctx), texts.Sweep(ctx))
 		},
 	}))
+	s.Add(oteltick.Job(ins, tick.Job{
+		Name: "enable-users", Schedule: tick.Every(time.Minute), Timeout: time.Minute,
+		Run: func(ctx context.Context) error { return enableDue(ctx, users, operator, clk.Now()) },
+	}))
 	return s
+}
+
+// dueBatch is how many users housekeeping reads at a time who are to be
+// enabled again.
+const dueBatch = 100
+
+// enableDue enables the users who were disabled until now or before, each in
+// a transaction of its own.
+func enableDue(ctx context.Context, users *persistence.UserRepository, operator *accounts.Operator, now time.Time) error {
+	for {
+		due, err := users.DueToBeEnabled(ctx, now, dueBatch)
+		if err != nil {
+			return err
+		}
+		for _, id := range due {
+			err = errors.Join(err, operator.EnableDue(ctx, id))
+		}
+		// Those that failed are due still, and tried again in a minute.
+		if err != nil || len(due) < dueBatch {
+			return err
+		}
+	}
 }
 
 // endExpired ends every session whose refresh token expired before now, a

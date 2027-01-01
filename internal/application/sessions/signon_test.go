@@ -276,7 +276,7 @@ func TestSignOnEnds(t *testing.T) {
 	}
 	s.service.Clock = clock.Fixed(now)
 	_, token = s.signOn(t)
-	s.ada.Disable()
+	s.ada.Disable(user.Disabling{})
 	if _, err := s.service.SignOn(t.Context(), shopApp(t), token); !errors.Is(err, session.ErrInvalidToken) {
 		t.Errorf("disabled: %v", err)
 	}

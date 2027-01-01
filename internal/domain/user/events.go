@@ -37,6 +37,8 @@ type Snapshot struct {
 	DisplayName   string
 	Picture       Picture
 	Disabled      bool
+	// Disabling is zero unless Disabled.
+	Disabling Disabling
 }
 
 // Snapshot returns what the apps of the user's pool see of u.
@@ -44,7 +46,7 @@ func (u *User) Snapshot() Snapshot {
 	return Snapshot{
 		ID: u.ID(), Email: u.Email().String(), EmailVerified: u.EmailVerified(), Username: u.Username(),
 		Phone: u.Phone(), PhoneVerified: u.PhoneVerified(), DisplayName: u.DisplayName(), Picture: u.Picture(),
-		Disabled: !u.CanSignIn(),
+		Disabled: !u.CanSignIn(), Disabling: u.Disabling(),
 	}
 }
 

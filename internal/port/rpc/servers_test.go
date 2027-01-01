@@ -102,7 +102,7 @@ func serve[Req, Resp any](t *testing.T, md metadata.MD, method string, handle fu
 
 func TestUserServer(t *testing.T) {
 	used := &spy{}
-	server := NewUserServer(used, nil, nil)
+	server := NewUserServer(used, nil, nil, nil)
 	id := shop.ID()
 	for name, tc := range map[string]struct {
 		call func(md metadata.MD) error

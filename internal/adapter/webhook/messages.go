@@ -9,6 +9,7 @@ import (
 	"github.com/luminyra/ward/event"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/machine"
+	"github.com/luminyra/ward/internal/domain/report"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/writ"
@@ -24,7 +25,8 @@ type Pools interface {
 // into webhooks and NATS messages. A user's news goes to every app of their
 // pool, found in pools in the transaction of the change, and is keyed by
 // the user, as is that of their sessions, so that it arrives at an app in
-// the order it happened. A machine's goes to its app, keyed by the machine.
+// the order it happened. A machine's goes to its app, keyed by the machine, and
+// that of reports to the app they were made in, keyed by who was reported.
 // An app that was deleted is told of itself. The other events stay inside ward.
 func Mapper(pools Pools) func(context.Context, writ.Event) ([]dove.Message, error) {
 	return func(ctx context.Context, e writ.Event) ([]dove.Message, error) {
@@ -65,6 +67,24 @@ func Mapper(pools Pools) func(context.Context, writ.Event) ([]dove.Message, erro
 		case *machine.Changed:
 			m, err := message(e, e.AppID, e.Machine.PublicID, event.MachineData{AppID: e.AppID.String(), UserID: e.Machine.PublicID, Machine: machineOf(e.Machine)})
 			return []dove.Message{m}, err
+		case *report.Created:
+			r := e.Report
+			m, err := message(e, e.AppID, e.UserID.String(), event.ReportData{
+				AppID: e.AppID.String(), UserID: e.UserID.String(), CaseID: e.CaseID.String(), ReportID: r.ID.String(),
+				ReporterID: r.ReporterID.String(), Kind: r.Kind, CreateTime: r.At.UTC(),
+			})
+			return []dove.Message{m}, err
+		case *report.Settled:
+			c, s := e.Case, e.Case.Settlement
+			d := event.ReportSettledData{
+				AppID: c.AppID.String(), UserID: c.UserID.String(), CaseID: c.ID.String(),
+				Resolution: event.Dismissed, Reason: s.Reason, ReportCount: c.Reports(), SettleTime: s.At.UTC(),
+			}
+			if s.Upheld {
+				d.Resolution = event.Upheld
+			}
+			m, err := message(e, c.AppID, d.UserID, d)
+			return []dove.Message{m}, err
 		case *app.Deleted:
 			m, err := message(e, e.AppID, e.AppID.String(), event.AppData{AppID: e.AppID.String()})
 			return []dove.Message{m}, err
@@ -92,6 +112,7 @@ func userOf(u user.Snapshot) event.User {
 	return event.User{
 		UserID: u.ID.String(), Email: u.Email, EmailVerified: u.EmailVerified, Username: u.Username,
 		DisplayName: u.DisplayName, Picture: string(u.Picture), Disabled: u.Disabled,
+		DisableReason: u.Disabling.Reason, DisableEndTime: u.Disabling.Until,
 	}
 }
 

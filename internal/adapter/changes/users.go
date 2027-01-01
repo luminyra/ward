@@ -1,5 +1,5 @@
 // Package changes wraps the repositories whose changes other services hear
-// of: users, their sessions and push tokens, machines, and apps that are deleted. Each raises the
+// of: users, their sessions and push tokens, machines, reports of users, and apps that are deleted. Each raises the
 // domain event of every change made through it, with the Unit's Raise, in
 // the transaction of the change, so that the event is staged with the
 // change or not at all. Which messages an event becomes, and where they

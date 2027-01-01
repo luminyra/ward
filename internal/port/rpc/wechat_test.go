@@ -56,7 +56,7 @@ func TestAppServerSetsAWeChatProvider(t *testing.T) {
 
 func TestUserIdentities(t *testing.T) {
 	used := &spy{}
-	admin := NewUserAdminServer(operatorUsers{spy: used})
+	admin := NewUserAdminServer(operatorUsers{spy: used}, nil)
 	appID, userID := shop.ID().String(), uuid.NewV7()
 	imported, err := admin.ImportIdentity(t.Context(), &userv1.ImportIdentityRequest{AppId: appID, UserId: userID.String(),
 		Identity: &userv1.ImportedIdentity{Provider: "wechat", UnionId: "union-ada", OpenIds: map[string]string{"wxmp": "open-ada"}}})
@@ -87,7 +87,7 @@ func TestUserIdentities(t *testing.T) {
 	}
 
 	// The backend reads them with its secret key.
-	s := NewUserServer(used, operatorUsers{spy: used}, nil)
+	s := NewUserServer(used, operatorUsers{spy: used}, nil, nil)
 	read, err := serve(t, bearer("sk_backend"), userv1.UserService_ListUserIdentities_FullMethodName, s.ListUserIdentities,
 		&userv1.ListUserIdentitiesRequest{UserId: userID.String()})
 	expect(t, used, "ListIdentities", err)

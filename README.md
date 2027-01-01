@@ -883,6 +883,18 @@ Every webhook that takes an event gets a copy of it, with the same `Webhook-Id`,
 
 `providers` are those the session has a token of since, none when it has none left. The tokens themselves are not sent: read them from `pushTargets`. It follows a registration, a clear, a token moving to another session, which tells of both, and `:unregisterPushToken`; a client that registers the token it already has tells nothing. A session that ends takes its tokens with it, which `session.ended` alone tells.
 
+`report.created` tells that one user reported another, and `report.settled` that the operator closed the [case](#reports-of-users), from v0.37.0:
+
+```json
+{
+  "type": "report.settled",
+  "timestamp": "2026-03-01T09:30:00Z",
+  "data": {"appId": "…", "userId": "…", "caseId": "…", "resolution": "upheld", "reason": "…", "reportCount": 3, "settleTime": "2026-03-01T09:30:00Z"}
+}
+```
+
+`userId` is who was reported, and `resolution` is `upheld` or `dismissed`. `report.created` has the same `userId` and `caseId`, with `reportId`, `reporterId`, `kind` and `createTime`. What a reporter wrote is never in an event.
+
 The other ends are told within a second or so of the change, with the retries below should the receiver fail.
 
 Requests are signed as [Standard Webhooks](https://www.standardwebhooks.com) describes, so its libraries verify them. In Go, `ward.Webhook` verifies and decodes them, with the types of [`github.com/luminyra/ward/event`](https://pkg.go.dev/github.com/luminyra/ward/event), a module that depends on dove/envelope alone:
@@ -1005,7 +1017,26 @@ curl -s "${admin[@]}" "$base/v1/apps/${app}/users?identifier=ada@example.test"
 curl -s "${admin[@]}" -d '{}' "$base/v1/apps/${app}/users/${user_id}:disable"
 ```
 
-`identifier` finds a user by email address, username or phone number. The list is oldest first, 50 users a page unless `pageSize` says otherwise, at most 200; pass `nextPageToken` as `pageToken` for the next. Disabling a user ends their sessions, voids their emailed links and stops them signing in until they are enabled again. `:update` changes a user's `displayName` and [`picture`](#accounts), whichever is given, such as to take one down. `:setPassword` gives a user a new `password`, for one who cannot reset it by mail: it ends their sessions, voids their emailed links and mails them a notice. Deleting removes them for good, without mailing them.
+`identifier` finds a user by email address, username or phone number. The list is oldest first, 50 users a page unless `pageSize` says otherwise, at most 200; pass `nextPageToken` as `pageToken` for the next. Disabling a user ends their sessions, voids their emailed links and stops them signing in until they are enabled again. From v0.37.0 it takes a `reason`, of up to 500 characters, and an `endTime`, such as `2026-03-08T00:00:00Z`, when ward enables them by itself, within a minute or so. The user's apps read both as `disableReason` and `disableEndTime`, and disabling again changes them. `:update` changes a user's `displayName` and [`picture`](#accounts), whichever is given, such as to take one down. `:setPassword` gives a user a new `password`, for one who cannot reset it by mail: it ends their sessions, voids their emailed links and mails them a notice. Deleting removes them for good, without mailing them.
+
+### Reports of users
+
+Available from v0.37.0. An app whose users can report one another passes each report on, and the operator looks at them in one place, such as [Deck](https://github.com/luminyra/deck). The app's backend sends it, and decides who may report whom and how often:
+
+```sh
+curl -s -H "Authorization: Bearer ${secret_key}" -d '{"reporterId":"…","kind":"harassment","note":"…"}' "$base/v1/users/${user_id}:report"
+# {"caseId":"…","duplicate":false}
+```
+
+`kind` is the app's own word for what is wrong, and `note` what the reporter adds, up to 1,000 characters. The open reports of a user in an app make one case. The same reporter again changes nothing while it is open, and answers `duplicate`.
+
+| Call | What it does |
+|---|---|
+| `GET /v1/apps/{app}/reportCases` | List the open cases, or with `settled=true` the settled ones, and with `userId` those of one user. |
+| `GET …/reportCases/{case}`, `GET …/reportCases/{case}/reports` | Read a case, and who reported what. |
+| `POST …/reportCases/{case}:settle` | Close it: `{"upheld":true,"reason":"…"}`, or without `upheld` when the reports are wrong. The `reason` is required to uphold. |
+
+Settling does nothing to the user: disable them, for a time or for good, or take down their name or picture. The app hears `report.created` of each report and [`report.settled`](#hearing-of-changes) once for the case, by whose `caseId` it finds the reporters to tell. Reports go with the account of whoever made them, and cases with the account they are about. Settled ones are kept for `events.retention`.
 
 ### Moving users in
 
@@ -1107,6 +1138,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `GET /v1/users/{user_id}/identities` | Backend | List the providers' accounts that sign in to a user, with a WeChat user's unionid and openids. |
 | `GET /v1/users/{user_id}/pushTargets` | Backend | List the push tokens of a user's open sessions. |
 | `POST /v1/users:unregisterPushToken` | Backend | Clear a token its provider no longer accepts. |
+| `POST /v1/users/{user_id}:report` | Backend | Pass on that another user [reported](#reports-of-users) them. |
 | `POST /v1/users/{user_id}:setRoles`, `GET /v1/users/{user_id}/access` | Backend | Set a user's roles in the app, and read them with the user's organizations. |
 | `GET /v1/access/users` | Backend | List the users who hold any of `roles` in the app and may sign in. |
 | `GET /v1/access/key` | Backend | Tell what the key of the call is: its app, and whether it only reads. |
@@ -1157,7 +1189,8 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/apps/{app_id}/users` | Operator | Create a user, such as one moved from another system. |
 | `GET /v1/apps/{app_id}/users`, `GET /v1/apps/{app_id}/users/{user_id}` | Operator | List and read an app's users. |
 | `POST /v1/apps/{app_id}/users/{user_id}:update` | Operator | Change a user's display name and [picture](#accounts). |
-| `POST /v1/apps/{app_id}/users/{user_id}:disable`, `:enable`, `:delete` | Operator | Disable, enable or delete a user. |
+| `POST /v1/apps/{app_id}/users/{user_id}:disable`, `:enable`, `:delete` | Operator | Disable a user, for a time or until they are enabled, enable or delete them. |
+| `GET /v1/apps/{app_id}/reportCases`, `GET /v1/apps/{app_id}/reportCases/{case_id}`, `GET` the same with `/reports`, `POST` with `:settle` | Operator | List and read the [reports of users](#reports-of-users), and close them. |
 | `POST /v1/apps/{app_id}/users/{user_id}:setPassword` | Operator | Give a user a new password, ending every session. |
 | `POST /v1/apps/{app_id}/users/{user_id}:resetFactors` | Operator | Turn off a user's two-factor authentication, remove their passkeys and disconnect their providers. |
 | `POST /v1/apps/{app_id}/users/{user_id}/identities`, `GET` the same path | Operator | Connect a moved user to a provider's account, such as their WeChat, and list what a user has. |
@@ -1323,7 +1356,7 @@ The file may hold ward's secrets, as before, so make it readable by ward's user 
 | `authz.enabled` | `false` | Whether Coffer and Atoll may [look principals up](#principal-lookups-for-coffer-and-atoll) at `/v1/authz/`. Off, it answers 404 with the reason `AUTHZ_DISABLED`. |
 | `auth_cache.ttl`, `secret_key_ttl`, `capacity` | `30s`, `5s`, `10000` | How long apps and origin checks, and secret keys, are reused to identify callers, and how many entries each cache holds, unknown ones included. Broadcasts invalidate peers after changes. A missed message can leave a revoked key usable for up to `secret_key_ttl`. |
 | `factors.encryption_keys` | Empty | Keys of 32 bytes in base64, separated by spaces, that encrypt authenticator secrets: the first encrypts, any decrypts. Empty lets no one turn one on; those who have one are still asked, and can give only a recovery code. Secret. |
-| `events.retention` | `2160h` | How long the security events of users and machines, and the changes to the icons of apps, are kept. |
+| `events.retention` | `2160h` | How long the security events of users and machines, the changes to the icons of apps and the settled reports of users are kept. |
 | `wechat.open_url`, `wechat.api_url` | Empty | Where browsers sign in with [WeChat](#wechat), and the API ward trades their codes at; empty are WeChat's own, `https://open.weixin.qq.com` and `https://api.weixin.qq.com`. Set them only to a fake of WeChat. |
 | `wechat.timeout` | `5s` | Time allowed for each call to WeChat's API. |
 | `passwords.breach_check_url` | Empty | A range API that new passwords are checked with, such as `https://api.pwnedpasswords.com/range`. Empty checks nothing. |
@@ -1425,7 +1458,7 @@ ward is assembled as every Luminyra service is, which is the standard to follow:
 
 The application layer is built on [writ](https://github.com/luminyra/writ). The changes that the operator and apps' backends make, to apps, users, organizations, roles and machines, are writ commands, one file each: an input, validated before any I/O where it can be, and a handler. Each service builds its commands once, in the same layers, outermost first: an OpenTelemetry span and duration (`writ.call.duration`, by `writ.operation`), a log line, at `debug` on success, `info` for a caller's mistake and `error` for a fault, `writ.Validate`, and a transaction. The facade methods the gRPC servers call run them, so the API is the same. Reads call the repositories directly. Sign-ins, token refreshes and what users do with their own accounts stay plain methods: they hash passwords, count rate limits and check codes outside their transactions on purpose, and run one or more transactions of their own.
 
-Domain events carry what other services hear of. The repositories in `internal/adapter/changes`, through which every change to a user, a machine, a session's end or a session's push tokens goes, raise `user.Changed`, `machine.Changed`, `session.Ended` and `session.PushTokensChanged`. A unit of work, `usecase.Unit`, is the transaction of a command, or of any use case: `writsql.CommitTo` with the unit's `writsql.Sink`, which, before the transaction commits, maps the events raised in it with `webhook.Mapper` and stages the messages together, through the publisher that writes the webhook queue and the NATS event outbox, in the same transaction. An event raised outside a unit is staged at once, in the transaction of the change. The webhooks and NATS messages are the same as ever: subjects, bodies, headers, keys and IDs.
+Domain events carry what other services hear of. The repositories in `internal/adapter/changes`, through which every change to a user, a machine, a session's end, a session's push tokens or a report of a user goes, raise `user.Changed`, `machine.Changed`, `session.Ended`, `session.PushTokensChanged`, `report.Created` and `report.Settled`. A unit of work, `usecase.Unit`, is the transaction of a command, or of any use case: `writsql.CommitTo` with the unit's `writsql.Sink`, which, before the transaction commits, maps the events raised in it with `webhook.Mapper` and stages the messages together, through the publisher that writes the webhook queue and the NATS event outbox, in the same transaction. An event raised outside a unit is staged at once, in the transaction of the change. The webhooks and NATS messages are the same as ever: subjects, bodies, headers, keys and IDs.
 
 ward does not use writ's versioned aggregates: every change locks the rows it reads (`SELECT … FOR UPDATE`) in the transaction that writes them, and no update spans two requests, so there is no lost update for a version to catch. Its sink is its own rather than `writsql.Outbox`: one mapping of each event feeds both the webhook queue and the NATS outbox, through one publisher that oteldove traces, so that every copy of an event has the same ID, which receivers use to drop repeats; an outbox sink of its own would map the event again, with another ID, and set the message's time from the event.
 

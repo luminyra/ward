@@ -87,7 +87,7 @@ func TestAccountServerManagesFactors(t *testing.T) {
 	_, err = serve(t, md, accountv1.AccountService_DisableTotp_FullMethodName, s.DisableTotp, &accountv1.DisableTotpRequest{Password: "pw"})
 	expect(t, used, "DisableTOTP", err)
 
-	admin := NewUserAdminServer(operatorUsers{spy: used})
+	admin := NewUserAdminServer(operatorUsers{spy: used}, nil)
 	u, err := admin.ResetFactors(t.Context(), &userv1.ResetFactorsRequest{AppId: shop.ID().String(), UserId: ada.ID().String()})
 	expect(t, used, "ResetFactors", err)
 	if u.GetUserId() != ada.ID().String() {
