@@ -354,6 +354,14 @@ func TestWebhook(t *testing.T) {
 			got = append(got, m.ID+" "+string(m.Type)+" "+m.Data.SessionID+" "+strings.Join(m.Data.Providers, ","))
 			return nil
 		},
+		ReportCreated: func(_ context.Context, m event.Message[event.ReportData]) error {
+			got = append(got, string(m.Type)+" "+m.Data.CaseID+" "+m.Data.ReporterID)
+			return nil
+		},
+		ReportSettled: func(_ context.Context, m event.Message[event.ReportSettledData]) error {
+			got = append(got, string(m.Type)+" "+m.Data.CaseID+" "+string(m.Data.Resolution))
+			return nil
+		},
 		Secrets:    []string{shared.Encode(), old.Encode()},
 		AppSecrets: map[string][]string{"shop": {shop.Encode()}, "blog": {blog.Encode()}},
 		Logger:     slog.New(slog.NewTextHandler(&logs, nil)),
@@ -397,7 +405,18 @@ func TestWebhook(t *testing.T) {
 	if status := post(t, handler, created, shared); status != http.StatusNoContent {
 		t.Error(status)
 	}
-	want := []string{"msg_1 session.push_tokens_changed s-1 apns,apns_voip", "msg_1 user.created shop ada@example.test"}
+	for _, body := range []string{
+		`{"type":"report.created","data":{"appId":"shop","caseId":"c-1","reporterId":"bo"}}`,
+		`{"type":"report.settled","data":{"appId":"shop","caseId":"c-1","resolution":"dismissed"}}`,
+	} {
+		if status := post(t, handler, body, shop); status != http.StatusNoContent {
+			t.Errorf("a report: %d", status)
+		}
+	}
+	want := []string{
+		"msg_1 session.push_tokens_changed s-1 apns,apns_voip", "msg_1 user.created shop ada@example.test",
+		"report.created c-1 bo", "report.settled c-1 dismissed",
+	}
 	if !slices.Equal(got, want) {
 		t.Errorf("delivered: %q", got)
 	}

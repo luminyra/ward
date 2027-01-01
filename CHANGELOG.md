@@ -10,6 +10,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - clients: `User` has `disableReason` and `disableEndTime`.
 
+## [sdk/go 0.2.0] - 2027-01-01
+
+Released as `sdk/go/v0.2.0`.
+
+### Added
+
+- sdk: `Events.ReportCreated` and `Events.ReportSettled`. Servers before `v0.37.0` do not send them.
+
+### Dependencies
+
+- sdk: ward api 0.15.0 and event 0.7.0.
+
 ## [api 0.15.0, event 0.7.0] - 2027-01-01
 
 Released as `api/v0.15.0` and `event/v0.7.0`.

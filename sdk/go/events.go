@@ -33,6 +33,11 @@ type Events struct {
 	// deleted, as the event's Type says: drop what is cached of a disabled
 	// or deleted one, such as its membership of a conversation.
 	Machine func(ctx context.Context, m event.Message[event.MachineData]) error
+	// ReportCreated is told of a user whom another reported, and
+	// ReportSettled once of all reports that had its CaseID, when the operator
+	// closed them: tell who made them.
+	ReportCreated func(ctx context.Context, m event.Message[event.ReportData]) error
+	ReportSettled func(ctx context.Context, m event.Message[event.ReportSettledData]) error
 	// App is told of an app that was deleted: delete what is kept of it and of
 	// all its users and machines, who get no events of their own. It comes over
 	// NATS and from a webhook of ward's configuration, as an app's own webhooks
@@ -60,6 +65,10 @@ func (e Events) Handle(ctx context.Context, id string, body []byte) error {
 		return envelope.Deliver(ctx, id, body, e.PushTokensChanged)
 	case event.MachineCreated, event.MachineUpdated, event.MachineDeleted:
 		return envelope.Deliver(ctx, id, body, e.Machine)
+	case event.ReportCreated:
+		return envelope.Deliver(ctx, id, body, e.ReportCreated)
+	case event.ReportSettled:
+		return envelope.Deliver(ctx, id, body, e.ReportSettled)
 	case event.AppDeleted:
 		return envelope.Deliver(ctx, id, body, e.App)
 	}

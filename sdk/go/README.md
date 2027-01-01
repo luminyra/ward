@@ -169,7 +169,7 @@ consumer, err := nats.NewConsumer(nats.Config{JS: js, Stream: "WARD_EVENTS"},
 
 ## Events
 
-`Events` holds a function per kind: `User` for `user.created`, `user.updated` and `user.deleted`, `SessionEnded`, `PushTokensChanged`, `Machine` for the machine events and `App` for `app.deleted`, after which nobody of the app gets an event of their own: delete what is kept of all of it, best through `apps.Directory.WhenDeleted`, which first asks ward whether the app is gone. It comes over NATS and from a webhook of ward's configuration, not from the app's own, which went with it. A nil function drops its events, and so are types ward adds later. A function that returns an error has the event sent again. Delivery is at least once on both ways, and an event sent both ways has the same ID on each (`Message.ID`, the `Webhook-Id` or the dove message ID): drop one already handled.
+`Events` holds a function per kind: `User` for `user.created`, `user.updated` and `user.deleted`, `SessionEnded`, `PushTokensChanged`, `Machine` for the machine events, `ReportCreated` and `ReportSettled` for the reports of users, and `App` for `app.deleted`, after which nobody of the app gets an event of their own: delete what is kept of all of it, best through `apps.Directory.WhenDeleted`, which first asks ward whether the app is gone. It comes over NATS and from a webhook of ward's configuration, not from the app's own, which went with it. A nil function drops its events, and so are types ward adds later. A function that returns an error has the event sent again. Delivery is at least once on both ways, and an event sent both ways has the same ID on each (`Message.ID`, the `Webhook-Id` or the dove message ID): drop one already handled.
 
 ## Sessions that have ended
 
