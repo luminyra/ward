@@ -30,6 +30,7 @@ func RegisterUserServiceTrans(gw *rest.Gateway, impl UserServiceServer) error {
 			rest.Unary("GET /v1/users/{user_id}/identities", client.ListUserIdentities),
 			rest.Unary("GET /v1/users/{user_id}/pushTargets", client.ListPushTargets),
 			rest.Unary("POST /v1/users:unregisterPushToken", client.UnregisterPushToken, rest.Body("*")),
+			rest.Unary("POST /v1/users/{user_id}:report", client.ReportUser, rest.Body("*")),
 		},
 	})
 }
@@ -56,6 +57,10 @@ func RegisterUserAdminServiceTrans(gw *rest.Gateway, impl UserAdminServiceServer
 			rest.Unary("POST /v1/apps/{app_id}/users/{user_id}/identities", client.ImportIdentity, rest.Body("identity")),
 			rest.Unary("GET /v1/apps/{app_id}/users/{user_id}/identities", client.ListAppUserIdentities),
 			rest.Unary("GET /v1/apps/{app_id}/users/{user_id}/events", client.ListUserEvents),
+			rest.Unary("GET /v1/apps/{app_id}/reportCases", client.ListReportCases),
+			rest.Unary("GET /v1/apps/{app_id}/reportCases/{case_id}", client.GetReportCase),
+			rest.Unary("GET /v1/apps/{app_id}/reportCases/{case_id}/reports", client.ListCaseReports),
+			rest.Unary("POST /v1/apps/{app_id}/reportCases/{case_id}:settle", client.SettleReportCase, rest.Body("*")),
 		},
 	})
 }

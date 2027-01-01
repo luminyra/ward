@@ -518,8 +518,12 @@ type User struct {
 	// app's username policy. Unset when nothing makes them wait. Only the methods
 	// of AccountService tell it.
 	NextUsernameChangeTime *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=next_username_change_time,json=nextUsernameChangeTime,proto3" json:"next_username_change_time,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// Why a disabled user is, as the operator wrote it, and when they are
+	// enabled by themselves. Either is unset without one.
+	DisableReason  string                 `protobuf:"bytes,12,opt,name=disable_reason,json=disableReason,proto3" json:"disable_reason,omitempty"`
+	DisableEndTime *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=disable_end_time,json=disableEndTime,proto3" json:"disable_end_time,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *User) Reset() {
@@ -625,6 +629,20 @@ func (x *User) GetPicture() string {
 func (x *User) GetNextUsernameChangeTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.NextUsernameChangeTime
+	}
+	return nil
+}
+
+func (x *User) GetDisableReason() string {
+	if x != nil {
+		return x.DisableReason
+	}
+	return ""
+}
+
+func (x *User) GetDisableEndTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.DisableEndTime
 	}
 	return nil
 }
@@ -2075,9 +2093,14 @@ func (x *UpdateAppUserRequest) GetPicture() string {
 }
 
 type DisableUserRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AppId         string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
-	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	AppId  string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	UserId string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	// Why: at most 500 characters, or nothing. The apps of the user are told.
+	Reason string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	// When the user is enabled again, within a minute or so. Unset leaves that
+	// to EnableUser.
+	EndTime       *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2124,6 +2147,20 @@ func (x *DisableUserRequest) GetUserId() string {
 		return x.UserId
 	}
 	return ""
+}
+
+func (x *DisableUserRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *DisableUserRequest) GetEndTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.EndTime
+	}
+	return nil
 }
 
 type EnableUserRequest struct {
@@ -2378,6 +2415,765 @@ func (*DeleteUserResponse) Descriptor() ([]byte, []int) {
 	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{39}
 }
 
+type ReportUserRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Who is reported.
+	UserId string `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	// Who reports them, another user of the app.
+	ReporterId string `protobuf:"bytes,2,opt,name=reporter_id,json=reporterId,proto3" json:"reporter_id,omitempty"`
+	// The app's word for what is wrong, such as spam or harassment: up to 32
+	// lowercase letters, digits, hyphens or underscores.
+	Kind string `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
+	// What the reporter adds: at most 1,000 characters, or nothing.
+	Note          string `protobuf:"bytes,4,opt,name=note,proto3" json:"note,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportUserRequest) Reset() {
+	*x = ReportUserRequest{}
+	mi := &file_ward_user_v1_user_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportUserRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportUserRequest) ProtoMessage() {}
+
+func (x *ReportUserRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_user_v1_user_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportUserRequest.ProtoReflect.Descriptor instead.
+func (*ReportUserRequest) Descriptor() ([]byte, []int) {
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *ReportUserRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *ReportUserRequest) GetReporterId() string {
+	if x != nil {
+		return x.ReporterId
+	}
+	return ""
+}
+
+func (x *ReportUserRequest) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *ReportUserRequest) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+type ReportUserResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The case the report is in, which report.settled names when it is closed.
+	CaseId string `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
+	// The reporter had reported the user in this case, and that report stands.
+	Duplicate     bool `protobuf:"varint,2,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportUserResponse) Reset() {
+	*x = ReportUserResponse{}
+	mi := &file_ward_user_v1_user_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportUserResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportUserResponse) ProtoMessage() {}
+
+func (x *ReportUserResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_user_v1_user_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportUserResponse.ProtoReflect.Descriptor instead.
+func (*ReportUserResponse) Descriptor() ([]byte, []int) {
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *ReportUserResponse) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+func (x *ReportUserResponse) GetDuplicate() bool {
+	if x != nil {
+		return x.Duplicate
+	}
+	return false
+}
+
+// ReportCase is a user with the reports of them that are open together, or
+// were settled together. Reports go with the account of who made them, and a
+// case with that of the user.
+type ReportCase struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	CaseId string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
+	// Who was reported, as they are now.
+	User        *User `protobuf:"bytes,2,opt,name=user,proto3" json:"user,omitempty"`
+	ReportCount int64 `protobuf:"varint,3,opt,name=report_count,json=reportCount,proto3" json:"report_count,omitempty"`
+	// The most frequent first.
+	Kinds []*ReportKindCount `protobuf:"bytes,4,rep,name=kinds,proto3" json:"kinds,omitempty"`
+	// When the case was opened, and its latest report was made.
+	CreateTime     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	LastReportTime *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=last_report_time,json=lastReportTime,proto3" json:"last_report_time,omitempty"`
+	// The next four are those of a settled case. operator_id is the user who
+	// settled it, empty for the holder of the admin token.
+	SettleTime    *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=settle_time,json=settleTime,proto3" json:"settle_time,omitempty"`
+	Upheld        bool                   `protobuf:"varint,8,opt,name=upheld,proto3" json:"upheld,omitempty"`
+	Reason        string                 `protobuf:"bytes,9,opt,name=reason,proto3" json:"reason,omitempty"`
+	OperatorId    string                 `protobuf:"bytes,10,opt,name=operator_id,json=operatorId,proto3" json:"operator_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportCase) Reset() {
+	*x = ReportCase{}
+	mi := &file_ward_user_v1_user_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportCase) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportCase) ProtoMessage() {}
+
+func (x *ReportCase) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_user_v1_user_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportCase.ProtoReflect.Descriptor instead.
+func (*ReportCase) Descriptor() ([]byte, []int) {
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *ReportCase) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+func (x *ReportCase) GetUser() *User {
+	if x != nil {
+		return x.User
+	}
+	return nil
+}
+
+func (x *ReportCase) GetReportCount() int64 {
+	if x != nil {
+		return x.ReportCount
+	}
+	return 0
+}
+
+func (x *ReportCase) GetKinds() []*ReportKindCount {
+	if x != nil {
+		return x.Kinds
+	}
+	return nil
+}
+
+func (x *ReportCase) GetCreateTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreateTime
+	}
+	return nil
+}
+
+func (x *ReportCase) GetLastReportTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastReportTime
+	}
+	return nil
+}
+
+func (x *ReportCase) GetSettleTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SettleTime
+	}
+	return nil
+}
+
+func (x *ReportCase) GetUpheld() bool {
+	if x != nil {
+		return x.Upheld
+	}
+	return false
+}
+
+func (x *ReportCase) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *ReportCase) GetOperatorId() string {
+	if x != nil {
+		return x.OperatorId
+	}
+	return ""
+}
+
+// ReportKindCount is how many reports of a case are of a kind.
+type ReportKindCount struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	Count         int64                  `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportKindCount) Reset() {
+	*x = ReportKindCount{}
+	mi := &file_ward_user_v1_user_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportKindCount) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportKindCount) ProtoMessage() {}
+
+func (x *ReportKindCount) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_user_v1_user_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportKindCount.ProtoReflect.Descriptor instead.
+func (*ReportKindCount) Descriptor() ([]byte, []int) {
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *ReportKindCount) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *ReportKindCount) GetCount() int64 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+// UserReport is what one user said of another.
+type UserReport struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ReportId      string                 `protobuf:"bytes,1,opt,name=report_id,json=reportId,proto3" json:"report_id,omitempty"`
+	Reporter      *User                  `protobuf:"bytes,2,opt,name=reporter,proto3" json:"reporter,omitempty"`
+	Kind          string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
+	Note          string                 `protobuf:"bytes,4,opt,name=note,proto3" json:"note,omitempty"`
+	CreateTime    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UserReport) Reset() {
+	*x = UserReport{}
+	mi := &file_ward_user_v1_user_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UserReport) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UserReport) ProtoMessage() {}
+
+func (x *UserReport) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_user_v1_user_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UserReport.ProtoReflect.Descriptor instead.
+func (*UserReport) Descriptor() ([]byte, []int) {
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *UserReport) GetReportId() string {
+	if x != nil {
+		return x.ReportId
+	}
+	return ""
+}
+
+func (x *UserReport) GetReporter() *User {
+	if x != nil {
+		return x.Reporter
+	}
+	return nil
+}
+
+func (x *UserReport) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *UserReport) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+func (x *UserReport) GetCreateTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreateTime
+	}
+	return nil
+}
+
+type ListReportCasesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	AppId string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	// The settled cases instead of the open ones.
+	Settled bool `protobuf:"varint,2,opt,name=settled,proto3" json:"settled,omitempty"`
+	// Only those of this user, unless empty.
+	UserId string `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	// At most this many cases; 50 when zero, and never more than 200.
+	PageSize int32 `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// The next_page_token of the previous page.
+	PageToken     string `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListReportCasesRequest) Reset() {
+	*x = ListReportCasesRequest{}
+	mi := &file_ward_user_v1_user_proto_msgTypes[45]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListReportCasesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListReportCasesRequest) ProtoMessage() {}
+
+func (x *ListReportCasesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_user_v1_user_proto_msgTypes[45]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListReportCasesRequest.ProtoReflect.Descriptor instead.
+func (*ListReportCasesRequest) Descriptor() ([]byte, []int) {
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{45}
+}
+
+func (x *ListReportCasesRequest) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+func (x *ListReportCasesRequest) GetSettled() bool {
+	if x != nil {
+		return x.Settled
+	}
+	return false
+}
+
+func (x *ListReportCasesRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *ListReportCasesRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListReportCasesRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+type ListReportCasesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Cases []*ReportCase          `protobuf:"bytes,1,rep,name=cases,proto3" json:"cases,omitempty"`
+	// Empty on the last page.
+	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListReportCasesResponse) Reset() {
+	*x = ListReportCasesResponse{}
+	mi := &file_ward_user_v1_user_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListReportCasesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListReportCasesResponse) ProtoMessage() {}
+
+func (x *ListReportCasesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_user_v1_user_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListReportCasesResponse.ProtoReflect.Descriptor instead.
+func (*ListReportCasesResponse) Descriptor() ([]byte, []int) {
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *ListReportCasesResponse) GetCases() []*ReportCase {
+	if x != nil {
+		return x.Cases
+	}
+	return nil
+}
+
+func (x *ListReportCasesResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+type GetReportCaseRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AppId         string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	CaseId        string                 `protobuf:"bytes,2,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetReportCaseRequest) Reset() {
+	*x = GetReportCaseRequest{}
+	mi := &file_ward_user_v1_user_proto_msgTypes[47]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetReportCaseRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetReportCaseRequest) ProtoMessage() {}
+
+func (x *GetReportCaseRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_user_v1_user_proto_msgTypes[47]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetReportCaseRequest.ProtoReflect.Descriptor instead.
+func (*GetReportCaseRequest) Descriptor() ([]byte, []int) {
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{47}
+}
+
+func (x *GetReportCaseRequest) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+func (x *GetReportCaseRequest) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+type ListCaseReportsRequest struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	AppId  string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	CaseId string                 `protobuf:"bytes,2,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
+	// At most this many reports; 50 when zero, and never more than 200.
+	PageSize int32 `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// The next_page_token of the previous page.
+	PageToken     string `protobuf:"bytes,4,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCaseReportsRequest) Reset() {
+	*x = ListCaseReportsRequest{}
+	mi := &file_ward_user_v1_user_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCaseReportsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCaseReportsRequest) ProtoMessage() {}
+
+func (x *ListCaseReportsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_user_v1_user_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCaseReportsRequest.ProtoReflect.Descriptor instead.
+func (*ListCaseReportsRequest) Descriptor() ([]byte, []int) {
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *ListCaseReportsRequest) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+func (x *ListCaseReportsRequest) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+func (x *ListCaseReportsRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListCaseReportsRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+type ListCaseReportsResponse struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Reports []*UserReport          `protobuf:"bytes,1,rep,name=reports,proto3" json:"reports,omitempty"`
+	// Empty on the last page.
+	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCaseReportsResponse) Reset() {
+	*x = ListCaseReportsResponse{}
+	mi := &file_ward_user_v1_user_proto_msgTypes[49]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCaseReportsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCaseReportsResponse) ProtoMessage() {}
+
+func (x *ListCaseReportsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_user_v1_user_proto_msgTypes[49]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCaseReportsResponse.ProtoReflect.Descriptor instead.
+func (*ListCaseReportsResponse) Descriptor() ([]byte, []int) {
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{49}
+}
+
+func (x *ListCaseReportsResponse) GetReports() []*UserReport {
+	if x != nil {
+		return x.Reports
+	}
+	return nil
+}
+
+func (x *ListCaseReportsResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+type SettleReportCaseRequest struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	AppId  string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	CaseId string                 `protobuf:"bytes,2,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
+	// Whether the reports are right, which the app is told.
+	Upheld bool `protobuf:"varint,3,opt,name=upheld,proto3" json:"upheld,omitempty"`
+	// Why: at most 500 characters, and at least 1 to uphold. The app is told.
+	Reason        string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SettleReportCaseRequest) Reset() {
+	*x = SettleReportCaseRequest{}
+	mi := &file_ward_user_v1_user_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SettleReportCaseRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SettleReportCaseRequest) ProtoMessage() {}
+
+func (x *SettleReportCaseRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_user_v1_user_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SettleReportCaseRequest.ProtoReflect.Descriptor instead.
+func (*SettleReportCaseRequest) Descriptor() ([]byte, []int) {
+	return file_ward_user_v1_user_proto_rawDescGZIP(), []int{50}
+}
+
+func (x *SettleReportCaseRequest) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+func (x *SettleReportCaseRequest) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+func (x *SettleReportCaseRequest) GetUpheld() bool {
+	if x != nil {
+		return x.Upheld
+	}
+	return false
+}
+
+func (x *SettleReportCaseRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
 var File_ward_user_v1_user_proto protoreflect.FileDescriptor
 
 const file_ward_user_v1_user_proto_rawDesc = "" +
@@ -2405,7 +3201,7 @@ const file_ward_user_v1_user_proto_rawDesc = "" +
 	"\x14ResetPasswordRequest\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\"\x17\n" +
-	"\x15ResetPasswordResponse\"\xa2\x03\n" +
+	"\x15ResetPasswordResponse\"\x8f\x04\n" +
 	"\x04User\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12%\n" +
@@ -2419,7 +3215,9 @@ const file_ward_user_v1_user_proto_rawDesc = "" +
 	"\x0ephone_verified\x18\t \x01(\bR\rphoneVerified\x12\x18\n" +
 	"\apicture\x18\n" +
 	" \x01(\tR\apicture\x12U\n" +
-	"\x19next_username_change_time\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\x16nextUsernameChangeTime\"\x91\x01\n" +
+	"\x19next_username_change_time\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\x16nextUsernameChangeTime\x12%\n" +
+	"\x0edisable_reason\x18\f \x01(\tR\rdisableReason\x12D\n" +
+	"\x10disable_end_time\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\x0edisableEndTime\"\x91\x01\n" +
 	"\rSecurityEvent\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12.\n" +
 	"\x04time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x1d\n" +
@@ -2539,10 +3337,12 @@ const file_ward_user_v1_user_proto_rawDesc = "" +
 	"\apicture\x18\x04 \x01(\tH\x01R\apicture\x88\x01\x01B\x0f\n" +
 	"\r_display_nameB\n" +
 	"\n" +
-	"\b_picture\"D\n" +
+	"\b_picture\"\x93\x01\n" +
 	"\x12DisableUserRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\"C\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x125\n" +
+	"\bend_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\"C\n" +
 	"\x11EnableUserRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\"`\n" +
@@ -2556,7 +3356,70 @@ const file_ward_user_v1_user_proto_rawDesc = "" +
 	"\x11DeleteUserRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\"\x14\n" +
-	"\x12DeleteUserResponse2\xb6\f\n" +
+	"\x12DeleteUserResponse\"u\n" +
+	"\x11ReportUserRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x1f\n" +
+	"\vreporter_id\x18\x02 \x01(\tR\n" +
+	"reporterId\x12\x12\n" +
+	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x12\n" +
+	"\x04note\x18\x04 \x01(\tR\x04note\"K\n" +
+	"\x12ReportUserResponse\x12\x17\n" +
+	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1c\n" +
+	"\tduplicate\x18\x02 \x01(\bR\tduplicate\"\xb6\x03\n" +
+	"\n" +
+	"ReportCase\x12\x17\n" +
+	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12&\n" +
+	"\x04user\x18\x02 \x01(\v2\x12.ward.user.v1.UserR\x04user\x12!\n" +
+	"\freport_count\x18\x03 \x01(\x03R\vreportCount\x123\n" +
+	"\x05kinds\x18\x04 \x03(\v2\x1d.ward.user.v1.ReportKindCountR\x05kinds\x12;\n" +
+	"\vcreate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"createTime\x12D\n" +
+	"\x10last_report_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x0elastReportTime\x12;\n" +
+	"\vsettle_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"settleTime\x12\x16\n" +
+	"\x06upheld\x18\b \x01(\bR\x06upheld\x12\x16\n" +
+	"\x06reason\x18\t \x01(\tR\x06reason\x12\x1f\n" +
+	"\voperator_id\x18\n" +
+	" \x01(\tR\n" +
+	"operatorId\";\n" +
+	"\x0fReportKindCount\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x14\n" +
+	"\x05count\x18\x02 \x01(\x03R\x05count\"\xbe\x01\n" +
+	"\n" +
+	"UserReport\x12\x1b\n" +
+	"\treport_id\x18\x01 \x01(\tR\breportId\x12.\n" +
+	"\breporter\x18\x02 \x01(\v2\x12.ward.user.v1.UserR\breporter\x12\x12\n" +
+	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x12\n" +
+	"\x04note\x18\x04 \x01(\tR\x04note\x12;\n" +
+	"\vcreate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"createTime\"\x9e\x01\n" +
+	"\x16ListReportCasesRequest\x12\x15\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x18\n" +
+	"\asettled\x18\x02 \x01(\bR\asettled\x12\x17\n" +
+	"\auser_id\x18\x03 \x01(\tR\x06userId\x12\x1b\n" +
+	"\tpage_size\x18\x04 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x05 \x01(\tR\tpageToken\"q\n" +
+	"\x17ListReportCasesResponse\x12.\n" +
+	"\x05cases\x18\x01 \x03(\v2\x18.ward.user.v1.ReportCaseR\x05cases\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"F\n" +
+	"\x14GetReportCaseRequest\x12\x15\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x17\n" +
+	"\acase_id\x18\x02 \x01(\tR\x06caseId\"\x84\x01\n" +
+	"\x16ListCaseReportsRequest\x12\x15\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x17\n" +
+	"\acase_id\x18\x02 \x01(\tR\x06caseId\x12\x1b\n" +
+	"\tpage_size\x18\x03 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x04 \x01(\tR\tpageToken\"u\n" +
+	"\x17ListCaseReportsResponse\x122\n" +
+	"\areports\x18\x01 \x03(\v2\x18.ward.user.v1.UserReportR\areports\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"y\n" +
+	"\x17SettleReportCaseRequest\x12\x15\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x17\n" +
+	"\acase_id\x18\x02 \x01(\tR\x06caseId\x12\x16\n" +
+	"\x06upheld\x18\x03 \x01(\bR\x06upheld\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason2\xc1\r\n" +
 	"\vUserService\x12n\n" +
 	"\bRegister\x12\x1d.ward.user.v1.RegisterRequest\x1a\x1e.ward.user.v1.RegisterResponse\"#\x9a\xff\x1a\x02\b\x01\x82\xd3\xe4\x93\x02\x17:\x01*\"\x12/v1/users:register\x12z\n" +
 	"\vVerifyEmail\x12 .ward.user.v1.VerifyEmailRequest\x1a!.ward.user.v1.VerifyEmailResponse\"&\x9a\xff\x1a\x02\b\x01\x82\xd3\xe4\x93\x02\x1a:\x01*\"\x15/v1/users:verifyEmail\x12\xaa\x01\n" +
@@ -2569,7 +3432,9 @@ const file_ward_user_v1_user_proto_rawDesc = "" +
 	"UpdateUser\x12\x1f.ward.user.v1.UpdateUserRequest\x1a\x12.ward.user.v1.User\"7\x9a\xff\x1a\x0e\x12\fward.backend\x82\xd3\xe4\x93\x02\x1f:\x01*\"\x1a/v1/users/{user_id}:update\x12\xa1\x01\n" +
 	"\x12ListUserIdentities\x12'.ward.user.v1.ListUserIdentitiesRequest\x1a(.ward.user.v1.ListUserIdentitiesResponse\"8\x9a\xff\x1a\x0e\x12\fward.backend\x82\xd3\xe4\x93\x02 \x12\x1e/v1/users/{user_id}/identities\x12\x99\x01\n" +
 	"\x0fListPushTargets\x12$.ward.user.v1.ListPushTargetsRequest\x1a%.ward.user.v1.ListPushTargetsResponse\"9\x9a\xff\x1a\x0e\x12\fward.backend\x82\xd3\xe4\x93\x02!\x12\x1f/v1/users/{user_id}/pushTargets\x12\xa6\x01\n" +
-	"\x13UnregisterPushToken\x12(.ward.user.v1.UnregisterPushTokenRequest\x1a).ward.user.v1.UnregisterPushTokenResponse\":\x9a\xff\x1a\x0e\x12\fward.backend\x82\xd3\xe4\x93\x02\":\x01*\"\x1d/v1/users:unregisterPushToken2\xde\r\n" +
+	"\x13UnregisterPushToken\x12(.ward.user.v1.UnregisterPushTokenRequest\x1a).ward.user.v1.UnregisterPushTokenResponse\":\x9a\xff\x1a\x0e\x12\fward.backend\x82\xd3\xe4\x93\x02\":\x01*\"\x1d/v1/users:unregisterPushToken\x12\x88\x01\n" +
+	"\n" +
+	"ReportUser\x12\x1f.ward.user.v1.ReportUserRequest\x1a .ward.user.v1.ReportUserResponse\"7\x9a\xff\x1a\x0e\x12\fward.backend\x82\xd3\xe4\x93\x02\x1f:\x01*\"\x1a/v1/users/{user_id}:report2\xd2\x12\n" +
 	"\x10UserAdminService\x12u\n" +
 	"\n" +
 	"CreateUser\x12\x1f.ward.user.v1.CreateUserRequest\x1a\x12.ward.user.v1.User\"2\x9a\xff\x1a\f\x12\n" +
@@ -2598,7 +3463,15 @@ const file_ward_user_v1_user_proto_rawDesc = "" +
 	"\x15ListAppUserIdentities\x12*.ward.user.v1.ListAppUserIdentitiesRequest\x1a(.ward.user.v1.ListUserIdentitiesResponse\"D\x9a\xff\x1a\f\x12\n" +
 	"ward.admin\x82\xd3\xe4\x93\x02.\x12,/v1/apps/{app_id}/users/{user_id}/identities\x12\x9d\x01\n" +
 	"\x0eListUserEvents\x12#.ward.user.v1.ListUserEventsRequest\x1a$.ward.user.v1.ListUserEventsResponse\"@\x9a\xff\x1a\f\x12\n" +
-	"ward.admin\x82\xd3\xe4\x93\x02*\x12(/v1/apps/{app_id}/users/{user_id}/eventsB9Z7github.com/luminyra/ward/api/gen/go/ward/user/v1;userv1b\x06proto3"
+	"ward.admin\x82\xd3\xe4\x93\x02*\x12(/v1/apps/{app_id}/users/{user_id}/events\x12\x95\x01\n" +
+	"\x0fListReportCases\x12$.ward.user.v1.ListReportCasesRequest\x1a%.ward.user.v1.ListReportCasesResponse\"5\x9a\xff\x1a\f\x12\n" +
+	"ward.admin\x82\xd3\xe4\x93\x02\x1f\x12\x1d/v1/apps/{app_id}/reportCases\x12\x8e\x01\n" +
+	"\rGetReportCase\x12\".ward.user.v1.GetReportCaseRequest\x1a\x18.ward.user.v1.ReportCase\"?\x9a\xff\x1a\f\x12\n" +
+	"ward.admin\x82\xd3\xe4\x93\x02)\x12'/v1/apps/{app_id}/reportCases/{case_id}\x12\xa7\x01\n" +
+	"\x0fListCaseReports\x12$.ward.user.v1.ListCaseReportsRequest\x1a%.ward.user.v1.ListCaseReportsResponse\"G\x9a\xff\x1a\f\x12\n" +
+	"ward.admin\x82\xd3\xe4\x93\x021\x12//v1/apps/{app_id}/reportCases/{case_id}/reports\x12\x9e\x01\n" +
+	"\x10SettleReportCase\x12%.ward.user.v1.SettleReportCaseRequest\x1a\x18.ward.user.v1.ReportCase\"I\x9a\xff\x1a\f\x12\n" +
+	"ward.admin\x82\xd3\xe4\x93\x023:\x01*\"./v1/apps/{app_id}/reportCases/{case_id}:settleB9Z7github.com/luminyra/ward/api/gen/go/ward/user/v1;userv1b\x06proto3"
 
 var (
 	file_ward_user_v1_user_proto_rawDescOnce sync.Once
@@ -2612,7 +3485,7 @@ func file_ward_user_v1_user_proto_rawDescGZIP() []byte {
 	return file_ward_user_v1_user_proto_rawDescData
 }
 
-var file_ward_user_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 42)
+var file_ward_user_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 53)
 var file_ward_user_v1_user_proto_goTypes = []any{
 	(*RegisterRequest)(nil),                 // 0: ward.user.v1.RegisterRequest
 	(*RegisterResponse)(nil),                // 1: ward.user.v1.RegisterResponse
@@ -2654,77 +3527,109 @@ var file_ward_user_v1_user_proto_goTypes = []any{
 	(*ResetFactorsRequest)(nil),             // 37: ward.user.v1.ResetFactorsRequest
 	(*DeleteUserRequest)(nil),               // 38: ward.user.v1.DeleteUserRequest
 	(*DeleteUserResponse)(nil),              // 39: ward.user.v1.DeleteUserResponse
-	nil,                                     // 40: ward.user.v1.ImportedIdentity.OpenIdsEntry
-	nil,                                     // 41: ward.user.v1.UserIdentity.OpenIdsEntry
-	(*timestamppb.Timestamp)(nil),           // 42: google.protobuf.Timestamp
-	(*v1.Device)(nil),                       // 43: ward.session.v1.Device
+	(*ReportUserRequest)(nil),               // 40: ward.user.v1.ReportUserRequest
+	(*ReportUserResponse)(nil),              // 41: ward.user.v1.ReportUserResponse
+	(*ReportCase)(nil),                      // 42: ward.user.v1.ReportCase
+	(*ReportKindCount)(nil),                 // 43: ward.user.v1.ReportKindCount
+	(*UserReport)(nil),                      // 44: ward.user.v1.UserReport
+	(*ListReportCasesRequest)(nil),          // 45: ward.user.v1.ListReportCasesRequest
+	(*ListReportCasesResponse)(nil),         // 46: ward.user.v1.ListReportCasesResponse
+	(*GetReportCaseRequest)(nil),            // 47: ward.user.v1.GetReportCaseRequest
+	(*ListCaseReportsRequest)(nil),          // 48: ward.user.v1.ListCaseReportsRequest
+	(*ListCaseReportsResponse)(nil),         // 49: ward.user.v1.ListCaseReportsResponse
+	(*SettleReportCaseRequest)(nil),         // 50: ward.user.v1.SettleReportCaseRequest
+	nil,                                     // 51: ward.user.v1.ImportedIdentity.OpenIdsEntry
+	nil,                                     // 52: ward.user.v1.UserIdentity.OpenIdsEntry
+	(*timestamppb.Timestamp)(nil),           // 53: google.protobuf.Timestamp
+	(*v1.Device)(nil),                       // 54: ward.session.v1.Device
 }
 var file_ward_user_v1_user_proto_depIdxs = []int32{
-	42, // 0: ward.user.v1.User.create_time:type_name -> google.protobuf.Timestamp
-	42, // 1: ward.user.v1.User.next_username_change_time:type_name -> google.protobuf.Timestamp
-	42, // 2: ward.user.v1.SecurityEvent.time:type_name -> google.protobuf.Timestamp
-	11, // 3: ward.user.v1.ListUserEventsResponse.events:type_name -> ward.user.v1.SecurityEvent
-	20, // 4: ward.user.v1.ListPushTargetsResponse.push_targets:type_name -> ward.user.v1.PushTarget
-	43, // 5: ward.user.v1.PushTarget.device:type_name -> ward.session.v1.Device
-	42, // 6: ward.user.v1.PushTarget.update_time:type_name -> google.protobuf.Timestamp
-	24, // 7: ward.user.v1.CreateUserRequest.identities:type_name -> ward.user.v1.ImportedIdentity
-	40, // 8: ward.user.v1.ImportedIdentity.open_ids:type_name -> ward.user.v1.ImportedIdentity.OpenIdsEntry
-	24, // 9: ward.user.v1.ImportIdentityRequest.identity:type_name -> ward.user.v1.ImportedIdentity
-	41, // 10: ward.user.v1.UserIdentity.open_ids:type_name -> ward.user.v1.UserIdentity.OpenIdsEntry
-	42, // 11: ward.user.v1.UserIdentity.create_time:type_name -> google.protobuf.Timestamp
-	26, // 12: ward.user.v1.ListUserIdentitiesResponse.identities:type_name -> ward.user.v1.UserIdentity
-	10, // 13: ward.user.v1.ListUsersResponse.users:type_name -> ward.user.v1.User
-	0,  // 14: ward.user.v1.UserService.Register:input_type -> ward.user.v1.RegisterRequest
-	2,  // 15: ward.user.v1.UserService.VerifyEmail:input_type -> ward.user.v1.VerifyEmailRequest
-	4,  // 16: ward.user.v1.UserService.ResendVerificationEmail:input_type -> ward.user.v1.ResendVerificationEmailRequest
-	6,  // 17: ward.user.v1.UserService.RequestPasswordReset:input_type -> ward.user.v1.RequestPasswordResetRequest
-	8,  // 18: ward.user.v1.UserService.ResetPassword:input_type -> ward.user.v1.ResetPasswordRequest
-	14, // 19: ward.user.v1.UserService.ConfirmEmailChange:input_type -> ward.user.v1.ConfirmEmailChangeRequest
-	16, // 20: ward.user.v1.UserService.GetUser:input_type -> ward.user.v1.GetUserRequest
-	17, // 21: ward.user.v1.UserService.UpdateUser:input_type -> ward.user.v1.UpdateUserRequest
-	27, // 22: ward.user.v1.UserService.ListUserIdentities:input_type -> ward.user.v1.ListUserIdentitiesRequest
-	18, // 23: ward.user.v1.UserService.ListPushTargets:input_type -> ward.user.v1.ListPushTargetsRequest
-	21, // 24: ward.user.v1.UserService.UnregisterPushToken:input_type -> ward.user.v1.UnregisterPushTokenRequest
-	23, // 25: ward.user.v1.UserAdminService.CreateUser:input_type -> ward.user.v1.CreateUserRequest
-	30, // 26: ward.user.v1.UserAdminService.ListUsers:input_type -> ward.user.v1.ListUsersRequest
-	32, // 27: ward.user.v1.UserAdminService.GetAppUser:input_type -> ward.user.v1.GetAppUserRequest
-	33, // 28: ward.user.v1.UserAdminService.UpdateAppUser:input_type -> ward.user.v1.UpdateAppUserRequest
-	34, // 29: ward.user.v1.UserAdminService.DisableUser:input_type -> ward.user.v1.DisableUserRequest
-	35, // 30: ward.user.v1.UserAdminService.EnableUser:input_type -> ward.user.v1.EnableUserRequest
-	38, // 31: ward.user.v1.UserAdminService.DeleteUser:input_type -> ward.user.v1.DeleteUserRequest
-	36, // 32: ward.user.v1.UserAdminService.SetPassword:input_type -> ward.user.v1.SetPasswordRequest
-	37, // 33: ward.user.v1.UserAdminService.ResetFactors:input_type -> ward.user.v1.ResetFactorsRequest
-	25, // 34: ward.user.v1.UserAdminService.ImportIdentity:input_type -> ward.user.v1.ImportIdentityRequest
-	28, // 35: ward.user.v1.UserAdminService.ListAppUserIdentities:input_type -> ward.user.v1.ListAppUserIdentitiesRequest
-	12, // 36: ward.user.v1.UserAdminService.ListUserEvents:input_type -> ward.user.v1.ListUserEventsRequest
-	1,  // 37: ward.user.v1.UserService.Register:output_type -> ward.user.v1.RegisterResponse
-	3,  // 38: ward.user.v1.UserService.VerifyEmail:output_type -> ward.user.v1.VerifyEmailResponse
-	5,  // 39: ward.user.v1.UserService.ResendVerificationEmail:output_type -> ward.user.v1.ResendVerificationEmailResponse
-	7,  // 40: ward.user.v1.UserService.RequestPasswordReset:output_type -> ward.user.v1.RequestPasswordResetResponse
-	9,  // 41: ward.user.v1.UserService.ResetPassword:output_type -> ward.user.v1.ResetPasswordResponse
-	15, // 42: ward.user.v1.UserService.ConfirmEmailChange:output_type -> ward.user.v1.ConfirmEmailChangeResponse
-	10, // 43: ward.user.v1.UserService.GetUser:output_type -> ward.user.v1.User
-	10, // 44: ward.user.v1.UserService.UpdateUser:output_type -> ward.user.v1.User
-	29, // 45: ward.user.v1.UserService.ListUserIdentities:output_type -> ward.user.v1.ListUserIdentitiesResponse
-	19, // 46: ward.user.v1.UserService.ListPushTargets:output_type -> ward.user.v1.ListPushTargetsResponse
-	22, // 47: ward.user.v1.UserService.UnregisterPushToken:output_type -> ward.user.v1.UnregisterPushTokenResponse
-	10, // 48: ward.user.v1.UserAdminService.CreateUser:output_type -> ward.user.v1.User
-	31, // 49: ward.user.v1.UserAdminService.ListUsers:output_type -> ward.user.v1.ListUsersResponse
-	10, // 50: ward.user.v1.UserAdminService.GetAppUser:output_type -> ward.user.v1.User
-	10, // 51: ward.user.v1.UserAdminService.UpdateAppUser:output_type -> ward.user.v1.User
-	10, // 52: ward.user.v1.UserAdminService.DisableUser:output_type -> ward.user.v1.User
-	10, // 53: ward.user.v1.UserAdminService.EnableUser:output_type -> ward.user.v1.User
-	39, // 54: ward.user.v1.UserAdminService.DeleteUser:output_type -> ward.user.v1.DeleteUserResponse
-	10, // 55: ward.user.v1.UserAdminService.SetPassword:output_type -> ward.user.v1.User
-	10, // 56: ward.user.v1.UserAdminService.ResetFactors:output_type -> ward.user.v1.User
-	26, // 57: ward.user.v1.UserAdminService.ImportIdentity:output_type -> ward.user.v1.UserIdentity
-	29, // 58: ward.user.v1.UserAdminService.ListAppUserIdentities:output_type -> ward.user.v1.ListUserIdentitiesResponse
-	13, // 59: ward.user.v1.UserAdminService.ListUserEvents:output_type -> ward.user.v1.ListUserEventsResponse
-	37, // [37:60] is the sub-list for method output_type
-	14, // [14:37] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	53, // 0: ward.user.v1.User.create_time:type_name -> google.protobuf.Timestamp
+	53, // 1: ward.user.v1.User.next_username_change_time:type_name -> google.protobuf.Timestamp
+	53, // 2: ward.user.v1.User.disable_end_time:type_name -> google.protobuf.Timestamp
+	53, // 3: ward.user.v1.SecurityEvent.time:type_name -> google.protobuf.Timestamp
+	11, // 4: ward.user.v1.ListUserEventsResponse.events:type_name -> ward.user.v1.SecurityEvent
+	20, // 5: ward.user.v1.ListPushTargetsResponse.push_targets:type_name -> ward.user.v1.PushTarget
+	54, // 6: ward.user.v1.PushTarget.device:type_name -> ward.session.v1.Device
+	53, // 7: ward.user.v1.PushTarget.update_time:type_name -> google.protobuf.Timestamp
+	24, // 8: ward.user.v1.CreateUserRequest.identities:type_name -> ward.user.v1.ImportedIdentity
+	51, // 9: ward.user.v1.ImportedIdentity.open_ids:type_name -> ward.user.v1.ImportedIdentity.OpenIdsEntry
+	24, // 10: ward.user.v1.ImportIdentityRequest.identity:type_name -> ward.user.v1.ImportedIdentity
+	52, // 11: ward.user.v1.UserIdentity.open_ids:type_name -> ward.user.v1.UserIdentity.OpenIdsEntry
+	53, // 12: ward.user.v1.UserIdentity.create_time:type_name -> google.protobuf.Timestamp
+	26, // 13: ward.user.v1.ListUserIdentitiesResponse.identities:type_name -> ward.user.v1.UserIdentity
+	10, // 14: ward.user.v1.ListUsersResponse.users:type_name -> ward.user.v1.User
+	53, // 15: ward.user.v1.DisableUserRequest.end_time:type_name -> google.protobuf.Timestamp
+	10, // 16: ward.user.v1.ReportCase.user:type_name -> ward.user.v1.User
+	43, // 17: ward.user.v1.ReportCase.kinds:type_name -> ward.user.v1.ReportKindCount
+	53, // 18: ward.user.v1.ReportCase.create_time:type_name -> google.protobuf.Timestamp
+	53, // 19: ward.user.v1.ReportCase.last_report_time:type_name -> google.protobuf.Timestamp
+	53, // 20: ward.user.v1.ReportCase.settle_time:type_name -> google.protobuf.Timestamp
+	10, // 21: ward.user.v1.UserReport.reporter:type_name -> ward.user.v1.User
+	53, // 22: ward.user.v1.UserReport.create_time:type_name -> google.protobuf.Timestamp
+	42, // 23: ward.user.v1.ListReportCasesResponse.cases:type_name -> ward.user.v1.ReportCase
+	44, // 24: ward.user.v1.ListCaseReportsResponse.reports:type_name -> ward.user.v1.UserReport
+	0,  // 25: ward.user.v1.UserService.Register:input_type -> ward.user.v1.RegisterRequest
+	2,  // 26: ward.user.v1.UserService.VerifyEmail:input_type -> ward.user.v1.VerifyEmailRequest
+	4,  // 27: ward.user.v1.UserService.ResendVerificationEmail:input_type -> ward.user.v1.ResendVerificationEmailRequest
+	6,  // 28: ward.user.v1.UserService.RequestPasswordReset:input_type -> ward.user.v1.RequestPasswordResetRequest
+	8,  // 29: ward.user.v1.UserService.ResetPassword:input_type -> ward.user.v1.ResetPasswordRequest
+	14, // 30: ward.user.v1.UserService.ConfirmEmailChange:input_type -> ward.user.v1.ConfirmEmailChangeRequest
+	16, // 31: ward.user.v1.UserService.GetUser:input_type -> ward.user.v1.GetUserRequest
+	17, // 32: ward.user.v1.UserService.UpdateUser:input_type -> ward.user.v1.UpdateUserRequest
+	27, // 33: ward.user.v1.UserService.ListUserIdentities:input_type -> ward.user.v1.ListUserIdentitiesRequest
+	18, // 34: ward.user.v1.UserService.ListPushTargets:input_type -> ward.user.v1.ListPushTargetsRequest
+	21, // 35: ward.user.v1.UserService.UnregisterPushToken:input_type -> ward.user.v1.UnregisterPushTokenRequest
+	40, // 36: ward.user.v1.UserService.ReportUser:input_type -> ward.user.v1.ReportUserRequest
+	23, // 37: ward.user.v1.UserAdminService.CreateUser:input_type -> ward.user.v1.CreateUserRequest
+	30, // 38: ward.user.v1.UserAdminService.ListUsers:input_type -> ward.user.v1.ListUsersRequest
+	32, // 39: ward.user.v1.UserAdminService.GetAppUser:input_type -> ward.user.v1.GetAppUserRequest
+	33, // 40: ward.user.v1.UserAdminService.UpdateAppUser:input_type -> ward.user.v1.UpdateAppUserRequest
+	34, // 41: ward.user.v1.UserAdminService.DisableUser:input_type -> ward.user.v1.DisableUserRequest
+	35, // 42: ward.user.v1.UserAdminService.EnableUser:input_type -> ward.user.v1.EnableUserRequest
+	38, // 43: ward.user.v1.UserAdminService.DeleteUser:input_type -> ward.user.v1.DeleteUserRequest
+	36, // 44: ward.user.v1.UserAdminService.SetPassword:input_type -> ward.user.v1.SetPasswordRequest
+	37, // 45: ward.user.v1.UserAdminService.ResetFactors:input_type -> ward.user.v1.ResetFactorsRequest
+	25, // 46: ward.user.v1.UserAdminService.ImportIdentity:input_type -> ward.user.v1.ImportIdentityRequest
+	28, // 47: ward.user.v1.UserAdminService.ListAppUserIdentities:input_type -> ward.user.v1.ListAppUserIdentitiesRequest
+	12, // 48: ward.user.v1.UserAdminService.ListUserEvents:input_type -> ward.user.v1.ListUserEventsRequest
+	45, // 49: ward.user.v1.UserAdminService.ListReportCases:input_type -> ward.user.v1.ListReportCasesRequest
+	47, // 50: ward.user.v1.UserAdminService.GetReportCase:input_type -> ward.user.v1.GetReportCaseRequest
+	48, // 51: ward.user.v1.UserAdminService.ListCaseReports:input_type -> ward.user.v1.ListCaseReportsRequest
+	50, // 52: ward.user.v1.UserAdminService.SettleReportCase:input_type -> ward.user.v1.SettleReportCaseRequest
+	1,  // 53: ward.user.v1.UserService.Register:output_type -> ward.user.v1.RegisterResponse
+	3,  // 54: ward.user.v1.UserService.VerifyEmail:output_type -> ward.user.v1.VerifyEmailResponse
+	5,  // 55: ward.user.v1.UserService.ResendVerificationEmail:output_type -> ward.user.v1.ResendVerificationEmailResponse
+	7,  // 56: ward.user.v1.UserService.RequestPasswordReset:output_type -> ward.user.v1.RequestPasswordResetResponse
+	9,  // 57: ward.user.v1.UserService.ResetPassword:output_type -> ward.user.v1.ResetPasswordResponse
+	15, // 58: ward.user.v1.UserService.ConfirmEmailChange:output_type -> ward.user.v1.ConfirmEmailChangeResponse
+	10, // 59: ward.user.v1.UserService.GetUser:output_type -> ward.user.v1.User
+	10, // 60: ward.user.v1.UserService.UpdateUser:output_type -> ward.user.v1.User
+	29, // 61: ward.user.v1.UserService.ListUserIdentities:output_type -> ward.user.v1.ListUserIdentitiesResponse
+	19, // 62: ward.user.v1.UserService.ListPushTargets:output_type -> ward.user.v1.ListPushTargetsResponse
+	22, // 63: ward.user.v1.UserService.UnregisterPushToken:output_type -> ward.user.v1.UnregisterPushTokenResponse
+	41, // 64: ward.user.v1.UserService.ReportUser:output_type -> ward.user.v1.ReportUserResponse
+	10, // 65: ward.user.v1.UserAdminService.CreateUser:output_type -> ward.user.v1.User
+	31, // 66: ward.user.v1.UserAdminService.ListUsers:output_type -> ward.user.v1.ListUsersResponse
+	10, // 67: ward.user.v1.UserAdminService.GetAppUser:output_type -> ward.user.v1.User
+	10, // 68: ward.user.v1.UserAdminService.UpdateAppUser:output_type -> ward.user.v1.User
+	10, // 69: ward.user.v1.UserAdminService.DisableUser:output_type -> ward.user.v1.User
+	10, // 70: ward.user.v1.UserAdminService.EnableUser:output_type -> ward.user.v1.User
+	39, // 71: ward.user.v1.UserAdminService.DeleteUser:output_type -> ward.user.v1.DeleteUserResponse
+	10, // 72: ward.user.v1.UserAdminService.SetPassword:output_type -> ward.user.v1.User
+	10, // 73: ward.user.v1.UserAdminService.ResetFactors:output_type -> ward.user.v1.User
+	26, // 74: ward.user.v1.UserAdminService.ImportIdentity:output_type -> ward.user.v1.UserIdentity
+	29, // 75: ward.user.v1.UserAdminService.ListAppUserIdentities:output_type -> ward.user.v1.ListUserIdentitiesResponse
+	13, // 76: ward.user.v1.UserAdminService.ListUserEvents:output_type -> ward.user.v1.ListUserEventsResponse
+	46, // 77: ward.user.v1.UserAdminService.ListReportCases:output_type -> ward.user.v1.ListReportCasesResponse
+	42, // 78: ward.user.v1.UserAdminService.GetReportCase:output_type -> ward.user.v1.ReportCase
+	49, // 79: ward.user.v1.UserAdminService.ListCaseReports:output_type -> ward.user.v1.ListCaseReportsResponse
+	42, // 80: ward.user.v1.UserAdminService.SettleReportCase:output_type -> ward.user.v1.ReportCase
+	53, // [53:81] is the sub-list for method output_type
+	25, // [25:53] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_ward_user_v1_user_proto_init() }
@@ -2740,7 +3645,7 @@ func file_ward_user_v1_user_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ward_user_v1_user_proto_rawDesc), len(file_ward_user_v1_user_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   42,
+			NumMessages:   53,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

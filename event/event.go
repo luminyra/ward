@@ -1,7 +1,7 @@
 // Package event is what ward tells apps' backends: the body of the message
 // that ward posts to a webhook, and publishes to NATS, when one of an app's
 // users changes, a session ends, the push tokens of a session change, one of
-// its machines changes or the app itself is deleted.
+// its machines changes, a user is reported or the app itself is deleted.
 //
 // It depends on the standard library and github.com/luminyra/dove/envelope
 // alone, which itself needs no other module, so that any service can decode
@@ -23,7 +23,7 @@ import (
 type Type = envelope.Type
 
 // Types lists every type ward sends, in no particular order of importance.
-var Types = []Type{UserCreated, UserUpdated, UserDeleted, SessionEnded, SessionPushTokensChanged, MachineCreated, MachineUpdated, MachineDeleted, AppDeleted}
+var Types = []Type{UserCreated, UserUpdated, UserDeleted, SessionEnded, SessionPushTokensChanged, MachineCreated, MachineUpdated, MachineDeleted, ReportCreated, ReportSettled, AppDeleted}
 
 // DefaultSubjectPrefix comes before the app and the type in the NATS subject
 // of an event, when ward's nats.subject_prefix is not set.
@@ -78,6 +78,11 @@ const (
 	MachineCreated Type = "machine.created"
 	MachineUpdated Type = "machine.updated"
 	MachineDeleted Type = "machine.deleted"
+	// ReportCreated tells that one of the app's users reported another, and
+	// ReportSettled that the operator closed the case of the reports of a
+	// user, once for all of them.
+	ReportCreated Type = "report.created"
+	ReportSettled Type = "report.settled"
 	// AppDeleted tells that an app was deleted, for good, with its sessions,
 	// its machines and its users, but for those that other apps share: none of
 	// them gets an event of their own. The app's own webhooks went with it, so
@@ -87,8 +92,9 @@ const (
 
 // Message is the body of an event, whose Data is that of its Type: UserData
 // of the user events, SessionData of session.ended, PushTokensData of
-// session.push_tokens_changed, MachineData of the machine events and AppData
-// of app.deleted.
+// session.push_tokens_changed, MachineData of the machine events, ReportData of
+// report.created, ReportSettledData of report.settled and AppData of
+// app.deleted.
 //
 // Its ID is the Webhook-Id header of a webhook, and the Dove-Id header of a
 // NATS message. A retry repeats it, and an event sent both ways has the same
@@ -122,6 +128,49 @@ type User struct {
 	// https://, and otherwise a key that the app understands.
 	Picture  string `json:"picture,omitempty"`
 	Disabled bool   `json:"disabled,omitempty"`
+	// DisableReason and DisableEndTime are why a disabled user is, as the
+	// operator wrote it, and when they are enabled by themselves, if either is
+	// known.
+	DisableReason  string    `json:"disableReason,omitempty"`
+	DisableEndTime time.Time `json:"disableEndTime,omitzero"`
+}
+
+// ReportData is the data of report.created.
+type ReportData struct {
+	AppID string `json:"appId"`
+	// UserID is who was reported.
+	UserID string `json:"userId"`
+	// CaseID names all reports of the user that are open together, and is that
+	// of the report.settled that closes them.
+	CaseID   string `json:"caseId"`
+	ReportID string `json:"reportId"`
+	// ReporterID is who reported them.
+	ReporterID string `json:"reporterId"`
+	// Kind is the app's word for what is wrong, such as spam.
+	Kind       string    `json:"kind"`
+	CreateTime time.Time `json:"createTime"`
+}
+
+// Resolution says how the operator closed the reports of a user.
+type Resolution string
+
+// The resolutions: the operator found the reports wrong, or right. Whether
+// anything was done to the user, user.updated tells.
+const (
+	Dismissed Resolution = "dismissed"
+	Upheld    Resolution = "upheld"
+)
+
+// ReportSettledData is the data of report.settled.
+type ReportSettledData struct {
+	AppID string `json:"appId"`
+	// UserID is who was reported.
+	UserID      string     `json:"userId"`
+	CaseID      string     `json:"caseId"`
+	Resolution  Resolution `json:"resolution"`
+	Reason      string     `json:"reason,omitempty"`
+	ReportCount int64      `json:"reportCount"`
+	SettleTime  time.Time  `json:"settleTime"`
 }
 
 // MachineData is the data of the machine events.

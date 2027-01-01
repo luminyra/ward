@@ -23,7 +23,7 @@ func TestSubject(t *testing.T) {
 			t.Errorf("got %s, want %s", c.got, c.want)
 		}
 	}
-	if len(event.Types) != 9 {
+	if len(event.Types) != 11 {
 		t.Errorf("types: %v", event.Types)
 	}
 }
@@ -59,8 +59,8 @@ func TestAppDeleted(t *testing.T) {
 func TestUserJSON(t *testing.T) {
 	for want, u := range map[string]event.User{
 		`{"userId":"u"}`: {UserID: "u"},
-		`{"userId":"u","email":"a@b.test","emailVerified":true,"username":"ada","displayName":"Ada","picture":"ada.png","disabled":true}`: {
-			UserID: "u", Email: "a@b.test", EmailVerified: true, Username: "ada", DisplayName: "Ada", Picture: "ada.png", Disabled: true,
+		`{"userId":"u","email":"a@b.test","emailVerified":true,"username":"ada","displayName":"Ada","picture":"ada.png","disabled":true,"disableReason":"spam","disableEndTime":"2026-12-20T08:00:00Z"}`: {
+			DisableReason: "spam", DisableEndTime: time.Date(2026, 12, 20, 8, 0, 0, 0, time.UTC), UserID: "u", Email: "a@b.test", EmailVerified: true, Username: "ada", DisplayName: "Ada", Picture: "ada.png", Disabled: true,
 		},
 	} {
 		body, err := json.Marshal(u)

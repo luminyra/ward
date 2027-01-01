@@ -370,6 +370,8 @@ export namespace Ward {
     phoneVerified?: boolean
     picture?: string
     nextUsernameChangeTime?: string
+    disableReason?: string
+    disableEndTime?: string
   }
 
   export interface UpdateProfileRequest {

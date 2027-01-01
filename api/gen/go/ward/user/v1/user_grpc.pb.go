@@ -30,6 +30,7 @@ const (
 	UserService_ListUserIdentities_FullMethodName      = "/ward.user.v1.UserService/ListUserIdentities"
 	UserService_ListPushTargets_FullMethodName         = "/ward.user.v1.UserService/ListPushTargets"
 	UserService_UnregisterPushToken_FullMethodName     = "/ward.user.v1.UserService/UnregisterPushToken"
+	UserService_ReportUser_FullMethodName              = "/ward.user.v1.UserService/ReportUser"
 )
 
 // UserServiceClient is the client API for UserService service.
@@ -97,6 +98,11 @@ type UserServiceClient interface {
 	// longer valid from whichever of the app's sessions holds it. A token
 	// that no session holds is no error. It takes a secret key.
 	UnregisterPushToken(ctx context.Context, in *UnregisterPushTokenRequest, opts ...grpc.CallOption) (*UnregisterPushTokenResponse, error)
+	// ReportUser passes on that one of the app's users reported another, for
+	// the operator to look at; see UserAdminService.ListReportCases. The app
+	// decides who may report whom, and how often. The same reporter again, while
+	// the case is open, changes nothing. It takes a secret key.
+	ReportUser(ctx context.Context, in *ReportUserRequest, opts ...grpc.CallOption) (*ReportUserResponse, error)
 }
 
 type userServiceClient struct {
@@ -217,6 +223,16 @@ func (c *userServiceClient) UnregisterPushToken(ctx context.Context, in *Unregis
 	return out, nil
 }
 
+func (c *userServiceClient) ReportUser(ctx context.Context, in *ReportUserRequest, opts ...grpc.CallOption) (*ReportUserResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReportUserResponse)
+	err := c.cc.Invoke(ctx, UserService_ReportUser_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // UserServiceServer is the server API for UserService service.
 // All implementations must embed UnimplementedUserServiceServer
 // for forward compatibility.
@@ -282,6 +298,11 @@ type UserServiceServer interface {
 	// longer valid from whichever of the app's sessions holds it. A token
 	// that no session holds is no error. It takes a secret key.
 	UnregisterPushToken(context.Context, *UnregisterPushTokenRequest) (*UnregisterPushTokenResponse, error)
+	// ReportUser passes on that one of the app's users reported another, for
+	// the operator to look at; see UserAdminService.ListReportCases. The app
+	// decides who may report whom, and how often. The same reporter again, while
+	// the case is open, changes nothing. It takes a secret key.
+	ReportUser(context.Context, *ReportUserRequest) (*ReportUserResponse, error)
 	mustEmbedUnimplementedUserServiceServer()
 }
 
@@ -324,6 +345,9 @@ func (UnimplementedUserServiceServer) ListPushTargets(context.Context, *ListPush
 }
 func (UnimplementedUserServiceServer) UnregisterPushToken(context.Context, *UnregisterPushTokenRequest) (*UnregisterPushTokenResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UnregisterPushToken not implemented")
+}
+func (UnimplementedUserServiceServer) ReportUser(context.Context, *ReportUserRequest) (*ReportUserResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReportUser not implemented")
 }
 func (UnimplementedUserServiceServer) mustEmbedUnimplementedUserServiceServer() {}
 func (UnimplementedUserServiceServer) testEmbeddedByValue()                     {}
@@ -544,6 +568,24 @@ func _UserService_UnregisterPushToken_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _UserService_ReportUser_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReportUserRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserServiceServer).ReportUser(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserService_ReportUser_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserServiceServer).ReportUser(ctx, req.(*ReportUserRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // UserService_ServiceDesc is the grpc.ServiceDesc for UserService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -595,6 +637,10 @@ var UserService_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "UnregisterPushToken",
 			Handler:    _UserService_UnregisterPushToken_Handler,
 		},
+		{
+			MethodName: "ReportUser",
+			Handler:    _UserService_ReportUser_Handler,
+		},
 	},
 	Streams:  []grpc.StreamDesc{},
 	Metadata: "ward/user/v1/user.proto",
@@ -613,6 +659,10 @@ const (
 	UserAdminService_ImportIdentity_FullMethodName        = "/ward.user.v1.UserAdminService/ImportIdentity"
 	UserAdminService_ListAppUserIdentities_FullMethodName = "/ward.user.v1.UserAdminService/ListAppUserIdentities"
 	UserAdminService_ListUserEvents_FullMethodName        = "/ward.user.v1.UserAdminService/ListUserEvents"
+	UserAdminService_ListReportCases_FullMethodName       = "/ward.user.v1.UserAdminService/ListReportCases"
+	UserAdminService_GetReportCase_FullMethodName         = "/ward.user.v1.UserAdminService/GetReportCase"
+	UserAdminService_ListCaseReports_FullMethodName       = "/ward.user.v1.UserAdminService/ListCaseReports"
+	UserAdminService_SettleReportCase_FullMethodName      = "/ward.user.v1.UserAdminService/SettleReportCase"
 )
 
 // UserAdminServiceClient is the client API for UserAdminService service.
@@ -634,7 +684,9 @@ type UserAdminServiceClient interface {
 	// UpdateAppUser changes what a user goes by, as UserService.UpdateUser
 	// does, such as to take down a name or picture.
 	UpdateAppUser(ctx context.Context, in *UpdateAppUserRequest, opts ...grpc.CallOption) (*User, error)
-	// DisableUser stops the user signing in and ends their sessions.
+	// DisableUser stops the user signing in and ends their sessions, until
+	// EnableUser or the end_time of the request. Of a user who is disabled
+	// already, it changes the reason and the end.
 	DisableUser(ctx context.Context, in *DisableUserRequest, opts ...grpc.CallOption) (*User, error)
 	EnableUser(ctx context.Context, in *EnableUserRequest, opts ...grpc.CallOption) (*User, error)
 	// DeleteUser removes the user and their sessions for good.
@@ -659,6 +711,19 @@ type UserAdminServiceClient interface {
 	ListAppUserIdentities(ctx context.Context, in *ListAppUserIdentitiesRequest, opts ...grpc.CallOption) (*ListUserIdentitiesResponse, error)
 	// ListUserEvents lists what happened to a user's account.
 	ListUserEvents(ctx context.Context, in *ListUserEventsRequest, opts ...grpc.CallOption) (*ListUserEventsResponse, error)
+	// ListReportCases lists the users of an app whom others reported, with
+	// UserService.ReportUser: the cases that are open, or those that were
+	// settled, the latest opened first. A case holds the reports of one user
+	// that are open together. Settled ones are kept for events.retention.
+	ListReportCases(ctx context.Context, in *ListReportCasesRequest, opts ...grpc.CallOption) (*ListReportCasesResponse, error)
+	GetReportCase(ctx context.Context, in *GetReportCaseRequest, opts ...grpc.CallOption) (*ReportCase, error)
+	// ListCaseReports lists the reports of a case, the latest first.
+	ListCaseReports(ctx context.Context, in *ListCaseReportsRequest, opts ...grpc.CallOption) (*ListCaseReportsResponse, error)
+	// SettleReportCase closes a case, which the app is told of with the event
+	// report.settled. It does nothing to the user: disable them with
+	// DisableUser. A case that was settled otherwise fails with
+	// REPORT_CASE_SETTLED.
+	SettleReportCase(ctx context.Context, in *SettleReportCaseRequest, opts ...grpc.CallOption) (*ReportCase, error)
 }
 
 type userAdminServiceClient struct {
@@ -789,6 +854,46 @@ func (c *userAdminServiceClient) ListUserEvents(ctx context.Context, in *ListUse
 	return out, nil
 }
 
+func (c *userAdminServiceClient) ListReportCases(ctx context.Context, in *ListReportCasesRequest, opts ...grpc.CallOption) (*ListReportCasesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListReportCasesResponse)
+	err := c.cc.Invoke(ctx, UserAdminService_ListReportCases_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *userAdminServiceClient) GetReportCase(ctx context.Context, in *GetReportCaseRequest, opts ...grpc.CallOption) (*ReportCase, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReportCase)
+	err := c.cc.Invoke(ctx, UserAdminService_GetReportCase_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *userAdminServiceClient) ListCaseReports(ctx context.Context, in *ListCaseReportsRequest, opts ...grpc.CallOption) (*ListCaseReportsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListCaseReportsResponse)
+	err := c.cc.Invoke(ctx, UserAdminService_ListCaseReports_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *userAdminServiceClient) SettleReportCase(ctx context.Context, in *SettleReportCaseRequest, opts ...grpc.CallOption) (*ReportCase, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReportCase)
+	err := c.cc.Invoke(ctx, UserAdminService_SettleReportCase_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // UserAdminServiceServer is the server API for UserAdminService service.
 // All implementations must embed UnimplementedUserAdminServiceServer
 // for forward compatibility.
@@ -808,7 +913,9 @@ type UserAdminServiceServer interface {
 	// UpdateAppUser changes what a user goes by, as UserService.UpdateUser
 	// does, such as to take down a name or picture.
 	UpdateAppUser(context.Context, *UpdateAppUserRequest) (*User, error)
-	// DisableUser stops the user signing in and ends their sessions.
+	// DisableUser stops the user signing in and ends their sessions, until
+	// EnableUser or the end_time of the request. Of a user who is disabled
+	// already, it changes the reason and the end.
 	DisableUser(context.Context, *DisableUserRequest) (*User, error)
 	EnableUser(context.Context, *EnableUserRequest) (*User, error)
 	// DeleteUser removes the user and their sessions for good.
@@ -833,6 +940,19 @@ type UserAdminServiceServer interface {
 	ListAppUserIdentities(context.Context, *ListAppUserIdentitiesRequest) (*ListUserIdentitiesResponse, error)
 	// ListUserEvents lists what happened to a user's account.
 	ListUserEvents(context.Context, *ListUserEventsRequest) (*ListUserEventsResponse, error)
+	// ListReportCases lists the users of an app whom others reported, with
+	// UserService.ReportUser: the cases that are open, or those that were
+	// settled, the latest opened first. A case holds the reports of one user
+	// that are open together. Settled ones are kept for events.retention.
+	ListReportCases(context.Context, *ListReportCasesRequest) (*ListReportCasesResponse, error)
+	GetReportCase(context.Context, *GetReportCaseRequest) (*ReportCase, error)
+	// ListCaseReports lists the reports of a case, the latest first.
+	ListCaseReports(context.Context, *ListCaseReportsRequest) (*ListCaseReportsResponse, error)
+	// SettleReportCase closes a case, which the app is told of with the event
+	// report.settled. It does nothing to the user: disable them with
+	// DisableUser. A case that was settled otherwise fails with
+	// REPORT_CASE_SETTLED.
+	SettleReportCase(context.Context, *SettleReportCaseRequest) (*ReportCase, error)
 	mustEmbedUnimplementedUserAdminServiceServer()
 }
 
@@ -878,6 +998,18 @@ func (UnimplementedUserAdminServiceServer) ListAppUserIdentities(context.Context
 }
 func (UnimplementedUserAdminServiceServer) ListUserEvents(context.Context, *ListUserEventsRequest) (*ListUserEventsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListUserEvents not implemented")
+}
+func (UnimplementedUserAdminServiceServer) ListReportCases(context.Context, *ListReportCasesRequest) (*ListReportCasesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListReportCases not implemented")
+}
+func (UnimplementedUserAdminServiceServer) GetReportCase(context.Context, *GetReportCaseRequest) (*ReportCase, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetReportCase not implemented")
+}
+func (UnimplementedUserAdminServiceServer) ListCaseReports(context.Context, *ListCaseReportsRequest) (*ListCaseReportsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListCaseReports not implemented")
+}
+func (UnimplementedUserAdminServiceServer) SettleReportCase(context.Context, *SettleReportCaseRequest) (*ReportCase, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SettleReportCase not implemented")
 }
 func (UnimplementedUserAdminServiceServer) mustEmbedUnimplementedUserAdminServiceServer() {}
 func (UnimplementedUserAdminServiceServer) testEmbeddedByValue()                          {}
@@ -1116,6 +1248,78 @@ func _UserAdminService_ListUserEvents_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _UserAdminService_ListReportCases_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListReportCasesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserAdminServiceServer).ListReportCases(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserAdminService_ListReportCases_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserAdminServiceServer).ListReportCases(ctx, req.(*ListReportCasesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _UserAdminService_GetReportCase_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetReportCaseRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserAdminServiceServer).GetReportCase(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserAdminService_GetReportCase_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserAdminServiceServer).GetReportCase(ctx, req.(*GetReportCaseRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _UserAdminService_ListCaseReports_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListCaseReportsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserAdminServiceServer).ListCaseReports(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserAdminService_ListCaseReports_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserAdminServiceServer).ListCaseReports(ctx, req.(*ListCaseReportsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _UserAdminService_SettleReportCase_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SettleReportCaseRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserAdminServiceServer).SettleReportCase(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserAdminService_SettleReportCase_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserAdminServiceServer).SettleReportCase(ctx, req.(*SettleReportCaseRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // UserAdminService_ServiceDesc is the grpc.ServiceDesc for UserAdminService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1170,6 +1374,22 @@ var UserAdminService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListUserEvents",
 			Handler:    _UserAdminService_ListUserEvents_Handler,
+		},
+		{
+			MethodName: "ListReportCases",
+			Handler:    _UserAdminService_ListReportCases_Handler,
+		},
+		{
+			MethodName: "GetReportCase",
+			Handler:    _UserAdminService_GetReportCase_Handler,
+		},
+		{
+			MethodName: "ListCaseReports",
+			Handler:    _UserAdminService_ListCaseReports_Handler,
+		},
+		{
+			MethodName: "SettleReportCase",
+			Handler:    _UserAdminService_SettleReportCase_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

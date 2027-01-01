@@ -6,6 +6,19 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- clients: `User` has `disableReason` and `disableEndTime`.
+
+## [api 0.15.0, event 0.7.0] - 2027-01-01
+
+Released as `api/v0.15.0` and `event/v0.7.0`.
+
+### Added
+
+- api: `UserService.ReportUser`, `UserAdminService.ListReportCases`, `GetReportCase`, `ListCaseReports` and `SettleReportCase`, `reason` and `end_time` of `DisableUserRequest`, and `User.disable_reason` and `disable_end_time`. Servers before `v0.37.0` do not know them, and disable a user until they are enabled whatever `end_time` says.
+- event: `report.created` and `report.settled`, with `ReportData` and `ReportSettledData`, and `User.DisableReason` and `User.DisableEndTime`.
+
 ## [sdk/kotlin 0.4.0, sdk/swift 0.3.0, sdk/typescript 0.4.0] - 2027-01-01
 
 Released as `sdk/kotlin/v0.4.0`, `sdk/swift/v0.3.0` and `sdk/typescript/v0.4.0`.

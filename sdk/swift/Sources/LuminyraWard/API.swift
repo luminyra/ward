@@ -572,6 +572,8 @@ extension Ward {
         public var phoneVerified: Bool?
         public var picture: String?
         public var nextUsernameChangeTime: String?
+        public var disableReason: String?
+        public var disableEndTime: String?
 
         public init(
             userId: String? = nil,
@@ -584,7 +586,9 @@ extension Ward {
             phone: String? = nil,
             phoneVerified: Bool? = nil,
             picture: String? = nil,
-            nextUsernameChangeTime: String? = nil
+            nextUsernameChangeTime: String? = nil,
+            disableReason: String? = nil,
+            disableEndTime: String? = nil
         ) {
             self.userId = userId
             self.email = email
@@ -597,6 +601,8 @@ extension Ward {
             self.phoneVerified = phoneVerified
             self.picture = picture
             self.nextUsernameChangeTime = nextUsernameChangeTime
+            self.disableReason = disableReason
+            self.disableEndTime = disableEndTime
         }
     }
 

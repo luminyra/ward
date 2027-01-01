@@ -137,6 +137,18 @@ service UserService {
     };
     option (trans.v1.access) = {scopes: ["ward.backend"]};
   }
+
+  // ReportUser passes on that one of the app's users reported another, for
+  // the operator to look at; see UserAdminService.ListReportCases. The app
+  // decides who may report whom, and how often. The same reporter again, while
+  // the case is open, changes nothing. It takes a secret key.
+  rpc ReportUser(ReportUserRequest) returns (ReportUserResponse) {
+    option (google.api.http) = {
+      post: "/v1/users/{user_id}:report"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.backend"]};
+  }
 }
 
 // UserAdminService lets the operator manage an app's users. Every method
@@ -176,7 +188,9 @@ service UserAdminService {
     option (trans.v1.access) = {scopes: ["ward.admin"]};
   }
 
-  // DisableUser stops the user signing in and ends their sessions.
+  // DisableUser stops the user signing in and ends their sessions, until
+  // EnableUser or the end_time of the request. Of a user who is disabled
+  // already, it changes the reason and the end.
   rpc DisableUser(DisableUserRequest) returns (User) {
     option (google.api.http) = {
       post: "/v1/apps/{app_id}/users/{user_id}:disable"
@@ -248,6 +262,38 @@ service UserAdminService {
   // ListUserEvents lists what happened to a user's account.
   rpc ListUserEvents(ListUserEventsRequest) returns (ListUserEventsResponse) {
     option (google.api.http) = {get: "/v1/apps/{app_id}/users/{user_id}/events"};
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // ListReportCases lists the users of an app whom others reported, with
+  // UserService.ReportUser: the cases that are open, or those that were
+  // settled, the latest opened first. A case holds the reports of one user
+  // that are open together. Settled ones are kept for events.retention.
+  rpc ListReportCases(ListReportCasesRequest) returns (ListReportCasesResponse) {
+    option (google.api.http) = {get: "/v1/apps/{app_id}/reportCases"};
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  rpc GetReportCase(GetReportCaseRequest) returns (ReportCase) {
+    option (google.api.http) = {get: "/v1/apps/{app_id}/reportCases/{case_id}"};
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // ListCaseReports lists the reports of a case, the latest first.
+  rpc ListCaseReports(ListCaseReportsRequest) returns (ListCaseReportsResponse) {
+    option (google.api.http) = {get: "/v1/apps/{app_id}/reportCases/{case_id}/reports"};
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // SettleReportCase closes a case, which the app is told of with the event
+  // report.settled. It does nothing to the user: disable them with
+  // DisableUser. A case that was settled otherwise fails with
+  // REPORT_CASE_SETTLED.
+  rpc SettleReportCase(SettleReportCaseRequest) returns (ReportCase) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}/reportCases/{case_id}:settle"
+      body: "*"
+    };
     option (trans.v1.access) = {scopes: ["ward.admin"]};
   }
 }
@@ -326,6 +372,10 @@ message User {
   // app's username policy. Unset when nothing makes them wait. Only the methods
   // of AccountService tell it.
   google.protobuf.Timestamp next_username_change_time = 11;
+  // Why a disabled user is, as the operator wrote it, and when they are
+  // enabled by themselves. Either is unset without one.
+  string disable_reason = 12;
+  google.protobuf.Timestamp disable_end_time = 13;
 }
 
 // SecurityEvent is one thing that happened to a user's account.
@@ -532,6 +582,11 @@ message UpdateAppUserRequest {
 message DisableUserRequest {
   string app_id = 1;
   string user_id = 2;
+  // Why: at most 500 characters, or nothing. The apps of the user are told.
+  string reason = 3;
+  // When the user is enabled again, within a minute or so. Unset leaves that
+  // to EnableUser.
+  google.protobuf.Timestamp end_time = 4;
 }
 
 message EnableUserRequest {
@@ -556,3 +611,105 @@ message DeleteUserRequest {
 }
 
 message DeleteUserResponse {}
+
+message ReportUserRequest {
+  // Who is reported.
+  string user_id = 1;
+  // Who reports them, another user of the app.
+  string reporter_id = 2;
+  // The app's word for what is wrong, such as spam or harassment: up to 32
+  // lowercase letters, digits, hyphens or underscores.
+  string kind = 3;
+  // What the reporter adds: at most 1,000 characters, or nothing.
+  string note = 4;
+}
+
+message ReportUserResponse {
+  // The case the report is in, which report.settled names when it is closed.
+  string case_id = 1;
+  // The reporter had reported the user in this case, and that report stands.
+  bool duplicate = 2;
+}
+
+// ReportCase is a user with the reports of them that are open together, or
+// were settled together. Reports go with the account of who made them, and a
+// case with that of the user.
+message ReportCase {
+  string case_id = 1;
+  // Who was reported, as they are now.
+  User user = 2;
+  int64 report_count = 3;
+  // The most frequent first.
+  repeated ReportKindCount kinds = 4;
+  // When the case was opened, and its latest report was made.
+  google.protobuf.Timestamp create_time = 5;
+  google.protobuf.Timestamp last_report_time = 6;
+  // The next four are those of a settled case. operator_id is the user who
+  // settled it, empty for the holder of the admin token.
+  google.protobuf.Timestamp settle_time = 7;
+  bool upheld = 8;
+  string reason = 9;
+  string operator_id = 10;
+}
+
+// ReportKindCount is how many reports of a case are of a kind.
+message ReportKindCount {
+  string kind = 1;
+  int64 count = 2;
+}
+
+// UserReport is what one user said of another.
+message UserReport {
+  string report_id = 1;
+  User reporter = 2;
+  string kind = 3;
+  string note = 4;
+  google.protobuf.Timestamp create_time = 5;
+}
+
+message ListReportCasesRequest {
+  string app_id = 1;
+  // The settled cases instead of the open ones.
+  bool settled = 2;
+  // Only those of this user, unless empty.
+  string user_id = 3;
+  // At most this many cases; 50 when zero, and never more than 200.
+  int32 page_size = 4;
+  // The next_page_token of the previous page.
+  string page_token = 5;
+}
+
+message ListReportCasesResponse {
+  repeated ReportCase cases = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+message GetReportCaseRequest {
+  string app_id = 1;
+  string case_id = 2;
+}
+
+message ListCaseReportsRequest {
+  string app_id = 1;
+  string case_id = 2;
+  // At most this many reports; 50 when zero, and never more than 200.
+  int32 page_size = 3;
+  // The next_page_token of the previous page.
+  string page_token = 4;
+}
+
+message ListCaseReportsResponse {
+  repeated UserReport reports = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+message SettleReportCaseRequest {
+  string app_id = 1;
+  string case_id = 2;
+  // Whether the reports are right, which the app is told.
+  bool upheld = 3;
+  // Why: at most 500 characters, and at least 1 to uphold. The app is told.
+  string reason = 4;
+}
