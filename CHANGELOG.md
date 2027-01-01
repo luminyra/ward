@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [api 0.17.0] - 2027-01-01
+
+Released as `api/v0.17.0`.
+
+### Added
+
+- [`api`](https://github.com/luminyra/ward/compare/api/v0.16.1...api/v0.17.0): `given_prefix` in `SetUsernamePolicyRequest` and `UsernamePolicy`, which ward takes from `v0.40.0`.
+
 ## [0.39.0] - 2027-01-01
 
 Released as `v0.39.0`.
