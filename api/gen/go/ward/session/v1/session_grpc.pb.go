@@ -46,8 +46,10 @@ const (
 // cookie: responses leave refresh_token empty, and Refresh and Logout read
 // the cookie when the request omits the token.
 type SessionServiceClient interface {
-	// Login checks an identifier and password. Unknown identifiers, wrong
-	// passwords and disabled accounts fail the same way.
+	// Login checks an identifier and password. Unknown identifiers and wrong
+	// passwords fail the same way. Once the password was right, a disabled
+	// account fails with ACCOUNT_DISABLED, whose metadata field enableTime says
+	// until when, if it ends by itself. So does every other way to sign in.
 	//
 	// For an account with a second factor the answer carries only
 	// second_factor, and VerifyFactor finishes the sign-in.
@@ -59,10 +61,9 @@ type SessionServiceClient interface {
 	// AppService.SetLoginPolicy.
 	Login(ctx context.Context, in *LoginRequest, opts ...grpc.CallOption) (*Tokens, error)
 	// SendCode mails a one-time code to an email address, or texts one to a
-	// phone number, for SignInWithCode. An account that is disabled gets none,
-	// nor does an address or number without an account that the app does not
-	// sign up, or an unproven one of an account that has a proven one; the
-	// answer is the same. It fails with
+	// phone number, for SignInWithCode. An address or number without an account
+	// that the app does not sign up gets none, nor does an unproven one of an
+	// account that has a proven one; the answer is the same. It fails with
 	// SIGN_IN_METHOD_OFF unless the app signs in by code, and a phone number
 	// with TEXTS_UNAVAILABLE when ward has no SMS endpoint.
 	SendCode(ctx context.Context, in *SendCodeRequest, opts ...grpc.CallOption) (*SentCode, error)
@@ -95,8 +96,8 @@ type SessionServiceClient interface {
 	// SignInWithPasskey signs in the account whose passkey the device used. A
 	// passkey is both factors in one, so no second factor is asked for. A
 	// challenge takes one answer. An unknown, answered or expired challenge, a
-	// passkey that ward does not know, a signature that does not verify and a
-	// disabled account fail with INVALID_PASSKEY. It takes a device as Login
+	// passkey that ward does not know and a signature that does not verify fail
+	// with INVALID_PASSKEY. It takes a device as Login
 	// does, and the app's login policy applies.
 	SignInWithPasskey(ctx context.Context, in *SignInWithPasskeyRequest, opts ...grpc.CallOption) (*Tokens, error)
 	// BeginDeviceLogin starts a sign-in on this device that a user approves on
@@ -271,8 +272,10 @@ func (c *sessionServiceClient) Logout(ctx context.Context, in *LogoutRequest, op
 // cookie: responses leave refresh_token empty, and Refresh and Logout read
 // the cookie when the request omits the token.
 type SessionServiceServer interface {
-	// Login checks an identifier and password. Unknown identifiers, wrong
-	// passwords and disabled accounts fail the same way.
+	// Login checks an identifier and password. Unknown identifiers and wrong
+	// passwords fail the same way. Once the password was right, a disabled
+	// account fails with ACCOUNT_DISABLED, whose metadata field enableTime says
+	// until when, if it ends by itself. So does every other way to sign in.
 	//
 	// For an account with a second factor the answer carries only
 	// second_factor, and VerifyFactor finishes the sign-in.
@@ -284,10 +287,9 @@ type SessionServiceServer interface {
 	// AppService.SetLoginPolicy.
 	Login(context.Context, *LoginRequest) (*Tokens, error)
 	// SendCode mails a one-time code to an email address, or texts one to a
-	// phone number, for SignInWithCode. An account that is disabled gets none,
-	// nor does an address or number without an account that the app does not
-	// sign up, or an unproven one of an account that has a proven one; the
-	// answer is the same. It fails with
+	// phone number, for SignInWithCode. An address or number without an account
+	// that the app does not sign up gets none, nor does an unproven one of an
+	// account that has a proven one; the answer is the same. It fails with
 	// SIGN_IN_METHOD_OFF unless the app signs in by code, and a phone number
 	// with TEXTS_UNAVAILABLE when ward has no SMS endpoint.
 	SendCode(context.Context, *SendCodeRequest) (*SentCode, error)
@@ -320,8 +322,8 @@ type SessionServiceServer interface {
 	// SignInWithPasskey signs in the account whose passkey the device used. A
 	// passkey is both factors in one, so no second factor is asked for. A
 	// challenge takes one answer. An unknown, answered or expired challenge, a
-	// passkey that ward does not know, a signature that does not verify and a
-	// disabled account fail with INVALID_PASSKEY. It takes a device as Login
+	// passkey that ward does not know and a signature that does not verify fail
+	// with INVALID_PASSKEY. It takes a device as Login
 	// does, and the app's login policy applies.
 	SignInWithPasskey(context.Context, *SignInWithPasskeyRequest) (*Tokens, error)
 	// BeginDeviceLogin starts a sign-in on this device that a user approves on

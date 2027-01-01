@@ -18,8 +18,10 @@ option go_package = "github.com/luminyra/ward/api/gen/go/ward/session/v1;session
 // cookie: responses leave refresh_token empty, and Refresh and Logout read
 // the cookie when the request omits the token.
 service SessionService {
-  // Login checks an identifier and password. Unknown identifiers, wrong
-  // passwords and disabled accounts fail the same way.
+  // Login checks an identifier and password. Unknown identifiers and wrong
+  // passwords fail the same way. Once the password was right, a disabled
+  // account fails with ACCOUNT_DISABLED, whose metadata field enableTime says
+  // until when, if it ends by itself. So does every other way to sign in.
   //
   // For an account with a second factor the answer carries only
   // second_factor, and VerifyFactor finishes the sign-in.
@@ -38,10 +40,9 @@ service SessionService {
   }
 
   // SendCode mails a one-time code to an email address, or texts one to a
-  // phone number, for SignInWithCode. An account that is disabled gets none,
-  // nor does an address or number without an account that the app does not
-  // sign up, or an unproven one of an account that has a proven one; the
-  // answer is the same. It fails with
+  // phone number, for SignInWithCode. An address or number without an account
+  // that the app does not sign up gets none, nor does an unproven one of an
+  // account that has a proven one; the answer is the same. It fails with
   // SIGN_IN_METHOD_OFF unless the app signs in by code, and a phone number
   // with TEXTS_UNAVAILABLE when ward has no SMS endpoint.
   rpc SendCode(SendCodeRequest) returns (SentCode) {
@@ -102,8 +103,8 @@ service SessionService {
   // SignInWithPasskey signs in the account whose passkey the device used. A
   // passkey is both factors in one, so no second factor is asked for. A
   // challenge takes one answer. An unknown, answered or expired challenge, a
-  // passkey that ward does not know, a signature that does not verify and a
-  // disabled account fail with INVALID_PASSKEY. It takes a device as Login
+  // passkey that ward does not know and a signature that does not verify fail
+  // with INVALID_PASSKEY. It takes a device as Login
   // does, and the app's login policy applies.
   rpc SignInWithPasskey(SignInWithPasskeyRequest) returns (Tokens) {
     option (google.api.http) = {
