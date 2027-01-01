@@ -6,6 +6,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `given_prefix` in `AppService.SetUsernamePolicy` and `App.username_policy` gives every account made without a username one, of the prefix and eight random letters and digits. Its user may change it at once, whatever the `change_interval`. Accounts made before get theirs within some ten minutes, each with a `user.updated` event. Empty, as by default, gives none. WeChat sign-ups get such a username instead of a `wx_` one.
+- Migration `0009_given_usernames` adds the column for it to `apps`. Set no prefix until every instance runs this version.
+
+### Dependencies
+
+- Requires `ward/api v0.17.0`.
+
 ## [api 0.17.0] - 2027-01-01
 
 Released as `api/v0.17.0`.

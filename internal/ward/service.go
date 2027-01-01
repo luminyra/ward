@@ -452,7 +452,8 @@ const expiredBatch = 500
 // apps of each, and deletes expired sessions, one-time tokens and codes,
 // waiting sign-ins, those that wait for another device, passkey challenges, authorization codes, sign-ins with providers, machines' enrollment codes and used assertions, rate limit counts, usernames held long enough, settled reports and security, machine and app events past their retention, and webhooks and
 // text messages long past theirs, hourly. Every minute, it enables the users
-// who were disabled until then.
+// who were disabled until then, and every ten, it gives a username to those who
+// have none in the pools that give them, such as who signed up before.
 func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.Scheduler {
 	sessions, tokens := c.Need[*persistence.SessionRepository](), c.Need[*persistence.LinkTokenRepository]()
 	ending := c.Need[*changes.Sessions]()
@@ -500,11 +501,15 @@ func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.S
 		Name: "enable-users", Schedule: tick.Every(time.Minute), Timeout: time.Minute,
 		Run: func(ctx context.Context) error { return enableDue(ctx, users, operator, clk.Now()) },
 	}))
+	s.Add(oteltick.Job(ins, tick.Job{
+		Name: "give-usernames", Schedule: tick.Every(10 * time.Minute), Timeout: 5 * time.Minute,
+		Run: func(ctx context.Context) error { return giveUsernames(ctx, users, operator) },
+	}))
 	return s
 }
 
 // dueBatch is how many users housekeeping reads at a time who are to be
-// enabled again.
+// enabled again or given a username.
 const dueBatch = 100
 
 // enableDue enables the users who were disabled until now or before, each in
@@ -520,6 +525,24 @@ func enableDue(ctx context.Context, users *persistence.UserRepository, operator 
 		}
 		// Those that failed are due still, and tried again in a minute.
 		if err != nil || len(due) < dueBatch {
+			return err
+		}
+	}
+}
+
+// giveUsernames gives the users one who have none in the pools that give them,
+// each in a transaction of its own.
+func giveUsernames(ctx context.Context, users *persistence.UserRepository, operator *accounts.Operator) error {
+	for {
+		unnamed, err := users.ToBeNamed(ctx, dueBatch)
+		if err != nil {
+			return err
+		}
+		for _, u := range unnamed {
+			err = errors.Join(err, operator.GiveUsername(ctx, u.AppID, u.UserID))
+		}
+		// Those that failed have none still, and are tried again next time.
+		if err != nil || len(unnamed) < dueBatch {
 			return err
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"uuid"
 
@@ -26,6 +27,7 @@ type signInApps struct {
 	admission string
 	methods   []app.Method
 	signUp    []user.Kind
+	usernames user.UsernamePolicy
 }
 
 func (a signInApps) Get(_ context.Context, id uuid.UUID) (*app.App, error) {
@@ -40,6 +42,9 @@ func (a signInApps) Get(_ context.Context, id uuid.UUID) (*app.App, error) {
 		if err := found.SetAdmission(a.admission); err != nil {
 			return nil, err
 		}
+	}
+	if err := found.SetUsernamePolicy(a.usernames); err != nil {
+		return nil, err
 	}
 	return found, found.SetSignUp(a.signUp)
 }
@@ -168,6 +173,20 @@ func TestCodeSignInMakesAndSignsInAccounts(t *testing.T) {
 		}
 		if got := f.history.kinds(); !slices.Equal(got, []activity.Kind{activity.SignedIn}) {
 			t.Errorf("%s again: recorded %v", identifier, got)
+		}
+	}
+}
+
+// A pool that gives usernames gives one to an account made with a code.
+func TestCodeSignUpGivesAUsername(t *testing.T) {
+	f := setupCodes()
+	f.apps.usernames = user.UsernamePolicy{GivenPrefix: "shop_"}
+	if _, err := f.service.SignInWithCode(t.Context(), f.send(t, "+8613800138000")); err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range f.users {
+		if !strings.HasPrefix(u.Username(), "shop_") || u.UsernameChosenAt() != nil || u.Phone() != "+8613800138000" {
+			t.Errorf("made %+v", u.Claims())
 		}
 	}
 }

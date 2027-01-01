@@ -32,12 +32,12 @@ func TestAppServerSetsAUsernamePolicy(t *testing.T) {
 	used := &spy{}
 	s := NewAppServer(appsSpy{spy: used}, noIcon, testDefaults)
 	req := &appv1.SetUsernamePolicyRequest{
-		AppId: shop.ID().String(), ChangeInterval: durationpb.New(365 * 24 * time.Hour), Hold: durationpb.New(time.Hour), Reserved: []string{"Admin"},
+		AppId: shop.ID().String(), ChangeInterval: durationpb.New(365 * 24 * time.Hour), Hold: durationpb.New(time.Hour), Reserved: []string{"Admin"}, GivenPrefix: "shop_",
 	}
 	set, err := s.SetUsernamePolicy(t.Context(), req)
 	expect(t, used, "SetUsernamePolicy", err)
 	if p := set.GetUsernamePolicy(); p.GetChangeInterval().AsDuration() != 365*24*time.Hour || p.GetHold().AsDuration() != time.Hour ||
-		!slices.Equal(p.GetReserved(), []string{"admin"}) {
+		!slices.Equal(p.GetReserved(), []string{"admin"}) || p.GetGivenPrefix() != "shop_" {
 		t.Fatalf("got %v", p)
 	}
 	if _, err := s.SetUsernamePolicy(t.Context(), &appv1.SetUsernamePolicyRequest{AppId: "nope"}); !errors.Is(err, app.ErrNotFound) {

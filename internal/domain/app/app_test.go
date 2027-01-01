@@ -213,7 +213,7 @@ func TestUsernamePolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bad := user.UsernamePolicy{ChangeInterval: -time.Second, Hold: time.Millisecond, Reserved: []string{"admin", "no spaces"}}
+	bad := user.UsernamePolicy{ChangeInterval: -time.Second, Hold: time.Millisecond, Reserved: []string{"admin", "no spaces"}, GivenPrefix: "_shop"}
 	invalid, ok := errors.AsType[*veto.Error](a.SetUsernamePolicy(bad))
 	var fields []string
 	if ok {
@@ -221,13 +221,13 @@ func TestUsernamePolicy(t *testing.T) {
 			fields = append(fields, v.Field+":"+v.Reason)
 		}
 	}
-	if !slices.Equal(fields, []string{"change_interval:USERNAME_PERIOD", "hold:USERNAME_PERIOD", "reserved[1]:USERNAME"}) {
+	if !slices.Equal(fields, []string{"change_interval:USERNAME_PERIOD", "hold:USERNAME_PERIOD", "reserved[1]:USERNAME", "given_prefix:USERNAME_PREFIX"}) {
 		t.Fatalf("got %v", fields)
 	}
-	if err := a.SetUsernamePolicy(user.UsernamePolicy{Hold: time.Hour, Reserved: []string{"Official", "admin", "ADMIN"}}); err != nil {
+	if err := a.SetUsernamePolicy(user.UsernamePolicy{Hold: time.Hour, Reserved: []string{"Official", "admin", "ADMIN"}, GivenPrefix: "Shop_"}); err != nil {
 		t.Fatal(err)
 	}
-	if p := a.UsernamePolicy(); p.Hold != time.Hour || !slices.Equal(p.Reserved, []string{"admin", "official"}) {
+	if p := a.UsernamePolicy(); p.Hold != time.Hour || !slices.Equal(p.Reserved, []string{"admin", "official"}) || p.GivenPrefix != "shop_" {
 		t.Fatalf("got %+v", p)
 	}
 }

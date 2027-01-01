@@ -98,8 +98,12 @@ func (s *Service) SignUpWithIdentity(ctx context.Context, c IdentityCredentials)
 }
 
 // madeUpUsername is a username for an account that has no identifier of its
-// own: wx_ and twelve random letters and digits.
-func madeUpUsername() (user.Identifier, error) {
+// own: one of those that the policy gives, or else wx_ and twelve random
+// letters and digits.
+func madeUpUsername(p user.UsernamePolicy) (user.Identifier, error) {
+	if p.GivenPrefix != "" {
+		return p.MakeUp()
+	}
 	return user.ParseUsername("wx_" + strings.ToLower(rand.Text()[:12]))
 }
 
@@ -112,9 +116,10 @@ func (s *Service) signUpWith(ctx context.Context, a *app.App, e identity.Externa
 	return s.addAccount(ctx, a, e, &email, invite)
 }
 
-// addAccount makes an account of the address, or of a made-up username
-// without one, linked to the identity. If the same person signed up a moment
-// ago, it returns their identity.
+// addAccount makes an account of the address, with a username if the pool
+// gives them, or of a made-up username without an address, linked to the
+// identity. If the same person signed up a moment ago, it returns their
+// identity.
 func (s *Service) addAccount(ctx context.Context, a *app.App, e identity.External, email *user.Email, invite string) (*identity.Identity, error) {
 	now := s.Clock.Now()
 	claim := user.Claim{}
@@ -124,7 +129,7 @@ func (s *Service) addAccount(ctx context.Context, a *app.App, e identity.Externa
 	// A made-up username that is taken, held or reserved is made up again.
 	for range 3 {
 		if email == nil {
-			name, err := madeUpUsername()
+			name, err := madeUpUsername(a.UsernamePolicy())
 			if err != nil {
 				return nil, err
 			}
@@ -135,6 +140,9 @@ func (s *Service) addAccount(ctx context.Context, a *app.App, e identity.Externa
 		}
 		u, err := user.Import(uuid.NewV7(), a.PoolID(), []user.Claim{claim}, "", "", now)
 		if err != nil {
+			return nil, err
+		}
+		if err := user.GiveUsername(ctx, s.Users, u, a.UsernamePolicy()); err != nil {
 			return nil, err
 		}
 		_ = u.Rename(e.Name) // one that ward cannot keep is left out

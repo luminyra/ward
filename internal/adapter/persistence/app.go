@@ -27,6 +27,7 @@ type appPO struct {
 	UsernameChangeInterval int64  `db:"username_change_interval"`
 	UsernameHold           int64  `db:"username_hold"`
 	ReservedUsernames      string `db:"reserved_usernames"`
+	GivenUsernamePrefix    string `db:"given_username_prefix"`
 	MinPasswordLength      int    `db:"min_password_length"`
 	BreachCheck            bool   `db:"breach_check"`
 	// AccountRates is a JSON object of ratesPO.
@@ -134,7 +135,7 @@ func newAppPO(a *app.App) (appPO, error) {
 		ID: a.ID(), PoolID: a.PoolID(), SignIn: join(a.SignIn()), SignUp: join(a.SignUp()), Admission: a.Admission(), Name: a.Name(), VerifyEmailURL: string(links.VerifyEmail),
 		ResetPasswordURL: string(links.ResetPassword), ChangeEmailURL: string(links.ChangeEmail), CreatedAt: a.CreatedAt(),
 		UsernameChangeInterval: int64(usernames.ChangeInterval / time.Second), UsernameHold: int64(usernames.Hold / time.Second),
-		ReservedUsernames: strings.Join(usernames.Reserved, ","), MinPasswordLength: a.PasswordPolicy().MinLength,
+		ReservedUsernames: strings.Join(usernames.Reserved, ","), GivenUsernamePrefix: usernames.GivenPrefix, MinPasswordLength: a.PasswordPolicy().MinLength,
 		BreachCheck: !a.PasswordPolicy().AllowBreached, AccountRates: string(rates),
 		SessionIdle: seconds(times.Idle), SessionLifetime: seconds(times.Lifetime),
 		CodeLifetime: seconds(codes.Lifetime), CodeMaxAttempts: codes.MaxAttempts, DeviceLoginLifetime: seconds(a.DeviceLoginLifetime()),
@@ -149,6 +150,7 @@ func newAppPO(a *app.App) (appPO, error) {
 func (po appPO) usernamePolicy() user.UsernamePolicy {
 	p := user.UsernamePolicy{
 		ChangeInterval: time.Duration(po.UsernameChangeInterval) * time.Second, Hold: time.Duration(po.UsernameHold) * time.Second,
+		GivenPrefix: po.GivenUsernamePrefix,
 	}
 	if po.ReservedUsernames != "" {
 		p.Reserved = split[string](po.ReservedUsernames)
@@ -425,7 +427,7 @@ func (r *AppRepository) Update(ctx context.Context, id uuid.UUID, fn func(*app.A
 		if err != nil {
 			return err
 		}
-		if err := r.apps.Update(ctx, &po, &po.SignIn, &po.SignUp, &po.Admission, &po.UsernameChangeInterval, &po.UsernameHold, &po.ReservedUsernames, &po.MinPasswordLength, &po.BreachCheck, &po.AccountRates,
+		if err := r.apps.Update(ctx, &po, &po.SignIn, &po.SignUp, &po.Admission, &po.UsernameChangeInterval, &po.UsernameHold, &po.ReservedUsernames, &po.GivenUsernamePrefix, &po.MinPasswordLength, &po.BreachCheck, &po.AccountRates,
 			&po.SessionIdle, &po.SessionLifetime, &po.CodeLifetime, &po.CodeMaxAttempts, &po.DeviceLoginLifetime, &po.TextRateMax, &po.TextRateWindow, &po.DeviceLogin, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL, &po.ChangeEmailURL,
 			&po.PlatformRules, &po.MaxSessions, &po.PasskeyRPID, &po.PasskeyOrigins, &po.RedirectURIs, &po.PostLogoutRedirectURIs,
 			&po.Providers, &po.PictureURL, &po.Icon); err != nil {
@@ -433,12 +435,12 @@ func (r *AppRepository) Update(ctx context.Context, id uuid.UUID, fn func(*app.A
 		}
 		if _, err := r.db.Exec(ctx, `
 			UPDATE apps SET admission = p.admission, username_change_interval = p.username_change_interval,
-				username_hold = p.username_hold, reserved_usernames = p.reserved_usernames,
+				username_hold = p.username_hold, reserved_usernames = p.reserved_usernames, given_username_prefix = p.given_username_prefix,
 				min_password_length = p.min_password_length, breach_check = p.breach_check, account_rates = p.account_rates
 			FROM apps p
 			WHERE p.id = @id AND apps.pool_id = p.pool_id
-				AND (apps.admission, apps.username_change_interval, apps.username_hold, apps.reserved_usernames, apps.min_password_length, apps.breach_check, apps.account_rates)
-					<> (p.admission, p.username_change_interval, p.username_hold, p.reserved_usernames, p.min_password_length, p.breach_check, p.account_rates)`,
+				AND (apps.admission, apps.username_change_interval, apps.username_hold, apps.reserved_usernames, apps.given_username_prefix, apps.min_password_length, apps.breach_check, apps.account_rates)
+					<> (p.admission, p.username_change_interval, p.username_hold, p.reserved_usernames, p.given_username_prefix, p.min_password_length, p.breach_check, p.account_rates)`,
 			cask.Args{"id": a.ID()}); err != nil {
 			return err
 		}

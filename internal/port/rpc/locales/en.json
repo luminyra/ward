@@ -78,6 +78,7 @@
   "veto/NO_BREACH_API": "needs passwords.breach_check_url in ward's configuration",
   "veto/SHORTER_THAN_ACCESS": "must be longer than ward's access tokens last, tokens.access_ttl",
   "veto/USERNAME_PERIOD": "must be whole seconds, from 0 to 3650 days",
+  "veto/USERNAME_PREFIX": "must be at most 16 letters, digits, dots, hyphens or underscores, starting with a letter",
   "veto/PHONE": "must be a phone number with its country code, such as +8613800138000",
   "veto/DUPLICATE_KIND": "must not repeat a kind",
   "veto/PASSWORD_EQUALS_IDENTIFIER": "must differ from what the account signs in with",

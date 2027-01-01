@@ -169,6 +169,7 @@ func (s *AppServer) SetUsernamePolicy(ctx context.Context, req *appv1.SetUsernam
 	}
 	a, err := s.apps.SetUsernamePolicy(ctx, id, user.UsernamePolicy{
 		ChangeInterval: req.GetChangeInterval().AsDuration(), Hold: req.GetHold().AsDuration(), Reserved: req.GetReserved(),
+		GivenPrefix: req.GetGivenPrefix(),
 	})
 	if err != nil {
 		return nil, err

@@ -209,7 +209,7 @@ func TestAPoolHasOneUsernameAndPasswordPolicy(t *testing.T) {
 	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	repo := persistence.NewAppRepository(db)
-	want := user.UsernamePolicy{ChangeInterval: 365 * 24 * time.Hour, Hold: 90 * 24 * time.Hour, Reserved: []string{"admin", "official"}}
+	want := user.UsernamePolicy{ChangeInterval: 365 * 24 * time.Hour, Hold: 90 * 24 * time.Hour, Reserved: []string{"admin", "official"}, GivenPrefix: "shop_"}
 	shop, alone := newApp(t, db), newApp(t, db)
 	join := func() *app.App {
 		t.Helper()
@@ -248,7 +248,7 @@ func TestAPoolHasOneUsernameAndPasswordPolicy(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := a.UsernamePolicy(); got.ChangeInterval != of.want.ChangeInterval || got.Hold != of.want.Hold || !slices.Equal(got.Reserved, of.want.Reserved) {
+		if got := a.UsernamePolicy(); got.ChangeInterval != of.want.ChangeInterval || got.Hold != of.want.Hold || !slices.Equal(got.Reserved, of.want.Reserved) || got.GivenPrefix != of.want.GivenPrefix {
 			t.Errorf("%s has %+v, want %+v", a.Name(), got, of.want)
 		}
 		length := 14
@@ -261,5 +261,41 @@ func TestAPoolHasOneUsernameAndPasswordPolicy(t *testing.T) {
 		if got := a.PasswordPolicy().MinLength; got != length {
 			t.Errorf("%s asks for passwords of %d characters, want %d", a.Name(), got, length)
 		}
+	}
+}
+
+// Users without a username are to be named only where the pool gives them.
+func TestToBeNamed(t *testing.T) {
+	n := newNames(t, 0)
+	ctx := t.Context()
+	if _, err := n.add("ada"); err != nil {
+		t.Fatal(err)
+	}
+	address, err := user.ParseEmail("grace@example.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	grace, err := user.Register(uuid.NewV7(), n.app.PoolID(), address.Identifier(), "", "hash", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := n.repo.Add(ctx, grace); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := n.repo.ToBeNamed(ctx, 10); err != nil || len(got) != 0 {
+		t.Fatalf("in a pool that gives none: %v, %v", got, err)
+	}
+	policy := user.UsernamePolicy{GivenPrefix: "shop_"}
+	if err := persistence.NewAppRepository(n.db).Update(ctx, n.app.ID(), func(a *app.App) error { return a.SetUsernamePolicy(policy) }); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := n.repo.ToBeNamed(ctx, 10); err != nil || !slices.Equal(got, []persistence.Unnamed{{UserID: grace.ID(), AppID: n.app.ID()}}) {
+		t.Fatalf("got %v, %v", got, err)
+	}
+	if err := n.repo.Update(ctx, grace.ID(), func(u *user.User) error { return user.GiveUsername(ctx, n.repo, u, policy) }); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := n.repo.ToBeNamed(ctx, 10); err != nil || len(got) != 0 {
+		t.Fatalf("once named: %v, %v", got, err)
 	}
 }

@@ -3,8 +3,10 @@ package accounts_test
 import (
 	"crypto/sha256"
 	"errors"
+	"strings"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/domain/session"
@@ -101,5 +103,47 @@ func TestReservedUsernames(t *testing.T) {
 	// Whoever has a name keeps it when it is reserved later.
 	if u, err := w.service().SetUsername(t.Context(), who, "Official", "old password"); err != nil || u.Username() != "Official" {
 		t.Fatalf("another case of their own: %v", err)
+	}
+}
+
+// Accounts made without a username are given one, which is no choice of the
+// user's, and so are those made before the pool gave any.
+func TestUsernamesAreGiven(t *testing.T) {
+	w := newWorld(t)
+	old := w.register("old@example.test", user.Active, true)
+	policy := user.UsernamePolicy{ChangeInterval: year, GivenPrefix: "shop_"}
+	w.limitUsernames(t, policy)
+	given := func(u *user.User) bool {
+		return strings.HasPrefix(u.Username(), "shop_") && len(u.Username()) == len("shop_")+8 && u.NextUsernameChange(policy).IsZero()
+	}
+	if err := w.service().Register(t.Context(), accounts.Registration{AppID: w.app.ID(), Email: "ada@example.test", Password: "correct horse battery"}); err != nil {
+		t.Fatal(err)
+	}
+	for id, u := range w.users {
+		if id != old.ID() && (!given(u) || u.Email().String() != "ada@example.test") {
+			t.Errorf("signed up as %q", u.Username())
+		}
+	}
+	made, err := w.operator().Create(t.Context(), accounts.NewUser{AppID: w.app.ID(), Phone: "+8613800138000"})
+	if err != nil || !given(made) {
+		t.Errorf("the operator's: %v", err)
+	}
+	named, err := w.operator().Create(t.Context(), accounts.NewUser{AppID: w.app.ID(), Email: "grace@example.test", Username: "grace"})
+	if err != nil || named.Username() != "grace" {
+		t.Errorf("a chosen one: %v", err)
+	}
+
+	if w.users[old.ID()].Username() != "" {
+		t.Fatal("named too soon")
+	}
+	if err := w.operator().GiveUsername(t.Context(), w.app.ID(), old.ID()); err != nil || !given(w.users[old.ID()]) {
+		t.Fatalf("an account from before: %v", err)
+	}
+	first := w.users[old.ID()].Username()
+	if err := w.operator().GiveUsername(t.Context(), w.app.ID(), old.ID()); err != nil || w.users[old.ID()].Username() != first {
+		t.Errorf("named again: %v", err)
+	}
+	if err := w.operator().GiveUsername(t.Context(), w.app.ID(), uuid.NewV7()); err != nil {
+		t.Errorf("who is gone: %v", err)
 	}
 }

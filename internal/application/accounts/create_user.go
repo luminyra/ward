@@ -48,6 +48,9 @@ func (h createUser) Handle(ctx context.Context, c CreateUser) (*user.User, error
 	if err != nil {
 		return nil, err
 	}
+	if err := user.GiveUsername(ctx, o.Users, u, a.UsernamePolicy()); err != nil {
+		return nil, err
+	}
 	if err := o.Users.Add(ctx, u); err != nil {
 		return nil, err
 	}

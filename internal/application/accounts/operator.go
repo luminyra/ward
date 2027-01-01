@@ -63,6 +63,7 @@ type operatorCommands struct {
 	disableUser    writ.Command[DisableUser, *user.User]
 	enableUser     writ.Command[EnableUser, *user.User]
 	enableDue      writ.Command[EnableDue, struct{}]
+	giveUsername   writ.Command[GiveUsername, struct{}]
 	setPassword    writ.Command[SetPassword, *user.User]
 	resetFactors   writ.Command[ResetFactors, *user.User]
 	deleteUser     writ.Command[DeleteUser, struct{}]
@@ -80,6 +81,7 @@ func (o *Operator) commands() *operatorCommands {
 			setPassword:    writ.NewCommand("accounts.SetPassword", setPassword{o}, layers...),
 			enableUser:     writ.NewCommand("accounts.EnableUser", enableUser{o}, layers...),
 			enableDue:      writ.NewCommand("accounts.EnableDue", enableDue{o}, layers...),
+			giveUsername:   writ.NewCommand("accounts.GiveUsername", giveUsername{o}, layers...),
 			resetFactors:   writ.NewCommand("accounts.ResetFactors", resetFactors{o}, layers...),
 			deleteUser:     writ.NewCommand("accounts.DeleteUser", deleteUser{o}, layers...),
 			importIdentity: writ.NewCommand("accounts.ImportIdentity", importIdentity{o}, layers...),
@@ -286,6 +288,13 @@ func (o *Operator) hash(ctx context.Context, appID uuid.UUID, plain string, inva
 // Enable lets a disabled user sign in again.
 func (o *Operator) Enable(ctx context.Context, appID, userID uuid.UUID) (*user.User, error) {
 	return o.commands().enableUser.Handle(ctx, EnableUser{AppID: appID, UserID: userID})
+}
+
+// GiveUsername gives a user without a username one, if the policy of the app's
+// pool gives them, and does nothing for any other.
+func (o *Operator) GiveUsername(ctx context.Context, appID, userID uuid.UUID) error {
+	_, err := o.commands().giveUsername.Handle(ctx, GiveUsername{AppID: appID, UserID: userID})
+	return err
 }
 
 // EnableDue lets a user sign in again whose Disabling is over, and does

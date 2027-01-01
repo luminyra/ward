@@ -306,6 +306,23 @@ func (r *UserRepository) DueToBeEnabled(ctx context.Context, now time.Time, limi
 	return ids, err
 }
 
+// Unnamed is a user without a username, and an app of their pool.
+type Unnamed struct {
+	UserID uuid.UUID `db:"user_id"`
+	AppID  uuid.UUID `db:"app_id"`
+}
+
+// ToBeNamed returns up to limit users without a username of the pools that give
+// them.
+func (r *UserRepository) ToBeNamed(ctx context.Context, limit int) ([]Unnamed, error) {
+	return r.db.List[Unnamed](ctx, `
+		SELECT u.id AS user_id, p.app_id FROM users u
+		JOIN (SELECT DISTINCT ON (pool_id) pool_id, id AS app_id FROM apps WHERE given_username_prefix <> '' ORDER BY pool_id, id) p USING (pool_id)
+		WHERE NOT EXISTS (SELECT 1 FROM identifiers i WHERE i.user_id = u.id AND i.kind = @kind)
+		LIMIT @limit`,
+		cask.Args{"kind": string(user.UsernameKind), "limit": limit})
+}
+
 // loadAll completes rows with the users' identifiers.
 func (r *UserRepository) loadAll(ctx context.Context, pos []userPO) ([]*user.User, error) {
 	if len(pos) == 0 {

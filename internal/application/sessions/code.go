@@ -171,6 +171,9 @@ func (s *Service) account(ctx context.Context, a *app.App, id user.Identifier, e
 	if err != nil {
 		return nil, err
 	}
+	if err := user.GiveUsername(ctx, s.Users, u, a.UsernamePolicy()); err != nil {
+		return nil, err
+	}
 	err = admission.Create(ctx, s.Tx, s.Invitations, admission.SignUp{App: a, Code: invite, UserID: u.ID(), Holder: admission.Holder(id)}, func(ctx context.Context) error {
 		if err := s.Users.Add(ctx, u); err != nil {
 			return err

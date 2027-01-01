@@ -45,6 +45,7 @@ func appToProto(a *app.App) *appv1.App {
 		LoginPolicy: &appv1.LoginPolicy{PlatformRules: rules, MaxSessions: int32(policy.MaxSessions)}, //nolint:gosec // At most session.MaxSessionsLimit.
 		UsernamePolicy: &appv1.UsernamePolicy{
 			ChangeInterval: durationpb.New(usernames.ChangeInterval), Hold: durationpb.New(usernames.Hold), Reserved: usernames.Reserved,
+			GivenPrefix: usernames.GivenPrefix,
 		},
 		DeviceLogin: a.DeviceLogin(),
 	}

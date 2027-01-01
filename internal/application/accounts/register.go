@@ -32,7 +32,8 @@ type Registration struct {
 // its owner gets a notice instead, so that neither the response nor its
 // timing reveals which addresses are registered. A username is chosen to be
 // seen, and a taken one fails with user.ErrUsernameTaken, and a reserved one
-// with user.ErrUsernameReserved.
+// with user.ErrUsernameReserved. An account of an address gets a username too
+// if the policy of the pool gives them.
 func (s *Service) Register(ctx context.Context, r Registration) error {
 	a, err := s.Apps.Get(ctx, r.AppID)
 	if err != nil {
@@ -60,6 +61,9 @@ func (s *Service) Register(ctx context.Context, r Registration) error {
 	err = admission.Create(ctx, s.Tx, s.Invitations, admission.SignUp{App: a, Code: r.InviteCode, UserID: userID, Holder: admission.Holder(id)}, func(ctx context.Context) error {
 		u, err := user.Register(userID, a.PoolID(), id, r.DisplayName, hash, s.Clock.Now())
 		if err != nil {
+			return err
+		}
+		if err := user.GiveUsername(ctx, s.Users, u, a.UsernamePolicy()); err != nil {
 			return err
 		}
 		if err := s.Users.Add(ctx, u); err != nil {
