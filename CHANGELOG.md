@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [api 0.16.1] - 2027-01-01
+
+Released as `api/v0.16.1`.
+
+### Changed
+
+- [`api`](https://github.com/luminyra/ward/compare/api/v0.16.0...api/v0.16.1): The comments of `SessionService` say how a sign-in to a disabled account fails from `v0.39.0`. The messages are the same.
+
 ## [0.38.0] - 2027-01-01
 
 Released as `v0.38.0`.
