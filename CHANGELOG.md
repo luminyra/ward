@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [api 0.16.0] - 2027-01-01
+
+Released as `api/v0.16.0`.
+
+### Added
+
+- [`api`](https://github.com/luminyra/ward/compare/api/v0.15.0...api/v0.16.0): `AppService.SetPasswordPolicy`, `SetAccountRates`, `SetSessionPolicy`, `SetCodePolicy`, `SetDeviceLoginLifetime` and `SetTextRate`, with their fields of `App`, and `UserService.GetAccountRules`. Servers before `v0.38.0` do not know them.
+
 ## [sdk/typescript 0.5.1] - 2027-01-01
 
 Released as `sdk/typescript/v0.5.1`.
