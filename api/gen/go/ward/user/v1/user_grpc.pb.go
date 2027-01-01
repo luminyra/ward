@@ -20,6 +20,7 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	UserService_Register_FullMethodName                = "/ward.user.v1.UserService/Register"
+	UserService_GetAccountRules_FullMethodName         = "/ward.user.v1.UserService/GetAccountRules"
 	UserService_VerifyEmail_FullMethodName             = "/ward.user.v1.UserService/VerifyEmail"
 	UserService_ResendVerificationEmail_FullMethodName = "/ward.user.v1.UserService/ResendVerificationEmail"
 	UserService_RequestPasswordReset_FullMethodName    = "/ward.user.v1.UserService/RequestPasswordReset"
@@ -53,6 +54,10 @@ type UserServiceClient interface {
 	// address has an account. A username that is taken or held fails with
 	// USERNAME_TAKEN, and a reserved one with USERNAME_RESERVED.
 	Register(ctx context.Context, in *RegisterRequest, opts ...grpc.CallOption) (*RegisterResponse, error)
+	// GetAccountRules says what a page that signs users up or resets a password
+	// needs to know before it asks: how the app takes sign-ups and what it asks of
+	// a password. They may change at any time, and the calls themselves decide.
+	GetAccountRules(ctx context.Context, in *GetAccountRulesRequest, opts ...grpc.CallOption) (*AccountRules, error)
 	// VerifyEmail marks the address of the token's user as verified. Anyone can
 	// sign up with an address that is not theirs, so an account with a password
 	// takes that too, or discard_credentials from an owner of the address who
@@ -117,6 +122,16 @@ func (c *userServiceClient) Register(ctx context.Context, in *RegisterRequest, o
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RegisterResponse)
 	err := c.cc.Invoke(ctx, UserService_Register_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *userServiceClient) GetAccountRules(ctx context.Context, in *GetAccountRulesRequest, opts ...grpc.CallOption) (*AccountRules, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AccountRules)
+	err := c.cc.Invoke(ctx, UserService_GetAccountRules_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -253,6 +268,10 @@ type UserServiceServer interface {
 	// address has an account. A username that is taken or held fails with
 	// USERNAME_TAKEN, and a reserved one with USERNAME_RESERVED.
 	Register(context.Context, *RegisterRequest) (*RegisterResponse, error)
+	// GetAccountRules says what a page that signs users up or resets a password
+	// needs to know before it asks: how the app takes sign-ups and what it asks of
+	// a password. They may change at any time, and the calls themselves decide.
+	GetAccountRules(context.Context, *GetAccountRulesRequest) (*AccountRules, error)
 	// VerifyEmail marks the address of the token's user as verified. Anyone can
 	// sign up with an address that is not theirs, so an account with a password
 	// takes that too, or discard_credentials from an owner of the address who
@@ -315,6 +334,9 @@ type UnimplementedUserServiceServer struct{}
 
 func (UnimplementedUserServiceServer) Register(context.Context, *RegisterRequest) (*RegisterResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Register not implemented")
+}
+func (UnimplementedUserServiceServer) GetAccountRules(context.Context, *GetAccountRulesRequest) (*AccountRules, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetAccountRules not implemented")
 }
 func (UnimplementedUserServiceServer) VerifyEmail(context.Context, *VerifyEmailRequest) (*VerifyEmailResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method VerifyEmail not implemented")
@@ -384,6 +406,24 @@ func _UserService_Register_Handler(srv interface{}, ctx context.Context, dec fun
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(UserServiceServer).Register(ctx, req.(*RegisterRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _UserService_GetAccountRules_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetAccountRulesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserServiceServer).GetAccountRules(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserService_GetAccountRules_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserServiceServer).GetAccountRules(ctx, req.(*GetAccountRulesRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -596,6 +636,10 @@ var UserService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Register",
 			Handler:    _UserService_Register_Handler,
+		},
+		{
+			MethodName: "GetAccountRules",
+			Handler:    _UserService_GetAccountRules_Handler,
 		},
 		{
 			MethodName: "VerifyEmail",

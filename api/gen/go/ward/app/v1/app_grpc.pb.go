@@ -27,6 +27,12 @@ const (
 	AppService_SetLoginPolicy_FullMethodName         = "/ward.app.v1.AppService/SetLoginPolicy"
 	AppService_SetSignUp_FullMethodName              = "/ward.app.v1.AppService/SetSignUp"
 	AppService_SetUsernamePolicy_FullMethodName      = "/ward.app.v1.AppService/SetUsernamePolicy"
+	AppService_SetPasswordPolicy_FullMethodName      = "/ward.app.v1.AppService/SetPasswordPolicy"
+	AppService_SetAccountRates_FullMethodName        = "/ward.app.v1.AppService/SetAccountRates"
+	AppService_SetSessionPolicy_FullMethodName       = "/ward.app.v1.AppService/SetSessionPolicy"
+	AppService_SetCodePolicy_FullMethodName          = "/ward.app.v1.AppService/SetCodePolicy"
+	AppService_SetDeviceLoginLifetime_FullMethodName = "/ward.app.v1.AppService/SetDeviceLoginLifetime"
+	AppService_SetTextRate_FullMethodName            = "/ward.app.v1.AppService/SetTextRate"
 	AppService_SetPasskeys_FullMethodName            = "/ward.app.v1.AppService/SetPasskeys"
 	AppService_SetDeviceLogin_FullMethodName         = "/ward.app.v1.AppService/SetDeviceLogin"
 	AppService_SetRedirectURIs_FullMethodName        = "/ward.app.v1.AppService/SetRedirectURIs"
@@ -97,6 +103,41 @@ type AppServiceClient interface {
 	// CreateUser, may give a reserved username, but none that an account has or
 	// that is held.
 	SetUsernamePolicy(ctx context.Context, in *SetUsernamePolicyRequest, opts ...grpc.CallOption) (*App, error)
+	// SetPasswordPolicy replaces the rules for new passwords. A user has one
+	// password in every app of a pool, so the policy is that of every app with
+	// the same pool_id. Without fields it has the defaults.
+	//
+	// It holds wherever a password is set: at sign-up, reset and change, and by
+	// the operator. Passwords that users have stay as they are. One that is too
+	// short is refused with the validation reason TOO_SHORT, and one known from a
+	// data breach with BREACHED.
+	SetPasswordPolicy(ctx context.Context, in *SetPasswordPolicyRequest, opts ...grpc.CallOption) (*App, error)
+	// SetAccountRates replaces how often the accounts of the app's pool may be
+	// signed in to, and how often one address or number is sent emails and codes.
+	// An account is the same in every app with the same pool_id, and so are its
+	// limits. Each pair is set together, and one left out is the one of ward's
+	// configuration. A call over a limit fails with RATE_LIMITED. The limits of
+	// one client address over all accounts stay in the configuration.
+	SetAccountRates(ctx context.Context, in *SetAccountRatesRequest, opts ...grpc.CallOption) (*App, error)
+	// SetSessionPolicy replaces how long the sessions of the app last, both times
+	// together. Without them they are those of ward's configuration.
+	//
+	// A session that is open keeps its refresh token for as long as that had, and
+	// takes the new idle time when it is next refreshed. A shorter lifetime holds
+	// for it too, counted from its sign-in: one that is older ends when it is
+	// next refreshed. A longer lifetime is for new sessions only.
+	SetSessionPolicy(ctx context.Context, in *SetSessionPolicyRequest, opts ...grpc.CallOption) (*App, error)
+	// SetCodePolicy replaces how the one-time codes of the app work: for how long,
+	// which holds for the codes sent from then on, and for how many tries. Without
+	// fields it has the defaults.
+	SetCodePolicy(ctx context.Context, in *SetCodePolicyRequest, opts ...grpc.CallOption) (*App, error)
+	// SetDeviceLoginLifetime replaces how long a sign-in to the app waits for its
+	// approval on another device, from the next one on. SetDeviceLogin turns them
+	// on or off.
+	SetDeviceLoginLifetime(ctx context.Context, in *SetDeviceLoginLifetimeRequest, opts ...grpc.CallOption) (*App, error)
+	// SetTextRate replaces how many text messages the app may cause, to whatever
+	// numbers. Without a rate it is the one of ward's configuration.
+	SetTextRate(ctx context.Context, in *SetTextRateRequest, opts ...grpc.CallOption) (*App, error)
 	// SetPasskeys lets users sign in to the app with passkeys of a domain, the
 	// one its web pages are on, or turns passkeys off with an empty rp_id. A
 	// passkey belongs to the domain: apps of one pool and domain take each
@@ -285,6 +326,66 @@ func (c *appServiceClient) SetUsernamePolicy(ctx context.Context, in *SetUsernam
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(App)
 	err := c.cc.Invoke(ctx, AppService_SetUsernamePolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *appServiceClient) SetPasswordPolicy(ctx context.Context, in *SetPasswordPolicyRequest, opts ...grpc.CallOption) (*App, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(App)
+	err := c.cc.Invoke(ctx, AppService_SetPasswordPolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *appServiceClient) SetAccountRates(ctx context.Context, in *SetAccountRatesRequest, opts ...grpc.CallOption) (*App, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(App)
+	err := c.cc.Invoke(ctx, AppService_SetAccountRates_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *appServiceClient) SetSessionPolicy(ctx context.Context, in *SetSessionPolicyRequest, opts ...grpc.CallOption) (*App, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(App)
+	err := c.cc.Invoke(ctx, AppService_SetSessionPolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *appServiceClient) SetCodePolicy(ctx context.Context, in *SetCodePolicyRequest, opts ...grpc.CallOption) (*App, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(App)
+	err := c.cc.Invoke(ctx, AppService_SetCodePolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *appServiceClient) SetDeviceLoginLifetime(ctx context.Context, in *SetDeviceLoginLifetimeRequest, opts ...grpc.CallOption) (*App, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(App)
+	err := c.cc.Invoke(ctx, AppService_SetDeviceLoginLifetime_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *appServiceClient) SetTextRate(ctx context.Context, in *SetTextRateRequest, opts ...grpc.CallOption) (*App, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(App)
+	err := c.cc.Invoke(ctx, AppService_SetTextRate_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -575,6 +676,41 @@ type AppServiceServer interface {
 	// CreateUser, may give a reserved username, but none that an account has or
 	// that is held.
 	SetUsernamePolicy(context.Context, *SetUsernamePolicyRequest) (*App, error)
+	// SetPasswordPolicy replaces the rules for new passwords. A user has one
+	// password in every app of a pool, so the policy is that of every app with
+	// the same pool_id. Without fields it has the defaults.
+	//
+	// It holds wherever a password is set: at sign-up, reset and change, and by
+	// the operator. Passwords that users have stay as they are. One that is too
+	// short is refused with the validation reason TOO_SHORT, and one known from a
+	// data breach with BREACHED.
+	SetPasswordPolicy(context.Context, *SetPasswordPolicyRequest) (*App, error)
+	// SetAccountRates replaces how often the accounts of the app's pool may be
+	// signed in to, and how often one address or number is sent emails and codes.
+	// An account is the same in every app with the same pool_id, and so are its
+	// limits. Each pair is set together, and one left out is the one of ward's
+	// configuration. A call over a limit fails with RATE_LIMITED. The limits of
+	// one client address over all accounts stay in the configuration.
+	SetAccountRates(context.Context, *SetAccountRatesRequest) (*App, error)
+	// SetSessionPolicy replaces how long the sessions of the app last, both times
+	// together. Without them they are those of ward's configuration.
+	//
+	// A session that is open keeps its refresh token for as long as that had, and
+	// takes the new idle time when it is next refreshed. A shorter lifetime holds
+	// for it too, counted from its sign-in: one that is older ends when it is
+	// next refreshed. A longer lifetime is for new sessions only.
+	SetSessionPolicy(context.Context, *SetSessionPolicyRequest) (*App, error)
+	// SetCodePolicy replaces how the one-time codes of the app work: for how long,
+	// which holds for the codes sent from then on, and for how many tries. Without
+	// fields it has the defaults.
+	SetCodePolicy(context.Context, *SetCodePolicyRequest) (*App, error)
+	// SetDeviceLoginLifetime replaces how long a sign-in to the app waits for its
+	// approval on another device, from the next one on. SetDeviceLogin turns them
+	// on or off.
+	SetDeviceLoginLifetime(context.Context, *SetDeviceLoginLifetimeRequest) (*App, error)
+	// SetTextRate replaces how many text messages the app may cause, to whatever
+	// numbers. Without a rate it is the one of ward's configuration.
+	SetTextRate(context.Context, *SetTextRateRequest) (*App, error)
 	// SetPasskeys lets users sign in to the app with passkeys of a domain, the
 	// one its web pages are on, or turns passkeys off with an empty rp_id. A
 	// passkey belongs to the domain: apps of one pool and domain take each
@@ -712,6 +848,24 @@ func (UnimplementedAppServiceServer) SetSignUp(context.Context, *SetSignUpReques
 }
 func (UnimplementedAppServiceServer) SetUsernamePolicy(context.Context, *SetUsernamePolicyRequest) (*App, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetUsernamePolicy not implemented")
+}
+func (UnimplementedAppServiceServer) SetPasswordPolicy(context.Context, *SetPasswordPolicyRequest) (*App, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetPasswordPolicy not implemented")
+}
+func (UnimplementedAppServiceServer) SetAccountRates(context.Context, *SetAccountRatesRequest) (*App, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetAccountRates not implemented")
+}
+func (UnimplementedAppServiceServer) SetSessionPolicy(context.Context, *SetSessionPolicyRequest) (*App, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetSessionPolicy not implemented")
+}
+func (UnimplementedAppServiceServer) SetCodePolicy(context.Context, *SetCodePolicyRequest) (*App, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetCodePolicy not implemented")
+}
+func (UnimplementedAppServiceServer) SetDeviceLoginLifetime(context.Context, *SetDeviceLoginLifetimeRequest) (*App, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetDeviceLoginLifetime not implemented")
+}
+func (UnimplementedAppServiceServer) SetTextRate(context.Context, *SetTextRateRequest) (*App, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetTextRate not implemented")
 }
 func (UnimplementedAppServiceServer) SetPasskeys(context.Context, *SetPasskeysRequest) (*App, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetPasskeys not implemented")
@@ -946,6 +1100,114 @@ func _AppService_SetUsernamePolicy_Handler(srv interface{}, ctx context.Context,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AppServiceServer).SetUsernamePolicy(ctx, req.(*SetUsernamePolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AppService_SetPasswordPolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetPasswordPolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AppServiceServer).SetPasswordPolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AppService_SetPasswordPolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AppServiceServer).SetPasswordPolicy(ctx, req.(*SetPasswordPolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AppService_SetAccountRates_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetAccountRatesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AppServiceServer).SetAccountRates(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AppService_SetAccountRates_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AppServiceServer).SetAccountRates(ctx, req.(*SetAccountRatesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AppService_SetSessionPolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetSessionPolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AppServiceServer).SetSessionPolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AppService_SetSessionPolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AppServiceServer).SetSessionPolicy(ctx, req.(*SetSessionPolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AppService_SetCodePolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetCodePolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AppServiceServer).SetCodePolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AppService_SetCodePolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AppServiceServer).SetCodePolicy(ctx, req.(*SetCodePolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AppService_SetDeviceLoginLifetime_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetDeviceLoginLifetimeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AppServiceServer).SetDeviceLoginLifetime(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AppService_SetDeviceLoginLifetime_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AppServiceServer).SetDeviceLoginLifetime(ctx, req.(*SetDeviceLoginLifetimeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AppService_SetTextRate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetTextRateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AppServiceServer).SetTextRate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AppService_SetTextRate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AppServiceServer).SetTextRate(ctx, req.(*SetTextRateRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1420,6 +1682,30 @@ var AppService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetUsernamePolicy",
 			Handler:    _AppService_SetUsernamePolicy_Handler,
+		},
+		{
+			MethodName: "SetPasswordPolicy",
+			Handler:    _AppService_SetPasswordPolicy_Handler,
+		},
+		{
+			MethodName: "SetAccountRates",
+			Handler:    _AppService_SetAccountRates_Handler,
+		},
+		{
+			MethodName: "SetSessionPolicy",
+			Handler:    _AppService_SetSessionPolicy_Handler,
+		},
+		{
+			MethodName: "SetCodePolicy",
+			Handler:    _AppService_SetCodePolicy_Handler,
+		},
+		{
+			MethodName: "SetDeviceLoginLifetime",
+			Handler:    _AppService_SetDeviceLoginLifetime_Handler,
+		},
+		{
+			MethodName: "SetTextRate",
+			Handler:    _AppService_SetTextRate_Handler,
 		},
 		{
 			MethodName: "SetPasskeys",

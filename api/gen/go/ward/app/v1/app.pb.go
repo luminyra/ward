@@ -75,7 +75,20 @@ type App struct {
 	// How users may choose usernames. Apps with the same pool_id have one policy.
 	UsernamePolicy *UsernamePolicy `protobuf:"bytes,21,opt,name=username_policy,json=usernamePolicy,proto3" json:"username_policy,omitempty"`
 	// Whether users may sign in by approving it on another device.
-	DeviceLogin   bool `protobuf:"varint,22,opt,name=device_login,json=deviceLogin,proto3" json:"device_login,omitempty"`
+	DeviceLogin bool `protobuf:"varint,22,opt,name=device_login,json=deviceLogin,proto3" json:"device_login,omitempty"`
+	// The rules for new passwords, the same in every app of the pool.
+	PasswordPolicy *PasswordPolicy `protobuf:"bytes,23,opt,name=password_policy,json=passwordPolicy,proto3" json:"password_policy,omitempty"`
+	// How often accounts are signed in to and mailed, the same in every app of
+	// the pool.
+	AccountRates *AccountRates `protobuf:"bytes,24,opt,name=account_rates,json=accountRates,proto3" json:"account_rates,omitempty"`
+	// How long the app's sessions last.
+	SessionPolicy *SessionPolicy `protobuf:"bytes,25,opt,name=session_policy,json=sessionPolicy,proto3" json:"session_policy,omitempty"`
+	// How the app's one-time codes work.
+	CodePolicy *CodePolicy `protobuf:"bytes,26,opt,name=code_policy,json=codePolicy,proto3" json:"code_policy,omitempty"`
+	// How long a sign-in waits for its approval on another device.
+	DeviceLoginLifetime *durationpb.Duration `protobuf:"bytes,27,opt,name=device_login_lifetime,json=deviceLoginLifetime,proto3" json:"device_login_lifetime,omitempty"`
+	// How many text messages the app may cause.
+	TextRate      *TextRate `protobuf:"bytes,28,opt,name=text_rate,json=textRate,proto3" json:"text_rate,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -257,6 +270,48 @@ func (x *App) GetDeviceLogin() bool {
 	return false
 }
 
+func (x *App) GetPasswordPolicy() *PasswordPolicy {
+	if x != nil {
+		return x.PasswordPolicy
+	}
+	return nil
+}
+
+func (x *App) GetAccountRates() *AccountRates {
+	if x != nil {
+		return x.AccountRates
+	}
+	return nil
+}
+
+func (x *App) GetSessionPolicy() *SessionPolicy {
+	if x != nil {
+		return x.SessionPolicy
+	}
+	return nil
+}
+
+func (x *App) GetCodePolicy() *CodePolicy {
+	if x != nil {
+		return x.CodePolicy
+	}
+	return nil
+}
+
+func (x *App) GetDeviceLoginLifetime() *durationpb.Duration {
+	if x != nil {
+		return x.DeviceLoginLifetime
+	}
+	return nil
+}
+
+func (x *App) GetTextRate() *TextRate {
+	if x != nil {
+		return x.TextRate
+	}
+	return nil
+}
+
 // UsernamePolicy is how the users of a pool may choose usernames; see
 // AppService.SetUsernamePolicy.
 type UsernamePolicy struct {
@@ -330,6 +385,385 @@ func (x *UsernamePolicy) GetReserved() []string {
 	return nil
 }
 
+type PasswordPolicy struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The least number of characters of a new password, 10 unless set.
+	MinLength int32 `protobuf:"varint,1,opt,name=min_length,json=minLength,proto3" json:"min_length,omitempty"`
+	// Whether passwords known from data breaches are refused.
+	BreachCheck bool `protobuf:"varint,2,opt,name=breach_check,json=breachCheck,proto3" json:"breach_check,omitempty"`
+	// Whether ward has an API to check them with, passwords.breach_check_url of
+	// its configuration. Without one, breach_check cannot be turned on.
+	BreachCheckAvailable bool `protobuf:"varint,3,opt,name=breach_check_available,json=breachCheckAvailable,proto3" json:"breach_check_available,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *PasswordPolicy) Reset() {
+	*x = PasswordPolicy{}
+	mi := &file_ward_app_v1_app_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PasswordPolicy) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PasswordPolicy) ProtoMessage() {}
+
+func (x *PasswordPolicy) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_app_v1_app_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PasswordPolicy.ProtoReflect.Descriptor instead.
+func (*PasswordPolicy) Descriptor() ([]byte, []int) {
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *PasswordPolicy) GetMinLength() int32 {
+	if x != nil {
+		return x.MinLength
+	}
+	return 0
+}
+
+func (x *PasswordPolicy) GetBreachCheck() bool {
+	if x != nil {
+		return x.BreachCheck
+	}
+	return false
+}
+
+func (x *PasswordPolicy) GetBreachCheckAvailable() bool {
+	if x != nil {
+		return x.BreachCheckAvailable
+	}
+	return false
+}
+
+// Rate is how many calls are let through in a window.
+type Rate struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Max   int32                  `protobuf:"varint,1,opt,name=max,proto3" json:"max,omitempty"`
+	// Whole minutes, up to a day.
+	Window        *durationpb.Duration `protobuf:"bytes,2,opt,name=window,proto3" json:"window,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Rate) Reset() {
+	*x = Rate{}
+	mi := &file_ward_app_v1_app_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Rate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Rate) ProtoMessage() {}
+
+func (x *Rate) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_app_v1_app_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Rate.ProtoReflect.Descriptor instead.
+func (*Rate) Descriptor() ([]byte, []int) {
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *Rate) GetMax() int32 {
+	if x != nil {
+		return x.Max
+	}
+	return 0
+}
+
+func (x *Rate) GetWindow() *durationpb.Duration {
+	if x != nil {
+		return x.Window
+	}
+	return nil
+}
+
+type AccountRates struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Sign-ins by password to one account, and the passwords that its user enters
+	// to change it: from one client address, and from all together.
+	LoginPerSource  *Rate `protobuf:"bytes,1,opt,name=login_per_source,json=loginPerSource,proto3" json:"login_per_source,omitempty"`
+	LoginPerAccount *Rate `protobuf:"bytes,2,opt,name=login_per_account,json=loginPerAccount,proto3" json:"login_per_account,omitempty"`
+	// Emails and one-time codes to one address or number, asked for from one
+	// client address, and from all together.
+	MailPerSource  *Rate `protobuf:"bytes,3,opt,name=mail_per_source,json=mailPerSource,proto3" json:"mail_per_source,omitempty"`
+	MailPerAccount *Rate `protobuf:"bytes,4,opt,name=mail_per_account,json=mailPerAccount,proto3" json:"mail_per_account,omitempty"`
+	// Whether the pool set the rates, which are otherwise those of ward's
+	// configuration.
+	LoginCustomized bool `protobuf:"varint,5,opt,name=login_customized,json=loginCustomized,proto3" json:"login_customized,omitempty"`
+	MailCustomized  bool `protobuf:"varint,6,opt,name=mail_customized,json=mailCustomized,proto3" json:"mail_customized,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *AccountRates) Reset() {
+	*x = AccountRates{}
+	mi := &file_ward_app_v1_app_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AccountRates) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AccountRates) ProtoMessage() {}
+
+func (x *AccountRates) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_app_v1_app_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AccountRates.ProtoReflect.Descriptor instead.
+func (*AccountRates) Descriptor() ([]byte, []int) {
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *AccountRates) GetLoginPerSource() *Rate {
+	if x != nil {
+		return x.LoginPerSource
+	}
+	return nil
+}
+
+func (x *AccountRates) GetLoginPerAccount() *Rate {
+	if x != nil {
+		return x.LoginPerAccount
+	}
+	return nil
+}
+
+func (x *AccountRates) GetMailPerSource() *Rate {
+	if x != nil {
+		return x.MailPerSource
+	}
+	return nil
+}
+
+func (x *AccountRates) GetMailPerAccount() *Rate {
+	if x != nil {
+		return x.MailPerAccount
+	}
+	return nil
+}
+
+func (x *AccountRates) GetLoginCustomized() bool {
+	if x != nil {
+		return x.LoginCustomized
+	}
+	return false
+}
+
+func (x *AccountRates) GetMailCustomized() bool {
+	if x != nil {
+		return x.MailCustomized
+	}
+	return false
+}
+
+type TextRate struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	PerApp *Rate                  `protobuf:"bytes,1,opt,name=per_app,json=perApp,proto3" json:"per_app,omitempty"`
+	// Whether the app set it, which is otherwise that of ward's configuration.
+	Customized    bool `protobuf:"varint,2,opt,name=customized,proto3" json:"customized,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TextRate) Reset() {
+	*x = TextRate{}
+	mi := &file_ward_app_v1_app_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TextRate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TextRate) ProtoMessage() {}
+
+func (x *TextRate) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_app_v1_app_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TextRate.ProtoReflect.Descriptor instead.
+func (*TextRate) Descriptor() ([]byte, []int) {
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *TextRate) GetPerApp() *Rate {
+	if x != nil {
+		return x.PerApp
+	}
+	return nil
+}
+
+func (x *TextRate) GetCustomized() bool {
+	if x != nil {
+		return x.Customized
+	}
+	return false
+}
+
+type SessionPolicy struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// How long a session lasts without being refreshed.
+	Idle *durationpb.Duration `protobuf:"bytes,1,opt,name=idle,proto3" json:"idle,omitempty"`
+	// How long it lasts at most.
+	Lifetime *durationpb.Duration `protobuf:"bytes,2,opt,name=lifetime,proto3" json:"lifetime,omitempty"`
+	// Whether the app set them, which are otherwise those of ward's
+	// configuration.
+	Customized    bool `protobuf:"varint,3,opt,name=customized,proto3" json:"customized,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SessionPolicy) Reset() {
+	*x = SessionPolicy{}
+	mi := &file_ward_app_v1_app_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SessionPolicy) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SessionPolicy) ProtoMessage() {}
+
+func (x *SessionPolicy) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_app_v1_app_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SessionPolicy.ProtoReflect.Descriptor instead.
+func (*SessionPolicy) Descriptor() ([]byte, []int) {
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *SessionPolicy) GetIdle() *durationpb.Duration {
+	if x != nil {
+		return x.Idle
+	}
+	return nil
+}
+
+func (x *SessionPolicy) GetLifetime() *durationpb.Duration {
+	if x != nil {
+		return x.Lifetime
+	}
+	return nil
+}
+
+func (x *SessionPolicy) GetCustomized() bool {
+	if x != nil {
+		return x.Customized
+	}
+	return false
+}
+
+type CodePolicy struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// How long a code works.
+	Lifetime *durationpb.Duration `protobuf:"bytes,1,opt,name=lifetime,proto3" json:"lifetime,omitempty"`
+	// How many times one code may be tried.
+	MaxAttempts   int32 `protobuf:"varint,2,opt,name=max_attempts,json=maxAttempts,proto3" json:"max_attempts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CodePolicy) Reset() {
+	*x = CodePolicy{}
+	mi := &file_ward_app_v1_app_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CodePolicy) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CodePolicy) ProtoMessage() {}
+
+func (x *CodePolicy) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_app_v1_app_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CodePolicy.ProtoReflect.Descriptor instead.
+func (*CodePolicy) Descriptor() ([]byte, []int) {
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *CodePolicy) GetLifetime() *durationpb.Duration {
+	if x != nil {
+		return x.Lifetime
+	}
+	return nil
+}
+
+func (x *CodePolicy) GetMaxAttempts() int32 {
+	if x != nil {
+		return x.MaxAttempts
+	}
+	return 0
+}
+
 type IdentityProvider struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Lowercase letters, digits and hyphens, such as google, which the login
@@ -358,7 +792,7 @@ type IdentityProvider struct {
 
 func (x *IdentityProvider) Reset() {
 	*x = IdentityProvider{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[2]
+	mi := &file_ward_app_v1_app_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -370,7 +804,7 @@ func (x *IdentityProvider) String() string {
 func (*IdentityProvider) ProtoMessage() {}
 
 func (x *IdentityProvider) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[2]
+	mi := &file_ward_app_v1_app_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -383,7 +817,7 @@ func (x *IdentityProvider) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IdentityProvider.ProtoReflect.Descriptor instead.
 func (*IdentityProvider) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{2}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *IdentityProvider) GetId() string {
@@ -459,7 +893,7 @@ type WeChatApps struct {
 
 func (x *WeChatApps) Reset() {
 	*x = WeChatApps{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[3]
+	mi := &file_ward_app_v1_app_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -471,7 +905,7 @@ func (x *WeChatApps) String() string {
 func (*WeChatApps) ProtoMessage() {}
 
 func (x *WeChatApps) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[3]
+	mi := &file_ward_app_v1_app_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -484,7 +918,7 @@ func (x *WeChatApps) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WeChatApps.ProtoReflect.Descriptor instead.
 func (*WeChatApps) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{3}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *WeChatApps) GetOpenAppId() string {
@@ -536,7 +970,7 @@ type SetIdentityProviderRequest struct {
 
 func (x *SetIdentityProviderRequest) Reset() {
 	*x = SetIdentityProviderRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[4]
+	mi := &file_ward_app_v1_app_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -548,7 +982,7 @@ func (x *SetIdentityProviderRequest) String() string {
 func (*SetIdentityProviderRequest) ProtoMessage() {}
 
 func (x *SetIdentityProviderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[4]
+	mi := &file_ward_app_v1_app_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -561,7 +995,7 @@ func (x *SetIdentityProviderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetIdentityProviderRequest.ProtoReflect.Descriptor instead.
 func (*SetIdentityProviderRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{4}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *SetIdentityProviderRequest) GetAppId() string {
@@ -630,7 +1064,7 @@ type RemoveIdentityProviderRequest struct {
 
 func (x *RemoveIdentityProviderRequest) Reset() {
 	*x = RemoveIdentityProviderRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[5]
+	mi := &file_ward_app_v1_app_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -642,7 +1076,7 @@ func (x *RemoveIdentityProviderRequest) String() string {
 func (*RemoveIdentityProviderRequest) ProtoMessage() {}
 
 func (x *RemoveIdentityProviderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[5]
+	mi := &file_ward_app_v1_app_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -655,7 +1089,7 @@ func (x *RemoveIdentityProviderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveIdentityProviderRequest.ProtoReflect.Descriptor instead.
 func (*RemoveIdentityProviderRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{5}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *RemoveIdentityProviderRequest) GetAppId() string {
@@ -687,7 +1121,7 @@ type SetRedirectURIsRequest struct {
 
 func (x *SetRedirectURIsRequest) Reset() {
 	*x = SetRedirectURIsRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[6]
+	mi := &file_ward_app_v1_app_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -699,7 +1133,7 @@ func (x *SetRedirectURIsRequest) String() string {
 func (*SetRedirectURIsRequest) ProtoMessage() {}
 
 func (x *SetRedirectURIsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[6]
+	mi := &file_ward_app_v1_app_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -712,7 +1146,7 @@ func (x *SetRedirectURIsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetRedirectURIsRequest.ProtoReflect.Descriptor instead.
 func (*SetRedirectURIsRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{6}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *SetRedirectURIsRequest) GetAppId() string {
@@ -749,7 +1183,7 @@ type SetPictureURLRequest struct {
 
 func (x *SetPictureURLRequest) Reset() {
 	*x = SetPictureURLRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[7]
+	mi := &file_ward_app_v1_app_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -761,7 +1195,7 @@ func (x *SetPictureURLRequest) String() string {
 func (*SetPictureURLRequest) ProtoMessage() {}
 
 func (x *SetPictureURLRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[7]
+	mi := &file_ward_app_v1_app_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -774,7 +1208,7 @@ func (x *SetPictureURLRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPictureURLRequest.ProtoReflect.Descriptor instead.
 func (*SetPictureURLRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{7}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *SetPictureURLRequest) GetAppId() string {
@@ -803,7 +1237,7 @@ type SetAppIconRequest struct {
 
 func (x *SetAppIconRequest) Reset() {
 	*x = SetAppIconRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[8]
+	mi := &file_ward_app_v1_app_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -815,7 +1249,7 @@ func (x *SetAppIconRequest) String() string {
 func (*SetAppIconRequest) ProtoMessage() {}
 
 func (x *SetAppIconRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[8]
+	mi := &file_ward_app_v1_app_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -828,7 +1262,7 @@ func (x *SetAppIconRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetAppIconRequest.ProtoReflect.Descriptor instead.
 func (*SetAppIconRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{8}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SetAppIconRequest) GetAppId() string {
@@ -854,7 +1288,7 @@ type RemoveAppIconRequest struct {
 
 func (x *RemoveAppIconRequest) Reset() {
 	*x = RemoveAppIconRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[9]
+	mi := &file_ward_app_v1_app_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -866,7 +1300,7 @@ func (x *RemoveAppIconRequest) String() string {
 func (*RemoveAppIconRequest) ProtoMessage() {}
 
 func (x *RemoveAppIconRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[9]
+	mi := &file_ward_app_v1_app_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -879,7 +1313,7 @@ func (x *RemoveAppIconRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveAppIconRequest.ProtoReflect.Descriptor instead.
 func (*RemoveAppIconRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{9}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RemoveAppIconRequest) GetAppId() string {
@@ -910,7 +1344,7 @@ type AppEvent struct {
 
 func (x *AppEvent) Reset() {
 	*x = AppEvent{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[10]
+	mi := &file_ward_app_v1_app_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -922,7 +1356,7 @@ func (x *AppEvent) String() string {
 func (*AppEvent) ProtoMessage() {}
 
 func (x *AppEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[10]
+	mi := &file_ward_app_v1_app_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -935,7 +1369,7 @@ func (x *AppEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppEvent.ProtoReflect.Descriptor instead.
 func (*AppEvent) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{10}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *AppEvent) GetType() string {
@@ -993,7 +1427,7 @@ type ListAppEventsRequest struct {
 
 func (x *ListAppEventsRequest) Reset() {
 	*x = ListAppEventsRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[11]
+	mi := &file_ward_app_v1_app_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1005,7 +1439,7 @@ func (x *ListAppEventsRequest) String() string {
 func (*ListAppEventsRequest) ProtoMessage() {}
 
 func (x *ListAppEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[11]
+	mi := &file_ward_app_v1_app_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1018,7 +1452,7 @@ func (x *ListAppEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAppEventsRequest.ProtoReflect.Descriptor instead.
 func (*ListAppEventsRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{11}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ListAppEventsRequest) GetAppId() string {
@@ -1054,7 +1488,7 @@ type ListAppEventsResponse struct {
 
 func (x *ListAppEventsResponse) Reset() {
 	*x = ListAppEventsResponse{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[12]
+	mi := &file_ward_app_v1_app_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1066,7 +1500,7 @@ func (x *ListAppEventsResponse) String() string {
 func (*ListAppEventsResponse) ProtoMessage() {}
 
 func (x *ListAppEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[12]
+	mi := &file_ward_app_v1_app_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1079,7 +1513,7 @@ func (x *ListAppEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAppEventsResponse.ProtoReflect.Descriptor instead.
 func (*ListAppEventsResponse) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{12}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ListAppEventsResponse) GetEvents() []*AppEvent {
@@ -1113,7 +1547,7 @@ type SetPasskeysRequest struct {
 
 func (x *SetPasskeysRequest) Reset() {
 	*x = SetPasskeysRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[13]
+	mi := &file_ward_app_v1_app_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1125,7 +1559,7 @@ func (x *SetPasskeysRequest) String() string {
 func (*SetPasskeysRequest) ProtoMessage() {}
 
 func (x *SetPasskeysRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[13]
+	mi := &file_ward_app_v1_app_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1138,7 +1572,7 @@ func (x *SetPasskeysRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPasskeysRequest.ProtoReflect.Descriptor instead.
 func (*SetPasskeysRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{13}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *SetPasskeysRequest) GetAppId() string {
@@ -1178,7 +1612,7 @@ type LoginPolicy struct {
 
 func (x *LoginPolicy) Reset() {
 	*x = LoginPolicy{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[14]
+	mi := &file_ward_app_v1_app_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1190,7 +1624,7 @@ func (x *LoginPolicy) String() string {
 func (*LoginPolicy) ProtoMessage() {}
 
 func (x *LoginPolicy) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[14]
+	mi := &file_ward_app_v1_app_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1203,7 +1637,7 @@ func (x *LoginPolicy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoginPolicy.ProtoReflect.Descriptor instead.
 func (*LoginPolicy) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{14}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *LoginPolicy) GetPlatformRules() []*PlatformRule {
@@ -1232,7 +1666,7 @@ type PlatformRule struct {
 
 func (x *PlatformRule) Reset() {
 	*x = PlatformRule{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[15]
+	mi := &file_ward_app_v1_app_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1244,7 +1678,7 @@ func (x *PlatformRule) String() string {
 func (*PlatformRule) ProtoMessage() {}
 
 func (x *PlatformRule) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[15]
+	mi := &file_ward_app_v1_app_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1257,7 +1691,7 @@ func (x *PlatformRule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlatformRule.ProtoReflect.Descriptor instead.
 func (*PlatformRule) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{15}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *PlatformRule) GetPlatform() string {
@@ -1291,7 +1725,7 @@ type SecretKey struct {
 
 func (x *SecretKey) Reset() {
 	*x = SecretKey{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[16]
+	mi := &file_ward_app_v1_app_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1303,7 +1737,7 @@ func (x *SecretKey) String() string {
 func (*SecretKey) ProtoMessage() {}
 
 func (x *SecretKey) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[16]
+	mi := &file_ward_app_v1_app_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1316,7 +1750,7 @@ func (x *SecretKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecretKey.ProtoReflect.Descriptor instead.
 func (*SecretKey) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{16}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *SecretKey) GetKeyId() string {
@@ -1370,7 +1804,7 @@ type CreateAppRequest struct {
 
 func (x *CreateAppRequest) Reset() {
 	*x = CreateAppRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[17]
+	mi := &file_ward_app_v1_app_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1382,7 +1816,7 @@ func (x *CreateAppRequest) String() string {
 func (*CreateAppRequest) ProtoMessage() {}
 
 func (x *CreateAppRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[17]
+	mi := &file_ward_app_v1_app_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1395,7 +1829,7 @@ func (x *CreateAppRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateAppRequest.ProtoReflect.Descriptor instead.
 func (*CreateAppRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{17}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *CreateAppRequest) GetName() string {
@@ -1427,7 +1861,7 @@ type ListAppsRequest struct {
 
 func (x *ListAppsRequest) Reset() {
 	*x = ListAppsRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[18]
+	mi := &file_ward_app_v1_app_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1439,7 +1873,7 @@ func (x *ListAppsRequest) String() string {
 func (*ListAppsRequest) ProtoMessage() {}
 
 func (x *ListAppsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[18]
+	mi := &file_ward_app_v1_app_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1452,7 +1886,7 @@ func (x *ListAppsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAppsRequest.ProtoReflect.Descriptor instead.
 func (*ListAppsRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{18}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{24}
 }
 
 type ListAppsResponse struct {
@@ -1464,7 +1898,7 @@ type ListAppsResponse struct {
 
 func (x *ListAppsResponse) Reset() {
 	*x = ListAppsResponse{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[19]
+	mi := &file_ward_app_v1_app_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1476,7 +1910,7 @@ func (x *ListAppsResponse) String() string {
 func (*ListAppsResponse) ProtoMessage() {}
 
 func (x *ListAppsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[19]
+	mi := &file_ward_app_v1_app_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1489,7 +1923,7 @@ func (x *ListAppsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAppsResponse.ProtoReflect.Descriptor instead.
 func (*ListAppsResponse) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{19}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ListAppsResponse) GetApps() []*App {
@@ -1508,7 +1942,7 @@ type GetAppRequest struct {
 
 func (x *GetAppRequest) Reset() {
 	*x = GetAppRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[20]
+	mi := &file_ward_app_v1_app_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1520,7 +1954,7 @@ func (x *GetAppRequest) String() string {
 func (*GetAppRequest) ProtoMessage() {}
 
 func (x *GetAppRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[20]
+	mi := &file_ward_app_v1_app_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1533,7 +1967,7 @@ func (x *GetAppRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAppRequest.ProtoReflect.Descriptor instead.
 func (*GetAppRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{20}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *GetAppRequest) GetAppId() string {
@@ -1553,7 +1987,7 @@ type SetAllowedOriginsRequest struct {
 
 func (x *SetAllowedOriginsRequest) Reset() {
 	*x = SetAllowedOriginsRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[21]
+	mi := &file_ward_app_v1_app_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1565,7 +1999,7 @@ func (x *SetAllowedOriginsRequest) String() string {
 func (*SetAllowedOriginsRequest) ProtoMessage() {}
 
 func (x *SetAllowedOriginsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[21]
+	mi := &file_ward_app_v1_app_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1578,7 +2012,7 @@ func (x *SetAllowedOriginsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetAllowedOriginsRequest.ProtoReflect.Descriptor instead.
 func (*SetAllowedOriginsRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{21}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *SetAllowedOriginsRequest) GetAppId() string {
@@ -1608,7 +2042,7 @@ type SetEmailLinksRequest struct {
 
 func (x *SetEmailLinksRequest) Reset() {
 	*x = SetEmailLinksRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[22]
+	mi := &file_ward_app_v1_app_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1620,7 +2054,7 @@ func (x *SetEmailLinksRequest) String() string {
 func (*SetEmailLinksRequest) ProtoMessage() {}
 
 func (x *SetEmailLinksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[22]
+	mi := &file_ward_app_v1_app_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1633,7 +2067,7 @@ func (x *SetEmailLinksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetEmailLinksRequest.ProtoReflect.Descriptor instead.
 func (*SetEmailLinksRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{22}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *SetEmailLinksRequest) GetAppId() string {
@@ -1677,7 +2111,7 @@ type SetLoginPolicyRequest struct {
 
 func (x *SetLoginPolicyRequest) Reset() {
 	*x = SetLoginPolicyRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[23]
+	mi := &file_ward_app_v1_app_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1689,7 +2123,7 @@ func (x *SetLoginPolicyRequest) String() string {
 func (*SetLoginPolicyRequest) ProtoMessage() {}
 
 func (x *SetLoginPolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[23]
+	mi := &file_ward_app_v1_app_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1702,7 +2136,7 @@ func (x *SetLoginPolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetLoginPolicyRequest.ProtoReflect.Descriptor instead.
 func (*SetLoginPolicyRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{23}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *SetLoginPolicyRequest) GetAppId() string {
@@ -1736,7 +2170,7 @@ type RenameAppRequest struct {
 
 func (x *RenameAppRequest) Reset() {
 	*x = RenameAppRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[24]
+	mi := &file_ward_app_v1_app_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1748,7 +2182,7 @@ func (x *RenameAppRequest) String() string {
 func (*RenameAppRequest) ProtoMessage() {}
 
 func (x *RenameAppRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[24]
+	mi := &file_ward_app_v1_app_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1761,7 +2195,7 @@ func (x *RenameAppRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameAppRequest.ProtoReflect.Descriptor instead.
 func (*RenameAppRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{24}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *RenameAppRequest) GetAppId() string {
@@ -1788,7 +2222,7 @@ type DeleteAppRequest struct {
 
 func (x *DeleteAppRequest) Reset() {
 	*x = DeleteAppRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[25]
+	mi := &file_ward_app_v1_app_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1800,7 +2234,7 @@ func (x *DeleteAppRequest) String() string {
 func (*DeleteAppRequest) ProtoMessage() {}
 
 func (x *DeleteAppRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[25]
+	mi := &file_ward_app_v1_app_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1813,7 +2247,7 @@ func (x *DeleteAppRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAppRequest.ProtoReflect.Descriptor instead.
 func (*DeleteAppRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{25}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *DeleteAppRequest) GetAppId() string {
@@ -1838,7 +2272,7 @@ type DeleteAppResponse struct {
 
 func (x *DeleteAppResponse) Reset() {
 	*x = DeleteAppResponse{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[26]
+	mi := &file_ward_app_v1_app_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1850,7 +2284,7 @@ func (x *DeleteAppResponse) String() string {
 func (*DeleteAppResponse) ProtoMessage() {}
 
 func (x *DeleteAppResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[26]
+	mi := &file_ward_app_v1_app_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1863,7 +2297,7 @@ func (x *DeleteAppResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAppResponse.ProtoReflect.Descriptor instead.
 func (*DeleteAppResponse) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{26}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{32}
 }
 
 type CreateSecretKeyRequest struct {
@@ -1878,7 +2312,7 @@ type CreateSecretKeyRequest struct {
 
 func (x *CreateSecretKeyRequest) Reset() {
 	*x = CreateSecretKeyRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[27]
+	mi := &file_ward_app_v1_app_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1890,7 +2324,7 @@ func (x *CreateSecretKeyRequest) String() string {
 func (*CreateSecretKeyRequest) ProtoMessage() {}
 
 func (x *CreateSecretKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[27]
+	mi := &file_ward_app_v1_app_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1903,7 +2337,7 @@ func (x *CreateSecretKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSecretKeyRequest.ProtoReflect.Descriptor instead.
 func (*CreateSecretKeyRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{27}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *CreateSecretKeyRequest) GetAppId() string {
@@ -1931,7 +2365,7 @@ type CreateSecretKeyResponse struct {
 
 func (x *CreateSecretKeyResponse) Reset() {
 	*x = CreateSecretKeyResponse{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[28]
+	mi := &file_ward_app_v1_app_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1943,7 +2377,7 @@ func (x *CreateSecretKeyResponse) String() string {
 func (*CreateSecretKeyResponse) ProtoMessage() {}
 
 func (x *CreateSecretKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[28]
+	mi := &file_ward_app_v1_app_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1956,7 +2390,7 @@ func (x *CreateSecretKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSecretKeyResponse.ProtoReflect.Descriptor instead.
 func (*CreateSecretKeyResponse) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{28}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *CreateSecretKeyResponse) GetSecretKey() *SecretKey {
@@ -1982,7 +2416,7 @@ type ListSecretKeysRequest struct {
 
 func (x *ListSecretKeysRequest) Reset() {
 	*x = ListSecretKeysRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[29]
+	mi := &file_ward_app_v1_app_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1994,7 +2428,7 @@ func (x *ListSecretKeysRequest) String() string {
 func (*ListSecretKeysRequest) ProtoMessage() {}
 
 func (x *ListSecretKeysRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[29]
+	mi := &file_ward_app_v1_app_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2007,7 +2441,7 @@ func (x *ListSecretKeysRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSecretKeysRequest.ProtoReflect.Descriptor instead.
 func (*ListSecretKeysRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{29}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ListSecretKeysRequest) GetAppId() string {
@@ -2026,7 +2460,7 @@ type ListSecretKeysResponse struct {
 
 func (x *ListSecretKeysResponse) Reset() {
 	*x = ListSecretKeysResponse{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[30]
+	mi := &file_ward_app_v1_app_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2038,7 +2472,7 @@ func (x *ListSecretKeysResponse) String() string {
 func (*ListSecretKeysResponse) ProtoMessage() {}
 
 func (x *ListSecretKeysResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[30]
+	mi := &file_ward_app_v1_app_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2051,7 +2485,7 @@ func (x *ListSecretKeysResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSecretKeysResponse.ProtoReflect.Descriptor instead.
 func (*ListSecretKeysResponse) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{30}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ListSecretKeysResponse) GetSecretKeys() []*SecretKey {
@@ -2071,7 +2505,7 @@ type RevokeSecretKeyRequest struct {
 
 func (x *RevokeSecretKeyRequest) Reset() {
 	*x = RevokeSecretKeyRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[31]
+	mi := &file_ward_app_v1_app_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2083,7 +2517,7 @@ func (x *RevokeSecretKeyRequest) String() string {
 func (*RevokeSecretKeyRequest) ProtoMessage() {}
 
 func (x *RevokeSecretKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[31]
+	mi := &file_ward_app_v1_app_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2096,7 +2530,7 @@ func (x *RevokeSecretKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeSecretKeyRequest.ProtoReflect.Descriptor instead.
 func (*RevokeSecretKeyRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{31}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *RevokeSecretKeyRequest) GetAppId() string {
@@ -2135,7 +2569,7 @@ type MailTemplate struct {
 
 func (x *MailTemplate) Reset() {
 	*x = MailTemplate{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[32]
+	mi := &file_ward_app_v1_app_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2147,7 +2581,7 @@ func (x *MailTemplate) String() string {
 func (*MailTemplate) ProtoMessage() {}
 
 func (x *MailTemplate) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[32]
+	mi := &file_ward_app_v1_app_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2160,7 +2594,7 @@ func (x *MailTemplate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MailTemplate.ProtoReflect.Descriptor instead.
 func (*MailTemplate) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{32}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *MailTemplate) GetName() string {
@@ -2200,7 +2634,7 @@ type ListMailTemplatesRequest struct {
 
 func (x *ListMailTemplatesRequest) Reset() {
 	*x = ListMailTemplatesRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[33]
+	mi := &file_ward_app_v1_app_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2212,7 +2646,7 @@ func (x *ListMailTemplatesRequest) String() string {
 func (*ListMailTemplatesRequest) ProtoMessage() {}
 
 func (x *ListMailTemplatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[33]
+	mi := &file_ward_app_v1_app_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2225,7 +2659,7 @@ func (x *ListMailTemplatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMailTemplatesRequest.ProtoReflect.Descriptor instead.
 func (*ListMailTemplatesRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{33}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ListMailTemplatesRequest) GetAppId() string {
@@ -2244,7 +2678,7 @@ type ListMailTemplatesResponse struct {
 
 func (x *ListMailTemplatesResponse) Reset() {
 	*x = ListMailTemplatesResponse{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[34]
+	mi := &file_ward_app_v1_app_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2256,7 +2690,7 @@ func (x *ListMailTemplatesResponse) String() string {
 func (*ListMailTemplatesResponse) ProtoMessage() {}
 
 func (x *ListMailTemplatesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[34]
+	mi := &file_ward_app_v1_app_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2269,7 +2703,7 @@ func (x *ListMailTemplatesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMailTemplatesResponse.ProtoReflect.Descriptor instead.
 func (*ListMailTemplatesResponse) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{34}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ListMailTemplatesResponse) GetTemplates() []*MailTemplate {
@@ -2295,7 +2729,7 @@ type SetMailTemplateRequest struct {
 
 func (x *SetMailTemplateRequest) Reset() {
 	*x = SetMailTemplateRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[35]
+	mi := &file_ward_app_v1_app_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2307,7 +2741,7 @@ func (x *SetMailTemplateRequest) String() string {
 func (*SetMailTemplateRequest) ProtoMessage() {}
 
 func (x *SetMailTemplateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[35]
+	mi := &file_ward_app_v1_app_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2320,7 +2754,7 @@ func (x *SetMailTemplateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMailTemplateRequest.ProtoReflect.Descriptor instead.
 func (*SetMailTemplateRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{35}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *SetMailTemplateRequest) GetAppId() string {
@@ -2361,7 +2795,7 @@ type ResetMailTemplateRequest struct {
 
 func (x *ResetMailTemplateRequest) Reset() {
 	*x = ResetMailTemplateRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[36]
+	mi := &file_ward_app_v1_app_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2373,7 +2807,7 @@ func (x *ResetMailTemplateRequest) String() string {
 func (*ResetMailTemplateRequest) ProtoMessage() {}
 
 func (x *ResetMailTemplateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[36]
+	mi := &file_ward_app_v1_app_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2386,7 +2820,7 @@ func (x *ResetMailTemplateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetMailTemplateRequest.ProtoReflect.Descriptor instead.
 func (*ResetMailTemplateRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{36}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ResetMailTemplateRequest) GetAppId() string {
@@ -2421,7 +2855,7 @@ type SetSignUpRequest struct {
 
 func (x *SetSignUpRequest) Reset() {
 	*x = SetSignUpRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[37]
+	mi := &file_ward_app_v1_app_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2433,7 +2867,7 @@ func (x *SetSignUpRequest) String() string {
 func (*SetSignUpRequest) ProtoMessage() {}
 
 func (x *SetSignUpRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[37]
+	mi := &file_ward_app_v1_app_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2446,7 +2880,7 @@ func (x *SetSignUpRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSignUpRequest.ProtoReflect.Descriptor instead.
 func (*SetSignUpRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{37}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *SetSignUpRequest) GetAppId() string {
@@ -2488,7 +2922,7 @@ type SetUsernamePolicyRequest struct {
 
 func (x *SetUsernamePolicyRequest) Reset() {
 	*x = SetUsernamePolicyRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[38]
+	mi := &file_ward_app_v1_app_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2500,7 +2934,7 @@ func (x *SetUsernamePolicyRequest) String() string {
 func (*SetUsernamePolicyRequest) ProtoMessage() {}
 
 func (x *SetUsernamePolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[38]
+	mi := &file_ward_app_v1_app_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2513,7 +2947,7 @@ func (x *SetUsernamePolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetUsernamePolicyRequest.ProtoReflect.Descriptor instead.
 func (*SetUsernamePolicyRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{38}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *SetUsernamePolicyRequest) GetAppId() string {
@@ -2544,6 +2978,381 @@ func (x *SetUsernamePolicyRequest) GetReserved() []string {
 	return nil
 }
 
+type SetPasswordPolicyRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	AppId string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	// From 8 to 64 characters. Zero sets the default, 10.
+	MinLength int32 `protobuf:"varint,2,opt,name=min_length,json=minLength,proto3" json:"min_length,omitempty"`
+	// Whether to refuse passwords known from data breaches. Left out, ward does
+	// once it has an API to check them with. Without one, true is refused with the
+	// validation reason NO_BREACH_API.
+	BreachCheck   *bool `protobuf:"varint,3,opt,name=breach_check,json=breachCheck,proto3,oneof" json:"breach_check,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetPasswordPolicyRequest) Reset() {
+	*x = SetPasswordPolicyRequest{}
+	mi := &file_ward_app_v1_app_proto_msgTypes[45]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetPasswordPolicyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetPasswordPolicyRequest) ProtoMessage() {}
+
+func (x *SetPasswordPolicyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_app_v1_app_proto_msgTypes[45]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetPasswordPolicyRequest.ProtoReflect.Descriptor instead.
+func (*SetPasswordPolicyRequest) Descriptor() ([]byte, []int) {
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{45}
+}
+
+func (x *SetPasswordPolicyRequest) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+func (x *SetPasswordPolicyRequest) GetMinLength() int32 {
+	if x != nil {
+		return x.MinLength
+	}
+	return 0
+}
+
+func (x *SetPasswordPolicyRequest) GetBreachCheck() bool {
+	if x != nil && x.BreachCheck != nil {
+		return *x.BreachCheck
+	}
+	return false
+}
+
+type SetAccountRatesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	AppId string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	// 3 to 50 in 30 minutes to a day.
+	LoginPerSource *Rate `protobuf:"bytes,2,opt,name=login_per_source,json=loginPerSource,proto3" json:"login_per_source,omitempty"`
+	// 10 to 200 in 30 minutes to a day, and no fewer than login_per_source.
+	LoginPerAccount *Rate `protobuf:"bytes,3,opt,name=login_per_account,json=loginPerAccount,proto3" json:"login_per_account,omitempty"`
+	// 1 to 20 in 10 minutes to a day.
+	MailPerSource *Rate `protobuf:"bytes,4,opt,name=mail_per_source,json=mailPerSource,proto3" json:"mail_per_source,omitempty"`
+	// Up to 60 in 10 minutes to a day, and no fewer than mail_per_source.
+	MailPerAccount *Rate `protobuf:"bytes,5,opt,name=mail_per_account,json=mailPerAccount,proto3" json:"mail_per_account,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *SetAccountRatesRequest) Reset() {
+	*x = SetAccountRatesRequest{}
+	mi := &file_ward_app_v1_app_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAccountRatesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAccountRatesRequest) ProtoMessage() {}
+
+func (x *SetAccountRatesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_app_v1_app_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAccountRatesRequest.ProtoReflect.Descriptor instead.
+func (*SetAccountRatesRequest) Descriptor() ([]byte, []int) {
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *SetAccountRatesRequest) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+func (x *SetAccountRatesRequest) GetLoginPerSource() *Rate {
+	if x != nil {
+		return x.LoginPerSource
+	}
+	return nil
+}
+
+func (x *SetAccountRatesRequest) GetLoginPerAccount() *Rate {
+	if x != nil {
+		return x.LoginPerAccount
+	}
+	return nil
+}
+
+func (x *SetAccountRatesRequest) GetMailPerSource() *Rate {
+	if x != nil {
+		return x.MailPerSource
+	}
+	return nil
+}
+
+func (x *SetAccountRatesRequest) GetMailPerAccount() *Rate {
+	if x != nil {
+		return x.MailPerAccount
+	}
+	return nil
+}
+
+type SetSessionPolicyRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	AppId string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	// Whole minutes, from an hour to 365 days, and longer than ward's access
+	// tokens last.
+	Idle *durationpb.Duration `protobuf:"bytes,2,opt,name=idle,proto3" json:"idle,omitempty"`
+	// Whole minutes, from idle to 365 days.
+	Lifetime      *durationpb.Duration `protobuf:"bytes,3,opt,name=lifetime,proto3" json:"lifetime,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetSessionPolicyRequest) Reset() {
+	*x = SetSessionPolicyRequest{}
+	mi := &file_ward_app_v1_app_proto_msgTypes[47]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetSessionPolicyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetSessionPolicyRequest) ProtoMessage() {}
+
+func (x *SetSessionPolicyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_app_v1_app_proto_msgTypes[47]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetSessionPolicyRequest.ProtoReflect.Descriptor instead.
+func (*SetSessionPolicyRequest) Descriptor() ([]byte, []int) {
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{47}
+}
+
+func (x *SetSessionPolicyRequest) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+func (x *SetSessionPolicyRequest) GetIdle() *durationpb.Duration {
+	if x != nil {
+		return x.Idle
+	}
+	return nil
+}
+
+func (x *SetSessionPolicyRequest) GetLifetime() *durationpb.Duration {
+	if x != nil {
+		return x.Lifetime
+	}
+	return nil
+}
+
+type SetCodePolicyRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	AppId string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	// Whole minutes, from 1 to 30. Zero sets the default, 10.
+	Lifetime *durationpb.Duration `protobuf:"bytes,2,opt,name=lifetime,proto3" json:"lifetime,omitempty"`
+	// From 3 to 10. Zero sets the default, 5.
+	MaxAttempts   int32 `protobuf:"varint,3,opt,name=max_attempts,json=maxAttempts,proto3" json:"max_attempts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetCodePolicyRequest) Reset() {
+	*x = SetCodePolicyRequest{}
+	mi := &file_ward_app_v1_app_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetCodePolicyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetCodePolicyRequest) ProtoMessage() {}
+
+func (x *SetCodePolicyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_app_v1_app_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetCodePolicyRequest.ProtoReflect.Descriptor instead.
+func (*SetCodePolicyRequest) Descriptor() ([]byte, []int) {
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *SetCodePolicyRequest) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+func (x *SetCodePolicyRequest) GetLifetime() *durationpb.Duration {
+	if x != nil {
+		return x.Lifetime
+	}
+	return nil
+}
+
+func (x *SetCodePolicyRequest) GetMaxAttempts() int32 {
+	if x != nil {
+		return x.MaxAttempts
+	}
+	return 0
+}
+
+type SetDeviceLoginLifetimeRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	AppId string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	// Whole minutes, from 1 to 10. Zero sets the default, 3.
+	Lifetime      *durationpb.Duration `protobuf:"bytes,2,opt,name=lifetime,proto3" json:"lifetime,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetDeviceLoginLifetimeRequest) Reset() {
+	*x = SetDeviceLoginLifetimeRequest{}
+	mi := &file_ward_app_v1_app_proto_msgTypes[49]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetDeviceLoginLifetimeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetDeviceLoginLifetimeRequest) ProtoMessage() {}
+
+func (x *SetDeviceLoginLifetimeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_app_v1_app_proto_msgTypes[49]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetDeviceLoginLifetimeRequest.ProtoReflect.Descriptor instead.
+func (*SetDeviceLoginLifetimeRequest) Descriptor() ([]byte, []int) {
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{49}
+}
+
+func (x *SetDeviceLoginLifetimeRequest) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+func (x *SetDeviceLoginLifetimeRequest) GetLifetime() *durationpb.Duration {
+	if x != nil {
+		return x.Lifetime
+	}
+	return nil
+}
+
+type SetTextRateRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	AppId string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	// 1 to 100000 in a minute to a day.
+	PerApp        *Rate `protobuf:"bytes,2,opt,name=per_app,json=perApp,proto3" json:"per_app,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetTextRateRequest) Reset() {
+	*x = SetTextRateRequest{}
+	mi := &file_ward_app_v1_app_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetTextRateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetTextRateRequest) ProtoMessage() {}
+
+func (x *SetTextRateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ward_app_v1_app_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetTextRateRequest.ProtoReflect.Descriptor instead.
+func (*SetTextRateRequest) Descriptor() ([]byte, []int) {
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{50}
+}
+
+func (x *SetTextRateRequest) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+func (x *SetTextRateRequest) GetPerApp() *Rate {
+	if x != nil {
+		return x.PerApp
+	}
+	return nil
+}
+
 type SetDeviceLoginRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AppId         string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
@@ -2554,7 +3363,7 @@ type SetDeviceLoginRequest struct {
 
 func (x *SetDeviceLoginRequest) Reset() {
 	*x = SetDeviceLoginRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[39]
+	mi := &file_ward_app_v1_app_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2566,7 +3375,7 @@ func (x *SetDeviceLoginRequest) String() string {
 func (*SetDeviceLoginRequest) ProtoMessage() {}
 
 func (x *SetDeviceLoginRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[39]
+	mi := &file_ward_app_v1_app_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2579,7 +3388,7 @@ func (x *SetDeviceLoginRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetDeviceLoginRequest.ProtoReflect.Descriptor instead.
 func (*SetDeviceLoginRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{39}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *SetDeviceLoginRequest) GetAppId() string {
@@ -2607,7 +3416,7 @@ type SetSignInRequest struct {
 
 func (x *SetSignInRequest) Reset() {
 	*x = SetSignInRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[40]
+	mi := &file_ward_app_v1_app_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2619,7 +3428,7 @@ func (x *SetSignInRequest) String() string {
 func (*SetSignInRequest) ProtoMessage() {}
 
 func (x *SetSignInRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[40]
+	mi := &file_ward_app_v1_app_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2632,7 +3441,7 @@ func (x *SetSignInRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSignInRequest.ProtoReflect.Descriptor instead.
 func (*SetSignInRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{40}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *SetSignInRequest) GetAppId() string {
@@ -2675,7 +3484,7 @@ type Webhook struct {
 
 func (x *Webhook) Reset() {
 	*x = Webhook{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[41]
+	mi := &file_ward_app_v1_app_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2687,7 +3496,7 @@ func (x *Webhook) String() string {
 func (*Webhook) ProtoMessage() {}
 
 func (x *Webhook) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[41]
+	mi := &file_ward_app_v1_app_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2700,7 +3509,7 @@ func (x *Webhook) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Webhook.ProtoReflect.Descriptor instead.
 func (*Webhook) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{41}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *Webhook) GetWebhookId() string {
@@ -2781,7 +3590,7 @@ type CreateWebhookRequest struct {
 
 func (x *CreateWebhookRequest) Reset() {
 	*x = CreateWebhookRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[42]
+	mi := &file_ward_app_v1_app_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2793,7 +3602,7 @@ func (x *CreateWebhookRequest) String() string {
 func (*CreateWebhookRequest) ProtoMessage() {}
 
 func (x *CreateWebhookRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[42]
+	mi := &file_ward_app_v1_app_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2806,7 +3615,7 @@ func (x *CreateWebhookRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWebhookRequest.ProtoReflect.Descriptor instead.
 func (*CreateWebhookRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{42}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *CreateWebhookRequest) GetAppId() string {
@@ -2856,7 +3665,7 @@ type CreateWebhookResponse struct {
 
 func (x *CreateWebhookResponse) Reset() {
 	*x = CreateWebhookResponse{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[43]
+	mi := &file_ward_app_v1_app_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2868,7 +3677,7 @@ func (x *CreateWebhookResponse) String() string {
 func (*CreateWebhookResponse) ProtoMessage() {}
 
 func (x *CreateWebhookResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[43]
+	mi := &file_ward_app_v1_app_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2881,7 +3690,7 @@ func (x *CreateWebhookResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWebhookResponse.ProtoReflect.Descriptor instead.
 func (*CreateWebhookResponse) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{43}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *CreateWebhookResponse) GetWebhook() *Webhook {
@@ -2907,7 +3716,7 @@ type ListWebhooksRequest struct {
 
 func (x *ListWebhooksRequest) Reset() {
 	*x = ListWebhooksRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[44]
+	mi := &file_ward_app_v1_app_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2919,7 +3728,7 @@ func (x *ListWebhooksRequest) String() string {
 func (*ListWebhooksRequest) ProtoMessage() {}
 
 func (x *ListWebhooksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[44]
+	mi := &file_ward_app_v1_app_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2932,7 +3741,7 @@ func (x *ListWebhooksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWebhooksRequest.ProtoReflect.Descriptor instead.
 func (*ListWebhooksRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{44}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ListWebhooksRequest) GetAppId() string {
@@ -2951,7 +3760,7 @@ type ListWebhooksResponse struct {
 
 func (x *ListWebhooksResponse) Reset() {
 	*x = ListWebhooksResponse{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[45]
+	mi := &file_ward_app_v1_app_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2963,7 +3772,7 @@ func (x *ListWebhooksResponse) String() string {
 func (*ListWebhooksResponse) ProtoMessage() {}
 
 func (x *ListWebhooksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[45]
+	mi := &file_ward_app_v1_app_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2976,7 +3785,7 @@ func (x *ListWebhooksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWebhooksResponse.ProtoReflect.Descriptor instead.
 func (*ListWebhooksResponse) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{45}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *ListWebhooksResponse) GetWebhooks() []*Webhook {
@@ -2996,7 +3805,7 @@ type GetWebhookRequest struct {
 
 func (x *GetWebhookRequest) Reset() {
 	*x = GetWebhookRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[46]
+	mi := &file_ward_app_v1_app_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3008,7 +3817,7 @@ func (x *GetWebhookRequest) String() string {
 func (*GetWebhookRequest) ProtoMessage() {}
 
 func (x *GetWebhookRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[46]
+	mi := &file_ward_app_v1_app_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3021,7 +3830,7 @@ func (x *GetWebhookRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWebhookRequest.ProtoReflect.Descriptor instead.
 func (*GetWebhookRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{46}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *GetWebhookRequest) GetAppId() string {
@@ -3053,7 +3862,7 @@ type UpdateWebhookRequest struct {
 
 func (x *UpdateWebhookRequest) Reset() {
 	*x = UpdateWebhookRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[47]
+	mi := &file_ward_app_v1_app_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3065,7 +3874,7 @@ func (x *UpdateWebhookRequest) String() string {
 func (*UpdateWebhookRequest) ProtoMessage() {}
 
 func (x *UpdateWebhookRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[47]
+	mi := &file_ward_app_v1_app_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3078,7 +3887,7 @@ func (x *UpdateWebhookRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateWebhookRequest.ProtoReflect.Descriptor instead.
 func (*UpdateWebhookRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{47}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *UpdateWebhookRequest) GetAppId() string {
@@ -3133,7 +3942,7 @@ type EventTypes struct {
 
 func (x *EventTypes) Reset() {
 	*x = EventTypes{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[48]
+	mi := &file_ward_app_v1_app_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3145,7 +3954,7 @@ func (x *EventTypes) String() string {
 func (*EventTypes) ProtoMessage() {}
 
 func (x *EventTypes) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[48]
+	mi := &file_ward_app_v1_app_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3158,7 +3967,7 @@ func (x *EventTypes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventTypes.ProtoReflect.Descriptor instead.
 func (*EventTypes) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{48}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *EventTypes) GetPatterns() []string {
@@ -3178,7 +3987,7 @@ type RotateWebhookSecretRequest struct {
 
 func (x *RotateWebhookSecretRequest) Reset() {
 	*x = RotateWebhookSecretRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[49]
+	mi := &file_ward_app_v1_app_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3190,7 +3999,7 @@ func (x *RotateWebhookSecretRequest) String() string {
 func (*RotateWebhookSecretRequest) ProtoMessage() {}
 
 func (x *RotateWebhookSecretRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[49]
+	mi := &file_ward_app_v1_app_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3203,7 +4012,7 @@ func (x *RotateWebhookSecretRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateWebhookSecretRequest.ProtoReflect.Descriptor instead.
 func (*RotateWebhookSecretRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{49}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *RotateWebhookSecretRequest) GetAppId() string {
@@ -3230,7 +4039,7 @@ type DeleteWebhookRequest struct {
 
 func (x *DeleteWebhookRequest) Reset() {
 	*x = DeleteWebhookRequest{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[50]
+	mi := &file_ward_app_v1_app_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3242,7 +4051,7 @@ func (x *DeleteWebhookRequest) String() string {
 func (*DeleteWebhookRequest) ProtoMessage() {}
 
 func (x *DeleteWebhookRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[50]
+	mi := &file_ward_app_v1_app_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3255,7 +4064,7 @@ func (x *DeleteWebhookRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteWebhookRequest.ProtoReflect.Descriptor instead.
 func (*DeleteWebhookRequest) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{50}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *DeleteWebhookRequest) GetAppId() string {
@@ -3280,7 +4089,7 @@ type DeleteWebhookResponse struct {
 
 func (x *DeleteWebhookResponse) Reset() {
 	*x = DeleteWebhookResponse{}
-	mi := &file_ward_app_v1_app_proto_msgTypes[51]
+	mi := &file_ward_app_v1_app_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3292,7 +4101,7 @@ func (x *DeleteWebhookResponse) String() string {
 func (*DeleteWebhookResponse) ProtoMessage() {}
 
 func (x *DeleteWebhookResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ward_app_v1_app_proto_msgTypes[51]
+	mi := &file_ward_app_v1_app_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3305,14 +4114,14 @@ func (x *DeleteWebhookResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteWebhookResponse.ProtoReflect.Descriptor instead.
 func (*DeleteWebhookResponse) Descriptor() ([]byte, []int) {
-	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{51}
+	return file_ward_app_v1_app_proto_rawDescGZIP(), []int{63}
 }
 
 var File_ward_app_v1_app_proto protoreflect.FileDescriptor
 
 const file_ward_app_v1_app_proto_rawDesc = "" +
 	"\n" +
-	"\x15ward/app/v1/app.proto\x12\vward.app.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15trans/v1/access.proto\"\xf1\x06\n" +
+	"\x15ward/app/v1/app.proto\x12\vward.app.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15trans/v1/access.proto\"\xf7\t\n" +
 	"\x03App\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12'\n" +
@@ -3337,11 +4146,48 @@ const file_ward_app_v1_app_proto_rawDesc = "" +
 	"\bicon_url\x18\x13 \x01(\tR\aiconUrl\x12\x1c\n" +
 	"\tadmission\x18\x14 \x01(\tR\tadmission\x12D\n" +
 	"\x0fusername_policy\x18\x15 \x01(\v2\x1b.ward.app.v1.UsernamePolicyR\x0eusernamePolicy\x12!\n" +
-	"\fdevice_login\x18\x16 \x01(\bR\vdeviceLoginJ\x04\b\b\x10\tR\vwebhook_url\"\x9f\x01\n" +
+	"\fdevice_login\x18\x16 \x01(\bR\vdeviceLogin\x12D\n" +
+	"\x0fpassword_policy\x18\x17 \x01(\v2\x1b.ward.app.v1.PasswordPolicyR\x0epasswordPolicy\x12>\n" +
+	"\raccount_rates\x18\x18 \x01(\v2\x19.ward.app.v1.AccountRatesR\faccountRates\x12A\n" +
+	"\x0esession_policy\x18\x19 \x01(\v2\x1a.ward.app.v1.SessionPolicyR\rsessionPolicy\x128\n" +
+	"\vcode_policy\x18\x1a \x01(\v2\x17.ward.app.v1.CodePolicyR\n" +
+	"codePolicy\x12M\n" +
+	"\x15device_login_lifetime\x18\x1b \x01(\v2\x19.google.protobuf.DurationR\x13deviceLoginLifetime\x122\n" +
+	"\ttext_rate\x18\x1c \x01(\v2\x15.ward.app.v1.TextRateR\btextRateJ\x04\b\b\x10\tR\vwebhook_url\"\x9f\x01\n" +
 	"\x0eUsernamePolicy\x12B\n" +
 	"\x0fchange_interval\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\x0echangeInterval\x12-\n" +
 	"\x04hold\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x04hold\x12\x1a\n" +
-	"\breserved\x18\x03 \x03(\tR\breserved\"\xd3\x01\n" +
+	"\breserved\x18\x03 \x03(\tR\breserved\"\x88\x01\n" +
+	"\x0ePasswordPolicy\x12\x1d\n" +
+	"\n" +
+	"min_length\x18\x01 \x01(\x05R\tminLength\x12!\n" +
+	"\fbreach_check\x18\x02 \x01(\bR\vbreachCheck\x124\n" +
+	"\x16breach_check_available\x18\x03 \x01(\bR\x14breachCheckAvailable\"K\n" +
+	"\x04Rate\x12\x10\n" +
+	"\x03max\x18\x01 \x01(\x05R\x03max\x121\n" +
+	"\x06window\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x06window\"\xd6\x02\n" +
+	"\fAccountRates\x12;\n" +
+	"\x10login_per_source\x18\x01 \x01(\v2\x11.ward.app.v1.RateR\x0eloginPerSource\x12=\n" +
+	"\x11login_per_account\x18\x02 \x01(\v2\x11.ward.app.v1.RateR\x0floginPerAccount\x129\n" +
+	"\x0fmail_per_source\x18\x03 \x01(\v2\x11.ward.app.v1.RateR\rmailPerSource\x12;\n" +
+	"\x10mail_per_account\x18\x04 \x01(\v2\x11.ward.app.v1.RateR\x0emailPerAccount\x12)\n" +
+	"\x10login_customized\x18\x05 \x01(\bR\x0floginCustomized\x12'\n" +
+	"\x0fmail_customized\x18\x06 \x01(\bR\x0emailCustomized\"V\n" +
+	"\bTextRate\x12*\n" +
+	"\aper_app\x18\x01 \x01(\v2\x11.ward.app.v1.RateR\x06perApp\x12\x1e\n" +
+	"\n" +
+	"customized\x18\x02 \x01(\bR\n" +
+	"customized\"\x95\x01\n" +
+	"\rSessionPolicy\x12-\n" +
+	"\x04idle\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\x04idle\x125\n" +
+	"\blifetime\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\blifetime\x12\x1e\n" +
+	"\n" +
+	"customized\x18\x03 \x01(\bR\n" +
+	"customized\"f\n" +
+	"\n" +
+	"CodePolicy\x125\n" +
+	"\blifetime\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\blifetime\x12!\n" +
+	"\fmax_attempts\x18\x02 \x01(\x05R\vmaxAttempts\"\xd3\x01\n" +
 	"\x10IdentityProvider\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -3486,7 +4332,33 @@ const file_ward_app_v1_app_proto_rawDesc = "" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12B\n" +
 	"\x0fchange_interval\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x0echangeInterval\x12-\n" +
 	"\x04hold\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\x04hold\x12\x1a\n" +
-	"\breserved\x18\x04 \x03(\tR\breserved\"H\n" +
+	"\breserved\x18\x04 \x03(\tR\breserved\"\x89\x01\n" +
+	"\x18SetPasswordPolicyRequest\x12\x15\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x1d\n" +
+	"\n" +
+	"min_length\x18\x02 \x01(\x05R\tminLength\x12&\n" +
+	"\fbreach_check\x18\x03 \x01(\bH\x00R\vbreachCheck\x88\x01\x01B\x0f\n" +
+	"\r_breach_check\"\xa3\x02\n" +
+	"\x16SetAccountRatesRequest\x12\x15\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12;\n" +
+	"\x10login_per_source\x18\x02 \x01(\v2\x11.ward.app.v1.RateR\x0eloginPerSource\x12=\n" +
+	"\x11login_per_account\x18\x03 \x01(\v2\x11.ward.app.v1.RateR\x0floginPerAccount\x129\n" +
+	"\x0fmail_per_source\x18\x04 \x01(\v2\x11.ward.app.v1.RateR\rmailPerSource\x12;\n" +
+	"\x10mail_per_account\x18\x05 \x01(\v2\x11.ward.app.v1.RateR\x0emailPerAccount\"\x96\x01\n" +
+	"\x17SetSessionPolicyRequest\x12\x15\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12-\n" +
+	"\x04idle\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x04idle\x125\n" +
+	"\blifetime\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\blifetime\"\x87\x01\n" +
+	"\x14SetCodePolicyRequest\x12\x15\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\x125\n" +
+	"\blifetime\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\blifetime\x12!\n" +
+	"\fmax_attempts\x18\x03 \x01(\x05R\vmaxAttempts\"m\n" +
+	"\x1dSetDeviceLoginLifetimeRequest\x12\x15\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\x125\n" +
+	"\blifetime\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\blifetime\"W\n" +
+	"\x12SetTextRateRequest\x12\x15\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12*\n" +
+	"\aper_app\x18\x02 \x01(\v2\x11.ward.app.v1.RateR\x06perApp\"H\n" +
 	"\x15SetDeviceLoginRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x18\n" +
 	"\aenabled\x18\x02 \x01(\bR\aenabled\"C\n" +
@@ -3551,7 +4423,7 @@ const file_ward_app_v1_app_proto_rawDesc = "" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x1d\n" +
 	"\n" +
 	"webhook_id\x18\x02 \x01(\tR\twebhookId\"\x17\n" +
-	"\x15DeleteWebhookResponse2\xa2\"\n" +
+	"\x15DeleteWebhookResponse2\xe3(\n" +
 	"\n" +
 	"AppService\x12a\n" +
 	"\tCreateApp\x12\x1d.ward.app.v1.CreateAppRequest\x1a\x10.ward.app.v1.App\"#\x9a\xff\x1a\f\x12\n" +
@@ -3570,7 +4442,19 @@ const file_ward_app_v1_app_proto_rawDesc = "" +
 	"\tSetSignUp\x12\x1d.ward.app.v1.SetSignUpRequest\x1a\x10.ward.app.v1.App\"6\x9a\xff\x1a\f\x12\n" +
 	"ward.admin\x82\xd3\xe4\x93\x02 :\x01*\"\x1b/v1/apps/{app_id}:setSignUp\x12\x8c\x01\n" +
 	"\x11SetUsernamePolicy\x12%.ward.app.v1.SetUsernamePolicyRequest\x1a\x10.ward.app.v1.App\">\x9a\xff\x1a\f\x12\n" +
-	"ward.admin\x82\xd3\xe4\x93\x02(:\x01*\"#/v1/apps/{app_id}:setUsernamePolicy\x12z\n" +
+	"ward.admin\x82\xd3\xe4\x93\x02(:\x01*\"#/v1/apps/{app_id}:setUsernamePolicy\x12\x8c\x01\n" +
+	"\x11SetPasswordPolicy\x12%.ward.app.v1.SetPasswordPolicyRequest\x1a\x10.ward.app.v1.App\">\x9a\xff\x1a\f\x12\n" +
+	"ward.admin\x82\xd3\xe4\x93\x02(:\x01*\"#/v1/apps/{app_id}:setPasswordPolicy\x12\x86\x01\n" +
+	"\x0fSetAccountRates\x12#.ward.app.v1.SetAccountRatesRequest\x1a\x10.ward.app.v1.App\"<\x9a\xff\x1a\f\x12\n" +
+	"ward.admin\x82\xd3\xe4\x93\x02&:\x01*\"!/v1/apps/{app_id}:setAccountRates\x12\x89\x01\n" +
+	"\x10SetSessionPolicy\x12$.ward.app.v1.SetSessionPolicyRequest\x1a\x10.ward.app.v1.App\"=\x9a\xff\x1a\f\x12\n" +
+	"ward.admin\x82\xd3\xe4\x93\x02':\x01*\"\"/v1/apps/{app_id}:setSessionPolicy\x12\x80\x01\n" +
+	"\rSetCodePolicy\x12!.ward.app.v1.SetCodePolicyRequest\x1a\x10.ward.app.v1.App\":\x9a\xff\x1a\f\x12\n" +
+	"ward.admin\x82\xd3\xe4\x93\x02$:\x01*\"\x1f/v1/apps/{app_id}:setCodePolicy\x12\x9b\x01\n" +
+	"\x16SetDeviceLoginLifetime\x12*.ward.app.v1.SetDeviceLoginLifetimeRequest\x1a\x10.ward.app.v1.App\"C\x9a\xff\x1a\f\x12\n" +
+	"ward.admin\x82\xd3\xe4\x93\x02-:\x01*\"(/v1/apps/{app_id}:setDeviceLoginLifetime\x12z\n" +
+	"\vSetTextRate\x12\x1f.ward.app.v1.SetTextRateRequest\x1a\x10.ward.app.v1.App\"8\x9a\xff\x1a\f\x12\n" +
+	"ward.admin\x82\xd3\xe4\x93\x02\":\x01*\"\x1d/v1/apps/{app_id}:setTextRate\x12z\n" +
 	"\vSetPasskeys\x12\x1f.ward.app.v1.SetPasskeysRequest\x1a\x10.ward.app.v1.App\"8\x9a\xff\x1a\f\x12\n" +
 	"ward.admin\x82\xd3\xe4\x93\x02\":\x01*\"\x1d/v1/apps/{app_id}:setPasskeys\x12\x83\x01\n" +
 	"\x0eSetDeviceLogin\x12\".ward.app.v1.SetDeviceLoginRequest\x1a\x10.ward.app.v1.App\";\x9a\xff\x1a\f\x12\n" +
@@ -3634,159 +4518,207 @@ func file_ward_app_v1_app_proto_rawDescGZIP() []byte {
 	return file_ward_app_v1_app_proto_rawDescData
 }
 
-var file_ward_app_v1_app_proto_msgTypes = make([]protoimpl.MessageInfo, 52)
+var file_ward_app_v1_app_proto_msgTypes = make([]protoimpl.MessageInfo, 64)
 var file_ward_app_v1_app_proto_goTypes = []any{
 	(*App)(nil),                           // 0: ward.app.v1.App
 	(*UsernamePolicy)(nil),                // 1: ward.app.v1.UsernamePolicy
-	(*IdentityProvider)(nil),              // 2: ward.app.v1.IdentityProvider
-	(*WeChatApps)(nil),                    // 3: ward.app.v1.WeChatApps
-	(*SetIdentityProviderRequest)(nil),    // 4: ward.app.v1.SetIdentityProviderRequest
-	(*RemoveIdentityProviderRequest)(nil), // 5: ward.app.v1.RemoveIdentityProviderRequest
-	(*SetRedirectURIsRequest)(nil),        // 6: ward.app.v1.SetRedirectURIsRequest
-	(*SetPictureURLRequest)(nil),          // 7: ward.app.v1.SetPictureURLRequest
-	(*SetAppIconRequest)(nil),             // 8: ward.app.v1.SetAppIconRequest
-	(*RemoveAppIconRequest)(nil),          // 9: ward.app.v1.RemoveAppIconRequest
-	(*AppEvent)(nil),                      // 10: ward.app.v1.AppEvent
-	(*ListAppEventsRequest)(nil),          // 11: ward.app.v1.ListAppEventsRequest
-	(*ListAppEventsResponse)(nil),         // 12: ward.app.v1.ListAppEventsResponse
-	(*SetPasskeysRequest)(nil),            // 13: ward.app.v1.SetPasskeysRequest
-	(*LoginPolicy)(nil),                   // 14: ward.app.v1.LoginPolicy
-	(*PlatformRule)(nil),                  // 15: ward.app.v1.PlatformRule
-	(*SecretKey)(nil),                     // 16: ward.app.v1.SecretKey
-	(*CreateAppRequest)(nil),              // 17: ward.app.v1.CreateAppRequest
-	(*ListAppsRequest)(nil),               // 18: ward.app.v1.ListAppsRequest
-	(*ListAppsResponse)(nil),              // 19: ward.app.v1.ListAppsResponse
-	(*GetAppRequest)(nil),                 // 20: ward.app.v1.GetAppRequest
-	(*SetAllowedOriginsRequest)(nil),      // 21: ward.app.v1.SetAllowedOriginsRequest
-	(*SetEmailLinksRequest)(nil),          // 22: ward.app.v1.SetEmailLinksRequest
-	(*SetLoginPolicyRequest)(nil),         // 23: ward.app.v1.SetLoginPolicyRequest
-	(*RenameAppRequest)(nil),              // 24: ward.app.v1.RenameAppRequest
-	(*DeleteAppRequest)(nil),              // 25: ward.app.v1.DeleteAppRequest
-	(*DeleteAppResponse)(nil),             // 26: ward.app.v1.DeleteAppResponse
-	(*CreateSecretKeyRequest)(nil),        // 27: ward.app.v1.CreateSecretKeyRequest
-	(*CreateSecretKeyResponse)(nil),       // 28: ward.app.v1.CreateSecretKeyResponse
-	(*ListSecretKeysRequest)(nil),         // 29: ward.app.v1.ListSecretKeysRequest
-	(*ListSecretKeysResponse)(nil),        // 30: ward.app.v1.ListSecretKeysResponse
-	(*RevokeSecretKeyRequest)(nil),        // 31: ward.app.v1.RevokeSecretKeyRequest
-	(*MailTemplate)(nil),                  // 32: ward.app.v1.MailTemplate
-	(*ListMailTemplatesRequest)(nil),      // 33: ward.app.v1.ListMailTemplatesRequest
-	(*ListMailTemplatesResponse)(nil),     // 34: ward.app.v1.ListMailTemplatesResponse
-	(*SetMailTemplateRequest)(nil),        // 35: ward.app.v1.SetMailTemplateRequest
-	(*ResetMailTemplateRequest)(nil),      // 36: ward.app.v1.ResetMailTemplateRequest
-	(*SetSignUpRequest)(nil),              // 37: ward.app.v1.SetSignUpRequest
-	(*SetUsernamePolicyRequest)(nil),      // 38: ward.app.v1.SetUsernamePolicyRequest
-	(*SetDeviceLoginRequest)(nil),         // 39: ward.app.v1.SetDeviceLoginRequest
-	(*SetSignInRequest)(nil),              // 40: ward.app.v1.SetSignInRequest
-	(*Webhook)(nil),                       // 41: ward.app.v1.Webhook
-	(*CreateWebhookRequest)(nil),          // 42: ward.app.v1.CreateWebhookRequest
-	(*CreateWebhookResponse)(nil),         // 43: ward.app.v1.CreateWebhookResponse
-	(*ListWebhooksRequest)(nil),           // 44: ward.app.v1.ListWebhooksRequest
-	(*ListWebhooksResponse)(nil),          // 45: ward.app.v1.ListWebhooksResponse
-	(*GetWebhookRequest)(nil),             // 46: ward.app.v1.GetWebhookRequest
-	(*UpdateWebhookRequest)(nil),          // 47: ward.app.v1.UpdateWebhookRequest
-	(*EventTypes)(nil),                    // 48: ward.app.v1.EventTypes
-	(*RotateWebhookSecretRequest)(nil),    // 49: ward.app.v1.RotateWebhookSecretRequest
-	(*DeleteWebhookRequest)(nil),          // 50: ward.app.v1.DeleteWebhookRequest
-	(*DeleteWebhookResponse)(nil),         // 51: ward.app.v1.DeleteWebhookResponse
-	(*timestamppb.Timestamp)(nil),         // 52: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),           // 53: google.protobuf.Duration
+	(*PasswordPolicy)(nil),                // 2: ward.app.v1.PasswordPolicy
+	(*Rate)(nil),                          // 3: ward.app.v1.Rate
+	(*AccountRates)(nil),                  // 4: ward.app.v1.AccountRates
+	(*TextRate)(nil),                      // 5: ward.app.v1.TextRate
+	(*SessionPolicy)(nil),                 // 6: ward.app.v1.SessionPolicy
+	(*CodePolicy)(nil),                    // 7: ward.app.v1.CodePolicy
+	(*IdentityProvider)(nil),              // 8: ward.app.v1.IdentityProvider
+	(*WeChatApps)(nil),                    // 9: ward.app.v1.WeChatApps
+	(*SetIdentityProviderRequest)(nil),    // 10: ward.app.v1.SetIdentityProviderRequest
+	(*RemoveIdentityProviderRequest)(nil), // 11: ward.app.v1.RemoveIdentityProviderRequest
+	(*SetRedirectURIsRequest)(nil),        // 12: ward.app.v1.SetRedirectURIsRequest
+	(*SetPictureURLRequest)(nil),          // 13: ward.app.v1.SetPictureURLRequest
+	(*SetAppIconRequest)(nil),             // 14: ward.app.v1.SetAppIconRequest
+	(*RemoveAppIconRequest)(nil),          // 15: ward.app.v1.RemoveAppIconRequest
+	(*AppEvent)(nil),                      // 16: ward.app.v1.AppEvent
+	(*ListAppEventsRequest)(nil),          // 17: ward.app.v1.ListAppEventsRequest
+	(*ListAppEventsResponse)(nil),         // 18: ward.app.v1.ListAppEventsResponse
+	(*SetPasskeysRequest)(nil),            // 19: ward.app.v1.SetPasskeysRequest
+	(*LoginPolicy)(nil),                   // 20: ward.app.v1.LoginPolicy
+	(*PlatformRule)(nil),                  // 21: ward.app.v1.PlatformRule
+	(*SecretKey)(nil),                     // 22: ward.app.v1.SecretKey
+	(*CreateAppRequest)(nil),              // 23: ward.app.v1.CreateAppRequest
+	(*ListAppsRequest)(nil),               // 24: ward.app.v1.ListAppsRequest
+	(*ListAppsResponse)(nil),              // 25: ward.app.v1.ListAppsResponse
+	(*GetAppRequest)(nil),                 // 26: ward.app.v1.GetAppRequest
+	(*SetAllowedOriginsRequest)(nil),      // 27: ward.app.v1.SetAllowedOriginsRequest
+	(*SetEmailLinksRequest)(nil),          // 28: ward.app.v1.SetEmailLinksRequest
+	(*SetLoginPolicyRequest)(nil),         // 29: ward.app.v1.SetLoginPolicyRequest
+	(*RenameAppRequest)(nil),              // 30: ward.app.v1.RenameAppRequest
+	(*DeleteAppRequest)(nil),              // 31: ward.app.v1.DeleteAppRequest
+	(*DeleteAppResponse)(nil),             // 32: ward.app.v1.DeleteAppResponse
+	(*CreateSecretKeyRequest)(nil),        // 33: ward.app.v1.CreateSecretKeyRequest
+	(*CreateSecretKeyResponse)(nil),       // 34: ward.app.v1.CreateSecretKeyResponse
+	(*ListSecretKeysRequest)(nil),         // 35: ward.app.v1.ListSecretKeysRequest
+	(*ListSecretKeysResponse)(nil),        // 36: ward.app.v1.ListSecretKeysResponse
+	(*RevokeSecretKeyRequest)(nil),        // 37: ward.app.v1.RevokeSecretKeyRequest
+	(*MailTemplate)(nil),                  // 38: ward.app.v1.MailTemplate
+	(*ListMailTemplatesRequest)(nil),      // 39: ward.app.v1.ListMailTemplatesRequest
+	(*ListMailTemplatesResponse)(nil),     // 40: ward.app.v1.ListMailTemplatesResponse
+	(*SetMailTemplateRequest)(nil),        // 41: ward.app.v1.SetMailTemplateRequest
+	(*ResetMailTemplateRequest)(nil),      // 42: ward.app.v1.ResetMailTemplateRequest
+	(*SetSignUpRequest)(nil),              // 43: ward.app.v1.SetSignUpRequest
+	(*SetUsernamePolicyRequest)(nil),      // 44: ward.app.v1.SetUsernamePolicyRequest
+	(*SetPasswordPolicyRequest)(nil),      // 45: ward.app.v1.SetPasswordPolicyRequest
+	(*SetAccountRatesRequest)(nil),        // 46: ward.app.v1.SetAccountRatesRequest
+	(*SetSessionPolicyRequest)(nil),       // 47: ward.app.v1.SetSessionPolicyRequest
+	(*SetCodePolicyRequest)(nil),          // 48: ward.app.v1.SetCodePolicyRequest
+	(*SetDeviceLoginLifetimeRequest)(nil), // 49: ward.app.v1.SetDeviceLoginLifetimeRequest
+	(*SetTextRateRequest)(nil),            // 50: ward.app.v1.SetTextRateRequest
+	(*SetDeviceLoginRequest)(nil),         // 51: ward.app.v1.SetDeviceLoginRequest
+	(*SetSignInRequest)(nil),              // 52: ward.app.v1.SetSignInRequest
+	(*Webhook)(nil),                       // 53: ward.app.v1.Webhook
+	(*CreateWebhookRequest)(nil),          // 54: ward.app.v1.CreateWebhookRequest
+	(*CreateWebhookResponse)(nil),         // 55: ward.app.v1.CreateWebhookResponse
+	(*ListWebhooksRequest)(nil),           // 56: ward.app.v1.ListWebhooksRequest
+	(*ListWebhooksResponse)(nil),          // 57: ward.app.v1.ListWebhooksResponse
+	(*GetWebhookRequest)(nil),             // 58: ward.app.v1.GetWebhookRequest
+	(*UpdateWebhookRequest)(nil),          // 59: ward.app.v1.UpdateWebhookRequest
+	(*EventTypes)(nil),                    // 60: ward.app.v1.EventTypes
+	(*RotateWebhookSecretRequest)(nil),    // 61: ward.app.v1.RotateWebhookSecretRequest
+	(*DeleteWebhookRequest)(nil),          // 62: ward.app.v1.DeleteWebhookRequest
+	(*DeleteWebhookResponse)(nil),         // 63: ward.app.v1.DeleteWebhookResponse
+	(*timestamppb.Timestamp)(nil),         // 64: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),           // 65: google.protobuf.Duration
 }
 var file_ward_app_v1_app_proto_depIdxs = []int32{
-	52, // 0: ward.app.v1.App.create_time:type_name -> google.protobuf.Timestamp
-	14, // 1: ward.app.v1.App.login_policy:type_name -> ward.app.v1.LoginPolicy
-	2,  // 2: ward.app.v1.App.identity_providers:type_name -> ward.app.v1.IdentityProvider
+	64, // 0: ward.app.v1.App.create_time:type_name -> google.protobuf.Timestamp
+	20, // 1: ward.app.v1.App.login_policy:type_name -> ward.app.v1.LoginPolicy
+	8,  // 2: ward.app.v1.App.identity_providers:type_name -> ward.app.v1.IdentityProvider
 	1,  // 3: ward.app.v1.App.username_policy:type_name -> ward.app.v1.UsernamePolicy
-	53, // 4: ward.app.v1.UsernamePolicy.change_interval:type_name -> google.protobuf.Duration
-	53, // 5: ward.app.v1.UsernamePolicy.hold:type_name -> google.protobuf.Duration
-	3,  // 6: ward.app.v1.IdentityProvider.wechat:type_name -> ward.app.v1.WeChatApps
-	2,  // 7: ward.app.v1.SetIdentityProviderRequest.provider:type_name -> ward.app.v1.IdentityProvider
-	52, // 8: ward.app.v1.AppEvent.time:type_name -> google.protobuf.Timestamp
-	10, // 9: ward.app.v1.ListAppEventsResponse.events:type_name -> ward.app.v1.AppEvent
-	15, // 10: ward.app.v1.LoginPolicy.platform_rules:type_name -> ward.app.v1.PlatformRule
-	52, // 11: ward.app.v1.SecretKey.create_time:type_name -> google.protobuf.Timestamp
-	52, // 12: ward.app.v1.SecretKey.revoke_time:type_name -> google.protobuf.Timestamp
-	0,  // 13: ward.app.v1.ListAppsResponse.apps:type_name -> ward.app.v1.App
-	15, // 14: ward.app.v1.SetLoginPolicyRequest.platform_rules:type_name -> ward.app.v1.PlatformRule
-	16, // 15: ward.app.v1.CreateSecretKeyResponse.secret_key:type_name -> ward.app.v1.SecretKey
-	16, // 16: ward.app.v1.ListSecretKeysResponse.secret_keys:type_name -> ward.app.v1.SecretKey
-	32, // 17: ward.app.v1.ListMailTemplatesResponse.templates:type_name -> ward.app.v1.MailTemplate
-	53, // 18: ward.app.v1.SetUsernamePolicyRequest.change_interval:type_name -> google.protobuf.Duration
-	53, // 19: ward.app.v1.SetUsernamePolicyRequest.hold:type_name -> google.protobuf.Duration
-	52, // 20: ward.app.v1.Webhook.create_time:type_name -> google.protobuf.Timestamp
-	52, // 21: ward.app.v1.Webhook.update_time:type_name -> google.protobuf.Timestamp
-	52, // 22: ward.app.v1.Webhook.previous_secret_expire_time:type_name -> google.protobuf.Timestamp
-	41, // 23: ward.app.v1.CreateWebhookResponse.webhook:type_name -> ward.app.v1.Webhook
-	41, // 24: ward.app.v1.ListWebhooksResponse.webhooks:type_name -> ward.app.v1.Webhook
-	48, // 25: ward.app.v1.UpdateWebhookRequest.event_types:type_name -> ward.app.v1.EventTypes
-	17, // 26: ward.app.v1.AppService.CreateApp:input_type -> ward.app.v1.CreateAppRequest
-	18, // 27: ward.app.v1.AppService.ListApps:input_type -> ward.app.v1.ListAppsRequest
-	20, // 28: ward.app.v1.AppService.GetApp:input_type -> ward.app.v1.GetAppRequest
-	21, // 29: ward.app.v1.AppService.SetAllowedOrigins:input_type -> ward.app.v1.SetAllowedOriginsRequest
-	22, // 30: ward.app.v1.AppService.SetEmailLinks:input_type -> ward.app.v1.SetEmailLinksRequest
-	23, // 31: ward.app.v1.AppService.SetLoginPolicy:input_type -> ward.app.v1.SetLoginPolicyRequest
-	37, // 32: ward.app.v1.AppService.SetSignUp:input_type -> ward.app.v1.SetSignUpRequest
-	38, // 33: ward.app.v1.AppService.SetUsernamePolicy:input_type -> ward.app.v1.SetUsernamePolicyRequest
-	13, // 34: ward.app.v1.AppService.SetPasskeys:input_type -> ward.app.v1.SetPasskeysRequest
-	39, // 35: ward.app.v1.AppService.SetDeviceLogin:input_type -> ward.app.v1.SetDeviceLoginRequest
-	6,  // 36: ward.app.v1.AppService.SetRedirectURIs:input_type -> ward.app.v1.SetRedirectURIsRequest
-	40, // 37: ward.app.v1.AppService.SetSignIn:input_type -> ward.app.v1.SetSignInRequest
-	4,  // 38: ward.app.v1.AppService.SetIdentityProvider:input_type -> ward.app.v1.SetIdentityProviderRequest
-	5,  // 39: ward.app.v1.AppService.RemoveIdentityProvider:input_type -> ward.app.v1.RemoveIdentityProviderRequest
-	7,  // 40: ward.app.v1.AppService.SetPictureURL:input_type -> ward.app.v1.SetPictureURLRequest
-	24, // 41: ward.app.v1.AppService.RenameApp:input_type -> ward.app.v1.RenameAppRequest
-	8,  // 42: ward.app.v1.AppService.SetAppIcon:input_type -> ward.app.v1.SetAppIconRequest
-	9,  // 43: ward.app.v1.AppService.RemoveAppIcon:input_type -> ward.app.v1.RemoveAppIconRequest
-	11, // 44: ward.app.v1.AppService.ListAppEvents:input_type -> ward.app.v1.ListAppEventsRequest
-	25, // 45: ward.app.v1.AppService.DeleteApp:input_type -> ward.app.v1.DeleteAppRequest
-	33, // 46: ward.app.v1.AppService.ListMailTemplates:input_type -> ward.app.v1.ListMailTemplatesRequest
-	35, // 47: ward.app.v1.AppService.SetMailTemplate:input_type -> ward.app.v1.SetMailTemplateRequest
-	36, // 48: ward.app.v1.AppService.ResetMailTemplate:input_type -> ward.app.v1.ResetMailTemplateRequest
-	27, // 49: ward.app.v1.AppService.CreateSecretKey:input_type -> ward.app.v1.CreateSecretKeyRequest
-	29, // 50: ward.app.v1.AppService.ListSecretKeys:input_type -> ward.app.v1.ListSecretKeysRequest
-	31, // 51: ward.app.v1.AppService.RevokeSecretKey:input_type -> ward.app.v1.RevokeSecretKeyRequest
-	42, // 52: ward.app.v1.AppService.CreateWebhook:input_type -> ward.app.v1.CreateWebhookRequest
-	44, // 53: ward.app.v1.AppService.ListWebhooks:input_type -> ward.app.v1.ListWebhooksRequest
-	46, // 54: ward.app.v1.AppService.GetWebhook:input_type -> ward.app.v1.GetWebhookRequest
-	47, // 55: ward.app.v1.AppService.UpdateWebhook:input_type -> ward.app.v1.UpdateWebhookRequest
-	49, // 56: ward.app.v1.AppService.RotateWebhookSecret:input_type -> ward.app.v1.RotateWebhookSecretRequest
-	50, // 57: ward.app.v1.AppService.DeleteWebhook:input_type -> ward.app.v1.DeleteWebhookRequest
-	0,  // 58: ward.app.v1.AppService.CreateApp:output_type -> ward.app.v1.App
-	19, // 59: ward.app.v1.AppService.ListApps:output_type -> ward.app.v1.ListAppsResponse
-	0,  // 60: ward.app.v1.AppService.GetApp:output_type -> ward.app.v1.App
-	0,  // 61: ward.app.v1.AppService.SetAllowedOrigins:output_type -> ward.app.v1.App
-	0,  // 62: ward.app.v1.AppService.SetEmailLinks:output_type -> ward.app.v1.App
-	0,  // 63: ward.app.v1.AppService.SetLoginPolicy:output_type -> ward.app.v1.App
-	0,  // 64: ward.app.v1.AppService.SetSignUp:output_type -> ward.app.v1.App
-	0,  // 65: ward.app.v1.AppService.SetUsernamePolicy:output_type -> ward.app.v1.App
-	0,  // 66: ward.app.v1.AppService.SetPasskeys:output_type -> ward.app.v1.App
-	0,  // 67: ward.app.v1.AppService.SetDeviceLogin:output_type -> ward.app.v1.App
-	0,  // 68: ward.app.v1.AppService.SetRedirectURIs:output_type -> ward.app.v1.App
-	0,  // 69: ward.app.v1.AppService.SetSignIn:output_type -> ward.app.v1.App
-	0,  // 70: ward.app.v1.AppService.SetIdentityProvider:output_type -> ward.app.v1.App
-	0,  // 71: ward.app.v1.AppService.RemoveIdentityProvider:output_type -> ward.app.v1.App
-	0,  // 72: ward.app.v1.AppService.SetPictureURL:output_type -> ward.app.v1.App
-	0,  // 73: ward.app.v1.AppService.RenameApp:output_type -> ward.app.v1.App
-	0,  // 74: ward.app.v1.AppService.SetAppIcon:output_type -> ward.app.v1.App
-	0,  // 75: ward.app.v1.AppService.RemoveAppIcon:output_type -> ward.app.v1.App
-	12, // 76: ward.app.v1.AppService.ListAppEvents:output_type -> ward.app.v1.ListAppEventsResponse
-	26, // 77: ward.app.v1.AppService.DeleteApp:output_type -> ward.app.v1.DeleteAppResponse
-	34, // 78: ward.app.v1.AppService.ListMailTemplates:output_type -> ward.app.v1.ListMailTemplatesResponse
-	32, // 79: ward.app.v1.AppService.SetMailTemplate:output_type -> ward.app.v1.MailTemplate
-	32, // 80: ward.app.v1.AppService.ResetMailTemplate:output_type -> ward.app.v1.MailTemplate
-	28, // 81: ward.app.v1.AppService.CreateSecretKey:output_type -> ward.app.v1.CreateSecretKeyResponse
-	30, // 82: ward.app.v1.AppService.ListSecretKeys:output_type -> ward.app.v1.ListSecretKeysResponse
-	16, // 83: ward.app.v1.AppService.RevokeSecretKey:output_type -> ward.app.v1.SecretKey
-	43, // 84: ward.app.v1.AppService.CreateWebhook:output_type -> ward.app.v1.CreateWebhookResponse
-	45, // 85: ward.app.v1.AppService.ListWebhooks:output_type -> ward.app.v1.ListWebhooksResponse
-	41, // 86: ward.app.v1.AppService.GetWebhook:output_type -> ward.app.v1.Webhook
-	41, // 87: ward.app.v1.AppService.UpdateWebhook:output_type -> ward.app.v1.Webhook
-	43, // 88: ward.app.v1.AppService.RotateWebhookSecret:output_type -> ward.app.v1.CreateWebhookResponse
-	51, // 89: ward.app.v1.AppService.DeleteWebhook:output_type -> ward.app.v1.DeleteWebhookResponse
-	58, // [58:90] is the sub-list for method output_type
-	26, // [26:58] is the sub-list for method input_type
-	26, // [26:26] is the sub-list for extension type_name
-	26, // [26:26] is the sub-list for extension extendee
-	0,  // [0:26] is the sub-list for field type_name
+	2,  // 4: ward.app.v1.App.password_policy:type_name -> ward.app.v1.PasswordPolicy
+	4,  // 5: ward.app.v1.App.account_rates:type_name -> ward.app.v1.AccountRates
+	6,  // 6: ward.app.v1.App.session_policy:type_name -> ward.app.v1.SessionPolicy
+	7,  // 7: ward.app.v1.App.code_policy:type_name -> ward.app.v1.CodePolicy
+	65, // 8: ward.app.v1.App.device_login_lifetime:type_name -> google.protobuf.Duration
+	5,  // 9: ward.app.v1.App.text_rate:type_name -> ward.app.v1.TextRate
+	65, // 10: ward.app.v1.UsernamePolicy.change_interval:type_name -> google.protobuf.Duration
+	65, // 11: ward.app.v1.UsernamePolicy.hold:type_name -> google.protobuf.Duration
+	65, // 12: ward.app.v1.Rate.window:type_name -> google.protobuf.Duration
+	3,  // 13: ward.app.v1.AccountRates.login_per_source:type_name -> ward.app.v1.Rate
+	3,  // 14: ward.app.v1.AccountRates.login_per_account:type_name -> ward.app.v1.Rate
+	3,  // 15: ward.app.v1.AccountRates.mail_per_source:type_name -> ward.app.v1.Rate
+	3,  // 16: ward.app.v1.AccountRates.mail_per_account:type_name -> ward.app.v1.Rate
+	3,  // 17: ward.app.v1.TextRate.per_app:type_name -> ward.app.v1.Rate
+	65, // 18: ward.app.v1.SessionPolicy.idle:type_name -> google.protobuf.Duration
+	65, // 19: ward.app.v1.SessionPolicy.lifetime:type_name -> google.protobuf.Duration
+	65, // 20: ward.app.v1.CodePolicy.lifetime:type_name -> google.protobuf.Duration
+	9,  // 21: ward.app.v1.IdentityProvider.wechat:type_name -> ward.app.v1.WeChatApps
+	8,  // 22: ward.app.v1.SetIdentityProviderRequest.provider:type_name -> ward.app.v1.IdentityProvider
+	64, // 23: ward.app.v1.AppEvent.time:type_name -> google.protobuf.Timestamp
+	16, // 24: ward.app.v1.ListAppEventsResponse.events:type_name -> ward.app.v1.AppEvent
+	21, // 25: ward.app.v1.LoginPolicy.platform_rules:type_name -> ward.app.v1.PlatformRule
+	64, // 26: ward.app.v1.SecretKey.create_time:type_name -> google.protobuf.Timestamp
+	64, // 27: ward.app.v1.SecretKey.revoke_time:type_name -> google.protobuf.Timestamp
+	0,  // 28: ward.app.v1.ListAppsResponse.apps:type_name -> ward.app.v1.App
+	21, // 29: ward.app.v1.SetLoginPolicyRequest.platform_rules:type_name -> ward.app.v1.PlatformRule
+	22, // 30: ward.app.v1.CreateSecretKeyResponse.secret_key:type_name -> ward.app.v1.SecretKey
+	22, // 31: ward.app.v1.ListSecretKeysResponse.secret_keys:type_name -> ward.app.v1.SecretKey
+	38, // 32: ward.app.v1.ListMailTemplatesResponse.templates:type_name -> ward.app.v1.MailTemplate
+	65, // 33: ward.app.v1.SetUsernamePolicyRequest.change_interval:type_name -> google.protobuf.Duration
+	65, // 34: ward.app.v1.SetUsernamePolicyRequest.hold:type_name -> google.protobuf.Duration
+	3,  // 35: ward.app.v1.SetAccountRatesRequest.login_per_source:type_name -> ward.app.v1.Rate
+	3,  // 36: ward.app.v1.SetAccountRatesRequest.login_per_account:type_name -> ward.app.v1.Rate
+	3,  // 37: ward.app.v1.SetAccountRatesRequest.mail_per_source:type_name -> ward.app.v1.Rate
+	3,  // 38: ward.app.v1.SetAccountRatesRequest.mail_per_account:type_name -> ward.app.v1.Rate
+	65, // 39: ward.app.v1.SetSessionPolicyRequest.idle:type_name -> google.protobuf.Duration
+	65, // 40: ward.app.v1.SetSessionPolicyRequest.lifetime:type_name -> google.protobuf.Duration
+	65, // 41: ward.app.v1.SetCodePolicyRequest.lifetime:type_name -> google.protobuf.Duration
+	65, // 42: ward.app.v1.SetDeviceLoginLifetimeRequest.lifetime:type_name -> google.protobuf.Duration
+	3,  // 43: ward.app.v1.SetTextRateRequest.per_app:type_name -> ward.app.v1.Rate
+	64, // 44: ward.app.v1.Webhook.create_time:type_name -> google.protobuf.Timestamp
+	64, // 45: ward.app.v1.Webhook.update_time:type_name -> google.protobuf.Timestamp
+	64, // 46: ward.app.v1.Webhook.previous_secret_expire_time:type_name -> google.protobuf.Timestamp
+	53, // 47: ward.app.v1.CreateWebhookResponse.webhook:type_name -> ward.app.v1.Webhook
+	53, // 48: ward.app.v1.ListWebhooksResponse.webhooks:type_name -> ward.app.v1.Webhook
+	60, // 49: ward.app.v1.UpdateWebhookRequest.event_types:type_name -> ward.app.v1.EventTypes
+	23, // 50: ward.app.v1.AppService.CreateApp:input_type -> ward.app.v1.CreateAppRequest
+	24, // 51: ward.app.v1.AppService.ListApps:input_type -> ward.app.v1.ListAppsRequest
+	26, // 52: ward.app.v1.AppService.GetApp:input_type -> ward.app.v1.GetAppRequest
+	27, // 53: ward.app.v1.AppService.SetAllowedOrigins:input_type -> ward.app.v1.SetAllowedOriginsRequest
+	28, // 54: ward.app.v1.AppService.SetEmailLinks:input_type -> ward.app.v1.SetEmailLinksRequest
+	29, // 55: ward.app.v1.AppService.SetLoginPolicy:input_type -> ward.app.v1.SetLoginPolicyRequest
+	43, // 56: ward.app.v1.AppService.SetSignUp:input_type -> ward.app.v1.SetSignUpRequest
+	44, // 57: ward.app.v1.AppService.SetUsernamePolicy:input_type -> ward.app.v1.SetUsernamePolicyRequest
+	45, // 58: ward.app.v1.AppService.SetPasswordPolicy:input_type -> ward.app.v1.SetPasswordPolicyRequest
+	46, // 59: ward.app.v1.AppService.SetAccountRates:input_type -> ward.app.v1.SetAccountRatesRequest
+	47, // 60: ward.app.v1.AppService.SetSessionPolicy:input_type -> ward.app.v1.SetSessionPolicyRequest
+	48, // 61: ward.app.v1.AppService.SetCodePolicy:input_type -> ward.app.v1.SetCodePolicyRequest
+	49, // 62: ward.app.v1.AppService.SetDeviceLoginLifetime:input_type -> ward.app.v1.SetDeviceLoginLifetimeRequest
+	50, // 63: ward.app.v1.AppService.SetTextRate:input_type -> ward.app.v1.SetTextRateRequest
+	19, // 64: ward.app.v1.AppService.SetPasskeys:input_type -> ward.app.v1.SetPasskeysRequest
+	51, // 65: ward.app.v1.AppService.SetDeviceLogin:input_type -> ward.app.v1.SetDeviceLoginRequest
+	12, // 66: ward.app.v1.AppService.SetRedirectURIs:input_type -> ward.app.v1.SetRedirectURIsRequest
+	52, // 67: ward.app.v1.AppService.SetSignIn:input_type -> ward.app.v1.SetSignInRequest
+	10, // 68: ward.app.v1.AppService.SetIdentityProvider:input_type -> ward.app.v1.SetIdentityProviderRequest
+	11, // 69: ward.app.v1.AppService.RemoveIdentityProvider:input_type -> ward.app.v1.RemoveIdentityProviderRequest
+	13, // 70: ward.app.v1.AppService.SetPictureURL:input_type -> ward.app.v1.SetPictureURLRequest
+	30, // 71: ward.app.v1.AppService.RenameApp:input_type -> ward.app.v1.RenameAppRequest
+	14, // 72: ward.app.v1.AppService.SetAppIcon:input_type -> ward.app.v1.SetAppIconRequest
+	15, // 73: ward.app.v1.AppService.RemoveAppIcon:input_type -> ward.app.v1.RemoveAppIconRequest
+	17, // 74: ward.app.v1.AppService.ListAppEvents:input_type -> ward.app.v1.ListAppEventsRequest
+	31, // 75: ward.app.v1.AppService.DeleteApp:input_type -> ward.app.v1.DeleteAppRequest
+	39, // 76: ward.app.v1.AppService.ListMailTemplates:input_type -> ward.app.v1.ListMailTemplatesRequest
+	41, // 77: ward.app.v1.AppService.SetMailTemplate:input_type -> ward.app.v1.SetMailTemplateRequest
+	42, // 78: ward.app.v1.AppService.ResetMailTemplate:input_type -> ward.app.v1.ResetMailTemplateRequest
+	33, // 79: ward.app.v1.AppService.CreateSecretKey:input_type -> ward.app.v1.CreateSecretKeyRequest
+	35, // 80: ward.app.v1.AppService.ListSecretKeys:input_type -> ward.app.v1.ListSecretKeysRequest
+	37, // 81: ward.app.v1.AppService.RevokeSecretKey:input_type -> ward.app.v1.RevokeSecretKeyRequest
+	54, // 82: ward.app.v1.AppService.CreateWebhook:input_type -> ward.app.v1.CreateWebhookRequest
+	56, // 83: ward.app.v1.AppService.ListWebhooks:input_type -> ward.app.v1.ListWebhooksRequest
+	58, // 84: ward.app.v1.AppService.GetWebhook:input_type -> ward.app.v1.GetWebhookRequest
+	59, // 85: ward.app.v1.AppService.UpdateWebhook:input_type -> ward.app.v1.UpdateWebhookRequest
+	61, // 86: ward.app.v1.AppService.RotateWebhookSecret:input_type -> ward.app.v1.RotateWebhookSecretRequest
+	62, // 87: ward.app.v1.AppService.DeleteWebhook:input_type -> ward.app.v1.DeleteWebhookRequest
+	0,  // 88: ward.app.v1.AppService.CreateApp:output_type -> ward.app.v1.App
+	25, // 89: ward.app.v1.AppService.ListApps:output_type -> ward.app.v1.ListAppsResponse
+	0,  // 90: ward.app.v1.AppService.GetApp:output_type -> ward.app.v1.App
+	0,  // 91: ward.app.v1.AppService.SetAllowedOrigins:output_type -> ward.app.v1.App
+	0,  // 92: ward.app.v1.AppService.SetEmailLinks:output_type -> ward.app.v1.App
+	0,  // 93: ward.app.v1.AppService.SetLoginPolicy:output_type -> ward.app.v1.App
+	0,  // 94: ward.app.v1.AppService.SetSignUp:output_type -> ward.app.v1.App
+	0,  // 95: ward.app.v1.AppService.SetUsernamePolicy:output_type -> ward.app.v1.App
+	0,  // 96: ward.app.v1.AppService.SetPasswordPolicy:output_type -> ward.app.v1.App
+	0,  // 97: ward.app.v1.AppService.SetAccountRates:output_type -> ward.app.v1.App
+	0,  // 98: ward.app.v1.AppService.SetSessionPolicy:output_type -> ward.app.v1.App
+	0,  // 99: ward.app.v1.AppService.SetCodePolicy:output_type -> ward.app.v1.App
+	0,  // 100: ward.app.v1.AppService.SetDeviceLoginLifetime:output_type -> ward.app.v1.App
+	0,  // 101: ward.app.v1.AppService.SetTextRate:output_type -> ward.app.v1.App
+	0,  // 102: ward.app.v1.AppService.SetPasskeys:output_type -> ward.app.v1.App
+	0,  // 103: ward.app.v1.AppService.SetDeviceLogin:output_type -> ward.app.v1.App
+	0,  // 104: ward.app.v1.AppService.SetRedirectURIs:output_type -> ward.app.v1.App
+	0,  // 105: ward.app.v1.AppService.SetSignIn:output_type -> ward.app.v1.App
+	0,  // 106: ward.app.v1.AppService.SetIdentityProvider:output_type -> ward.app.v1.App
+	0,  // 107: ward.app.v1.AppService.RemoveIdentityProvider:output_type -> ward.app.v1.App
+	0,  // 108: ward.app.v1.AppService.SetPictureURL:output_type -> ward.app.v1.App
+	0,  // 109: ward.app.v1.AppService.RenameApp:output_type -> ward.app.v1.App
+	0,  // 110: ward.app.v1.AppService.SetAppIcon:output_type -> ward.app.v1.App
+	0,  // 111: ward.app.v1.AppService.RemoveAppIcon:output_type -> ward.app.v1.App
+	18, // 112: ward.app.v1.AppService.ListAppEvents:output_type -> ward.app.v1.ListAppEventsResponse
+	32, // 113: ward.app.v1.AppService.DeleteApp:output_type -> ward.app.v1.DeleteAppResponse
+	40, // 114: ward.app.v1.AppService.ListMailTemplates:output_type -> ward.app.v1.ListMailTemplatesResponse
+	38, // 115: ward.app.v1.AppService.SetMailTemplate:output_type -> ward.app.v1.MailTemplate
+	38, // 116: ward.app.v1.AppService.ResetMailTemplate:output_type -> ward.app.v1.MailTemplate
+	34, // 117: ward.app.v1.AppService.CreateSecretKey:output_type -> ward.app.v1.CreateSecretKeyResponse
+	36, // 118: ward.app.v1.AppService.ListSecretKeys:output_type -> ward.app.v1.ListSecretKeysResponse
+	22, // 119: ward.app.v1.AppService.RevokeSecretKey:output_type -> ward.app.v1.SecretKey
+	55, // 120: ward.app.v1.AppService.CreateWebhook:output_type -> ward.app.v1.CreateWebhookResponse
+	57, // 121: ward.app.v1.AppService.ListWebhooks:output_type -> ward.app.v1.ListWebhooksResponse
+	53, // 122: ward.app.v1.AppService.GetWebhook:output_type -> ward.app.v1.Webhook
+	53, // 123: ward.app.v1.AppService.UpdateWebhook:output_type -> ward.app.v1.Webhook
+	55, // 124: ward.app.v1.AppService.RotateWebhookSecret:output_type -> ward.app.v1.CreateWebhookResponse
+	63, // 125: ward.app.v1.AppService.DeleteWebhook:output_type -> ward.app.v1.DeleteWebhookResponse
+	88, // [88:126] is the sub-list for method output_type
+	50, // [50:88] is the sub-list for method input_type
+	50, // [50:50] is the sub-list for extension type_name
+	50, // [50:50] is the sub-list for extension extendee
+	0,  // [0:50] is the sub-list for field type_name
 }
 
 func init() { file_ward_app_v1_app_proto_init() }
@@ -3794,14 +4726,15 @@ func file_ward_app_v1_app_proto_init() {
 	if File_ward_app_v1_app_proto != nil {
 		return
 	}
-	file_ward_app_v1_app_proto_msgTypes[47].OneofWrappers = []any{}
+	file_ward_app_v1_app_proto_msgTypes[45].OneofWrappers = []any{}
+	file_ward_app_v1_app_proto_msgTypes[59].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ward_app_v1_app_proto_rawDesc), len(file_ward_app_v1_app_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   52,
+			NumMessages:   64,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

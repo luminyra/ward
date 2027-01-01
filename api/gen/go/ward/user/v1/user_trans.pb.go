@@ -20,6 +20,7 @@ func RegisterUserServiceTrans(gw *rest.Gateway, impl UserServiceServer) error {
 		Install: func(s grpc.ServiceRegistrar) { RegisterUserServiceServer(s, impl) },
 		Bindings: []rest.Binding{
 			rest.Unary("POST /v1/users:register", client.Register, rest.Body("*")),
+			rest.Unary("GET /v1/accountRules", client.GetAccountRules),
 			rest.Unary("POST /v1/users:verifyEmail", client.VerifyEmail, rest.Body("*")),
 			rest.Unary("POST /v1/users:resendVerificationEmail", client.ResendVerificationEmail, rest.Body("*")),
 			rest.Unary("POST /v1/users:requestPasswordReset", client.RequestPasswordReset, rest.Body("*")),

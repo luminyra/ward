@@ -32,6 +32,14 @@ service UserService {
     option (trans.v1.access) = {public: true};
   }
 
+  // GetAccountRules says what a page that signs users up or resets a password
+  // needs to know before it asks: how the app takes sign-ups and what it asks of
+  // a password. They may change at any time, and the calls themselves decide.
+  rpc GetAccountRules(GetAccountRulesRequest) returns (AccountRules) {
+    option (google.api.http) = {get: "/v1/accountRules"};
+    option (trans.v1.access) = {public: true};
+  }
+
   // VerifyEmail marks the address of the token's user as verified. Anyone can
   // sign up with an address that is not theirs, so an account with a password
   // takes that too, or discard_credentials from an owner of the address who
@@ -298,6 +306,20 @@ service UserAdminService {
   }
 }
 
+message GetAccountRulesRequest {}
+
+message AccountRules {
+  // The least and the most characters of a new password.
+  int32 min_password_length = 1;
+  int32 max_password_length = 2;
+  // The ways users may sign in: password, code.
+  repeated string sign_in = 3;
+  // The kinds of identifier a new account may be made with: email, username,
+  // phone. Empty when sign-up is closed.
+  repeated string sign_up = 4;
+  // Who may sign up: open, invite_only or closed.
+  string admission = 5;
+}
 
 // RegisterRequest signs up with an email address or a username, one of the
 // two, as the app's sign_up allows.

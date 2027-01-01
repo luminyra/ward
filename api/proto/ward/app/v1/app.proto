@@ -99,6 +99,83 @@ service AppService {
     option (trans.v1.access) = {scopes: ["ward.admin"]};
   }
 
+  // SetPasswordPolicy replaces the rules for new passwords. A user has one
+  // password in every app of a pool, so the policy is that of every app with
+  // the same pool_id. Without fields it has the defaults.
+  //
+  // It holds wherever a password is set: at sign-up, reset and change, and by
+  // the operator. Passwords that users have stay as they are. One that is too
+  // short is refused with the validation reason TOO_SHORT, and one known from a
+  // data breach with BREACHED.
+  rpc SetPasswordPolicy(SetPasswordPolicyRequest) returns (App) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}:setPasswordPolicy"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // SetAccountRates replaces how often the accounts of the app's pool may be
+  // signed in to, and how often one address or number is sent emails and codes.
+  // An account is the same in every app with the same pool_id, and so are its
+  // limits. Each pair is set together, and one left out is the one of ward's
+  // configuration. A call over a limit fails with RATE_LIMITED. The limits of
+  // one client address over all accounts stay in the configuration.
+  rpc SetAccountRates(SetAccountRatesRequest) returns (App) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}:setAccountRates"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // SetSessionPolicy replaces how long the sessions of the app last, both times
+  // together. Without them they are those of ward's configuration.
+  //
+  // A session that is open keeps its refresh token for as long as that had, and
+  // takes the new idle time when it is next refreshed. A shorter lifetime holds
+  // for it too, counted from its sign-in: one that is older ends when it is
+  // next refreshed. A longer lifetime is for new sessions only.
+  rpc SetSessionPolicy(SetSessionPolicyRequest) returns (App) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}:setSessionPolicy"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // SetCodePolicy replaces how the one-time codes of the app work: for how long,
+  // which holds for the codes sent from then on, and for how many tries. Without
+  // fields it has the defaults.
+  rpc SetCodePolicy(SetCodePolicyRequest) returns (App) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}:setCodePolicy"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // SetDeviceLoginLifetime replaces how long a sign-in to the app waits for its
+  // approval on another device, from the next one on. SetDeviceLogin turns them
+  // on or off.
+  rpc SetDeviceLoginLifetime(SetDeviceLoginLifetimeRequest) returns (App) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}:setDeviceLoginLifetime"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
+  // SetTextRate replaces how many text messages the app may cause, to whatever
+  // numbers. Without a rate it is the one of ward's configuration.
+  rpc SetTextRate(SetTextRateRequest) returns (App) {
+    option (google.api.http) = {
+      post: "/v1/apps/{app_id}:setTextRate"
+      body: "*"
+    };
+    option (trans.v1.access) = {scopes: ["ward.admin"]};
+  }
+
   // SetPasskeys lets users sign in to the app with passkeys of a domain, the
   // one its web pages are on, or turns passkeys off with an empty rp_id. A
   // passkey belongs to the domain: apps of one pool and domain take each
@@ -408,6 +485,19 @@ message App {
   UsernamePolicy username_policy = 21;
   // Whether users may sign in by approving it on another device.
   bool device_login = 22;
+  // The rules for new passwords, the same in every app of the pool.
+  PasswordPolicy password_policy = 23;
+  // How often accounts are signed in to and mailed, the same in every app of
+  // the pool.
+  AccountRates account_rates = 24;
+  // How long the app's sessions last.
+  SessionPolicy session_policy = 25;
+  // How the app's one-time codes work.
+  CodePolicy code_policy = 26;
+  // How long a sign-in waits for its approval on another device.
+  google.protobuf.Duration device_login_lifetime = 27;
+  // How many text messages the app may cause.
+  TextRate text_rate = 28;
 }
 
 // UsernamePolicy is how the users of a pool may choose usernames; see
@@ -427,6 +517,61 @@ message UsernamePolicy {
   // The usernames that nobody can choose, in lower case and in order. Whoever
   // has one keeps it.
   repeated string reserved = 3;
+}
+
+message PasswordPolicy {
+  // The least number of characters of a new password, 10 unless set.
+  int32 min_length = 1;
+  // Whether passwords known from data breaches are refused.
+  bool breach_check = 2;
+  // Whether ward has an API to check them with, passwords.breach_check_url of
+  // its configuration. Without one, breach_check cannot be turned on.
+  bool breach_check_available = 3;
+}
+
+// Rate is how many calls are let through in a window.
+message Rate {
+  int32 max = 1;
+  // Whole minutes, up to a day.
+  google.protobuf.Duration window = 2;
+}
+
+message AccountRates {
+  // Sign-ins by password to one account, and the passwords that its user enters
+  // to change it: from one client address, and from all together.
+  Rate login_per_source = 1;
+  Rate login_per_account = 2;
+  // Emails and one-time codes to one address or number, asked for from one
+  // client address, and from all together.
+  Rate mail_per_source = 3;
+  Rate mail_per_account = 4;
+  // Whether the pool set the rates, which are otherwise those of ward's
+  // configuration.
+  bool login_customized = 5;
+  bool mail_customized = 6;
+}
+
+message TextRate {
+  Rate per_app = 1;
+  // Whether the app set it, which is otherwise that of ward's configuration.
+  bool customized = 2;
+}
+
+message SessionPolicy {
+  // How long a session lasts without being refreshed.
+  google.protobuf.Duration idle = 1;
+  // How long it lasts at most.
+  google.protobuf.Duration lifetime = 2;
+  // Whether the app set them, which are otherwise those of ward's
+  // configuration.
+  bool customized = 3;
+}
+
+message CodePolicy {
+  // How long a code works.
+  google.protobuf.Duration lifetime = 1;
+  // How many times one code may be tried.
+  int32 max_attempts = 2;
 }
 
 message IdentityProvider {
@@ -739,6 +884,57 @@ message SetUsernamePolicyRequest {
   // Replaces every reserved name. At most 1000 usernames, compared ignoring
   // case.
   repeated string reserved = 4;
+}
+
+message SetPasswordPolicyRequest {
+  string app_id = 1;
+  // From 8 to 64 characters. Zero sets the default, 10.
+  int32 min_length = 2;
+  // Whether to refuse passwords known from data breaches. Left out, ward does
+  // once it has an API to check them with. Without one, true is refused with the
+  // validation reason NO_BREACH_API.
+  optional bool breach_check = 3;
+}
+
+message SetAccountRatesRequest {
+  string app_id = 1;
+  // 3 to 50 in 30 minutes to a day.
+  Rate login_per_source = 2;
+  // 10 to 200 in 30 minutes to a day, and no fewer than login_per_source.
+  Rate login_per_account = 3;
+  // 1 to 20 in 10 minutes to a day.
+  Rate mail_per_source = 4;
+  // Up to 60 in 10 minutes to a day, and no fewer than mail_per_source.
+  Rate mail_per_account = 5;
+}
+
+message SetSessionPolicyRequest {
+  string app_id = 1;
+  // Whole minutes, from an hour to 365 days, and longer than ward's access
+  // tokens last.
+  google.protobuf.Duration idle = 2;
+  // Whole minutes, from idle to 365 days.
+  google.protobuf.Duration lifetime = 3;
+}
+
+message SetCodePolicyRequest {
+  string app_id = 1;
+  // Whole minutes, from 1 to 30. Zero sets the default, 10.
+  google.protobuf.Duration lifetime = 2;
+  // From 3 to 10. Zero sets the default, 5.
+  int32 max_attempts = 3;
+}
+
+message SetDeviceLoginLifetimeRequest {
+  string app_id = 1;
+  // Whole minutes, from 1 to 10. Zero sets the default, 3.
+  google.protobuf.Duration lifetime = 2;
+}
+
+message SetTextRateRequest {
+  string app_id = 1;
+  // 1 to 100000 in a minute to a day.
+  Rate per_app = 2;
 }
 
 message SetDeviceLoginRequest {
