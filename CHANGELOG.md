@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.39.0] - 2027-01-01
+
+Released as `v0.39.0`.
+
 ### Changed
 
 - A sign-in to a disabled account fails with 403 `ACCOUNT_DISABLED` once the password, code, passkey or provider was right, instead of `INVALID_LOGIN`, `INVALID_CODE` or `INVALID_PASSKEY`. Its metadata field `enableTime` says until when, if the disabling ends by itself. A wrong password still gets `INVALID_LOGIN`, which tells nothing of the account.
