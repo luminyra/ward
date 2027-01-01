@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [sdk/typescript 0.5.1] - 2027-01-01
+
+Released as `sdk/typescript/v0.5.1`.
+
+### Fixed
+
+- clients: The TypeScript client of 0.5.0 never reached npm. This is the same client.
+
 ## [0.37.0] - 2027-01-01
 
 Released as `v0.37.0`.
