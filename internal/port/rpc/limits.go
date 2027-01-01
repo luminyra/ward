@@ -10,6 +10,7 @@ import (
 	"github.com/luminyra/errs"
 	"github.com/luminyra/trans/rpc/mw"
 	sessionv1 "github.com/luminyra/ward/api/gen/go/ward/session/v1"
+	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/factor"
 	"github.com/luminyra/ward/internal/domain/user"
 	"google.golang.org/grpc"
@@ -109,7 +110,9 @@ func CheckOrigin(l Limiter, address string) error {
 // Counter allows a bounded number of actions per key, counted across every
 // instance of ward.
 type Counter interface {
-	Allow(ctx context.Context, key string) (bool, error)
+	// Allow counts an action by the rate, the zero one being the
+	// configuration's.
+	Allow(ctx context.Context, key string, rate app.Rate) (bool, error)
 }
 
 // AccountLimit limits the calls that act on one account in two buckets.
@@ -130,25 +133,33 @@ type AccountLimit struct {
 	// PerAddress, when set, counts the calls from one client address across
 	// every account, for what is worth trying on many.
 	PerAddress Counter
+	// Rates, when set, are those of the app's pool for PerSource and
+	// PerAccount.
+	Rates func(app.AccountRates) app.RatePair
 }
 
-// Allow counts a call on the pool's account with the identifier, from the
-// client address of ctx. Identifiers differing only by case are one account.
-func (a AccountLimit) Allow(ctx context.Context, poolID uuid.UUID, id user.Identifier) error {
-	return a.count(ctx, poolID.String()+"/"+id.Key())
+// Allow counts a call on the account of the app's pool with the identifier,
+// from the client address of ctx. Identifiers differing only by case are one
+// account.
+func (l AccountLimit) Allow(ctx context.Context, a *app.App, id user.Identifier) error {
+	var rates app.RatePair
+	if l.Rates != nil {
+		rates = l.Rates(a.AccountRates())
+	}
+	return l.count(ctx, a.PoolID().String()+"/"+id.Key(), rates)
 }
 
 // count counts a call on the account, from the client address of ctx.
-func (a AccountLimit) count(ctx context.Context, account string) error {
+func (l AccountLimit) count(ctx context.Context, account string, rates app.RatePair) error {
 	if ip := ClientIP(ctx); ip.IsValid() {
-		if err := take(ctx, a.PerSource, account+"|"+ipKey(ip)); err != nil {
+		if err := take(ctx, l.PerSource, account+"|"+ipKey(ip), rates.PerSource); err != nil {
 			return err
 		}
-		if err := take(ctx, a.PerAddress, ipKey(ip)); err != nil {
+		if err := take(ctx, l.PerAddress, ipKey(ip), app.Rate{}); err != nil {
 			return err
 		}
 	}
-	return take(ctx, a.PerAccount, account)
+	return take(ctx, l.PerAccount, account, rates.PerAccount)
 }
 
 // FactorLimit limits the entries of second factors as AccountLimit limits
@@ -157,7 +168,7 @@ type FactorLimit AccountLimit
 
 // Allow counts an entry for the user's account while it has the password.
 func (f FactorLimit) Allow(ctx context.Context, userID uuid.UUID, password factor.Digest) error {
-	return AccountLimit(f).count(ctx, userID.String()+"/"+hex.EncodeToString(password[:]))
+	return AccountLimit(f).count(ctx, userID.String()+"/"+hex.EncodeToString(password[:]), app.RatePair{})
 }
 
 // TextLimit limits the text messages, which cost money, by who causes them:
@@ -171,18 +182,18 @@ type TextLimit struct {
 
 // Allow counts a text of the app, asked from the client address of ctx by the
 // user, who is zero for someone not signed in.
-func (t TextLimit) Allow(ctx context.Context, appID, userID uuid.UUID) error {
+func (t TextLimit) Allow(ctx context.Context, a *app.App, userID uuid.UUID) error {
 	if ip := ClientIP(ctx); ip.IsValid() {
-		if err := take(ctx, t.PerSource, ipKey(ip)); err != nil {
+		if err := take(ctx, t.PerSource, ipKey(ip), app.Rate{}); err != nil {
 			return err
 		}
 	}
 	if userID != (uuid.UUID{}) {
-		if err := take(ctx, t.PerSource, "user/"+userID.String()); err != nil {
+		if err := take(ctx, t.PerSource, "user/"+userID.String(), app.Rate{}); err != nil {
 			return err
 		}
 	}
-	return take(ctx, t.PerApp, appID.String())
+	return take(ctx, t.PerApp, a.ID().String(), a.TextRate())
 }
 
 // DeviceLoginLimit limits the sign-ins that one client address begins and that
@@ -195,7 +206,7 @@ type DeviceLoginLimit struct {
 // without one, from a backend that reports none, counts against nothing.
 func (d DeviceLoginLimit) AllowBegin(ctx context.Context) error {
 	if ip := ClientIP(ctx); ip.IsValid() {
-		return take(ctx, d.PerAddress, ipKey(ip))
+		return take(ctx, d.PerAddress, ipKey(ip), app.Rate{})
 	}
 	return nil
 }
@@ -208,16 +219,16 @@ type MachineLimit struct {
 
 // AllowMachine counts a token request of the machine.
 func (m MachineLimit) AllowMachine(ctx context.Context, machineID uuid.UUID) error {
-	return take(ctx, m.PerMachine, "machine/"+machineID.String())
+	return take(ctx, m.PerMachine, "machine/"+machineID.String(), app.Rate{})
 }
 
 // take counts a call against the key, failing with errRateLimited when the
 // key has no more.
-func take(ctx context.Context, c Counter, key string) error {
+func take(ctx context.Context, c Counter, key string, rate app.Rate) error {
 	if c == nil {
 		return nil
 	}
-	ok, err := c.Allow(ctx, key)
+	ok, err := c.Allow(ctx, key, rate)
 	if err != nil {
 		return err
 	}

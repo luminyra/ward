@@ -97,7 +97,7 @@ func (s *Service) ConfirmTOTP(ctx context.Context, who session.Identity, code st
 	if err != nil {
 		return nil, err
 	}
-	if err := s.Guesses.Allow(ctx, u.PoolID(), u.Handle()); err != nil {
+	if err := s.Guesses.Allow(ctx, a, u.Handle()); err != nil {
 		return nil, err
 	}
 	codes, digests := factor.NewRecoveryCodes()

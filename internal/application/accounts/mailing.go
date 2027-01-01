@@ -177,7 +177,7 @@ func (s *Service) mailUser(ctx context.Context, appID uuid.UUID, address string,
 	if err != nil {
 		return err
 	}
-	if err := s.Throttle.Allow(ctx, a.PoolID(), email.Identifier()); err != nil {
+	if err := s.Throttle.Allow(ctx, a, email.Identifier()); err != nil {
 		return err
 	}
 	wait := seal.TimingFloor(lookupFloor)

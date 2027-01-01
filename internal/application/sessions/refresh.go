@@ -59,8 +59,12 @@ func (s *Service) Refresh(ctx context.Context, appID uuid.UUID, refreshToken str
 		if found.AppID() == appID && found.EndedAt() == nil && found.IsConfidential() && !changes.authenticated {
 			return session.ErrClientRequired
 		}
-		var err error
-		if refresh, err = found.Refresh(appID, presented, now, s.Policy); err != nil {
+		// A session of another app is refused whatever its policy.
+		a, err := s.Apps.Get(ctx, found.AppID())
+		if err != nil {
+			return err
+		}
+		if refresh, err = found.Refresh(appID, presented, now, s.policyOf(a)); err != nil {
 			if errors.Is(err, session.ErrTokenReused) {
 				if recordErr := s.record(ctx, found.UserID(), activity.TokenReused); recordErr != nil {
 					return recordErr

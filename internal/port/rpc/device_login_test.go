@@ -155,7 +155,7 @@ func TestAccountServerApprovesDevices(t *testing.T) {
 
 func TestAppServerSetsDeviceLogin(t *testing.T) {
 	used := &spy{}
-	s := NewAppServer(appsSpy{spy: used}, noIcon)
+	s := NewAppServer(appsSpy{spy: used}, noIcon, testDefaults)
 	set, err := s.SetDeviceLogin(t.Context(), &appv1.SetDeviceLoginRequest{AppId: shop.ID().String(), Enabled: true})
 	expect(t, used, "SetDeviceLogin", err)
 	if !set.GetDeviceLogin() {

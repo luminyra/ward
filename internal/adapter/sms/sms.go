@@ -5,15 +5,18 @@
 package sms
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"time"
 	"uuid"
 
 	"github.com/luminyra/cask"
 	"github.com/luminyra/hail"
+	"github.com/luminyra/resil"
 	"github.com/luminyra/ward/internal/adapter/webhook"
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/application/codes"
@@ -85,7 +88,30 @@ func (s *Sender) SendCode(ctx context.Context, m codes.Message) error {
 	if err != nil {
 		return err
 	}
-	return s.queue.Enqueue(ctx, nil, hail.Event{Tenant: m.AppID.String(), Type: message.Type, Payload: encoded})
+	expire := cmp.Or(message.Data.ExpireTime, now.Add(noticeLifetime))
+	return s.queue.Enqueue(ctx, nil, hail.Event{
+		Tenant: m.AppID.String(), Type: message.Type, Payload: encoded, Headers: map[string]string{headerExpire: expire.Format(time.RFC3339Nano)},
+	})
+}
+
+// headerExpire, kept with a message and not sent, says when it is too late for
+// it: when its code no longer works, or noticeLifetime after a notice.
+const (
+	headerExpire   = "expire"
+	noticeLifetime = challenge.Lifetime
+)
+
+var errExpired = errors.New("sms: too late for this message")
+
+// unexpired gives up the messages that are too late, rather than text a code
+// that no longer works. One staged by a ward that did not say when is sent.
+func unexpired(send hail.Handler) hail.Handler {
+	return func(ctx context.Context, d hail.Delivery) error {
+		if at, err := time.Parse(time.RFC3339Nano, d.Event.Headers[headerExpire]); err == nil && !time.Now().Before(at) {
+			return resil.Stop(errExpired)
+		}
+		return send(ctx, d)
+	}
 }
 
 // NewDispatcher posts the messages of queue to the endpoint, as ward posts
@@ -93,10 +119,11 @@ func (s *Sender) SendCode(ctx context.Context, m codes.Message) error {
 // message that is not accepted is tried again until its code no longer works.
 func NewDispatcher(queue *hail.Queue, endpoint hail.Endpoint, logger *slog.Logger, cfg hail.DispatcherConfig) (*hail.Dispatcher, error) {
 	sender := webhook.NewSender()
-	cfg.Send, cfg.Timeout = sender.Send, sender.Timeout
+	cfg.Send, cfg.Timeout = unexpired(sender.Send), sender.Timeout
 	// hail speaks of webhooks: say which queue.
 	cfg.Logger = logger.With(slog.String("queue", Table))
-	cfg.Lifetime = challenge.Lifetime
+	// Each message says itself when it is too late for it.
+	cfg.Lifetime = challenge.MostLifetime
 	cfg.Retry.MaxDelay = time.Minute
 	return hail.NewDispatcher(queue, hail.ResolverFunc(func(context.Context, string) (hail.Endpoint, error) {
 		if endpoint.URL == "" {

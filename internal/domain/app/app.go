@@ -7,6 +7,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/veto"
+	"github.com/luminyra/ward/internal/domain/challenge"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 )
@@ -17,19 +18,26 @@ type App struct {
 	// poolID names the pool of users, which apps may share.
 	poolID uuid.UUID
 	// signUp is the kinds of identifier a new account may be made with.
-	signIn         []Method
-	signUp         []user.Kind
-	admission      string
-	usernames      user.UsernamePolicy
-	deviceLogin    bool
-	name           string
-	allowedOrigins []Origin
-	emailLinks     EmailLinks
-	loginPolicy    session.LoginPolicy
-	passkeys       Passkeys
-	redirects      Redirects
-	providers      []Provider
-	pictureURL     PictureURL
+	signIn       []Method
+	signUp       []user.Kind
+	admission    string
+	usernames    user.UsernamePolicy
+	passwords    user.PasswordPolicy
+	accountRates AccountRates
+	textRate     Rate
+	sessionTimes session.Times
+	codes        challenge.Policy
+	deviceLogin  bool
+	// deviceLoginLifetime is zero for the default.
+	deviceLoginLifetime time.Duration
+	name                string
+	allowedOrigins      []Origin
+	emailLinks          EmailLinks
+	loginPolicy         session.LoginPolicy
+	passkeys            Passkeys
+	redirects           Redirects
+	providers           []Provider
+	pictureURL          PictureURL
 	// icon is the Digest of its Icon, or empty.
 	icon      string
 	createdAt time.Time
@@ -216,6 +224,20 @@ func (a *App) UsernamePolicy() user.UsernamePolicy {
 	p.Reserved = slices.Clone(p.Reserved)
 	return p
 }
+
+// SetPasswordPolicy replaces what the app's users must choose their passwords
+// by, and with it that of its pool: a user has one password in all its apps.
+func (a *App) SetPasswordPolicy(p user.PasswordPolicy) error {
+	if err := p.Validate(); err != nil {
+		return err
+	}
+	a.passwords = p.Normalized()
+	return nil
+}
+
+// PasswordPolicy is what the users of the app's pool must choose their
+// passwords by.
+func (a *App) PasswordPolicy() user.PasswordPolicy { return a.passwords.Normalized() }
 
 // SetDeviceLogin says whether users may sign in on a device by approving it on
 // another one where they are signed in.

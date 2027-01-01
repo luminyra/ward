@@ -189,7 +189,7 @@ func (r *SessionRepository) UpdateByToken(ctx context.Context, digest [sha256.Si
 
 // save writes what can change of a session.
 func (r *SessionRepository) save(ctx context.Context, po *sessionPO) error {
-	return r.sessions.Update(ctx, po, &po.TokenDigest, &po.TokenExpiresAt, &po.EndedAt, &po.EndReason,
+	return r.sessions.Update(ctx, po, &po.TokenDigest, &po.TokenExpiresAt, &po.ExpiresAt, &po.EndedAt, &po.EndReason,
 		&po.IP, &po.UserAgent, &po.LastUsedAt, &po.OrgID)
 }
 

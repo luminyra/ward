@@ -231,3 +231,22 @@ func TestUsernamePolicy(t *testing.T) {
 		t.Fatalf("got %+v", p)
 	}
 }
+
+func TestPasswordPolicy(t *testing.T) {
+	a, err := New(uuid.NewV7(), "Shop", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := a.PasswordPolicy().MinLength; got != user.DefaultPasswordLength {
+		t.Fatalf("a new app asks for %d", got)
+	}
+	if err := a.SetPasswordPolicy(user.PasswordPolicy{MinLength: 12}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetPasswordPolicy(user.PasswordPolicy{MinLength: 7}); err == nil || a.PasswordPolicy().MinLength != 12 {
+		t.Fatalf("7 characters: %v, leaving %d", err, a.PasswordPolicy().MinLength)
+	}
+	if err := a.SetPasswordPolicy(user.PasswordPolicy{}); err != nil || a.PasswordPolicy().MinLength != user.DefaultPasswordLength {
+		t.Fatalf("back to the default: %v, %d", err, a.PasswordPolicy().MinLength)
+	}
+}

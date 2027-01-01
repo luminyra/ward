@@ -64,7 +64,7 @@ func (p *phones) Find(_ context.Context, appID, id uuid.UUID) (*challenge.Challe
 }
 
 // Allow lets every text through.
-func (p *phones) Allow(context.Context, uuid.UUID, uuid.UUID) error { return nil }
+func (p *phones) Allow(context.Context, *app.App, uuid.UUID) error { return nil }
 
 func (p *phones) Use(_ context.Context, appID, id uuid.UUID, fn func(*challenge.Challenge) error) (*challenge.Challenge, error) {
 	c, ok := p.sent[id]

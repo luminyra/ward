@@ -67,7 +67,7 @@ func (s *Service) Login(ctx context.Context, c Credentials) (Tokens, error) {
 	if err != nil {
 		return Tokens{}, err
 	}
-	if err := s.Throttle.Allow(ctx, a.PoolID(), handle); err != nil {
+	if err := s.Throttle.Allow(ctx, a, handle); err != nil {
 		return Tokens{}, err
 	}
 	t, err := s.signInRetrying(ctx, c, a, id)
@@ -191,7 +191,7 @@ const (
 func (s *Service) open(ctx context.Context, a *app.App, id, userID uuid.UUID, device session.Device, done factors,
 	prepare func(context.Context, *user.User) (*user.User, error), shape ...func(context.Context, *session.Session, *user.User) error) (Tokens, error) {
 	now := s.Clock.Now()
-	started, refresh := session.Start(id, a.ID(), userID, now, s.Policy)
+	started, refresh := session.Start(id, a.ID(), userID, now, s.policyOf(a))
 	started.SetDevice(device)
 	started.Seen(activity.ClientFrom(ctx), now)
 	signOn := isForSignOn(ctx)

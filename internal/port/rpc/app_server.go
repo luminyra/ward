@@ -2,11 +2,13 @@ package rpc
 
 import (
 	"context"
+	"time"
 	"uuid"
 
 	appv1 "github.com/luminyra/ward/api/gen/go/ward/app/v1"
 	"github.com/luminyra/ward/internal/application/apps"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/challenge"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -32,6 +34,12 @@ type Apps interface {
 	SetSignUp(ctx context.Context, id uuid.UUID, kinds []user.Kind, admission string) (*app.App, error)
 	SetSignIn(ctx context.Context, id uuid.UUID, methods []app.Method) (*app.App, error)
 	SetUsernamePolicy(ctx context.Context, id uuid.UUID, p user.UsernamePolicy) (*app.App, error)
+	SetPasswordPolicy(ctx context.Context, id uuid.UUID, r apps.PasswordRules) (*app.App, error)
+	SetAccountRates(ctx context.Context, id uuid.UUID, r app.AccountRates) (*app.App, error)
+	SetSessionTimes(ctx context.Context, id uuid.UUID, t session.Times) (*app.App, error)
+	SetCodePolicy(ctx context.Context, id uuid.UUID, p challenge.Policy) (*app.App, error)
+	SetDeviceLoginLifetime(ctx context.Context, id uuid.UUID, d time.Duration) (*app.App, error)
+	SetTextRate(ctx context.Context, id uuid.UUID, r app.Rate) (*app.App, error)
 	SetDeviceLogin(ctx context.Context, id uuid.UUID, on bool) (*app.App, error)
 	Delete(ctx context.Context, id uuid.UUID, confirmName string) error
 	MailTemplates(ctx context.Context, appID uuid.UUID) ([]apps.MailTemplate, error)
@@ -54,17 +62,21 @@ type AppServer struct {
 	appv1.UnimplementedAppServiceServer
 	apps    Apps
 	iconURL func(*app.App) string
+	// defaults hold where apps set nothing.
+	defaults app.Defaults
 }
 
 // NewAppServer serves AppService with the operator's use cases. iconURL
-// returns where an app's icon is, or an empty string for an app without one.
-func NewAppServer(apps Apps, iconURL func(*app.App) string) *AppServer {
-	return &AppServer{apps: apps, iconURL: iconURL}
+// returns where an app's icon is, or an empty string for an app without one, and
+// defaults are the deployment's, which apps are shown with.
+func NewAppServer(apps Apps, iconURL func(*app.App) string, defaults app.Defaults) *AppServer {
+	return &AppServer{apps: apps, iconURL: iconURL, defaults: defaults}
 }
 
 func (s *AppServer) toProto(a *app.App) *appv1.App {
 	out := appToProto(a)
 	out.IconUrl = s.iconURL(a)
+	s.addPolicies(out, a)
 	return out
 }
 

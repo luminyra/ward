@@ -38,11 +38,11 @@ func TestParseEmail(t *testing.T) {
 func TestPasswordPolicy(t *testing.T) {
 	email, _ := ParseEmail("person@example.org")
 	for _, value := range []string{
-		strings.Repeat("界", 12),
+		strings.Repeat("界", 10),
 		strings.Repeat("界", 128),
 		"long password with spaces",
 	} {
-		p, err := NewPassword(value, email.Identifier())
+		p, err := NewPassword(PasswordPolicy{}, value, email.Identifier())
 		if err != nil || p.Plain() != value {
 			t.Fatalf("valid password %q was rejected", value)
 		}
@@ -51,16 +51,31 @@ func TestPasswordPolicy(t *testing.T) {
 		value  string
 		reason string
 	}{
-		{strings.Repeat("界", 11), "TOO_SHORT"},
+		{strings.Repeat("界", 9), "TOO_SHORT"},
 		{strings.Repeat("界", 129), "TOO_LONG"},
 		{"long enough\nwith control", "PRINTABLE"},
 		{"long enough\xff", "PRINTABLE"},
 		{"perſon@Example.org", "PASSWORD_EQUALS_IDENTIFIER"},
 	} {
-		_, err := NewPassword(tc.value, email.Identifier())
+		_, err := NewPassword(PasswordPolicy{}, tc.value, email.Identifier())
 		got := reasons(t, err)
 		if len(got) != 1 || got[0] != "password:"+tc.reason || strings.Contains(err.Error(), tc.value) {
 			t.Fatalf("%s: got %v", tc.reason, got)
+		}
+	}
+}
+
+func TestPasswordPolicyLength(t *testing.T) {
+	policy := PasswordPolicy{MinLength: 14}
+	if _, err := NewPassword(policy, strings.Repeat("x", 13)); err == nil || reasons(t, err)[0] != "password:TOO_SHORT" {
+		t.Fatalf("one character short: %v", err)
+	}
+	if _, err := NewPassword(policy, strings.Repeat("x", 14)); err != nil {
+		t.Fatal(err)
+	}
+	for length, valid := range map[int]bool{-1: false, 0: true, 7: false, 8: true, 64: true, 65: false} {
+		if err := (PasswordPolicy{MinLength: length}).Validate(); (err == nil) != valid {
+			t.Errorf("a least length of %d: %v", length, err)
 		}
 	}
 }

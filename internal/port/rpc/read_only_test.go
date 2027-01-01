@@ -30,7 +30,7 @@ var forReaders = map[string]map[string]bool{
 		"GetAccess": reads, "ListUsersWithRoles": reads, "GetCallingKey": reads, "ListMyOrganizations": no,
 	},
 	"ward.user.v1.UserService": {
-		"Register": no, "VerifyEmail": no, "ResendVerificationEmail": no, "RequestPasswordReset": no, "ResetPassword": no,
+		"Register": no, "GetAccountRules": no, "VerifyEmail": no, "ResendVerificationEmail": no, "RequestPasswordReset": no, "ResetPassword": no,
 		"ConfirmEmailChange": no, "GetUser": reads, "UpdateUser": no, "ListUserIdentities": reads, "ListPushTargets": reads,
 		"UnregisterPushToken": no, "ReportUser": no,
 	},
@@ -43,7 +43,7 @@ var forReaders = map[string]map[string]bool{
 		"GetProfile": no, "UpdateProfile": no, "SetUsername": no, "ChangePhone": no, "ConfirmPhoneChange": no, "ChangePassword": no, "ChangeEmail": no, "ConfirmOwnEmailChange": no, "DeleteAccount": no, "GetFactors": no, "EnrollTotp": no, "ConfirmTotp": no, "DisableTotp": no, "RegenerateRecoveryCodes": no, "ListPasskeys": no, "BeginPasskeyRegistration": no, "CreatePasskey": no, "DeletePasskey": no, "ListIdentities": no, "DeleteIdentity": no, "ListSessions": no, "RevokeSession": no, "ListEvents": no, "SetPushToken": no, "RevokeAllSessions": no, "ClaimDeviceLogin": no, "ApproveDeviceLogin": no, "RefuseDeviceLogin": no,
 	},
 	"ward.app.v1.AppService": {
-		"CreateApp": no, "ListApps": no, "GetApp": no, "SetAllowedOrigins": no, "SetEmailLinks": no, "SetLoginPolicy": no, "SetSignUp": no, "SetPasskeys": no, "SetRedirectURIs": no, "SetSignIn": no, "SetUsernamePolicy": no, "SetDeviceLogin": no, "SetIdentityProvider": no, "RemoveIdentityProvider": no, "SetPictureURL": no, "RenameApp": no, "SetAppIcon": no, "RemoveAppIcon": no, "ListAppEvents": no, "DeleteApp": no, "ListMailTemplates": no, "SetMailTemplate": no, "ResetMailTemplate": no, "CreateSecretKey": no, "ListSecretKeys": no, "RevokeSecretKey": no, "CreateWebhook": no, "ListWebhooks": no, "GetWebhook": no, "UpdateWebhook": no, "RotateWebhookSecret": no, "DeleteWebhook": no,
+		"CreateApp": no, "ListApps": no, "GetApp": no, "SetAllowedOrigins": no, "SetEmailLinks": no, "SetLoginPolicy": no, "SetSignUp": no, "SetPasskeys": no, "SetRedirectURIs": no, "SetSignIn": no, "SetUsernamePolicy": no, "SetPasswordPolicy": no, "SetAccountRates": no, "SetSessionPolicy": no, "SetCodePolicy": no, "SetDeviceLoginLifetime": no, "SetTextRate": no, "SetDeviceLogin": no, "SetIdentityProvider": no, "RemoveIdentityProvider": no, "SetPictureURL": no, "RenameApp": no, "SetAppIcon": no, "RemoveAppIcon": no, "ListAppEvents": no, "DeleteApp": no, "ListMailTemplates": no, "SetMailTemplate": no, "ResetMailTemplate": no, "CreateSecretKey": no, "ListSecretKeys": no, "RevokeSecretKey": no, "CreateWebhook": no, "ListWebhooks": no, "GetWebhook": no, "UpdateWebhook": no, "RotateWebhookSecret": no, "DeleteWebhook": no,
 	},
 	"ward.session.v1.SessionService": {
 		"Login": no, "SendCode": no, "SignInWithCode": no, "VerifyFactor": no, "BeginPasskey": no, "SignInWithPasskey": no, "BeginDeviceLogin": no, "GetDeviceLogin": no, "SignInWithDevice": no, "CancelDeviceLogin": no, "Refresh": no, "Logout": no,

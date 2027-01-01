@@ -20,6 +20,10 @@ type Policy struct {
 	// exchanged, once or more, for a new one; see Session.Refresh. Zero
 	// treats any reuse as a leak.
 	ReuseGrace time.Duration
+	// Shortens makes Lifetime hold for the sessions that started under a
+	// longer one too, from the next time they are refreshed. It never makes
+	// one last longer.
+	Shortens bool
 }
 
 // Identity is who an access token speaks for.
@@ -146,6 +150,16 @@ func ParseID(s string) (uuid.UUID, error) {
 	return id, nil
 }
 
+// shorten ends the session earlier if p says that it lasts too long.
+func (s *Session) shorten(p Policy) {
+	if end := s.createdAt.Add(p.Lifetime); p.Shortens && end.Before(s.expiresAt) {
+		s.expiresAt = end
+		if s.tokenExpiresAt.After(end) {
+			s.tokenExpiresAt = end
+		}
+	}
+}
+
 func (s *Session) issue(now time.Time, p Policy) string {
 	plain, digest := seal.GenerateOpaqueToken()
 	s.token = digest
@@ -190,7 +204,9 @@ func (s *Session) Refresh(appID uuid.UUID, presented Presented, now time.Time, p
 	case presented.ReplacedAt != nil && !now.Before(presented.ReplacedAt.Add(p.ReuseGrace)):
 		s.End(now, TokenReused)
 		return "", ErrTokenReused
-	case !now.Before(s.tokenExpiresAt):
+	}
+	s.shorten(p)
+	if !now.Before(s.tokenExpiresAt) {
 		return "", ErrInvalidToken
 	}
 	if presented.ReplacedAt == nil {
@@ -246,6 +262,7 @@ func (s *Session) SignOnID() uuid.UUID { return s.signOnID }
 // that requests of one browser do not race for it. It fails with
 // ErrInvalidToken for a session that is no sign-on or is not Open.
 func (s *Session) Visit(now time.Time, p Policy) error {
+	s.shorten(p)
 	if !s.signOn || !s.Open(now) {
 		return ErrInvalidToken
 	}

@@ -392,7 +392,7 @@ func (g *grants) MemberRoles(_ context.Context, orgID, userID uuid.UUID) ([]stri
 // open lets every call through.
 type open struct{}
 
-func (open) Allow(context.Context, uuid.UUID, user.Identifier) error { return nil }
+func (open) Allow(context.Context, *app.App, user.Identifier) error { return nil }
 
 // presented is a refresh token as an app presents it.
 type presented struct {

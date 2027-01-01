@@ -91,7 +91,7 @@ func (p *Provider) parse(ctx context.Context, q url.Values) (*request, *refusal,
 		r.maxAge = time.Duration(seconds) * time.Second
 	}
 	if hint := q.Get("id_token_hint"); hint != "" {
-		who, err := p.Hints.Hint(ctx, hint, p.Lifetime)
+		who, err := p.Hints.Hint(ctx, hint, max(p.Lifetime, a.SessionTimes().Lifetime))
 		if errors.Is(err, session.ErrInvalidAccessToken) || err == nil && who.AppID != a.ID() {
 			return r, &refusal{"invalid_request", "id_token_hint is not an ID token of this app's."}, nil
 		}

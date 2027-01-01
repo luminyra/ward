@@ -26,14 +26,14 @@ func TestChallengeRepository(t *testing.T) {
 	address := user.RestoreEmail("Ada@example.test").Identifier()
 	issue := func(userID uuid.UUID, purpose challenge.Purpose) (*challenge.Challenge, string) {
 		t.Helper()
-		c, code := challenge.New(uuid.NewV7(), shop.ID(), userID, purpose, address, now)
+		c, code := challenge.New(uuid.NewV7(), shop.ID(), userID, purpose, address, now, challenge.Policy{})
 		if err := repo.Add(ctx, c); err != nil {
 			t.Fatal(err)
 		}
 		return c, code
 	}
 	try := func(c *challenge.Challenge, code string) (*challenge.Challenge, error) {
-		return repo.Use(ctx, shop.ID(), c.ID(), func(c *challenge.Challenge) error { return c.Try(code, now) })
+		return repo.Use(ctx, shop.ID(), c.ID(), func(c *challenge.Challenge) error { return c.Try(code, now, challenge.Policy{}) })
 	}
 
 	earlier, earlierCode := issue(uuid.UUID{}, challenge.SignIn)
@@ -64,7 +64,7 @@ func TestChallengeRepository(t *testing.T) {
 		wg.Go(func() {
 			_, err := repo.Use(ctx, shop.ID(), signIn.ID(), func(c *challenge.Challenge) error {
 				before := c.Attempts()
-				err := c.Try("wrong", now)
+				err := c.Try("wrong", now, challenge.Policy{})
 				if c.Attempts() > before {
 					mu.Lock()
 					reached++

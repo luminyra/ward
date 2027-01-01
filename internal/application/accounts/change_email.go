@@ -45,7 +45,7 @@ func (s *Service) ChangeEmail(ctx context.Context, who session.Identity, c Email
 	if err := veto.All(under("new_email", emailErr), passwordGiven(u, "password", c.Password)); err != nil {
 		return err
 	}
-	if err := s.Throttle.Allow(ctx, a.PoolID(), email.Identifier()); err != nil {
+	if err := s.Throttle.Allow(ctx, a, email.Identifier()); err != nil {
 		return err
 	}
 	if err := s.confirm(ctx, who, u, c.Password); err != nil {
@@ -107,7 +107,7 @@ func (s *Service) ConfirmEmailChange(ctx context.Context, l MailedLink) error {
 	if !asked.CanSignIn() {
 		return user.ErrInvalidLinkToken
 	}
-	if err := s.owned(ctx, asked, l); err != nil {
+	if err := s.owned(ctx, a, asked, l); err != nil {
 		return err
 	}
 	err = s.Tx.Tx(ctx, func(ctx context.Context) error {

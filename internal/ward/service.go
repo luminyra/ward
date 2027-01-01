@@ -291,7 +291,7 @@ func newServer(c *ioc.Container, lifecycle *srv.App, id *workload.Identity) (*re
 		User:      rpc.NewUserServer(account, operator, signIns, cases),
 		Account:   rpc.NewAccountServer(account, signIns),
 		Session:   rpc.NewSessionServer(signIns),
-		App:       rpc.NewAppServer(c.Need[*apps.Manager](), func(a *app.App) string { return oidc.IconURL(cfg.Issuer, a) }),
+		App:       rpc.NewAppServer(c.Need[*apps.Manager](), func(a *app.App) string { return oidc.IconURL(cfg.Issuer, a) }, defaultsOf(cfg)),
 		UserAdmin: rpc.NewUserAdminServer(operator, cases),
 		Access:    rpc.NewAccessServer(c.Need[*access.Service]()),
 		Machine:   rpc.NewMachineServer(c.Need[*machines.Service]()),

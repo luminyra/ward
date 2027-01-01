@@ -36,7 +36,7 @@ func (s *Service) ResetPassword(ctx context.Context, r PasswordReset) error {
 	if err != nil {
 		return err
 	}
-	password, err := s.newPassword(ctx, "password", r.Password, identifiers(found)...)
+	password, err := s.newPassword(ctx, a, "password", r.Password, identifiers(found)...)
 	if err != nil {
 		return err
 	}

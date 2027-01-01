@@ -5,9 +5,9 @@ import (
 	"errors"
 	"slices"
 	"testing"
-	"uuid"
 
 	"github.com/luminyra/ward/internal/application/sessions"
+	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 )
@@ -52,7 +52,7 @@ func TestAppsOfOnePoolShareAccounts(t *testing.T) {
 // keyed records what the tries are counted against.
 type keyed struct{ got []string }
 
-func (k *keyed) Allow(_ context.Context, _ uuid.UUID, id user.Identifier) error {
+func (k *keyed) Allow(_ context.Context, _ *app.App, id user.Identifier) error {
 	k.got = append(k.got, id.String())
 	return nil
 }

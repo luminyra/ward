@@ -8,6 +8,7 @@ import (
 
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/domain/activity"
+	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 )
@@ -26,7 +27,11 @@ func (s *Service) ChangePassword(ctx context.Context, who session.Identity, c Pa
 	if err != nil {
 		return err
 	}
-	password, passwordErr := s.newPassword(ctx, "new_password", c.New, identifiers(u)...)
+	a, err := s.Apps.Get(ctx, who.AppID)
+	if err != nil {
+		return err
+	}
+	password, passwordErr := s.newPassword(ctx, a, "new_password", c.New, identifiers(u)...)
 	if err := veto.All(passwordGiven(u, "current_password", c.Current), passwordErr); err != nil {
 		return err
 	}
@@ -34,10 +39,6 @@ func (s *Service) ChangePassword(ctx context.Context, who session.Identity, c Pa
 		return err
 	}
 	hash, err := s.Hasher.Hash(ctx, password.Plain())
-	if err != nil {
-		return err
-	}
-	a, err := s.Apps.Get(ctx, who.AppID)
 	if err != nil {
 		return err
 	}
@@ -74,7 +75,11 @@ func passwordGiven(u *user.User, field, password string) error {
 // session.ErrReauthenticate otherwise.
 func (s *Service) confirm(ctx context.Context, who session.Identity, u *user.User, password string) error {
 	if u.HasPassword() {
-		return s.checkPassword(ctx, u, password)
+		a, err := s.Apps.Get(ctx, who.AppID)
+		if err != nil {
+			return err
+		}
+		return s.checkPassword(ctx, a, u, password)
 	}
 	signedIn, err := s.Sessions.Get(ctx, who.SessionID)
 	if errors.Is(err, session.ErrNotFound) {
@@ -90,9 +95,9 @@ func (s *Service) confirm(ctx context.Context, who session.Identity, u *user.Use
 }
 
 // checkPassword fails with user.ErrWrongPassword unless password is u's.
-// It counts as a guess at the account.
-func (s *Service) checkPassword(ctx context.Context, u *user.User, password string) error {
-	if err := s.Guesses.Allow(ctx, u.PoolID(), u.Handle()); err != nil {
+// It counts as a guess at the account, which is of the app's pool.
+func (s *Service) checkPassword(ctx context.Context, a *app.App, u *user.User, password string) error {
+	if err := s.Guesses.Allow(ctx, a, u.Handle()); err != nil {
 		return err
 	}
 	matched, _, err := s.Hasher.Verify(ctx, password, u.PasswordHash())

@@ -365,7 +365,7 @@ func (s sessions) Get(_ context.Context, id uuid.UUID) (*session.Session, error)
 // guesses allows every try, unless "guesses" is to fail.
 type guesses struct{ *world }
 
-func (l guesses) Allow(_ context.Context, _ uuid.UUID, id user.Identifier) error {
+func (l guesses) Allow(_ context.Context, _ *app.App, id user.Identifier) error {
 	l.guessed = append(l.guessed, id.String())
 	return l.fail["guesses"]
 }
@@ -373,7 +373,7 @@ func (l guesses) Allow(_ context.Context, _ uuid.UUID, id user.Identifier) error
 // throttle allows every call, unless "throttle" is to fail.
 type throttle struct{ *world }
 
-func (l throttle) Allow(_ context.Context, _ uuid.UUID, id user.Identifier) error {
+func (l throttle) Allow(_ context.Context, _ *app.App, id user.Identifier) error {
 	l.throttled = append(l.throttled, id.String())
 	return l.fail["throttle"]
 }

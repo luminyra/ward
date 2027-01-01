@@ -63,8 +63,9 @@ type Service struct {
 	Identities identity.Repository
 	Throttle   Throttle
 	Tx         Transactor
-	Policy     session.Policy
-	Clock      clock.Clock
+	// Policy holds for the apps that set no times of their own; see policyOf.
+	Policy session.Policy
+	Clock  clock.Clock
 
 	// decoy is a hash to verify against when the address is unknown, so
 	// that unknown addresses take as long as wrong passwords. It is made
@@ -102,7 +103,7 @@ type LinkTokens interface {
 
 // Throttle refuses a call when its account has had too many.
 type Throttle interface {
-	Allow(ctx context.Context, poolID uuid.UUID, id user.Identifier) error
+	Allow(ctx context.Context, a *app.App, id user.Identifier) error
 }
 
 // Transactor runs fn in one transaction, which the repositories join through
@@ -115,3 +116,6 @@ type Transactor interface {
 func (s *Service) record(ctx context.Context, userID uuid.UUID, kind activity.Kind) error {
 	return s.Events.Add(ctx, activity.NewEvent(ctx, userID, kind, s.Clock.Now()))
 }
+
+// policyOf bounds how long the sessions of the app last.
+func (s *Service) policyOf(a *app.App) session.Policy { return s.Policy.For(a.SessionTimes()) }

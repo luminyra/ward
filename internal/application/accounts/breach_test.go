@@ -36,3 +36,18 @@ func TestExposedPasswordsAreRefused(t *testing.T) {
 		t.Fatal("the reset link was used up")
 	}
 }
+
+// A pool may take passwords that breaches have exposed.
+func TestBreachedPasswordsAllowed(t *testing.T) {
+	w := newWorld(t)
+	if err := w.app.SetPasswordPolicy(user.PasswordPolicy{AllowBreached: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.service().Register(t.Context(), accounts.Registration{AppID: w.app.ID(), Email: "new@example.test", Password: exposedPassword}); err != nil {
+		t.Fatal(err)
+	}
+	rules, err := w.service().Rules(t.Context(), w.app.ID())
+	if err != nil || rules.Passwords.MinLength != user.DefaultPasswordLength || len(rules.SignUp) == 0 {
+		t.Fatalf("rules %+v, %v", rules, err)
+	}
+}

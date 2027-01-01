@@ -3,6 +3,7 @@
 package devicelogin
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -16,6 +17,7 @@ import (
 	"github.com/luminyra/seal"
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/domain/activity"
+	"github.com/luminyra/ward/internal/domain/period"
 	"github.com/luminyra/ward/internal/domain/session"
 )
 
@@ -48,8 +50,11 @@ const (
 )
 
 const (
-	// Lifetime is how long a sign-in waits for its approval.
-	Lifetime = 3 * time.Minute
+	// Lifetime is how long a sign-in waits for its approval, unless its app
+	// says otherwise, from LeastLifetime to MostLifetime.
+	Lifetime      = 3 * time.Minute
+	LeastLifetime = time.Minute
+	MostLifetime  = 10 * time.Minute
 	// RedeemWithin is how long an approved one waits for its device, which
 	// asks every few seconds. The outcome shows as long.
 	RedeemWithin = time.Minute
@@ -95,8 +100,15 @@ type Login struct {
 	ExpiresAt time.Time
 }
 
-// Begin returns a sign-in of the device to the app with its code and secret.
-func Begin(appID uuid.UUID, method Method, device session.Device, client activity.Client, now time.Time) (l *Login, code, secret string, err error) {
+// ValidateLifetime reports a lifetime out of bounds as a validation error. Zero
+// stands for the default.
+func ValidateLifetime(d time.Duration) error {
+	return veto.Field("lifetime", cmp.Or(d, Lifetime), veto.Between(LeastLifetime, MostLifetime), period.WholeMinutes)
+}
+
+// Begin returns a sign-in of the device to the app with its code and secret,
+// which waits for the lifetime.
+func Begin(appID uuid.UUID, method Method, device session.Device, client activity.Client, now time.Time, lifetime time.Duration) (l *Login, code, secret string, err error) {
 	if err := veto.All(
 		veto.Field("method", method, veto.OneOf(Scan, Browser)),
 		veto.Field("device", device, session.Device.Validate),
@@ -105,7 +117,7 @@ func Begin(appID uuid.UUID, method Method, device session.Device, client activit
 	}
 	l = &Login{
 		ID: uuid.NewV7(), AppID: appID, Method: method, State: Waiting, Device: device, Client: client,
-		CreatedAt: now, ExpiresAt: now.Add(Lifetime),
+		CreatedAt: now, ExpiresAt: now.Add(lifetime),
 	}
 	code, l.Code = seal.GenerateOpaqueToken()
 	secret, l.Secret = seal.GenerateOpaqueToken()

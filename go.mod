@@ -43,7 +43,7 @@ require (
 	github.com/luminyra/trans/rest v0.7.1
 	github.com/luminyra/trans/rpc v0.8.1
 	github.com/luminyra/veto v0.4.1
-	github.com/luminyra/ward/api v0.15.0
+	github.com/luminyra/ward/api v0.16.0
 	github.com/luminyra/ward/authz v0.3.0
 	github.com/luminyra/ward/event v0.7.0
 	github.com/luminyra/ward/sdk/go v0.2.0

@@ -46,7 +46,14 @@ func (s *Service) SignOn(ctx context.Context, a *app.App, token string) (*sessio
 		case !u.CanSignIn() || u.PoolID() != a.PoolID():
 			return session.ErrInvalidToken
 		}
-		if err := signOn.Visit(now, s.Policy); err != nil {
+		// It lasts as the sessions do of the app that it was signed in through.
+		at := a
+		if signOn.AppID() != a.ID() {
+			if at, err = s.Apps.Get(ctx, signOn.AppID()); err != nil {
+				return err
+			}
+		}
+		if err := signOn.Visit(now, s.policyOf(at)); err != nil {
 			return err
 		}
 		signOn.Seen(activity.ClientFrom(ctx), now)

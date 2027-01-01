@@ -39,13 +39,13 @@ type Sender interface {
 
 // Throttle refuses a call when its destination has had too many.
 type Throttle interface {
-	Allow(ctx context.Context, poolID uuid.UUID, id user.Identifier) error
+	Allow(ctx context.Context, a *app.App, id user.Identifier) error
 }
 
 // Budget refuses a text when whoever asks, or the app, has caused too many.
 // userID is the signed-in user who asks, or zero.
 type Budget interface {
-	Allow(ctx context.Context, appID, userID uuid.UUID) error
+	Allow(ctx context.Context, a *app.App, userID uuid.UUID) error
 }
 
 // Transactor runs fn in one transaction, which the repositories join through
@@ -103,14 +103,15 @@ func (s *Service) Send(ctx context.Context, r Request) (Sent, error) {
 		// Counted before the destination's limit, so that a source that is
 		// refused spends none of it; and whether or not the code is withheld,
 		// so that the limit tells nothing.
-		if err := s.Texts.Allow(ctx, r.App.ID(), r.UserID); err != nil {
+		if err := s.Texts.Allow(ctx, r.App, r.UserID); err != nil {
 			return Sent{}, err
 		}
 	}
-	if err := s.Sends.Allow(ctx, r.App.PoolID(), r.To); err != nil {
+	if err := s.Sends.Allow(ctx, r.App, r.To); err != nil {
 		return Sent{}, err
 	}
-	c, code := challenge.New(uuid.NewV7(), r.App.ID(), r.UserID, r.Purpose, r.To, s.Clock.Now())
+	policy := r.App.CodePolicy()
+	c, code := challenge.New(uuid.NewV7(), r.App.ID(), r.UserID, r.Purpose, r.To, s.Clock.Now(), policy)
 	err := s.Tx.Tx(ctx, func(ctx context.Context) error {
 		if err := s.Challenges.Add(ctx, c); err != nil {
 			return err
@@ -119,7 +120,7 @@ func (s *Service) Send(ctx context.Context, r Request) (Sent, error) {
 			return nil
 		}
 		return sender.SendCode(ctx, Message{
-			AppID: r.App.ID(), AppName: r.App.Name(), To: r.To, Code: code, Lifetime: challenge.Lifetime, Purpose: r.Purpose,
+			AppID: r.App.ID(), AppName: r.App.Name(), To: r.To, Code: code, Lifetime: policy.Lifetime, Purpose: r.Purpose,
 		})
 	})
 	if err != nil {
@@ -151,14 +152,14 @@ func (s *Service) Check(ctx context.Context, a *app.App, id string, purpose chal
 		return nil, err
 	}
 	// Right or wrong, an entry counts against what the code was sent to.
-	if err := s.Guesses.Allow(ctx, a.PoolID(), found.To()); err != nil {
+	if err := s.Guesses.Allow(ctx, a, found.To()); err != nil {
 		return nil, err
 	}
 	used, err := s.Challenges.Use(ctx, a.ID(), challengeID, func(c *challenge.Challenge) error {
 		if c.Purpose() != purpose {
 			return challenge.ErrInvalidCode
 		}
-		return c.Try(code, s.Clock.Now())
+		return c.Try(code, s.Clock.Now(), a.CodePolicy())
 	})
 	if errors.Is(err, challenge.ErrInvalidCode) {
 		return found, err

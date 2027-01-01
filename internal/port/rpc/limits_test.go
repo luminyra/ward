@@ -11,6 +11,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/resil"
+	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/user"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -98,7 +99,7 @@ func TestAccountLimitKey(t *testing.T) {
 	sources, accounts := keyRecorder{}, keyRecorder{}
 	limit := AccountLimit{PerSource: counted(sources), PerAccount: counted(accounts)}
 	for _, s := range []string{"ada@example.test", " Ada@Example.TEST\t", "ADA@EXAMPLE.TEST"} {
-		if err := limit.Allow(from(t, "203.0.113.7"), shop.ID(), address(t, s)); err != nil {
+		if err := limit.Allow(from(t, "203.0.113.7"), shop, address(t, s)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -106,7 +107,7 @@ func TestAccountLimitKey(t *testing.T) {
 	if len(accounts) != 1 || accounts[key] != 3 || len(sources) != 1 || sources[key+"|203.0.113.7"] != 3 {
 		t.Fatalf("got %v and %v", sources, accounts)
 	}
-	if err := (AccountLimit{}).Allow(t.Context(), shop.ID(), address(t, "ada@example.test")); err != nil {
+	if err := (AccountLimit{}).Allow(t.Context(), shop, address(t, "ada@example.test")); err != nil {
 		t.Fatalf("missing limiters refused: %v", err)
 	}
 }
@@ -117,7 +118,7 @@ type counter struct {
 	err     error
 }
 
-func (c counter) Allow(_ context.Context, key string) (bool, error) {
+func (c counter) Allow(_ context.Context, key string, _ app.Rate) (bool, error) {
 	if c.err != nil {
 		return false, c.err
 	}
@@ -133,7 +134,7 @@ func TestAccountLimitFails(t *testing.T) {
 		"per source":  {PerSource: broken},
 		"per account": {PerAccount: broken},
 	} {
-		if err := limit.Allow(from(t, "203.0.113.7"), shop.ID(), address(t, "ada@example.test")); !errors.Is(err, errBroken) {
+		if err := limit.Allow(from(t, "203.0.113.7"), shop, address(t, "ada@example.test")); !errors.Is(err, errBroken) {
 			t.Errorf("%s: got %v", name, err)
 		}
 	}
@@ -161,7 +162,7 @@ func TestAccountLimitsPerSourceAndPerAccount(t *testing.T) {
 	}
 	attempt := func(t *testing.T, limit AccountLimit, ip string) bool {
 		t.Helper()
-		err := limit.Allow(from(t, ip), shop.ID(), address(t, "ada@example.test"))
+		err := limit.Allow(from(t, ip), shop, address(t, "ada@example.test"))
 		if err != nil && !errors.Is(err, errRateLimited) {
 			t.Fatal(err)
 		}
@@ -229,7 +230,7 @@ func TestAccountLimitsConcurrently(t *testing.T) {
 		ctx := from(t, fmt.Sprintf("192.0.2.%d", source+1))
 		for range 4 {
 			wg.Go(func() {
-				if limit.Allow(ctx, shop.ID(), email) == nil {
+				if limit.Allow(ctx, shop, email) == nil {
 					mu.Lock()
 					allowed++
 					mu.Unlock()
@@ -249,7 +250,7 @@ func TestAccountLimitPerAddress(t *testing.T) {
 	sources, addresses, accounts := keyRecorder{}, keyRecorder{}, keyRecorder{}
 	limit := AccountLimit{PerSource: counted(sources), PerAddress: counted(addresses), PerAccount: counted(accounts)}
 	for _, email := range []string{"ada@example.test", "bob@example.test"} {
-		if err := limit.Allow(from(t, "203.0.113.7"), shop.ID(), address(t, email)); err != nil {
+		if err := limit.Allow(from(t, "203.0.113.7"), shop, address(t, email)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -257,7 +258,7 @@ func TestAccountLimitPerAddress(t *testing.T) {
 		t.Fatalf("got %v, %v and %v", sources, addresses, accounts)
 	}
 	limit.PerAddress = counted(limiter{})
-	if err := limit.Allow(from(t, "203.0.113.7"), shop.ID(), address(t, "eve@example.test")); !errors.Is(err, errRateLimited) || len(accounts) != 2 {
+	if err := limit.Allow(from(t, "203.0.113.7"), shop, address(t, "eve@example.test")); !errors.Is(err, errRateLimited) || len(accounts) != 2 {
 		t.Fatalf("got %v with %v", err, accounts)
 	}
 }
@@ -267,10 +268,10 @@ func TestTextLimit(t *testing.T) {
 	sources, apps := keyRecorder{}, keyRecorder{}
 	limit := TextLimit{PerSource: counted(sources), PerApp: counted(apps)}
 	user := uuid.NewV7()
-	if err := limit.Allow(from(t, "203.0.113.7"), shop.ID(), user); err != nil {
+	if err := limit.Allow(from(t, "203.0.113.7"), shop, user); err != nil {
 		t.Fatal(err)
 	}
-	if err := limit.Allow(t.Context(), shop.ID(), uuid.UUID{}); err != nil {
+	if err := limit.Allow(t.Context(), shop, uuid.UUID{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(sources) != 2 || sources["203.0.113.7"] != 1 || sources["user/"+user.String()] != 1 || apps[shop.ID().String()] != 2 {
@@ -278,7 +279,7 @@ func TestTextLimit(t *testing.T) {
 	}
 	for name, spent := range map[string]counter{"address": counted(limiter{}), "user": counted(limiter{"203.0.113.7": true})} {
 		limit.PerSource = spent
-		if err := limit.Allow(from(t, "203.0.113.7"), shop.ID(), user); !errors.Is(err, errRateLimited) || apps[shop.ID().String()] != 2 {
+		if err := limit.Allow(from(t, "203.0.113.7"), shop, user); !errors.Is(err, errRateLimited) || apps[shop.ID().String()] != 2 {
 			t.Fatalf("%s over its limit: %v, %v", name, err, apps)
 		}
 	}

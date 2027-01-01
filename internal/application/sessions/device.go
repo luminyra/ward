@@ -75,7 +75,7 @@ func (s *Service) BeginDeviceLogin(ctx context.Context, appID uuid.UUID, method 
 	if err != nil {
 		return BegunDeviceLogin{}, err
 	}
-	l, code, secret, err := devicelogin.Begin(a.ID(), method, device, activity.ClientFrom(ctx), s.Clock.Now())
+	l, code, secret, err := devicelogin.Begin(a.ID(), method, device, activity.ClientFrom(ctx), s.Clock.Now(), a.DeviceLoginLifetime())
 	if err != nil {
 		return BegunDeviceLogin{}, err
 	}

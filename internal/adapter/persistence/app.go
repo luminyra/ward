@@ -10,6 +10,7 @@ import (
 
 	"github.com/luminyra/cask"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/challenge"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 )
@@ -26,7 +27,20 @@ type appPO struct {
 	UsernameChangeInterval int64  `db:"username_change_interval"`
 	UsernameHold           int64  `db:"username_hold"`
 	ReservedUsernames      string `db:"reserved_usernames"`
-	DeviceLogin            bool   `db:"device_login"`
+	MinPasswordLength      int    `db:"min_password_length"`
+	BreachCheck            bool   `db:"breach_check"`
+	// AccountRates is a JSON object of ratesPO.
+	AccountRates string `db:"account_rates"`
+	// The app's own times, in seconds, and limits, zero where it sets none.
+	SessionIdle         int64 `db:"session_idle"`
+	SessionLifetime     int64 `db:"session_lifetime"`
+	CodeLifetime        int64 `db:"code_lifetime"`
+	CodeMaxAttempts     int   `db:"code_max_attempts"`
+	DeviceLoginLifetime int64 `db:"device_login_lifetime"`
+	TextRateMax         int   `db:"text_rate_max"`
+	TextRateWindow      int64 `db:"text_rate_window"`
+
+	DeviceLogin bool `db:"device_login"`
 
 	SignUp           string `db:"sign_up"`
 	Name             string `db:"name"`
@@ -110,12 +124,22 @@ func newAppPO(a *app.App) (appPO, error) {
 	if err != nil {
 		return appPO{}, err
 	}
+	rates, err := json.Marshal(newRatesPO(a.AccountRates()))
+	if err != nil {
+		return appPO{}, err
+	}
+	times, codes, texts := a.SessionTimes(), a.CodePolicy(), a.TextRate()
 	return appPO{
 		Providers: string(stored), PictureURL: string(a.PictureURL()), Icon: a.Icon(),
 		ID: a.ID(), PoolID: a.PoolID(), SignIn: join(a.SignIn()), SignUp: join(a.SignUp()), Admission: a.Admission(), Name: a.Name(), VerifyEmailURL: string(links.VerifyEmail),
 		ResetPasswordURL: string(links.ResetPassword), ChangeEmailURL: string(links.ChangeEmail), CreatedAt: a.CreatedAt(),
 		UsernameChangeInterval: int64(usernames.ChangeInterval / time.Second), UsernameHold: int64(usernames.Hold / time.Second),
-		ReservedUsernames: strings.Join(usernames.Reserved, ","), DeviceLogin: a.DeviceLogin(),
+		ReservedUsernames: strings.Join(usernames.Reserved, ","), MinPasswordLength: a.PasswordPolicy().MinLength,
+		BreachCheck: !a.PasswordPolicy().AllowBreached, AccountRates: string(rates),
+		SessionIdle: seconds(times.Idle), SessionLifetime: seconds(times.Lifetime),
+		CodeLifetime: seconds(codes.Lifetime), CodeMaxAttempts: codes.MaxAttempts, DeviceLoginLifetime: seconds(a.DeviceLoginLifetime()),
+		TextRateMax: texts.Max, TextRateWindow: seconds(texts.Window),
+		DeviceLogin:   a.DeviceLogin(),
 		PlatformRules: string(encoded), MaxSessions: policy.MaxSessions,
 		PasskeyRPID: a.Passkeys().RPID, PasskeyOrigins: strings.Join(a.Passkeys().Origins, ","),
 		RedirectURIs: strings.Join(a.Redirects().URIs, " "), PostLogoutRedirectURIs: strings.Join(a.Redirects().PostLogoutURIs, " "),
@@ -130,6 +154,63 @@ func (po appPO) usernamePolicy() user.UsernamePolicy {
 		p.Reserved = split[string](po.ReservedUsernames)
 	}
 	return p
+}
+
+func (po appPO) passwordPolicy() user.PasswordPolicy {
+	return user.PasswordPolicy{MinLength: po.MinPasswordLength, AllowBreached: !po.BreachCheck}
+}
+
+func seconds(d time.Duration) int64         { return int64(d / time.Second) }
+func ofSeconds(seconds int64) time.Duration { return time.Duration(seconds) * time.Second }
+
+// ratePO is an app.Rate, its window in seconds.
+type ratePO struct {
+	Max    int   `json:"max"`
+	Window int64 `json:"window"`
+}
+
+// ratesPO leaves out the rates that a pool does not set.
+type ratesPO struct {
+	LoginPerSource  ratePO `json:"login_per_source,omitzero"`
+	LoginPerAccount ratePO `json:"login_per_account,omitzero"`
+	MailPerSource   ratePO `json:"mail_per_source,omitzero"`
+	MailPerAccount  ratePO `json:"mail_per_account,omitzero"`
+}
+
+func newRatesPO(r app.AccountRates) ratesPO {
+	po := func(r app.Rate) ratePO { return ratePO{Max: r.Max, Window: seconds(r.Window)} }
+	return ratesPO{
+		LoginPerSource: po(r.Login.PerSource), LoginPerAccount: po(r.Login.PerAccount),
+		MailPerSource: po(r.Mail.PerSource), MailPerAccount: po(r.Mail.PerAccount),
+	}
+}
+
+func (po appPO) accountRates() (app.AccountRates, error) {
+	var stored ratesPO
+	if err := json.Unmarshal([]byte(po.AccountRates), &stored); err != nil {
+		return app.AccountRates{}, err
+	}
+	rate := func(po ratePO) app.Rate { return app.Rate{Max: po.Max, Window: ofSeconds(po.Window)} }
+	return app.AccountRates{
+		Login: app.RatePair{PerSource: rate(stored.LoginPerSource), PerAccount: rate(stored.LoginPerAccount)},
+		Mail:  app.RatePair{PerSource: rate(stored.MailPerSource), PerAccount: rate(stored.MailPerAccount)},
+	}, nil
+}
+
+// restorePolicies gives a what po says of how its users sign in.
+func (po appPO) restorePolicies(a *app.App) error {
+	rates, err := po.accountRates()
+	if err != nil {
+		return err
+	}
+	return errors.Join(
+		a.SetPasswordPolicy(po.passwordPolicy()),
+		a.SetAccountRates(rates),
+		a.SetSessionTimes(session.Times{Idle: ofSeconds(po.SessionIdle), Lifetime: ofSeconds(po.SessionLifetime)}),
+		a.SetCodePolicy(challenge.Policy{Lifetime: ofSeconds(po.CodeLifetime), MaxAttempts: po.CodeMaxAttempts}),
+		a.SetDeviceLoginLifetime(ofSeconds(po.DeviceLoginLifetime)),
+		a.SetTextRate(app.Rate{Max: po.TextRateMax, Window: ofSeconds(po.TextRateWindow)}),
+	)
 }
 
 type appOriginPO struct {
@@ -193,6 +274,9 @@ func (po appPO) toDomain(origins []appOriginPO) (*app.App, error) {
 		}
 	}
 	if err := a.SetUsernamePolicy(po.usernamePolicy()); err != nil {
+		return nil, err
+	}
+	if err := po.restorePolicies(a); err != nil {
 		return nil, err
 	}
 	a.SetDeviceLogin(po.DeviceLogin)
@@ -297,7 +381,17 @@ func (r *AppRepository) enterPool(ctx context.Context, a *app.App) error {
 	if err := a.SetAdmission(sibling.Admission); err != nil {
 		return err
 	}
-	return a.SetUsernamePolicy(sibling.usernamePolicy())
+	if err := a.SetUsernamePolicy(sibling.usernamePolicy()); err != nil {
+		return err
+	}
+	if err := a.SetPasswordPolicy(sibling.passwordPolicy()); err != nil {
+		return err
+	}
+	rates, err := sibling.accountRates()
+	if err != nil {
+		return err
+	}
+	return a.SetAccountRates(rates)
 }
 
 type poolPO struct {
@@ -331,18 +425,20 @@ func (r *AppRepository) Update(ctx context.Context, id uuid.UUID, fn func(*app.A
 		if err != nil {
 			return err
 		}
-		if err := r.apps.Update(ctx, &po, &po.SignIn, &po.SignUp, &po.Admission, &po.UsernameChangeInterval, &po.UsernameHold, &po.ReservedUsernames, &po.DeviceLogin, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL, &po.ChangeEmailURL,
+		if err := r.apps.Update(ctx, &po, &po.SignIn, &po.SignUp, &po.Admission, &po.UsernameChangeInterval, &po.UsernameHold, &po.ReservedUsernames, &po.MinPasswordLength, &po.BreachCheck, &po.AccountRates,
+			&po.SessionIdle, &po.SessionLifetime, &po.CodeLifetime, &po.CodeMaxAttempts, &po.DeviceLoginLifetime, &po.TextRateMax, &po.TextRateWindow, &po.DeviceLogin, &po.Name, &po.VerifyEmailURL, &po.ResetPasswordURL, &po.ChangeEmailURL,
 			&po.PlatformRules, &po.MaxSessions, &po.PasskeyRPID, &po.PasskeyOrigins, &po.RedirectURIs, &po.PostLogoutRedirectURIs,
 			&po.Providers, &po.PictureURL, &po.Icon); err != nil {
 			return err
 		}
 		if _, err := r.db.Exec(ctx, `
 			UPDATE apps SET admission = p.admission, username_change_interval = p.username_change_interval,
-				username_hold = p.username_hold, reserved_usernames = p.reserved_usernames
+				username_hold = p.username_hold, reserved_usernames = p.reserved_usernames,
+				min_password_length = p.min_password_length, breach_check = p.breach_check, account_rates = p.account_rates
 			FROM apps p
 			WHERE p.id = @id AND apps.pool_id = p.pool_id
-				AND (apps.admission, apps.username_change_interval, apps.username_hold, apps.reserved_usernames)
-					<> (p.admission, p.username_change_interval, p.username_hold, p.reserved_usernames)`,
+				AND (apps.admission, apps.username_change_interval, apps.username_hold, apps.reserved_usernames, apps.min_password_length, apps.breach_check, apps.account_rates)
+					<> (p.admission, p.username_change_interval, p.username_hold, p.reserved_usernames, p.min_password_length, p.breach_check, p.account_rates)`,
 			cask.Args{"id": a.ID()}); err != nil {
 			return err
 		}

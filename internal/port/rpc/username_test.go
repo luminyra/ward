@@ -29,7 +29,7 @@ func (r appsSpy) SetUsernamePolicy(_ context.Context, id uuid.UUID, p user.Usern
 
 func TestAppServerSetsAUsernamePolicy(t *testing.T) {
 	used := &spy{}
-	s := NewAppServer(appsSpy{spy: used}, noIcon)
+	s := NewAppServer(appsSpy{spy: used}, noIcon, testDefaults)
 	req := &appv1.SetUsernamePolicyRequest{
 		AppId: shop.ID().String(), ChangeInterval: durationpb.New(365 * 24 * time.Hour), Hold: durationpb.New(time.Hour), Reserved: []string{"Admin"},
 	}

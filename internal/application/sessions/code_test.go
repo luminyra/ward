@@ -351,7 +351,7 @@ var errShut = errors.New("over the limit")
 // shut lets no call through.
 type shut struct{}
 
-func (shut) Allow(context.Context, uuid.UUID, user.Identifier) error { return errShut }
+func (shut) Allow(context.Context, *app.App, user.Identifier) error { return errShut }
 
 // taken stands for another sign-up that wins the race for an identifier.
 type taken struct {
@@ -384,7 +384,7 @@ type budget struct {
 	err   error
 }
 
-func (b *budget) Allow(_ context.Context, _, userID uuid.UUID) error {
+func (b *budget) Allow(_ context.Context, _ *app.App, userID uuid.UUID) error {
 	b.asked = append(b.asked, userID)
 	return b.err
 }
@@ -395,7 +395,7 @@ type guesses struct {
 	err     error
 }
 
-func (g *guesses) Allow(_ context.Context, _ uuid.UUID, id user.Identifier) error {
+func (g *guesses) Allow(_ context.Context, _ *app.App, id user.Identifier) error {
 	g.entered = append(g.entered, id.String())
 	return g.err
 }

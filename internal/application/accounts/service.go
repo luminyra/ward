@@ -103,7 +103,8 @@ type Mailer interface {
 
 // Throttle refuses a call when its account has had too many.
 type Throttle interface {
-	Allow(ctx context.Context, poolID uuid.UUID, id user.Identifier) error
+	// Allow counts a call on the account of the app's pool, by the pool's rates.
+	Allow(ctx context.Context, a *app.App, id user.Identifier) error
 }
 
 // Codes sends and checks one-time codes; see codes.Service.
@@ -119,20 +120,20 @@ type Transactor interface {
 	Tx(ctx context.Context, fn func(ctx context.Context) error) error
 }
 
-// newPassword checks a password about to be set, against the policy and
+// newPassword checks a password about to be set, against the app's policy and
 // then against known breaches. Its violations name field, which is what the
 // request calls the password.
-func (s *Service) newPassword(ctx context.Context, field, plain string, identifiers ...user.Identifier) (user.Password, error) {
-	return newPassword(ctx, s.Breaches, field, plain, identifiers...)
+func (s *Service) newPassword(ctx context.Context, a *app.App, field, plain string, identifiers ...user.Identifier) (user.Password, error) {
+	return newPassword(ctx, s.Breaches, a.PasswordPolicy(), field, plain, identifiers...)
 }
 
-func newPassword(ctx context.Context, known Breaches, field, plain string, identifiers ...user.Identifier) (user.Password, error) {
-	password, err := user.NewPassword(plain, identifiers...)
+func newPassword(ctx context.Context, known Breaches, policy user.PasswordPolicy, field, plain string, identifiers ...user.Identifier) (user.Password, error) {
+	password, err := user.NewPassword(policy, plain, identifiers...)
 	if err != nil {
 		return password, under(field, err)
 	}
 	unexposed := veto.NewRule("BREACHED", "has appeared in a data breach; choose another", func(plain string) bool {
-		return !known.Breached(ctx, plain)
+		return policy.AllowBreached || !known.Breached(ctx, plain)
 	})
 	return password, veto.Field(field, plain, unexposed)
 }

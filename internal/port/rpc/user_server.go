@@ -16,6 +16,7 @@ import (
 
 // Accounts are the use cases of UserService; see accounts.Service.
 type Accounts interface {
+	Rules(ctx context.Context, appID uuid.UUID) (accounts.Rules, error)
 	Register(ctx context.Context, r accounts.Registration) error
 	VerifyEmail(ctx context.Context, v accounts.EmailVerification) error
 	ResendVerificationEmail(ctx context.Context, appID uuid.UUID, email string) error
@@ -58,6 +59,29 @@ type Reports interface {
 // use cases.
 func NewUserServer(accounts Accounts, users Users, pushes PushTargets, reports Reports) *UserServer {
 	return &UserServer{accounts: accounts, users: users, pushes: pushes, reports: reports}
+}
+
+// GetAccountRules answers anyone who names an app.
+func (s *UserServer) GetAccountRules(ctx context.Context, _ *userv1.GetAccountRulesRequest) (*userv1.AccountRules, error) {
+	appID, err := CallerApp(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rules, err := s.accounts.Rules(ctx, appID)
+	if err != nil {
+		return nil, err
+	}
+	out := &userv1.AccountRules{
+		MinPasswordLength: int32(rules.Passwords.MinLength), MaxPasswordLength: user.MaxPasswordLength, //nolint:gosec // At most user.MostPasswordLength.
+		Admission: rules.Admission,
+	}
+	for _, m := range rules.SignIn {
+		out.SignIn = append(out.SignIn, string(m))
+	}
+	for _, k := range rules.SignUp {
+		out.SignUp = append(out.SignUp, string(k))
+	}
+	return out, nil
 }
 
 func (s *UserServer) Register(ctx context.Context, req *userv1.RegisterRequest) (*userv1.RegisterResponse, error) {

@@ -115,9 +115,9 @@ The **operator** holds the `admin_token` and manages apps and their users throug
 - a login policy, which says what a sign-in on another device does to the user's other sessions
 - any number of secret keys for its backend
 
-Each **user** belongs to a pool and has one or more [identifiers](#accounts). A user signs up, proves an address with a mailed link, and signs in to an app to start a **session** in it. A session yields a short-lived access token and a refresh token. The refresh token keeps the session alive for `tokens.refresh_ttl` after each use, up to `tokens.session_ttl` in total.
+Each **user** belongs to a pool and has one or more [identifiers](#accounts). A user signs up, proves an address with a mailed link, and signs in to an app to start a **session** in it. A session yields a short-lived access token and a refresh token. The refresh token keeps the session alive for `tokens.refresh_ttl` after each use, up to `tokens.session_ttl` in total, unless the app [sets its own times](#sign-in-policies).
 
-A password has 12 to 128 printable characters and differs from what the account signs in with. Set `passwords.breach_check_url` to also refuse passwords known from data breaches, at sign-up, reset and change, with the validation reason `BREACHED`. ward then asks a range API such as [Pwned Passwords](https://haveibeenpwned.com/API/v3#PwnedPasswords), sending only the first five characters of the password's SHA-1 hash. Should the API not answer within 2 seconds, ward logs a warning and accepts the password.
+A password has at most 128 printable characters, at least 10 unless the app's pool [asks for another length](#sign-in-policies), and differs from what the account signs in with. Set `passwords.breach_check_url` to also refuse passwords known from data breaches, at sign-up, reset and change, with the validation reason `BREACHED`. ward then asks a range API such as [Pwned Passwords](https://haveibeenpwned.com/API/v3#PwnedPasswords), sending only the first five characters of the password's SHA-1 hash. Should the API not answer within 2 seconds, ward logs a warning and accepts the password. A pool can turn the check off.
 
 ward stores no password or credential in a form it could give back. Passwords are hashed with Argon2id, but for the bcrypt hashes of [moved users](#moving-users-in) until they first sign in. The secrets that sign webhooks are stored as they are, since ward signs with them. The secrets of authenticator apps are encrypted with `factors.encryption_keys`, which the database never sees. Secret keys, refresh tokens, the tokens in emailed links and recovery codes are stored as SHA-256 digests, as one-time codes are to check them; a code is also in the queued email or text that carries it, until that is sent. Logs never contain request fields.
 
@@ -257,7 +257,7 @@ curl -s "${user[@]}" "$base/v1/sessions:signInWithCode" -d '{"challengeId":"…"
 
 - **Methods come first.** Every kind an app signs up needs a method that can sign it up: a phone number the code method, a username the password one. Turn the method on before adding the kind, and drop the kind before turning the method off. Without the password method, `/v1/users:register` fails with `SIGN_IN_METHOD_OFF`.
 - **No separate sign-up.** An address or number without an account gets one at its first sign-in, verified and without a password, when the app's sign-up includes its kind. Where it does not, no code is sent, but the answer is the same, so it tells nothing. The same holds for a disabled account.
-- **Codes are short-lived, and guesses few.** One works once, for 10 minutes, for at most 5 tries. Asking for another does not stop it, so nobody else can void the code you are typing. What bounds guessing is how often codes may be entered for an address or number: 10 times a day from one client address and 30 from all, right or wrong. Sending them counts against the same limit as other mail, 3 in 36 minutes from one address by default.
+- **Codes are short-lived, and guesses few.** One works once, for 10 minutes, for at most 5 tries, unless the app [says otherwise](#sign-in-policies). Asking for another does not stop it, so nobody else can void the code you are typing. What bounds guessing is how often codes may be entered for an address or number: 10 times a day from one client address and 30 from all, right or wrong. Sending them counts against the same limit as other mail, 3 in 36 minutes from one address by default.
 - **Proof wins.** A code proves that whoever enters it receives at the address or number. When nothing on the account was proven before, someone else may have made it, to sign in as you once you use it. So the first such sign-in removes the account's password, ends its sessions and voids its emailed links, and records `password_removed`. A link that verifies an address has the same rule: on an account with a password it also takes that password, or a browser signed in to the account, and an owner of the address who did not set the password removes it instead. An account that has proven a phone number always asks for the password. For the same reason, an account whose email address is unproven gets no other way in: it cannot add a phone number. An unproven address or number of an account that has a proven one, such as a number copied wrong from another system, does not sign in by code at all.
 - **Accounts without a password** can set one with `POST /v1/me:changePassword` and an empty `currentPassword`. Wherever a change to the account asks for the password, they instead need to have signed in within the last 10 minutes, or get `REAUTHENTICATION_REQUIRED`: sign in again with a code and retry.
 
@@ -382,7 +382,7 @@ await post("/v1/me:approveDeviceLogin", { code, number });  // or /v1/me:refuseD
 - **`scan` asks for a number.** Once the code is claimed, the waiting device gets a `number` of two digits to show, and the approving one three `numbers` to choose from. A wrong choice refuses the sign-in and answers `DEVICE_LOGIN_MISMATCH`. Someone who was only sent a stranger's code has no screen to read the number from.
 - **`browser` asks for the way back.** `:approveDeviceLogin` answers with a `completion`, which the page hands to the app on the same computer by a link that only that app opens, such as `shop://device/done#…`; `:signInWithDevice` wants it beside the secret. A stranger whose link was approved elsewhere never gets it. Don't pass it through a server.
 - **Say what is asked.** Show the device's name and platform, both of its own telling, and `sameNetwork`, which says whether the two have the same address, and is often false for a phone on mobile data. Tell the user to go on only if they started this themselves. The waiting device shows `displayName`, so that nobody ends up in someone else's account unawares.
-- **States** are `waiting`, `claimed`, `approved`, `signed_in`, `refused` and `cancelled`. The first user to claim a code keeps it, and `:claimDeviceLogin` answers them again with the present state. `:cancelDeviceLogin` lets the waiting device give up. A sign-in must be approved within three minutes and collected within one more; ask for a new code before that. Anything unknown, expired, used or someone else's is `INVALID_DEVICE_LOGIN`.
+- **States** are `waiting`, `claimed`, `approved`, `signed_in`, `refused` and `cancelled`. The first user to claim a code keeps it, and `:claimDeviceLogin` answers them again with the present state. `:cancelDeviceLogin` lets the waiting device give up. A sign-in must be approved within three minutes, or [what the app sets](#sign-in-policies), and collected within one more; ask for a new code before that. Anything unknown, expired, used or someone else's is `INVALID_DEVICE_LOGIN`.
 - **Who may approve:** a user, with an open session of the same app that is still open when the new one is collected. Machines, secret keys and operators cannot. The account must still be allowed to sign in.
 - **The new session** is one like any other, under the app's [login policy](#devices-and-push), and ended with the others by signing out everywhere. No second factor is asked, as the approving session passed it; but the new one counts as signed in when the approving one was, not now, so it opens nothing that wants a recent sign-in. The account's [security events](#signed-in-users) show `sign_in_approved` or `sign_in_refused` with the address of the approving device, and `signed_in` with that of the new one.
 
@@ -427,7 +427,7 @@ Then give any OpenID Connect library the `issuer`, the `client_id` and one of th
 - **The page** shows the app's [icon and name](#names-and-icons-of-apps), and offers what the app takes: a password, a [code](#signing-in-with-codes), which also signs up a new address or number that the app signs up, and a [passkey](#passkeys) when ward's own domain is the app's `rp_id` or below it. It asks for the second factor of accounts that have one. It names the host the user goes back to.
 - **Language and scheme.** The page is in the browser's language and follows its light or dark scheme until the user picks otherwise in the corner of the page; a cookie on ward remembers that for a year, on every page of ward's and for every app, and the request, what was typed and any error stay as they were. With [`look_domain`](#configuration), Deck shares the pick, before that cookie. An app may set either for a request, before both cookies: `ui_locales` names languages in order of preference, such as `zh-CN en`, and `ui_theme` is `light`, `dark` or `system`. An app that sends `ui_theme`, even empty, gets what was picked back with the `code`, as `ui_locales` and `ui_theme`, so that it can go on in the same look. Values ward does not have are ignored, as are `ui_locales` of more than 256 bytes. Any registered app may learn the two picks in this way, also with `prompt=none`.
 - **Accounts.** For an app that takes passwords, the page links to one that asks for a reset link and, when the app signs up email addresses or usernames, to one that signs up. A new username signs straight in; a new address is told to read its mail, which says the same whether or not the address had an account. Where the app has set no [email link](#how-it-works) of its own, the verification, reset and new-address emails open ward's pages, whose work waits for a button, so that a mail scanner opening the link uses nothing up.
-- **Single sign-on.** Signing in leaves a cookie on ward for the pool. While it lasts, every app of the pool that asks gets its code at once, without the page. It lasts as a session does: `tokens.refresh_ttl` after its last use, up to `tokens.session_ttl`; the apps' own sessions may go on after it. `prompt=login` or `max_age` ask for the sign-in again, and `prompt=none` for none, answering `login_required` if there is no sign-on.
+- **Single sign-on.** Signing in leaves a cookie on ward for the pool. While it lasts, every app of the pool that asks gets its code at once, without the page. It lasts as the sessions do of the app that it was signed in through, by default `tokens.refresh_ttl` after its last use, up to `tokens.session_ttl`; the apps' own sessions may go on after it. `prompt=login` or `max_age` ask for the sign-in again, and `prompt=none` for none, answering `login_required` if there is no sign-on.
 - **Sessions.** Each code gives the app a session of its own, like any other: listed, revocable, and told of by `session.ended`. Its access token is the same as from the API, and works at `/v1/me`. No device is named, so of the app's [login policy](#devices-and-push) only `max_sessions` applies.
 - **Refreshing** takes the `client_id` and the refresh token; a session whose code was traded with a secret key takes the key again, at the token endpoint or at `sessions:refresh`, and fails with `CLIENT_AUTHENTICATION_REQUIRED` without it. Tokens rotate, and reuse ends the session.
 - **Limits.** Token, revocation and userinfo requests use the per-address lookup limit before authentication. A valid secret exempts the request from the additional end-user limit. A fresh cached secret matching the app also skips the lookup limit because it needs no database query. Pages count against the end-user address.
@@ -869,7 +869,7 @@ Every webhook that takes an event gets a copy of it, with the same `Webhook-Id`,
 | `two_factor_enabled` | The user turned two-factor authentication on elsewhere. |
 | `user_disabled`, `user_deleted` | The operator disabled the user, or the account was deleted, after which `user.deleted` follows. |
 | `token_reused` | A replaced refresh token came back, so it leaked. |
-| `expired` | It was not refreshed in time, or reached `tokens.session_ttl`. ward finds these hourly, so the webhook may come up to an hour after `endTime`. |
+| `expired` | It was not refreshed in time, or reached the longest that [its app](#sign-in-policies) or `tokens.session_ttl` lets it last. ward finds these hourly, so the webhook may come up to an hour after `endTime`. |
 
 `session.push_tokens_changed` tells that an open session has other [push tokens](#devices-and-push) than before, so that a sender which caches them reads them again:
 
@@ -1019,6 +1019,42 @@ curl -s "${admin[@]}" -d '{}' "$base/v1/apps/${app}/users/${user_id}:disable"
 
 `identifier` finds a user by email address, username or phone number. The list is oldest first, 50 users a page unless `pageSize` says otherwise, at most 200; pass `nextPageToken` as `pageToken` for the next. Disabling a user ends their sessions, voids their emailed links and stops them signing in until they are enabled again. From v0.37.0 it takes a `reason`, of up to 500 characters, and an `endTime`, such as `2026-03-08T00:00:00Z`, when ward enables them by itself, within a minute or so. The user's apps read both as `disableReason` and `disableEndTime`, and disabling again changes them. `:update` changes a user's `displayName` and [`picture`](#accounts), whichever is given, such as to take one down. `:setPassword` gives a user a new `password`, for one who cannot reset it by mail: it ends their sessions, voids their emailed links and mails them a notice. Deleting removes them for good, without mailing them.
 
+### Sign-in policies
+
+Available from v0.38.0. The operator sets these while ward runs, and a change holds at once on every instance. What is not set is as the configuration says, or else the default here. The bounds are fixed, so that no setting leaves accounts unguarded.
+
+```sh
+curl -s "${admin[@]}" "$base/v1/apps/${app}:setPasswordPolicy" -d '{"minLength":12,"breachCheck":true}'
+curl -s "${admin[@]}" "$base/v1/apps/${app}:setSessionPolicy" -d '{"idle":"604800s","lifetime":"2592000s"}'
+curl -s "${admin[@]}" "$base/v1/apps/${app}:setAccountRates" \
+  -d '{"loginPerSource":{"max":5,"window":"3600s"},"loginPerAccount":{"max":20,"window":"3600s"}}'
+```
+
+| Call | Field | Bounds | Unless set |
+|---|---|---|---|
+| `:setPasswordPolicy` | `minLength` | 8 to 64 characters | 10 |
+| | `breachCheck` | Needs `passwords.breach_check_url`, else `NO_BREACH_API` | On with that URL |
+| `:setAccountRates` | `loginPerSource`, `loginPerAccount` | `max` 3 to 50 and 10 to 200, `window` 30 minutes to a day | `rate_limits.login` |
+| | `mailPerSource`, `mailPerAccount` | `max` 1 to 20 and 1 to 60, `window` 10 minutes to a day | `rate_limits.mail` |
+| `:setSessionPolicy` | `idle`, `lifetime` | An hour to 365 days, `idle` no longer than `lifetime` and longer than `tokens.access_ttl` | `tokens.refresh_ttl`, `tokens.session_ttl` |
+| `:setCodePolicy` | `lifetime` | 1 to 30 minutes | 10 minutes |
+| | `maxAttempts` | 3 to 10 | 5 |
+| `:setDeviceLoginLifetime` | `lifetime` | 1 to 10 minutes | 3 minutes |
+| `:setTextRate` | `perApp` | `max` 1 to 100000, `window` a minute to a day | `rate_limits.texts.per_app` |
+
+- **Whose they are.** Users have one account and one password in every app with the same `poolId`, so the first two calls set them for all of those apps. Sessions, codes, approvals and texts belong to one app, and so do the others.
+- **Each call replaces** all that it sets, and one without fields returns to the defaults. The two session times are set together, as are the two rates of a pair, of which the one per account is no lower. Times are whole minutes. `App` shows what holds, with `customized` where that can differ from the configuration.
+- **Open sessions.** A refresh token lasts as long as it did when it was given; the next refresh gives one with the new `idle`. A shorter `lifetime` holds for open sessions too, counted from their sign-in: one that is older ends when it is next refreshed, or when its refresh token runs out. A longer `lifetime` is for new sessions only. Going back to the configuration's times moves no open session's end.
+- **Codes and approvals** that are on their way keep the `lifetime` they began with. `maxAttempts` holds for them at once.
+- **Limits** count on when `max` changes, and start anew with another `window`. What one client address may do over all accounts stays in the configuration, as do the limits on entering codes and second factors.
+
+A page that signs users up asks for what it has to say, naming its app and without anyone signed in. The answer tells nothing of the limits:
+
+```sh
+curl -s "${user[@]}" "$base/v1/accountRules"
+# {"minPasswordLength":12,"maxPasswordLength":128,"signIn":["password"],"signUp":["email"],"admission":"open"}
+```
+
 ### Reports of users
 
 Available from v0.37.0. An app whose users can report one another passes each report on, and the operator looks at them in one place, such as [Deck](https://github.com/luminyra/deck). The app's backend sends it, and decides who may report whom and how often:
@@ -1127,6 +1163,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 
 | Method and path | Who may call | Purpose |
 |---|---|---|
+| `GET /v1/accountRules` | Browser, backend | Read what a sign-up or reset page needs to say: the length of passwords, the ways to sign in and who may sign up. |
 | `POST /v1/users:register` | Browser, backend | Sign up with an address or a username. Answers `{}` whether or not an address is taken. |
 | `POST /v1/users:verifyEmail` | Browser, backend | Confirm an address with the `token` from the link and the account's `password`, or with `discardCredentials` when someone else set that one. |
 | `POST /v1/users:resendVerificationEmail` | Browser, backend | Mail a new verification link. |
@@ -1197,6 +1234,8 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `GET /v1/apps/{app_id}/users/{user_id}/events` | Operator | List a user's security events. |
 | `POST /v1/apps/{app_id}:setSignUp` | Operator | Set which identifiers new users sign up with. |
 | `POST /v1/apps/{app_id}:setUsernamePolicy` | Operator | Set how often users may change their [username](#accounts), how long one they left is held, and which are reserved. |
+| `POST /v1/apps/{app_id}:setPasswordPolicy`, `:setAccountRates` | Operator | Set what a new password must be, and how often accounts are signed in to and mailed, for every app with the same `poolId`. See [Sign-in policies](#sign-in-policies). |
+| `POST /v1/apps/{app_id}:setSessionPolicy`, `:setCodePolicy`, `:setDeviceLoginLifetime`, `:setTextRate` | Operator | Set how long an app's sessions, codes and approvals last, and how many texts it sends. See [Sign-in policies](#sign-in-policies). |
 | `POST /v1/apps/{app_id}:setSignIn` | Operator | Set whether users sign in by password, code or either. |
 | `POST /v1/apps/{app_id}:setPasskeys` | Operator | Set the domain of an app's passkeys, or turn them off. |
 | `POST /v1/apps/{app_id}:setDeviceLogin` | Operator | Turn [signing in from another device](#signing-in-from-another-device) on or off. |
@@ -1328,8 +1367,8 @@ The file may hold ward's secrets, as before, so make it readable by ward's user 
 | `http.trusted_proxies` | Empty | CIDRs of reverse proxies whose `X-Forwarded-For` ward believes. |
 | `tokens.signing_keys` | Required | PEM PKCS #8 private keys, as a multi-line string ('''...'''): P-256, Ed25519, or RSA of 2048 bits or more. The first signs. The keys of ID tokens are derived from them. Secret. |
 | `tokens.access_ttl` | `15m` | Access token lifetime, at most `24h`. |
-| `tokens.refresh_ttl` | `720h` | How long an unused session stays signed in. |
-| `tokens.session_ttl` | `2160h` | The longest a session lasts, however often it is refreshed. |
+| `tokens.refresh_ttl` | `720h` | How long an unused session stays signed in, in an app that [sets no times](#sign-in-policies). |
+| `tokens.session_ttl` | `2160h` | The longest a session lasts, however often it is refreshed, in an app that [sets no times](#sign-in-policies). |
 | `tokens.refresh_reuse_grace` | `10s` | How long a replaced refresh token still works, at most `1m`. `0` ends the session on any reuse. |
 | `smtp.addr`, `smtp.from` | Required | Mail server `host:port`, and the sender, such as `Ward <no-reply@example.com>`. |
 | `smtp.security` | `starttls` | `starttls`, `tls` for implicit TLS, or `none` for a local relay only. |
@@ -1337,12 +1376,12 @@ The file may hold ward's secrets, as before, so make it readable by ward's user 
 | `smtp.timeout` | `30s` | Time allowed for one delivery. |
 | `smtp.local_name` | The host name | The name ward gives in `EHLO`. In a container the host name is the container ID; set a name that resolves to the sending address if the server checks it. |
 | `rate_limits.client_ip` | `60/1m burst=30` | Calls per end-user address, an IPv6 address counting by its /64, written `rate/period burst=n`. RPCs with verified access tokens (including /v1/me) and userinfo count per subject. Session lookups use a separate per-subject bucket at the same rate. Invalid credentials and uncached app or backend-key lookups count by connecting address after trusted proxy handling. Cached positive backend keys skip the lookup. Operators, known by their last call, count against neither. Only denied non-preflight origins count against a separate address bucket. |
-| `rate_limits.login.per_source`, `per_account` | `10/1h burst=10`, `50/1h burst=50` | Sign-in attempts per account from one client address, and from all of them, counting the passwords a signed-in user enters to change or delete their account. A source stopped by `per_source` spends nothing more of `per_account`, so the owner signing in from elsewhere is locked out only when several sources join in. Calls with no client address count against `per_account` alone. These and the mail limits are counted in the database, or in Redis, as `burst` calls in the time the burst takes to come back, `burst` over `rate` periods: `5/1h burst=3` is 3 calls in any 36 minutes, estimated from the counts of two fixed windows, and a spent burst comes back whole a window later. While it cannot be reached, each instance counts them on its own and logs a warning. |
-| `rate_limits.mail.per_source`, `per_account` | `5/1h burst=3`, `10/1h burst=6` | Emails and codes per address or number, requested from one client address, and from all of them. |
+| `rate_limits.login.per_source`, `per_account` | `10/1h burst=10`, `50/1h burst=50` | For pools that [set no limits](#sign-in-policies). Sign-in attempts per account from one client address, and from all of them, counting the passwords a signed-in user enters to change or delete their account. A source stopped by `per_source` spends nothing more of `per_account`, so the owner signing in from elsewhere is locked out only when several sources join in. Calls with no client address count against `per_account` alone. These and the mail limits are counted in the database, or in Redis, as `burst` calls in the time the burst takes to come back, `burst` over `rate` periods: `5/1h burst=3` is 3 calls in any 36 minutes, estimated from the counts of two fixed windows, and a spent burst comes back whole a window later. While it cannot be reached, each instance counts them on its own and logs a warning. |
+| `rate_limits.mail.per_source`, `per_account` | `5/1h burst=3`, `10/1h burst=6` | For pools that [set no limits](#sign-in-policies). Emails and codes per address or number, requested from one client address, and from all of them. |
 | `rate_limits.codes.per_source`, `per_account`, `per_address` | `10/24h burst=10`, `30/24h burst=30`, `300/24h burst=300` | Entries of one-time codes, right or wrong: per address or number from one client address and from all of them, and from one client address for whatever numbers. |
 | `rate_limits.factors.per_source`, `per_account`, `per_address` | `20/24h burst=20`, `30/24h burst=30`, `300/24h burst=300` | Entries of second factors, right or wrong: per account and password from one client address and from all of them, and from one client address for whatever accounts. |
 | `rate_limits.device_logins.per_address`, `polls` | `600/1h burst=200`, `600/1m burst=120` | [Sign-ins from another device](#signing-in-from-another-device) begun from one client address, and the calls that ask how one stands. The latter have a budget of their own on each instance, and spend nothing of `client_ip`. |
-| `rate_limits.texts.per_source`, `per_app` | `10/1h burst=5`, `600/1h burst=300` | Texts caused by one client address or signed-in user, and texts of one app. |
+| `rate_limits.texts.per_source`, `per_app` | `10/1h burst=5`, `600/1h burst=300` | Texts caused by one client address or signed-in user, and texts of one app that [sets no limit](#sign-in-policies). |
 | `mail.transport` | `smtp` | `smtp` sends mail through the server above, `bell` hands it to [bell](#mail-through-bell). |
 | `mail.bell.url`, `mail.bell.secret` | Empty | bell's endpoint for ward's mail, https or http on a private network, and the `whsec_` secret that signs requests to it. Required with `bell`, and otherwise not checked. The secret is secret. |
 | `sms.enabled` | `false` | Text codes through `sms.url`. Off, no text is sent and `sms.url` and `sms.secret` are not checked. |

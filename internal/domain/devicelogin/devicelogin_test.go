@@ -21,7 +21,7 @@ var (
 
 func begin(t *testing.T, method devicelogin.Method) (l *devicelogin.Login, code, secret string) {
 	t.Helper()
-	l, code, secret, err := devicelogin.Begin(shop, method, session.Device{Platform: session.MacOS}, activity.Client{}, now)
+	l, code, secret, err := devicelogin.Begin(shop, method, session.Device{Platform: session.MacOS}, activity.Client{}, now, devicelogin.Lifetime)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestBegin(t *testing.T) {
 		method devicelogin.Method
 		device session.Device
 	}{{"", session.Device{}}, {"mail", session.Device{}}, {devicelogin.Scan, session.Device{Platform: "symbian"}}} {
-		_, _, _, err := devicelogin.Begin(shop, bad.method, bad.device, activity.Client{}, now)
+		_, _, _, err := devicelogin.Begin(shop, bad.method, bad.device, activity.Client{}, now, devicelogin.Lifetime)
 		if _, ok := errors.AsType[*veto.Error](err); !ok {
 			t.Errorf("%+v: %v", bad, err)
 		}

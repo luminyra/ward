@@ -65,6 +65,8 @@ type Manager struct {
 	Icons     app.IconRepository
 	Events    app.EventRepository
 	Tx        usecase.Transactor
+	// Defaults are what holds where apps set nothing.
+	Defaults app.Defaults
 	// Layers are the outermost layers of every command, such as otelwrit's
 	// middleware and writ.Log; nil adds none.
 	Layers []writ.Layer
@@ -74,32 +76,38 @@ type Manager struct {
 }
 
 type commands struct {
-	ensureConsole       writ.Command[EnsureConsole, *app.App]
-	create              writ.Command[CreateApp, *app.App]
-	setSignUp           writ.Command[SetSignUp, *app.App]
-	setSignIn           writ.Command[SetSignIn, *app.App]
-	setUsernamePolicy   writ.Command[SetUsernamePolicy, *app.App]
-	setDeviceLogin      writ.Command[SetDeviceLogin, *app.App]
-	setAllowedOrigins   writ.Command[SetAllowedOrigins, *app.App]
-	setEmailLinks       writ.Command[SetEmailLinks, *app.App]
-	setLoginPolicy      writ.Command[SetLoginPolicy, *app.App]
-	setPasskeys         writ.Command[SetPasskeys, *app.App]
-	setProvider         writ.Command[SetIdentityProvider, *app.App]
-	removeProvider      writ.Command[RemoveIdentityProvider, *app.App]
-	setRedirects        writ.Command[SetRedirects, *app.App]
-	setPictureURL       writ.Command[SetPictureURL, *app.App]
-	rename              writ.Command[RenameApp, *app.App]
-	delete              writ.Command[DeleteApp, struct{}]
-	createSecretKey     writ.Command[CreateSecretKey, CreatedSecretKey]
-	revokeSecretKey     writ.Command[RevokeSecretKey, *app.SecretKey]
-	createWebhook       writ.Command[CreateWebhook, *app.Webhook]
-	updateWebhook       writ.Command[UpdateWebhook, *app.Webhook]
-	rotateWebhookSecret writ.Command[RotateWebhookSecret, RotatedSecret]
-	deleteWebhook       writ.Command[DeleteWebhook, struct{}]
-	setIcon             writ.Command[SetIcon, *app.App]
-	removeIcon          writ.Command[RemoveIcon, *app.App]
-	setMailTemplate     writ.Command[SetMailTemplate, MailTemplate]
-	resetMailTemplate   writ.Command[ResetMailTemplate, MailTemplate]
+	ensureConsole          writ.Command[EnsureConsole, *app.App]
+	create                 writ.Command[CreateApp, *app.App]
+	setSignUp              writ.Command[SetSignUp, *app.App]
+	setSignIn              writ.Command[SetSignIn, *app.App]
+	setUsernamePolicy      writ.Command[SetUsernamePolicy, *app.App]
+	setPasswordPolicy      writ.Command[SetPasswordPolicy, *app.App]
+	setAccountRates        writ.Command[SetAccountRates, *app.App]
+	setSessionTimes        writ.Command[SetSessionTimes, *app.App]
+	setCodePolicy          writ.Command[SetCodePolicy, *app.App]
+	setDeviceLoginLifetime writ.Command[SetDeviceLoginLifetime, *app.App]
+	setTextRate            writ.Command[SetTextRate, *app.App]
+	setDeviceLogin         writ.Command[SetDeviceLogin, *app.App]
+	setAllowedOrigins      writ.Command[SetAllowedOrigins, *app.App]
+	setEmailLinks          writ.Command[SetEmailLinks, *app.App]
+	setLoginPolicy         writ.Command[SetLoginPolicy, *app.App]
+	setPasskeys            writ.Command[SetPasskeys, *app.App]
+	setProvider            writ.Command[SetIdentityProvider, *app.App]
+	removeProvider         writ.Command[RemoveIdentityProvider, *app.App]
+	setRedirects           writ.Command[SetRedirects, *app.App]
+	setPictureURL          writ.Command[SetPictureURL, *app.App]
+	rename                 writ.Command[RenameApp, *app.App]
+	delete                 writ.Command[DeleteApp, struct{}]
+	createSecretKey        writ.Command[CreateSecretKey, CreatedSecretKey]
+	revokeSecretKey        writ.Command[RevokeSecretKey, *app.SecretKey]
+	createWebhook          writ.Command[CreateWebhook, *app.Webhook]
+	updateWebhook          writ.Command[UpdateWebhook, *app.Webhook]
+	rotateWebhookSecret    writ.Command[RotateWebhookSecret, RotatedSecret]
+	deleteWebhook          writ.Command[DeleteWebhook, struct{}]
+	setIcon                writ.Command[SetIcon, *app.App]
+	removeIcon             writ.Command[RemoveIcon, *app.App]
+	setMailTemplate        writ.Command[SetMailTemplate, MailTemplate]
+	resetMailTemplate      writ.Command[ResetMailTemplate, MailTemplate]
 }
 
 // commands builds the commands on first use, once the fields are set.
@@ -107,32 +115,38 @@ func (m *Manager) commands() *commands {
 	m.once.Do(func() {
 		layers := usecase.Chain(m.Layers, nil)
 		m.cmd = commands{
-			ensureConsole:       writ.NewCommand("apps.EnsureConsole", ensureConsole{m}, layers...),
-			create:              writ.NewCommand("apps.CreateApp", createApp{m}, layers...),
-			setSignUp:           writ.NewCommand("apps.SetSignUp", setSignUp{m}, layers...),
-			setSignIn:           writ.NewCommand("apps.SetSignIn", updateApp[SetSignIn]{m}, layers...),
-			setUsernamePolicy:   writ.NewCommand("apps.SetUsernamePolicy", setUsernamePolicy{m}, layers...),
-			setDeviceLogin:      writ.NewCommand("apps.SetDeviceLogin", updateApp[SetDeviceLogin]{m}, layers...),
-			setAllowedOrigins:   writ.NewCommand("apps.SetAllowedOrigins", updateApp[SetAllowedOrigins]{m}, layers...),
-			setEmailLinks:       writ.NewCommand("apps.SetEmailLinks", updateApp[SetEmailLinks]{m}, layers...),
-			setLoginPolicy:      writ.NewCommand("apps.SetLoginPolicy", updateApp[SetLoginPolicy]{m}, layers...),
-			setPasskeys:         writ.NewCommand("apps.SetPasskeys", updateApp[SetPasskeys]{m}, layers...),
-			setProvider:         writ.NewCommand("apps.SetIdentityProvider", updateApp[SetIdentityProvider]{m}, layers...),
-			removeProvider:      writ.NewCommand("apps.RemoveIdentityProvider", updateApp[RemoveIdentityProvider]{m}, layers...),
-			setRedirects:        writ.NewCommand("apps.SetRedirects", updateApp[SetRedirects]{m}, layers...),
-			setPictureURL:       writ.NewCommand("apps.SetPictureURL", updateApp[SetPictureURL]{m}, layers...),
-			rename:              writ.NewCommand("apps.RenameApp", updateApp[RenameApp]{m}, layers...),
-			delete:              writ.NewCommand("apps.DeleteApp", deleteApp{m}, layers...),
-			createSecretKey:     writ.NewCommand("apps.CreateSecretKey", createSecretKey{m}, layers...),
-			revokeSecretKey:     writ.NewCommand("apps.RevokeSecretKey", revokeSecretKey{m}, layers...),
-			createWebhook:       writ.NewCommand("apps.CreateWebhook", createWebhook{m}, layers...),
-			updateWebhook:       writ.NewCommand("apps.UpdateWebhook", updateWebhook{m}, layers...),
-			rotateWebhookSecret: writ.NewCommand("apps.RotateWebhookSecret", rotateWebhookSecret{m}, layers...),
-			deleteWebhook:       writ.NewCommand("apps.DeleteWebhook", deleteWebhook{m}, layers...),
-			setIcon:             writ.NewCommand("apps.SetIcon", setIcon{m}, layers...),
-			removeIcon:          writ.NewCommand("apps.RemoveIcon", removeIcon{m}, layers...),
-			setMailTemplate:     writ.NewCommand("apps.SetMailTemplate", setMailTemplate{m}, layers...),
-			resetMailTemplate:   writ.NewCommand("apps.ResetMailTemplate", resetMailTemplate{m}, layers...),
+			ensureConsole:          writ.NewCommand("apps.EnsureConsole", ensureConsole{m}, layers...),
+			create:                 writ.NewCommand("apps.CreateApp", createApp{m}, layers...),
+			setSignUp:              writ.NewCommand("apps.SetSignUp", setSignUp{m}, layers...),
+			setSignIn:              writ.NewCommand("apps.SetSignIn", updateApp[SetSignIn]{m}, layers...),
+			setUsernamePolicy:      writ.NewCommand("apps.SetUsernamePolicy", setUsernamePolicy{m}, layers...),
+			setPasswordPolicy:      writ.NewCommand("apps.SetPasswordPolicy", updateSharers[SetPasswordPolicy]{m}, layers...),
+			setAccountRates:        writ.NewCommand("apps.SetAccountRates", updateSharers[SetAccountRates]{m}, layers...),
+			setSessionTimes:        writ.NewCommand("apps.SetSessionTimes", updateApp[SetSessionTimes]{m}, layers...),
+			setCodePolicy:          writ.NewCommand("apps.SetCodePolicy", updateApp[SetCodePolicy]{m}, layers...),
+			setDeviceLoginLifetime: writ.NewCommand("apps.SetDeviceLoginLifetime", updateApp[SetDeviceLoginLifetime]{m}, layers...),
+			setTextRate:            writ.NewCommand("apps.SetTextRate", updateApp[SetTextRate]{m}, layers...),
+			setDeviceLogin:         writ.NewCommand("apps.SetDeviceLogin", updateApp[SetDeviceLogin]{m}, layers...),
+			setAllowedOrigins:      writ.NewCommand("apps.SetAllowedOrigins", updateApp[SetAllowedOrigins]{m}, layers...),
+			setEmailLinks:          writ.NewCommand("apps.SetEmailLinks", updateApp[SetEmailLinks]{m}, layers...),
+			setLoginPolicy:         writ.NewCommand("apps.SetLoginPolicy", updateApp[SetLoginPolicy]{m}, layers...),
+			setPasskeys:            writ.NewCommand("apps.SetPasskeys", updateApp[SetPasskeys]{m}, layers...),
+			setProvider:            writ.NewCommand("apps.SetIdentityProvider", updateApp[SetIdentityProvider]{m}, layers...),
+			removeProvider:         writ.NewCommand("apps.RemoveIdentityProvider", updateApp[RemoveIdentityProvider]{m}, layers...),
+			setRedirects:           writ.NewCommand("apps.SetRedirects", updateApp[SetRedirects]{m}, layers...),
+			setPictureURL:          writ.NewCommand("apps.SetPictureURL", updateApp[SetPictureURL]{m}, layers...),
+			rename:                 writ.NewCommand("apps.RenameApp", updateApp[RenameApp]{m}, layers...),
+			delete:                 writ.NewCommand("apps.DeleteApp", deleteApp{m}, layers...),
+			createSecretKey:        writ.NewCommand("apps.CreateSecretKey", createSecretKey{m}, layers...),
+			revokeSecretKey:        writ.NewCommand("apps.RevokeSecretKey", revokeSecretKey{m}, layers...),
+			createWebhook:          writ.NewCommand("apps.CreateWebhook", createWebhook{m}, layers...),
+			updateWebhook:          writ.NewCommand("apps.UpdateWebhook", updateWebhook{m}, layers...),
+			rotateWebhookSecret:    writ.NewCommand("apps.RotateWebhookSecret", rotateWebhookSecret{m}, layers...),
+			deleteWebhook:          writ.NewCommand("apps.DeleteWebhook", deleteWebhook{m}, layers...),
+			setIcon:                writ.NewCommand("apps.SetIcon", setIcon{m}, layers...),
+			removeIcon:             writ.NewCommand("apps.RemoveIcon", removeIcon{m}, layers...),
+			setMailTemplate:        writ.NewCommand("apps.SetMailTemplate", setMailTemplate{m}, layers...),
+			resetMailTemplate:      writ.NewCommand("apps.ResetMailTemplate", resetMailTemplate{m}, layers...),
 		}
 	})
 	return &m.cmd

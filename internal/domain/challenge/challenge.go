@@ -3,6 +3,7 @@
 package challenge
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -13,6 +14,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/veto"
+	"github.com/luminyra/ward/internal/domain/period"
 	"github.com/luminyra/ward/internal/domain/user"
 )
 
@@ -27,12 +30,42 @@ const (
 )
 
 const (
-	// Lifetime is how long a code works.
-	Lifetime = 10 * time.Minute
-	// MaxAttempts is how many times one code may be tried. What bounds
-	// guessing over many codes is the limit on the entries per destination.
+	// Lifetime is how long a code works, and MaxAttempts how many times it may
+	// be tried, unless an app's Policy says otherwise. What bounds guessing
+	// over many codes is the limit on the entries per destination.
+	Lifetime    = 10 * time.Minute
 	MaxAttempts = 5
+
+	// The bounds of a Policy.
+	LeastLifetime = time.Minute
+	MostLifetime  = 30 * time.Minute
+	LeastAttempts = 3
+	MostAttempts  = 10
 )
+
+// Policy is how the codes of an app work. Zero fields are the defaults.
+type Policy struct {
+	// Lifetime holds for the codes sent from then on, and MaxAttempts for
+	// those on their way too.
+	Lifetime    time.Duration
+	MaxAttempts int
+}
+
+// Validate reports every invalid field as a validation error.
+func (p Policy) Validate() error {
+	p = p.Normalized()
+	return veto.All(
+		veto.Field("lifetime", p.Lifetime, veto.Between(LeastLifetime, MostLifetime), period.WholeMinutes),
+		veto.Field("max_attempts", p.MaxAttempts, veto.Between(LeastAttempts, MostAttempts)),
+	)
+}
+
+// Normalized returns p with the defaults in place of zero fields.
+func (p Policy) Normalized() Policy {
+	p.Lifetime = cmp.Or(p.Lifetime, Lifetime)
+	p.MaxAttempts = cmp.Or(p.MaxAttempts, MaxAttempts)
+	return p
+}
 
 // ErrInvalidCode reports a code that is wrong, used, expired or tried too
 // often, and a challenge that does not exist.
@@ -52,14 +85,14 @@ type Challenge struct {
 
 // New makes a challenge of the app and returns it with its code, six digits
 // that are to be sent to to. userID is the signed-in user who asked, or zero.
-func New(id, appID, userID uuid.UUID, purpose Purpose, to user.Identifier, now time.Time) (*Challenge, string) {
+func New(id, appID, userID uuid.UUID, purpose Purpose, to user.Identifier, now time.Time, p Policy) (*Challenge, string) {
 	// crypto/rand.Int fails only if the system's source does, which crashes
 	// the program rather than return.
 	n, _ := rand.Int(rand.Reader, big.NewInt(1_000_000))
 	code := fmt.Sprintf("%06d", n)
 	return &Challenge{
 		id: id, appID: appID, userID: userID, purpose: purpose, to: to,
-		digest: digest(id, code), expiresAt: now.Add(Lifetime),
+		digest: digest(id, code), expiresAt: now.Add(p.Normalized().Lifetime),
 	}, code
 }
 
@@ -75,8 +108,8 @@ func Restore(id, appID, userID uuid.UUID, purpose Purpose, to user.Identifier, s
 
 // Try spends one attempt on the code. It fails with ErrInvalidCode unless the
 // code is right and the challenge still usable.
-func (c *Challenge) Try(code string, now time.Time) error {
-	if !now.Before(c.expiresAt) || c.attempts >= MaxAttempts {
+func (c *Challenge) Try(code string, now time.Time, p Policy) error {
+	if !now.Before(c.expiresAt) || c.attempts >= p.Normalized().MaxAttempts {
 		return ErrInvalidCode
 	}
 	c.attempts++

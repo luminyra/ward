@@ -161,7 +161,7 @@ func (o *Operator) Create(ctx context.Context, n NewUser) (*user.User, error) {
 		for i, c := range claims {
 			ids[i] = c.Identifier
 		}
-		if n.PasswordHash, err = o.hash(ctx, n.Password, err, ids...); err != nil {
+		if n.PasswordHash, err = o.hash(ctx, n.AppID, n.Password, err, ids...); err != nil {
 			return nil, err
 		}
 		n.Password = ""
@@ -260,19 +260,23 @@ func (o *Operator) setPassword(ctx context.Context, appID, userID uuid.UUID, pla
 	if err != nil {
 		return nil, err
 	}
-	hash, err := o.hash(ctx, plain, nil, identifiers(u)...)
+	hash, err := o.hash(ctx, appID, plain, nil, identifiers(u)...)
 	if err != nil {
 		return nil, err
 	}
 	return o.commands().setPassword.Handle(ctx, SetPassword{AppID: appID, UserID: userID, Hash: hash, Temporary: temporary})
 }
 
-// hash checks a password of a user with the identifiers and hashes it,
+// hash checks a password of the app's user with the identifiers and hashes it,
 // before the command's transaction, so that the slow hash holds no
 // connection. invalid is what else is wrong with the request, reported with
 // the password's violations.
-func (o *Operator) hash(ctx context.Context, plain string, invalid error, ids ...user.Identifier) (string, error) {
-	password, err := newPassword(ctx, o.Breaches, "password", plain, ids...)
+func (o *Operator) hash(ctx context.Context, appID uuid.UUID, plain string, invalid error, ids ...user.Identifier) (string, error) {
+	a, err := o.Apps.Get(ctx, appID)
+	if err != nil {
+		return "", err
+	}
+	password, err := newPassword(ctx, o.Breaches, a.PasswordPolicy(), "password", plain, ids...)
 	if err := veto.All(invalid, err); err != nil {
 		return "", err
 	}

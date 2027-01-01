@@ -42,14 +42,14 @@ func (s *Service) Register(ctx context.Context, r Registration) error {
 		return app.ErrMethodDisabled
 	}
 	id, idErr := signUpIdentifier(a, r.Email, r.Username)
-	password, passwordErr := s.newPassword(ctx, "password", r.Password, id)
+	password, passwordErr := s.newPassword(ctx, a, "password", r.Password, id)
 	if err := veto.All(idErr, passwordErr); err != nil {
 		return err
 	}
 	if id.Kind() == user.UsernameKind && a.UsernamePolicy().Reserves(id) {
 		return user.ErrUsernameReserved
 	}
-	if err := s.Throttle.Allow(ctx, a.PoolID(), id); err != nil {
+	if err := s.Throttle.Allow(ctx, a, id); err != nil {
 		return err
 	}
 	hash, err := s.Hasher.Hash(ctx, password.Plain())

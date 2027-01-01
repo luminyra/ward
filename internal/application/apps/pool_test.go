@@ -7,11 +7,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/luminyra/veto"
 	"github.com/luminyra/ward/internal/application/apps"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/challenge"
+	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
 )
@@ -143,5 +146,84 @@ func TestAPoolSharesItsUsernamePolicy(t *testing.T) {
 	}
 	if _, err := m.SetUsernamePolicy(ctx, uuid.NewV7(), user.UsernamePolicy{}); !errors.Is(err, app.ErrNotFound) {
 		t.Fatalf("unknown app: %v", err)
+	}
+}
+
+func TestAPoolSharesItsPasswordPolicy(t *testing.T) {
+	ctx := t.Context()
+	s, c := newStore(), &cache{}
+	m := &apps.Manager{Apps: s, Reads: poolReads{appReads{store: s}}, Cache: c, Clock: clock.Fixed(now)}
+	shop, err := m.Create(ctx, apps.NewApp{Name: "Shop"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	blog, err := m.Create(ctx, apps.NewApp{Name: "Blog", ShareUsersWith: shop.ID().String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.forgot()
+	got, err := m.SetPasswordPolicy(ctx, shop.ID(), apps.PasswordRules{MinLength: 14})
+	if err != nil || got.PasswordPolicy().MinLength != 14 {
+		t.Fatalf("set: %v", err)
+	}
+	if forgot := c.forgot(); !slices.Contains(forgot, "app "+shop.ID().String()) || !slices.Contains(forgot, "app "+blog.ID().String()) {
+		t.Fatalf("forgot %v", forgot)
+	}
+	if _, err := m.SetPasswordPolicy(ctx, uuid.NewV7(), apps.PasswordRules{}); !errors.Is(err, app.ErrNotFound) {
+		t.Fatalf("unknown app: %v", err)
+	}
+}
+
+// What needs the deployment's configuration is checked against it, and limits
+// on accounts are those of the pool.
+func TestPoliciesMeetTheDeployment(t *testing.T) {
+	ctx := t.Context()
+	s, c := newStore(), &cache{}
+	m := &apps.Manager{Apps: s, Reads: poolReads{appReads{store: s}}, Cache: c, Clock: clock.Fixed(now), Defaults: app.Defaults{AccessTTL: 2 * time.Hour}}
+	shop, err := m.Create(ctx, apps.NewApp{Name: "Shop"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	blog, err := m.Create(ctx, apps.NewApp{Name: "Blog", ShareUsersWith: shop.ID().String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	on, off := true, false
+	if _, err := m.SetPasswordPolicy(ctx, shop.ID(), apps.PasswordRules{BreachCheck: &on}); err == nil {
+		t.Fatal("a check without an API was turned on")
+	}
+	if got, err := m.SetPasswordPolicy(ctx, shop.ID(), apps.PasswordRules{BreachCheck: &off}); err != nil || !got.PasswordPolicy().AllowBreached {
+		t.Fatalf("turning the check off: %v", err)
+	}
+	m.Defaults.Breaches = true
+	if got, err := m.SetPasswordPolicy(ctx, shop.ID(), apps.PasswordRules{BreachCheck: &on}); err != nil || got.PasswordPolicy().AllowBreached {
+		t.Fatalf("turning the check on: %v", err)
+	}
+	if _, err := m.SetSessionTimes(ctx, shop.ID(), session.Times{Idle: 2 * time.Hour, Lifetime: 24 * time.Hour}); err == nil {
+		t.Fatal("sessions may idle for no longer than an access token lasts")
+	}
+	if got, err := m.SetSessionTimes(ctx, shop.ID(), session.Times{Idle: 3 * time.Hour, Lifetime: 24 * time.Hour}); err != nil || got.SessionTimes().Idle != 3*time.Hour {
+		t.Fatalf("set: %v", err)
+	}
+	if got, err := m.SetSessionTimes(ctx, shop.ID(), session.Times{}); err != nil || got.SessionTimes().Set() {
+		t.Fatalf("back to the deployment's: %v", err)
+	}
+	c.forgot()
+	hour := func(n int) app.Rate { return app.Rate{Max: n, Window: time.Hour} }
+	rates := app.AccountRates{Login: app.RatePair{PerSource: hour(5), PerAccount: hour(20)}}
+	if got, err := m.SetAccountRates(ctx, shop.ID(), rates); err != nil || got.AccountRates() != rates {
+		t.Fatalf("set: %v", err)
+	}
+	if forgot := c.forgot(); !slices.Contains(forgot, "app "+blog.ID().String()) {
+		t.Fatalf("forgot %v", forgot)
+	}
+	if _, err := m.SetCodePolicy(ctx, uuid.NewV7(), challenge.Policy{}); !errors.Is(err, app.ErrNotFound) {
+		t.Fatalf("unknown app: %v", err)
+	}
+	if got, err := m.SetDeviceLoginLifetime(ctx, shop.ID(), 5*time.Minute); err != nil || got.DeviceLoginLifetime() != 5*time.Minute {
+		t.Fatalf("set: %v", err)
+	}
+	if got, err := m.SetTextRate(ctx, shop.ID(), hour(100)); err != nil || got.TextRate() != hour(100) {
+		t.Fatalf("set: %v", err)
 	}
 }

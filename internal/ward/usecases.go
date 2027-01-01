@@ -235,6 +235,7 @@ func registerUseCases(c *ioc.Container) {
 			Reads:    persistence.NewAppReadModel(db),
 			Cache:    c.Need[*appcache.ReadModel](),
 			Clock:    c.Need[clock.Clock](),
+			Defaults: defaultsOf(c.Need[Config]()),
 			Layers:   c.Need[commandLayers](),
 		}, nil
 	})

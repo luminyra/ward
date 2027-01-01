@@ -580,7 +580,7 @@ func (r appsSpy) SetLoginPolicy(_ context.Context, id uuid.UUID, p session.Login
 
 func TestAppServerSetsLoginPolicy(t *testing.T) {
 	used := &spy{}
-	s := NewAppServer(appsSpy{spy: used}, noIcon)
+	s := NewAppServer(appsSpy{spy: used}, noIcon, testDefaults)
 	set, err := s.SetLoginPolicy(t.Context(), &appv1.SetLoginPolicyRequest{AppId: shop.ID().String(), MaxSessions: 5,
 		PlatformRules: []*appv1.PlatformRule{{Platform: "windows", Conflict: "reject"}, {Platform: "ios", Conflict: "replace"}}})
 	expect(t, used, "SetLoginPolicy", err)
@@ -618,7 +618,7 @@ func (r appsSpy) History(_ context.Context, id, before uuid.UUID, size int) ([]*
 
 func TestAppServerIcons(t *testing.T) {
 	used := &spy{}
-	s := NewAppServer(appsSpy{spy: used}, func(a *app.App) string { return "https://auth.test/" + a.ID().String() })
+	s := NewAppServer(appsSpy{spy: used}, func(a *app.App) string { return "https://auth.test/" + a.ID().String() }, testDefaults)
 	id, by := shop.ID().String(), uuid.NewV7()
 	ctx := context.WithValue(t.Context(), callerKey{}, caller{kind: signedIn, admin: true, UserID: by})
 
@@ -666,7 +666,7 @@ func TestAppServerIcons(t *testing.T) {
 
 func TestAppServerWebhooks(t *testing.T) {
 	used := &spy{}
-	s := NewAppServer(appsSpy{spy: used}, noIcon)
+	s := NewAppServer(appsSpy{spy: used}, noIcon, testDefaults)
 	ctx, appID, hookID := t.Context(), shop.ID().String(), hook.ID().String()
 
 	created, err := s.CreateWebhook(ctx, &appv1.CreateWebhookRequest{AppId: appID, Url: "https://x.test/hooks", EventTypes: []string{"user.*"}, Description: "d", Enabled: true})
@@ -751,7 +751,7 @@ func TestAppServerWebhooks(t *testing.T) {
 
 func TestAppServerRenamesAndDeletes(t *testing.T) {
 	used := &spy{}
-	s := NewAppServer(appsSpy{spy: used}, noIcon)
+	s := NewAppServer(appsSpy{spy: used}, noIcon, testDefaults)
 	ctx, id := t.Context(), shop.ID().String()
 
 	_, err := s.RenameApp(ctx, &appv1.RenameAppRequest{AppId: id, Name: "Store"})
@@ -885,7 +885,7 @@ var customTemplate = apps.MailTemplate{Name: "verify_email", Subject: "s", Text:
 
 func TestAppServerMailTemplates(t *testing.T) {
 	used := &spy{}
-	s := NewAppServer(appsSpy{spy: used}, noIcon)
+	s := NewAppServer(appsSpy{spy: used}, noIcon, testDefaults)
 	ctx, id := t.Context(), shop.ID().String()
 
 	listed, err := s.ListMailTemplates(ctx, &appv1.ListMailTemplatesRequest{AppId: id})

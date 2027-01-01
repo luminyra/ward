@@ -6,6 +6,27 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Policies that operators set while ward runs, within fixed bounds. What is not set stays as the configuration says:
+  - `AppService.SetPasswordPolicy`: the least length of a new password, and whether passwords known from data breaches are refused, for every app with the same `pool_id`.
+  - `SetAccountRates`: how often an account is signed in to and mailed, for the same apps.
+  - `SetSessionPolicy`: how long an app's sessions last unused and at most. A shorter lifetime holds for open sessions from their next refresh.
+  - `SetCodePolicy`, `SetDeviceLoginLifetime` and `SetTextRate`: how long one-time codes work and for how many tries, how long a sign-in waits for another device, and how many texts an app sends.
+- `App` shows them in `password_policy`, `account_rates`, `session_policy`, `code_policy`, `device_login_lifetime` and `text_rate`.
+- `UserService.GetAccountRules` (`GET /v1/accountRules`) tells anyone who names an app how long its passwords are, how its users sign in and who may sign up.
+- clients: `getAccountRules` in TypeScript, Kotlin and Swift.
+- Migration `0008_sign_in_policies` adds the columns for them to `apps`. Set no policy until every instance runs this version.
+
+### Changed
+
+- A new password needs at least 10 characters instead of 12 in a pool that sets no policy. Existing passwords are not affected.
+- A text that still waits for its endpoint when its code expires is given up without a last attempt.
+
+### Dependencies
+
+- Requires `ward/api v0.16.0`.
+
 ## [api 0.16.0] - 2027-01-01
 
 Released as `api/v0.16.0`.

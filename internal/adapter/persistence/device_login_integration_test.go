@@ -30,7 +30,7 @@ func TestDeviceLoginRepository(t *testing.T) {
 	device := session.Device{ID: "mac-1", Platform: session.MacOS, Name: "Ada's Mac", Model: "Mac16,1", AppVersion: "1.2.3"}
 	begin := func(method devicelogin.Method) (l *devicelogin.Login, code, secret string) {
 		t.Helper()
-		l, code, secret, err := devicelogin.Begin(shop.ID(), method, device, activity.Client{IP: "203.0.113.7", UserAgent: "desktop"}, now)
+		l, code, secret, err := devicelogin.Begin(shop.ID(), method, device, activity.Client{IP: "203.0.113.7", UserAgent: "desktop"}, now, devicelogin.Lifetime)
 		if err == nil {
 			err = repo.Add(ctx, l)
 		}

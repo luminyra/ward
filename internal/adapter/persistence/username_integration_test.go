@@ -205,7 +205,7 @@ func TestUsernamesAtTheSameTime(t *testing.T) {
 	}
 }
 
-func TestAPoolHasOneUsernamePolicy(t *testing.T) {
+func TestAPoolHasOneUsernameAndPasswordPolicy(t *testing.T) {
 	db := casktest.Open(t, "WARD_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	repo := persistence.NewAppRepository(db)
@@ -227,6 +227,15 @@ func TestAPoolHasOneUsernamePolicy(t *testing.T) {
 	if err := repo.Update(ctx, shop.ID(), func(a *app.App) error { return a.SetUsernamePolicy(want) }); err != nil {
 		t.Fatal(err)
 	}
+	if err := repo.Update(ctx, shop.ID(), func(a *app.App) error {
+		return a.SetPasswordPolicy(user.PasswordPolicy{MinLength: 14, AllowBreached: true})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rates := app.AccountRates{Login: app.RatePair{PerSource: app.Rate{Max: 5, Window: time.Hour}, PerAccount: app.Rate{Max: 20, Window: 2 * time.Hour}}}
+	if err := repo.Update(ctx, shop.ID(), func(a *app.App) error { return a.SetAccountRates(rates) }); err != nil {
+		t.Fatal(err)
+	}
 	after := join()
 	if err := repo.Update(ctx, after.ID(), func(a *app.App) error { return a.Rename("Journal") }); err != nil {
 		t.Fatal(err)
@@ -241,6 +250,16 @@ func TestAPoolHasOneUsernamePolicy(t *testing.T) {
 		}
 		if got := a.UsernamePolicy(); got.ChangeInterval != of.want.ChangeInterval || got.Hold != of.want.Hold || !slices.Equal(got.Reserved, of.want.Reserved) {
 			t.Errorf("%s has %+v, want %+v", a.Name(), got, of.want)
+		}
+		length := 14
+		if of.app == alone {
+			length = user.DefaultPasswordLength
+		}
+		if shares := of.app != alone; (a.AccountRates() == rates) != shares || a.PasswordPolicy().AllowBreached != shares {
+			t.Errorf("%s has the rates %+v and the password policy %+v", a.Name(), a.AccountRates(), a.PasswordPolicy())
+		}
+		if got := a.PasswordPolicy().MinLength; got != length {
+			t.Errorf("%s asks for passwords of %d characters, want %d", a.Name(), got, length)
 		}
 	}
 }
