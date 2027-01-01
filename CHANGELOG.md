@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.38.0] - 2027-01-01
+
+Released as `v0.38.0`.
+
 ### Added
 
 - Policies that operators set while ward runs, within fixed bounds. What is not set stays as the configuration says:
@@ -15,7 +19,6 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - `SetCodePolicy`, `SetDeviceLoginLifetime` and `SetTextRate`: how long one-time codes work and for how many tries, how long a sign-in waits for another device, and how many texts an app sends.
 - `App` shows them in `password_policy`, `account_rates`, `session_policy`, `code_policy`, `device_login_lifetime` and `text_rate`.
 - `UserService.GetAccountRules` (`GET /v1/accountRules`) tells anyone who names an app how long its passwords are, how its users sign in and who may sign up.
-- clients: `getAccountRules` in TypeScript, Kotlin and Swift.
 - Migration `0008_sign_in_policies` adds the columns for them to `apps`. Set no policy until every instance runs this version.
 
 ### Changed
@@ -26,6 +29,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Dependencies
 
 - Requires `ward/api v0.16.0`.
+
+## [sdk/kotlin 0.6.0, sdk/swift 0.5.0, sdk/typescript 0.6.0] - 2027-01-01
+
+Released as `sdk/kotlin/v0.6.0`, `sdk/swift/v0.5.0` and `sdk/typescript/v0.6.0`.
+
+### Added
+
+- clients: `getAccountRules`, which needs ward v0.38.0.
 
 ## [api 0.16.0] - 2027-01-01
 
