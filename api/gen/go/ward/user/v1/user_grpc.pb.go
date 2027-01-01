@@ -720,7 +720,8 @@ type UserAdminServiceClient interface {
 	// from another system. An identifier that has an account is refused with
 	// EMAIL_TAKEN, USERNAME_TAKEN or PHONE_TAKEN, the second also for a username
 	// that is held for whoever left it. A reserved username is not refused, and
-	// the user may change the one they are given at once.
+	// the user may change the one they are given at once. Without one, ward gives
+	// the user one if AppService.SetUsernamePolicy says so.
 	CreateUser(ctx context.Context, in *CreateUserRequest, opts ...grpc.CallOption) (*User, error)
 	// ListUsers returns a page of the app's users, oldest first.
 	ListUsers(ctx context.Context, in *ListUsersRequest, opts ...grpc.CallOption) (*ListUsersResponse, error)
@@ -949,7 +950,8 @@ type UserAdminServiceServer interface {
 	// from another system. An identifier that has an account is refused with
 	// EMAIL_TAKEN, USERNAME_TAKEN or PHONE_TAKEN, the second also for a username
 	// that is held for whoever left it. A reserved username is not refused, and
-	// the user may change the one they are given at once.
+	// the user may change the one they are given at once. Without one, ward gives
+	// the user one if AppService.SetUsernamePolicy says so.
 	CreateUser(context.Context, *CreateUserRequest) (*User, error)
 	// ListUsers returns a page of the app's users, oldest first.
 	ListUsers(context.Context, *ListUsersRequest) (*ListUsersResponse, error)

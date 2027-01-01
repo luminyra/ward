@@ -83,9 +83,10 @@ service AppService {
 
   // SetUsernamePolicy replaces how users may choose usernames: how often they
   // may change theirs, how long one that its owner left is kept from others,
-  // and which nobody can choose. Usernames are unique within a pool, so the
+  // and which nobody can choose. It also says whether ward gives a username to
+  // accounts that have none. Usernames are unique within a pool, so the
   // policy is that of every app with the same pool_id. Without fields it
-  // limits nothing, as by default.
+  // limits and gives nothing, as by default.
   //
   // It holds for users: signing up with a username, SetUsername of
   // AccountService, and the usernames that ward makes up. The operator, with
@@ -517,6 +518,9 @@ message UsernamePolicy {
   // The usernames that nobody can choose, in lower case and in order. Whoever
   // has one keeps it.
   repeated string reserved = 3;
+  // What the username starts with that ward gives an account made without one,
+  // empty for none; see SetUsernamePolicyRequest.
+  string given_prefix = 4;
 }
 
 message PasswordPolicy {
@@ -884,6 +888,12 @@ message SetUsernamePolicyRequest {
   // Replaces every reserved name. At most 1000 usernames, compared ignoring
   // case.
   repeated string reserved = 4;
+  // At most 16 letters, digits, dots, hyphens or underscores, starting with a
+  // letter, such as shop_. Then every account made without a username gets one
+  // of the prefix and eight random letters and digits, which its user may
+  // change at once, and so do, within some ten minutes, those made before.
+  // Empty gives none, and takes none away.
+  string given_prefix = 5;
 }
 
 message SetPasswordPolicyRequest {

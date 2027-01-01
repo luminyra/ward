@@ -329,7 +329,10 @@ type UsernamePolicy struct {
 	Hold *durationpb.Duration `protobuf:"bytes,2,opt,name=hold,proto3" json:"hold,omitempty"`
 	// The usernames that nobody can choose, in lower case and in order. Whoever
 	// has one keeps it.
-	Reserved      []string `protobuf:"bytes,3,rep,name=reserved,proto3" json:"reserved,omitempty"`
+	Reserved []string `protobuf:"bytes,3,rep,name=reserved,proto3" json:"reserved,omitempty"`
+	// What the username starts with that ward gives an account made without one,
+	// empty for none; see SetUsernamePolicyRequest.
+	GivenPrefix   string `protobuf:"bytes,4,opt,name=given_prefix,json=givenPrefix,proto3" json:"given_prefix,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -383,6 +386,13 @@ func (x *UsernamePolicy) GetReserved() []string {
 		return x.Reserved
 	}
 	return nil
+}
+
+func (x *UsernamePolicy) GetGivenPrefix() string {
+	if x != nil {
+		return x.GivenPrefix
+	}
+	return ""
 }
 
 type PasswordPolicy struct {
@@ -2915,7 +2925,13 @@ type SetUsernamePolicyRequest struct {
 	Hold *durationpb.Duration `protobuf:"bytes,3,opt,name=hold,proto3" json:"hold,omitempty"`
 	// Replaces every reserved name. At most 1000 usernames, compared ignoring
 	// case.
-	Reserved      []string `protobuf:"bytes,4,rep,name=reserved,proto3" json:"reserved,omitempty"`
+	Reserved []string `protobuf:"bytes,4,rep,name=reserved,proto3" json:"reserved,omitempty"`
+	// At most 16 letters, digits, dots, hyphens or underscores, starting with a
+	// letter, such as shop_. Then every account made without a username gets one
+	// of the prefix and eight random letters and digits, which its user may
+	// change at once, and so do, within some ten minutes, those made before.
+	// Empty gives none, and takes none away.
+	GivenPrefix   string `protobuf:"bytes,5,opt,name=given_prefix,json=givenPrefix,proto3" json:"given_prefix,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2976,6 +2992,13 @@ func (x *SetUsernamePolicyRequest) GetReserved() []string {
 		return x.Reserved
 	}
 	return nil
+}
+
+func (x *SetUsernamePolicyRequest) GetGivenPrefix() string {
+	if x != nil {
+		return x.GivenPrefix
+	}
+	return ""
 }
 
 type SetPasswordPolicyRequest struct {
@@ -4153,11 +4176,12 @@ const file_ward_app_v1_app_proto_rawDesc = "" +
 	"\vcode_policy\x18\x1a \x01(\v2\x17.ward.app.v1.CodePolicyR\n" +
 	"codePolicy\x12M\n" +
 	"\x15device_login_lifetime\x18\x1b \x01(\v2\x19.google.protobuf.DurationR\x13deviceLoginLifetime\x122\n" +
-	"\ttext_rate\x18\x1c \x01(\v2\x15.ward.app.v1.TextRateR\btextRateJ\x04\b\b\x10\tR\vwebhook_url\"\x9f\x01\n" +
+	"\ttext_rate\x18\x1c \x01(\v2\x15.ward.app.v1.TextRateR\btextRateJ\x04\b\b\x10\tR\vwebhook_url\"\xc2\x01\n" +
 	"\x0eUsernamePolicy\x12B\n" +
 	"\x0fchange_interval\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\x0echangeInterval\x12-\n" +
 	"\x04hold\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x04hold\x12\x1a\n" +
-	"\breserved\x18\x03 \x03(\tR\breserved\"\x88\x01\n" +
+	"\breserved\x18\x03 \x03(\tR\breserved\x12!\n" +
+	"\fgiven_prefix\x18\x04 \x01(\tR\vgivenPrefix\"\x88\x01\n" +
 	"\x0ePasswordPolicy\x12\x1d\n" +
 	"\n" +
 	"min_length\x18\x01 \x01(\x05R\tminLength\x12!\n" +
@@ -4327,12 +4351,13 @@ const file_ward_app_v1_app_proto_rawDesc = "" +
 	"\x10SetSignUpRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12 \n" +
 	"\videntifiers\x18\x02 \x03(\tR\videntifiers\x12\x1c\n" +
-	"\tadmission\x18\x03 \x01(\tR\tadmission\"\xc0\x01\n" +
+	"\tadmission\x18\x03 \x01(\tR\tadmission\"\xe3\x01\n" +
 	"\x18SetUsernamePolicyRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12B\n" +
 	"\x0fchange_interval\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x0echangeInterval\x12-\n" +
 	"\x04hold\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\x04hold\x12\x1a\n" +
-	"\breserved\x18\x04 \x03(\tR\breserved\"\x89\x01\n" +
+	"\breserved\x18\x04 \x03(\tR\breserved\x12!\n" +
+	"\fgiven_prefix\x18\x05 \x01(\tR\vgivenPrefix\"\x89\x01\n" +
 	"\x18SetPasswordPolicyRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x1d\n" +
 	"\n" +

@@ -94,9 +94,10 @@ type AppServiceClient interface {
 	SetSignUp(ctx context.Context, in *SetSignUpRequest, opts ...grpc.CallOption) (*App, error)
 	// SetUsernamePolicy replaces how users may choose usernames: how often they
 	// may change theirs, how long one that its owner left is kept from others,
-	// and which nobody can choose. Usernames are unique within a pool, so the
+	// and which nobody can choose. It also says whether ward gives a username to
+	// accounts that have none. Usernames are unique within a pool, so the
 	// policy is that of every app with the same pool_id. Without fields it
-	// limits nothing, as by default.
+	// limits and gives nothing, as by default.
 	//
 	// It holds for users: signing up with a username, SetUsername of
 	// AccountService, and the usernames that ward makes up. The operator, with
@@ -667,9 +668,10 @@ type AppServiceServer interface {
 	SetSignUp(context.Context, *SetSignUpRequest) (*App, error)
 	// SetUsernamePolicy replaces how users may choose usernames: how often they
 	// may change theirs, how long one that its owner left is kept from others,
-	// and which nobody can choose. Usernames are unique within a pool, so the
+	// and which nobody can choose. It also says whether ward gives a username to
+	// accounts that have none. Usernames are unique within a pool, so the
 	// policy is that of every app with the same pool_id. Without fields it
-	// limits nothing, as by default.
+	// limits and gives nothing, as by default.
 	//
 	// It holds for users: signing up with a username, SetUsername of
 	// AccountService, and the usernames that ward makes up. The operator, with

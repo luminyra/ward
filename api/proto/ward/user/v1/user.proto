@@ -166,7 +166,8 @@ service UserAdminService {
   // from another system. An identifier that has an account is refused with
   // EMAIL_TAKEN, USERNAME_TAKEN or PHONE_TAKEN, the second also for a username
   // that is held for whoever left it. A reserved username is not refused, and
-  // the user may change the one they are given at once.
+  // the user may change the one they are given at once. Without one, ward gives
+  // the user one if AppService.SetUsernamePolicy says so.
   rpc CreateUser(CreateUserRequest) returns (User) {
     option (google.api.http) = {
       post: "/v1/apps/{app_id}/users"
