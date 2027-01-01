@@ -44,7 +44,7 @@ type approver struct {
 func setupDevice(t *testing.T) *approver {
 	t.Helper()
 	f := &approver{fixture: setup(now)}
-	f.apps = &deviceApps{apps: apps{policy: &f.policy}}
+	f.apps = &deviceApps{policy: &f.policy}
 	f.service.Apps = f.apps
 	f.ada = f.users.add("ada@example.test", "hashed:correct horse battery", user.Active)
 	f.phone = f.signedIn(t, f.ada.ID(), now.Add(-time.Hour))
