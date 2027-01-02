@@ -8,7 +8,7 @@ WORKSPACE := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../go.work)
 export GOWORK ?= $(if $(wildcard $(WORKSPACE)),$(WORKSPACE),off)
 
 .DEFAULT_GOAL := help
-.PHONY: help generate fmt fmt-check vet fix caskvet lint test sdk-cover sdk-ward cover check integration dev run image
+.PHONY: help generate fmt fmt-check vet fix caskvet lint test test-modules sdk-cover sdk-ward cover check integration dev run image
 
 help: ## List the available targets
 	@awk 'BEGIN { FS = ":.*## " } /^[a-z-]+:.*## / { printf "  %-12s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -36,8 +36,12 @@ caskvet: ## Check transaction context propagation
 lint: ## Run golangci-lint with .golangci.yml (not part of check)
 	golangci-lint run ./...
 
-test: ## Run unit tests
+test: test-modules ## Run unit tests
 	$(GO) test -count=1 ./...
+
+# check leaves the other unit tests to the cover targets, which run them with
+# the race detector.
+test-modules: ## Run the unit tests that no cover target runs
 	cd api && $(GO) test -count=1 ./...
 	cd authz && $(GO) test -count=1 ./...
 	cd event && $(GO) test -count=1 ./...
@@ -67,7 +71,7 @@ cover: ## Check unit and integration statement coverage with the race detector
 	$(GO) tool cover -func="$$tmp/source" > "$$tmp/report"; \
 	awk -v min="$(COVER_MIN)" '/^total:/ { print "source coverage: " $$NF " (minimum " min "%)"; found = 1; pass = $$NF+0 >= min } END { exit !(found && pass) }' "$$tmp/report"
 
-check: fmt-check vet fix caskvet test sdk-cover sdk-ward cover ## Run lint, tests, and coverage
+check: fmt-check vet fix caskvet test-modules sdk-cover sdk-ward cover ## Run lint, tests, and coverage
 
 integration: ## Run integration tests in a disposable Compose project
 	./deploy/integration.sh "$(GO)"
