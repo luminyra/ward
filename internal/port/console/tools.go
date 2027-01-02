@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"strings"
 
 	"github.com/luminyra/dock"
 	"github.com/luminyra/dock/httptools"
@@ -56,6 +57,9 @@ func Tools() ([]httptools.Tool, error) {
 		// a header names.
 		if name := s.Descriptor.Name(); name == "AccessService" || name == "MachineService" {
 			for i := range made {
+				if strings.HasPrefix(made[i].Route, "GET /v1/me/") {
+					continue // the operator's own
+				}
 				if err := actForApp(&made[i]); err != nil {
 					problems = append(problems, err)
 				}
@@ -355,16 +359,16 @@ func accessService() prototools.Service {
 		"SetMember": with(write("Adds a user to an organization, or gives a member these roles in place of all that they have in it.", "roles"), member(fields{
 			"roles": "All roles that the user is to have in the organization, or an empty list for a member without any. " + roles,
 		})),
-		"RemoveMember": with(destroy("Removes a user from an organization, with their roles in it. They keep their account."), member(nil)),
-		"GetAccess":    with(read("Reads a user's roles in the app, and the organizations they belong to with their roles there."), fields{"userId": userText}),
+		"RemoveMember":        with(destroy("Removes a user from an organization, with their roles in it. They keep their account."), member(nil)),
+		"ListMyOrganizations": read("Lists the organizations that the operator's own account belongs to, with their roles there. This client speaks for the one that was picked when it signed in, or for none: to work for another, as with the credentials in coffer, the operator signs the client in again and picks it."),
+		"GetAccess":           with(read("Reads a user's roles in the app, and the organizations they belong to with their roles there."), fields{"userId": userText}),
 		"SetRoles": with(write("Gives a user these roles in the app in place of all that they have: read those with get_access first. In the console's own app the role ward.admin makes an operator of ward, and other roles are those of the other services. Taking a role away works at once at ward, and elsewhere when the user's access token is renewed. Ward refuses to leave itself without an administrator.", "roles"), fields{
 			"userId": userText,
 			"roles":  "All roles that the user is to have, or an empty list for none. " + roles,
 		}),
 	}, map[string]string{
-		"ListUsersWithRoles":  "is for services that look up whom to tell of something, and Deck has no page of it",
-		"GetCallingKey":       "tells a secret key what it is, and operators have none",
-		"ListMyOrganizations": "is for an app's user, and Deck has no page of it",
+		"ListUsersWithRoles": "is for services that look up whom to tell of something, and Deck has no page of it",
+		"GetCallingKey":      "tells a secret key what it is, and operators have none",
 	})
 }
 

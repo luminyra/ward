@@ -52,16 +52,17 @@ func outboxSchema(sql string) (map[string][]string, []string) {
 // frozen are the checksums of the migrations. Add one with each new file, and
 // never change one that was released: add a migration instead.
 var frozen = map[string]string{
-	"0001_init.sql":              "e279521e4a95916e684c9178220019f4588ca76398458a0bbc35b35fd7d56411",
-	"0002_admission.sql":         "337f5f8e5a78b27245ebb2be41598f4338e5f243ef9a0113a3de740157e211c6",
-	"0003_invitation_outbox.sql": "30155b168e447477bab8b656d4ae5ef5b5868c75edea1dbdb04b01e7969ada2b",
-	"0004_pool_admission.sql":    "c0620961b5cf6a6ac0af2ec417b6afa823cc82328b5bb15134edabce6e87e60d",
-	"0005_username_policy.sql":   "580423e2b567ccd2724c24237268b5520106e6b08e7cb369d798d5da4de2b94d",
-	"0006_device_logins.sql":     "5b738fd4776b320151d55667bf7c2b69b4107dd846f7c31e97481e25daab8a79",
-	"0007_reports.sql":           "d930b69a8d92a44aba458d63f9caffd787aa75032515b829cc89a22bf33e5456",
-	"0008_sign_in_policies.sql":  "035960fa6e58e9919b9050c7335439990549bbb4847438b2528670541de42eb1",
-	"0009_given_usernames.sql":   "5d3e6bcc3f0647696de40ccf3a1ec9b7d67bb152752e1a44b698a5b7c2a07b7b",
-	"0010_oauth_clients.sql":     "a84ca1c4866f20a6abed45be3b482d7f10d01b447a247ea43b362bc9ff71eeac",
+	"0001_init.sql":               "e279521e4a95916e684c9178220019f4588ca76398458a0bbc35b35fd7d56411",
+	"0002_admission.sql":          "337f5f8e5a78b27245ebb2be41598f4338e5f243ef9a0113a3de740157e211c6",
+	"0003_invitation_outbox.sql":  "30155b168e447477bab8b656d4ae5ef5b5868c75edea1dbdb04b01e7969ada2b",
+	"0004_pool_admission.sql":     "c0620961b5cf6a6ac0af2ec417b6afa823cc82328b5bb15134edabce6e87e60d",
+	"0005_username_policy.sql":    "580423e2b567ccd2724c24237268b5520106e6b08e7cb369d798d5da4de2b94d",
+	"0006_device_logins.sql":      "5b738fd4776b320151d55667bf7c2b69b4107dd846f7c31e97481e25daab8a79",
+	"0007_reports.sql":            "d930b69a8d92a44aba458d63f9caffd787aa75032515b829cc89a22bf33e5456",
+	"0008_sign_in_policies.sql":   "035960fa6e58e9919b9050c7335439990549bbb4847438b2528670541de42eb1",
+	"0009_given_usernames.sql":    "5d3e6bcc3f0647696de40ccf3a1ec9b7d67bb152752e1a44b698a5b7c2a07b7b",
+	"0010_oauth_clients.sql":      "a84ca1c4866f20a6abed45be3b482d7f10d01b447a247ea43b362bc9ff71eeac",
+	"0011_code_organizations.sql": "a60118d1fc81d3e3a172cb7cebc7dbb57d6e1f1465401bff10de42ac34ca2ae3",
 }
 
 func TestReleasedMigrationsAreFrozen(t *testing.T) {

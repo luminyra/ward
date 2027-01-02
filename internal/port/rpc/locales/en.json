@@ -235,6 +235,8 @@
   "page/consent_host": "Goes back to",
   "page/consent_app": "App",
   "page/consent_account": "Account",
+  "page/consent_organization": "Organization it works for",
+  "page/consent_no_organization": "None, only what is yours",
   "page/consent_local": "The address is on this computer. Allow this only if you have just connected from a program running here.",
   "page/consent_web": "Allow this only if you have just connected from this address.",
   "page/consent_allow": "Allow",

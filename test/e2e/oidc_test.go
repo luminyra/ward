@@ -32,6 +32,8 @@ type browser struct {
 	cookies map[string]string
 	// agent, if set, is the browser's User-Agent.
 	agent string
+	// organization is what it picks on a consent page, if anything.
+	organization string
 }
 
 func newBrowser(h *harness) *browser { return &browser{h: h, cookies: map[string]string{}} }

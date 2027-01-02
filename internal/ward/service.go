@@ -343,6 +343,7 @@ func newProvider(c *ioc.Container, directory apps.Directory, messages *glot.Bund
 		Machines: c.Need[*machines.Service](),
 		// The same that the use cases check codes and sessions by.
 		Registrations: c.Need[*clients.Service](), Resources: signIns.Resources,
+		Memberships: c.Need[*access.Service](),
 	})
 	if err != nil {
 		return nil, err

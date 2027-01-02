@@ -52,7 +52,7 @@ func (b *browser) answers(r pageResponse, answer string, header ...string) pageR
 	if r.status != http.StatusOK || found == nil {
 		t.Fatalf("no consent page: %d %q %s", r.status, r.header.Get("Location"), r.text)
 	}
-	return b.send(html.UnescapeString(found[1]), url.Values{"action": {answer}, "user": {found[2]}}, header...)
+	return b.send(html.UnescapeString(found[1]), url.Values{"action": {answer}, "user": {found[2]}, "organization": {b.organization}}, header...)
 }
 
 func refreshBy(a oidcClient, token, resource string) url.Values {
@@ -309,7 +309,45 @@ func TestMCPClientSignsIn(t *testing.T) {
 	if r := c.do("GET", "/v1/me", as, ""); r.status != http.StatusUnauthorized {
 		t.Fatalf("after revoking from the list: %d", r.status)
 	}
-	h.secretsStayOutOfLogs(t, code, access, refresh, rotated, claude.verifier, own)
+
+	// A client works for the organization that the user picks, for as long as
+	// they are in it: Deck's console switches between them, and a client that
+	// signs in again does.
+	rootID, _ := claims["sub"].(string)
+	onConsole := admin()
+	onConsole[rpc.ForAppHeader] = consoleID
+	acme, _ := c.do("POST", "/v1/organizations", onConsole, `{"name":"Acme"}`).body["organizationId"].(string)
+	member := "/v1/organizations/" + acme + "/members/" + rootID
+	if r := c.do("POST", member+":set", onConsole, `{"roles":["credential_admin"]}`); acme == "" || r.status != http.StatusOK {
+		t.Fatalf("a member of Acme: %d %v", r.status, r.body)
+	}
+	picking := newBrowser(h)
+	picking.organization = acme
+	picking.send(picking.send(claude.asksFor(deckMCP), nil).location(t).String(), passwordForm("root", own))
+	page := picking.send(claude.asksFor(deckMCP), nil)
+	page.shows(t, http.StatusOK, `<option value="`+acme+`" selected>Acme</option>`)
+	got := b.send("/oauth2/token", exchange(claude, codeOf(t, picking.answers(page, "allow"), claude), deckMCP)).json(t)
+	forAcme, _ := got["access_token"].(string)
+	its := claimsOf(t, forAcme)
+	if roles, _ := its["org_roles"].([]any); its["org_id"] != acme || !slices.Equal(roles, []any{"credential_admin"}) {
+		t.Fatalf("for Acme: %v", its)
+	}
+	mine := c.tool(forAcme, "list_my_organizations", nil)
+	if found, _ := mine.body["organizations"].([]any); mine.isError || len(found) != 1 {
+		t.Errorf("the operator's organizations: %+v", mine)
+	}
+	next := b.send("/oauth2/token", refreshBy(claude, got["refresh_token"].(string), "")).json(t)
+	if its := claimsOf(t, next["access_token"].(string)); its["org_id"] != acme {
+		t.Errorf("refreshed: %v", its)
+	}
+	if r := c.do("POST", member+":remove", onConsole, `{}`); r.status != http.StatusOK {
+		t.Fatalf("leaving Acme: %d %v", r.status, r.body)
+	}
+	next = b.send("/oauth2/token", refreshBy(claude, next["refresh_token"].(string), "")).json(t)
+	if its := claimsOf(t, next["access_token"].(string)); its["org_id"] != nil || its["org_roles"] != nil {
+		t.Errorf("after leaving Acme: %v", its)
+	}
+	h.secretsStayOutOfLogs(t, code, access, refresh, rotated, claude.verifier, own, forAcme)
 }
 
 func withParameter(form url.Values, key, value string) url.Values {

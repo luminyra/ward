@@ -53,14 +53,24 @@ type Authorization struct {
 	// both zero when the app itself does.
 	ClientID uuid.UUID
 	Resource string
+	// OrganizationID is the organization of the user's that the session is to
+	// speak for, or zero for none.
+	OrganizationID uuid.UUID
 }
 
 // Authorize grants the app what it asks, for the user of the sign-on, and
-// returns the code that the browser carries back.
+// returns the code that the browser carries back. It fails with
+// org.ErrNotMember for an organization that the user is not in.
 func (s *Service) Authorize(ctx context.Context, signOn *session.Session, a Authorization) (string, error) {
+	if a.OrganizationID != (uuid.UUID{}) {
+		if _, err := s.Roles.MemberRoles(ctx, a.OrganizationID, signOn.UserID()); err != nil {
+			return "", err
+		}
+	}
 	code, plain := oauth.NewCode(oauth.Grant{
 		AppID: a.AppID, UserID: signOn.UserID(), SignOnID: signOn.ID(), RedirectURI: a.RedirectURI, Challenge: a.Challenge,
 		Nonce: a.Nonce, Scopes: a.Scopes, AuthTime: signOn.CreatedAt(), ClientID: a.ClientID, Resource: a.Resource,
+		OrganizationID: a.OrganizationID,
 	}, s.Clock.Now())
 	if err := s.AuthCodes.Add(ctx, code); err != nil {
 		return "", err
@@ -169,6 +179,8 @@ func (s *Service) Exchange(ctx context.Context, c CodeExchange) (Granted, error)
 			} else {
 				of.StartFrom(signOn.ID())
 			}
+			// Its tokens say so only while the user is a member.
+			of.SwitchOrganization(code.OrganizationID)
 			of.AuthenticatedOn(code.AuthTime)
 			if c.Authenticated {
 				of.MakeConfidential()

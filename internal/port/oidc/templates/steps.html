@@ -114,6 +114,15 @@
 <p>{{if .Client.Local}}{{.L.T "page/consent_local"}}{{else}}{{.L.T "page/consent_web"}}{{end}}</p>
 <form method="post" action="{{.Action}}" id="main">
   <input type="hidden" name="user" value="{{.UserID}}">
+  {{if .Organizations}}
+  <label>{{.L.T "page/consent_organization"}}
+    <select name="organization">
+      <option value="">{{.L.T "page/consent_no_organization"}}</option>
+      {{range .Organizations}}<option value="{{.ID}}" {{if .Picked}}selected{{end}}>{{.Name}}</option>
+      {{end}}
+    </select>
+  </label>
+  {{end}}
   <button name="action" value="allow">{{.L.T "page/consent_allow"}}</button>
   <button class="quiet" name="action" value="refuse">{{.L.T "page/consent_refuse"}}</button>
 </form>

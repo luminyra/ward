@@ -274,6 +274,8 @@
   "page/consent_host": "返回到",
   "page/consent_app": "应用",
   "page/consent_account": "账号",
+  "page/consent_organization": "代表的组织",
+  "page/consent_no_organization": "不代表组织，只限你自己的",
   "page/consent_local": "这是本机地址。只有当你刚刚从这台电脑上的程序发起连接时，才允许。",
   "page/consent_web": "只有当你刚刚从这个地址发起连接时，才允许。",
   "page/consent_allow": "允许",

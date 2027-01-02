@@ -11,6 +11,7 @@ import (
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/activity"
 	"github.com/luminyra/ward/internal/domain/oauth"
+	"github.com/luminyra/ward/internal/domain/org"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 	"github.com/luminyra/ward/pkg/clock"
@@ -198,6 +199,25 @@ func TestRegisteredClientOwnsItsGrants(t *testing.T) {
 	}
 	if err := s.service.LogoutClient(ctx, claude.ID, last.RefreshToken); err != nil || s.session(last.RefreshToken).EndReason() != session.Logout {
 		t.Errorf("revoking: %v", err)
+	}
+}
+
+// The session speaks for the organization that the user picked, if it is theirs.
+func TestRegisteredClientOfAnOrganization(t *testing.T) {
+	s, signOn, _ := registeredSetup(t)
+	acme := uuid.New()
+	asked := sessions.Authorization{AppID: appID, RedirectURI: callback, Challenge: codeChallenge, ClientID: claude.ID, Resource: deck, OrganizationID: acme}
+	if _, err := s.service.Authorize(t.Context(), signOn, asked); !errors.Is(err, org.ErrNotMember) {
+		t.Fatalf("somebody else's: %v", err)
+	}
+	s.grants.members[[2]uuid.UUID{acme, s.ada.ID()}] = []string{"credential_admin"}
+	code, err := s.service.Authorize(t.Context(), signOn, asked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	granted, err := s.service.Exchange(t.Context(), sessions.CodeExchange{Code: code, RedirectURI: callback, Verifier: codeVerifier, Client: claude})
+	if err != nil || s.session(granted.RefreshToken).Organization() != acme || s.issued.OrgID != acme || !slices.Equal(s.issued.OrgRoles, []string{"credential_admin"}) {
+		t.Fatalf("issued %+v, %v", s.issued, err)
 	}
 }
 

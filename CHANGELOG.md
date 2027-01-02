@@ -13,13 +13,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - `POST /oauth2/register` registers a public client (RFC 7591), and `registration_endpoint` names it in the metadata, which is then at `/.well-known/oauth-authorization-server` too (RFC 8414). `rate_limits.client_registrations` limits it, and registrations that are not used expire.
   - Redirect URIs are on loopback addresses, or listed in `mcp.redirect_uris`.
   - The authorization request needs a configured `resource` (RFC 8707), and the user is asked every time. Codes and refresh tokens work for that client and resource alone.
+  - A user who is in organizations picks the one that the client works for, or none, which its tokens then say.
   - The session is the client's own: it is listed by the client's name, signing the browser out leaves it open, and `max_sessions` counts it apart from the app's own.
 - Migration `0010_oauth_clients` adds the table `oauth_clients`, and `client_id` and `resource` to `sessions` and `auth_codes`. Set no `mcp.resources` until every instance runs this version: an earlier one does not tell a client's session from the app's.
+- Migration `0011_code_organizations` adds `organization_id` to `auth_codes`, for that pick.
 - ward's pages send `X-Frame-Options: DENY` besides their `Content-Security-Policy`.
 
 ### Dependencies
 
-- Requires `dock v0.3.2-0.20270102154130-1453c1c01ab1`, for the tools of `/console/mcp`.
+- Requires `dock v0.3.2-0.20270102174245-3353e4b0f7b3`, for the tools of `/console/mcp`.
 
 ## [0.40.0] - 2027-01-01
 

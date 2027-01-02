@@ -15,6 +15,7 @@ import (
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/oauth"
+	"github.com/luminyra/ward/internal/domain/org"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/port/rpc"
 )
@@ -141,11 +142,38 @@ type asking struct {
 	Local      bool
 }
 
+// organizationChoice is an organization of the user's on the consent page.
+// Picked marks the one that the page offers first.
+type organizationChoice struct {
+	ID, Name string
+	Picked   bool
+}
+
+// organizationsOf lists the user's organizations to pick from. The only one
+// there is comes picked, as it does in Deck.
+func (p *Provider) organizationsOf(ctx context.Context, req *request, userID uuid.UUID) ([]organizationChoice, error) {
+	found, err := p.Memberships.Of(ctx, req.app.ID(), userID)
+	if err != nil {
+		return nil, err
+	}
+	var choices []organizationChoice
+	for _, m := range found.Organizations {
+		choices = append(choices, organizationChoice{ID: m.Organization.ID().String(), Name: m.Organization.Name(), Picked: len(found.Organizations) == 1})
+	}
+	return choices, nil
+}
+
 // askConsent asks the signed-on user whether the registered client may have the
-// app in their name. It asks every time: nothing tells one program from another
-// that uses its registration.
+// app in their name, and for which of their organizations, which the client
+// cannot change afterwards. It asks every time: nothing tells one program from
+// another that uses its registration.
 func (p *Provider) askConsent(w http.ResponseWriter, r *http.Request, req *request, userID uuid.UUID) {
 	handle, err := p.Accounts.Handle(r.Context(), userID)
+	if err != nil {
+		p.failPage(w, r, err)
+		return
+	}
+	organizations, err := p.organizationsOf(r.Context(), req, userID)
 	if err != nil {
 		p.failPage(w, r, err)
 		return
@@ -155,7 +183,8 @@ func (p *Provider) askConsent(w http.ResponseWriter, r *http.Request, req *reque
 		Step: stepConsent, Title: "page/consent_title", App: req.app.Name(), AppID: req.app.ID().String(),
 		Action: p.issuer + consentPath + "?" + query, BackURL: p.issuer + loginPath + "?" + query,
 		Identifier: handle, UserID: userID.String(),
-		Client: &asking{Name: req.client.Name, Host: returnsTo(req.redirectURI), Local: app.IsLoopbackRedirect(req.redirectURI)},
+		Organizations: organizations,
+		Client:        &asking{Name: req.client.Name, Host: returnsTo(req.redirectURI), Local: app.IsLoopbackRedirect(req.redirectURI)},
 	})
 }
 
@@ -179,6 +208,15 @@ func (p *Provider) consent(w http.ResponseWriter, r *http.Request) {
 		p.refuse(w, r, req, refusal{"access_denied", "The user refused."})
 		return
 	}
+	var organization uuid.UUID
+	if picked := r.PostForm.Get("organization"); picked != "" {
+		parsed, err := uuid.Parse(picked)
+		if err != nil {
+			p.errorPage(w, r, http.StatusBadRequest, "page/invalid_request")
+			return
+		}
+		organization = parsed
+	}
 	signOn, err := p.SignIns.SignOn(r.Context(), req.app, p.signOnToken(r, req.app))
 	if err != nil && !errors.Is(err, session.ErrInvalidToken) {
 		p.failPage(w, r, err)
@@ -199,8 +237,13 @@ func (p *Provider) consent(w http.ResponseWriter, r *http.Request) {
 	}
 	code, err := p.SignIns.Authorize(r.Context(), signOn, sessions.Authorization{
 		AppID: req.app.ID(), RedirectURI: req.redirectURI, Challenge: req.challenge, Nonce: req.nonce, Scopes: req.scopes,
-		ClientID: req.client.ID, Resource: req.resource,
+		ClientID: req.client.ID, Resource: req.resource, OrganizationID: organization,
 	})
+	if errors.Is(err, org.ErrNotMember) {
+		// They have left it since the page was shown, which asks again.
+		seeOther(w, p.issuer+authorizePath+"?"+req.query.Encode())
+		return
+	}
 	if err != nil {
 		p.failPage(w, r, err)
 		return

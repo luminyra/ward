@@ -241,6 +241,11 @@ func (p *Provider) look(w http.ResponseWriter, r *http.Request) {
 			v.Identifier = strings.TrimSpace(r.PostForm.Get(name))
 		}
 	}
+	if picked := r.PostForm.Get("organization"); r.PostForm.Has("organization") {
+		for i := range v.Organizations {
+			v.Organizations[i].Picked = v.Organizations[i].ID == picked
+		}
+	}
 	// The other of the two stays as the page had it.
 	merged := url.Values{localesParameter: {asked.Get(localesParameter)}, themeParameter: {asked.Get(themeParameter)}}
 	for name := range pick {

@@ -61,6 +61,8 @@ type view struct {
 	Held   *heldIdentity
 	// Client is the registered client that a question about consent names.
 	Client *asking
+	// Organizations are those that the user may have the client work for.
+	Organizations []organizationChoice
 	// Token is that of an email's link.
 	Token string
 	// Message says something, and Error that something went wrong.

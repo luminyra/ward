@@ -29,6 +29,7 @@ type authCodePO struct {
 	// ClientID is null, and Resource empty, for an app's own.
 	ClientID *uuid.UUID `db:"client_id"`
 	Resource string     `db:"resource"`
+	OrgID    *uuid.UUID `db:"organization_id"`
 }
 
 func (po authCodePO) toDomain() *oauth.Code {
@@ -40,6 +41,9 @@ func (po authCodePO) toDomain() *oauth.Code {
 	}
 	if po.ClientID != nil {
 		c.ClientID = *po.ClientID
+	}
+	if po.OrgID != nil {
+		c.OrganizationID = *po.OrgID
 	}
 	if po.SessionID != nil {
 		c.SessionID = *po.SessionID
@@ -63,6 +67,7 @@ func (r *CodeRepository) Add(ctx context.Context, c *oauth.Code) error {
 		Digest: c.Digest[:], AppID: c.AppID, UserID: c.UserID, SignOnID: c.SignOnID, RedirectURI: c.RedirectURI,
 		CodeChallenge: c.Challenge, Nonce: c.Nonce, Scopes: strings.Join(c.Scopes, " "), AuthTime: c.AuthTime,
 		ExpiresAt: c.ExpiresAt, Used: c.Used, ClientID: nullable(c.ClientID), Resource: c.Resource,
+		OrgID: nullable(c.OrganizationID),
 	})
 }
 

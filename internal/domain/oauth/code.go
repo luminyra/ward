@@ -68,6 +68,8 @@ type Grant struct {
 	// for, or both zero when the app itself did.
 	ClientID uuid.UUID
 	Resource string
+	// OrganizationID is the one that the session is to speak for, or zero.
+	OrganizationID uuid.UUID
 	// AuthTime is when the user last proved who they are.
 	AuthTime time.Time
 }

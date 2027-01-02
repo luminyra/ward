@@ -78,11 +78,17 @@ func TestRegisteredClients(t *testing.T) {
 	if open, err := sessions.OpenOfUser(ctx, ada.ID(), now); err != nil || !slices.ContainsFunc(open, func(s *session.Session) bool { return s.ClientID() == c.ID && s.Resource() == resource }) {
 		t.Fatalf("open %v, %v", open, err)
 	}
-	code, plain := oauth.NewCode(oauth.Grant{AppID: a.ID(), UserID: ada.ID(), SignOnID: signOn.ID(), AuthTime: now, ClientID: c.ID, Resource: resource}, now)
+	acme := uuid.New()
+	code, plain := oauth.NewCode(oauth.Grant{AppID: a.ID(), UserID: ada.ID(), SignOnID: signOn.ID(), AuthTime: now, ClientID: c.ID, Resource: resource, OrganizationID: acme}, now)
 	if err := codes.Add(ctx, code); err != nil {
 		t.Fatal(err)
 	}
-	if err := codes.Redeem(ctx, seal.HashOpaqueToken(plain), func(found *oauth.Code) error { return found.IssuedTo(c.ID, resource) }); err != nil {
+	if err := codes.Redeem(ctx, seal.HashOpaqueToken(plain), func(found *oauth.Code) error {
+		if found.OrganizationID != acme {
+			t.Errorf("organization %v", found.OrganizationID)
+		}
+		return found.IssuedTo(c.ID, resource)
+	}); err != nil {
 		t.Fatalf("the code: %v", err)
 	}
 

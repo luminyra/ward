@@ -14,9 +14,11 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/luminyra/ward/internal/application/access"
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/app"
 	"github.com/luminyra/ward/internal/domain/oauth"
+	"github.com/luminyra/ward/internal/domain/org"
 	"github.com/luminyra/ward/internal/domain/session"
 )
 
@@ -50,9 +52,17 @@ func (r *registrations) Use(context.Context, uuid.UUID) error { r.used++; return
 type granting struct {
 	*fixture
 	asked []sessions.Authorization
+	orgs  []org.Membership
+}
+
+func (g *granting) Of(context.Context, uuid.UUID, uuid.UUID) (access.Access, error) {
+	return access.Access{Organizations: g.orgs}, nil
 }
 
 func (g *granting) Authorize(_ context.Context, _ *session.Session, a sessions.Authorization) (string, error) {
+	if a.OrganizationID != (uuid.UUID{}) && !slices.ContainsFunc(g.orgs, func(m org.Membership) bool { return m.Organization.ID() == a.OrganizationID }) {
+		return "", org.ErrNotMember
+	}
 	g.asked = append(g.asked, a)
 	return "grant", nil
 }
@@ -66,6 +76,7 @@ func registeredSetup(t *testing.T) (*Provider, *granting, *registrations) {
 		t.Fatal(err)
 	}
 	r := &registrations{c: c}
+	p.Memberships = g
 	p.SignIns, p.Registrations, p.Resources = g, r, oauth.Resources{deck: f.a.ID(), "https://gone.test/mcp": uuid.New()}
 	return p, g, r
 }
@@ -212,6 +223,66 @@ func TestConsentPage(t *testing.T) {
 	own.Header.Set("Origin", p.origin)
 	if w := do(p, own); w.Code != 400 {
 		t.Errorf("an app's: %d", w.Code)
+	}
+}
+
+// A user in organizations picks which one the client works for.
+func TestConsentToAnOrganization(t *testing.T) {
+	p, g, r := registeredSetup(t)
+	member := func(name string) org.Membership {
+		o, err := org.New(uuid.NewV7(), g.a.PoolID(), name, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return org.Membership{Organization: o}
+	}
+	ask := func() string {
+		return do(p, httptest.NewRequest("GET", p.issuer+authorizePath+"?"+asks(r).Encode(), nil)).Body.String()
+	}
+	if strings.Contains(ask(), "<select") {
+		t.Error("asked for an organization without any")
+	}
+	acme, globex := member("Acme <b>"), member("Globex")
+	option := func(m org.Membership, selected string) string {
+		return `<option value="` + m.Organization.ID().String() + `" ` + selected + `>` + html.EscapeString(m.Organization.Name()) + `</option>`
+	}
+	// The only one is what Deck would take, too.
+	g.orgs = []org.Membership{acme}
+	if page := ask(); !strings.Contains(page, option(acme, "selected")) || !strings.Contains(page, `<option value="">None`) {
+		t.Errorf("one organization: %s", page)
+	}
+	g.orgs = []org.Membership{acme, globex}
+	page := ask()
+	if !strings.Contains(page, option(acme, "")) || !strings.Contains(page, option(globex, "")) {
+		t.Errorf("two: %s", page)
+	}
+	// What was picked stays when the page changes its language.
+	again := post(p.issuer+lookPath, url.Values{"page": {html.UnescapeString(state.FindStringSubmatch(page)[1])}, "language": {"zh-CN"}, "organization": {globex.Organization.ID().String()}})
+	again.Header.Set("Origin", p.origin)
+	if chinese := do(p, again).Body.String(); !strings.Contains(chinese, option(globex, "selected")) || !strings.Contains(chinese, option(acme, "")) {
+		t.Errorf("in Chinese: %s", chinese)
+	}
+
+	target := html.UnescapeString(action.FindStringSubmatch(page)[1])
+	for _, tc := range []struct {
+		name, picked string
+		status       int
+		location     string
+		want         uuid.UUID
+	}{
+		{"one of theirs", globex.Organization.ID().String(), 303, loopback + "?code=grant", globex.Organization.ID()},
+		{"none", "", 303, loopback + "?code=grant", uuid.UUID{}},
+		{"one they are not in", uuid.New().String(), 303, p.issuer + authorizePath, uuid.UUID{}},
+		{"no ID", "acme", 400, "", uuid.UUID{}},
+	} {
+		g.asked = nil
+		req := post(target, url.Values{"action": {"allow"}, "user": {g.ss.UserID().String()}, "organization": {tc.picked}})
+		req.Header.Set("Origin", p.origin)
+		w := do(p, req)
+		granted := strings.Contains(tc.location, "code=")
+		if w.Code != tc.status || !strings.HasPrefix(w.Header().Get("Location"), tc.location) || (len(g.asked) == 1) != granted || granted && g.asked[0].OrganizationID != tc.want {
+			t.Errorf("%s: %d %q, asked %+v", tc.name, w.Code, w.Header().Get("Location"), g.asked)
+		}
 	}
 }
 

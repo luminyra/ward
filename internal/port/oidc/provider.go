@@ -16,6 +16,7 @@ import (
 	"uuid"
 
 	"github.com/luminyra/glot"
+	"github.com/luminyra/ward/internal/application/access"
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/application/federation"
@@ -110,6 +111,11 @@ type Accounts interface {
 	Handle(ctx context.Context, userID uuid.UUID) (string, error)
 }
 
+// Memberships tells which organizations a user is in; see access.Service.
+type Memberships interface {
+	Of(ctx context.Context, appID, userID uuid.UUID) (access.Access, error)
+}
+
 // Hints reads the ID tokens apps send back to say whom they mean.
 type Hints interface {
 	// Hint fails with session.ErrInvalidAccessToken for a token that is not
@@ -149,8 +155,10 @@ type Config struct {
 	// clients; without either, none may register or sign anyone in.
 	Registrations Registrations
 	Resources     oauth.Resources
-	Clock         clock.Clock
-	Logger        *slog.Logger
+	// Memberships are what a user picks from when allowing such a client.
+	Memberships Memberships
+	Clock       clock.Clock
+	Logger      *slog.Logger
 }
 
 // Provider serves the endpoints of an OpenID Provider.
