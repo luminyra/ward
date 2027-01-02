@@ -15,6 +15,7 @@ import (
 // Passkeys: the operator names the domain, a signed-in user makes one, signs
 // in with it and removes it.
 func TestPasskeys(t *testing.T) {
+	t.Parallel()
 	h := start(t)
 	c := h.c
 	created := c.do("POST", "/v1/apps", admin(), `{"name":"Shop"}`)

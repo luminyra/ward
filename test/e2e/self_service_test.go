@@ -64,6 +64,7 @@ func with(headers map[string]string, key, value string) map[string]string {
 }
 
 func TestSelfService(t *testing.T) {
+	t.Parallel()
 	h := start(t)
 	c := h.c
 	appID, browser := shopWithAda(t, h)
@@ -201,6 +202,7 @@ func TestSelfService(t *testing.T) {
 }
 
 func TestOperatorManagesUsersAndApps(t *testing.T) {
+	t.Parallel()
 	h := start(t)
 	c := h.c
 	appID, browser := shopWithAda(t, h)
@@ -322,6 +324,7 @@ func TestOperatorManagesUsersAndApps(t *testing.T) {
 // Users with a role in the console's app administer ward with their access
 // tokens, from a browser too, and act for any app.
 func TestSignedInOperators(t *testing.T) {
+	t.Parallel()
 	dsn := casktest.URL(t, "WARD_TEST_DATABASE_URL")
 	first := startReplica(t, issuer, dsn)
 	created := first.c.do("POST", "/v1/apps", admin(), `{"name":"Console"}`)

@@ -50,6 +50,7 @@ func signUpForm(identifier, password string) url.Values {
 // An app without kinds to sign up with makes no accounts: the login page says
 // so in place of the link, and neither its form nor the API makes one.
 func TestClosedSignUp(t *testing.T) {
+	t.Parallel()
 	h := start(t)
 	c := h.c
 	shop := newClient(t, h, "Shop", "")
@@ -77,6 +78,7 @@ func TestClosedSignUp(t *testing.T) {
 // them up, verify their addresses or reset their passwords: its emails link
 // to ward's.
 func TestAccountPages(t *testing.T) {
+	t.Parallel()
 	h := start(t)
 	c := h.c
 	shop := newClient(t, h, "Shop", "")

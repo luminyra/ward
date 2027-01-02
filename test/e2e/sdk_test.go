@@ -36,6 +36,7 @@ func received[D any](t *testing.T, ch <-chan event.Message[D]) event.Message[D] 
 // An app's backend, built with the SDK alone, signs a user up and in, tells
 // who calls it, and hears of the user and of the session's end.
 func TestBackendWithTheSDK(t *testing.T) {
+	t.Parallel()
 	// ward's public URL, ahead of ward, so that it can be its issuer.
 	var target atomic.Pointer[url.URL]
 	public := httptest.NewServer(&httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) { r.SetURL(target.Load()) }})

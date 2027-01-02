@@ -19,6 +19,7 @@ import (
 )
 
 func TestAccountLifecycle(t *testing.T) {
+	t.Parallel()
 	h := start(t)
 	c := h.c
 	created := c.do("POST", "/v1/apps", admin(), `{"name":"Shop"}`)

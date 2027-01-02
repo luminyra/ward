@@ -28,6 +28,7 @@ import (
 // Until authz.enabled is on, /v1/authz/ says so to whoever asks, whatever
 // their token, and the client tells that from a refusal.
 func TestAuthzDisabled(t *testing.T) {
+	t.Parallel()
 	h := start(t)
 	c, err := authz.NewClient(h.c.base)
 	if err != nil {
@@ -48,6 +49,7 @@ func TestAuthzDisabled(t *testing.T) {
 // session is in now and with the roles held now, and tells nothing about the
 // people of another app.
 func TestUserPrincipals(t *testing.T) {
+	t.Parallel()
 	h := start(t, "[authz]\nenabled = true")
 	app, other := newClient(t, h, "Agents", ""), newClient(t, h, "Other", "")
 	call := func(path string, headers map[string]string, body string) map[string]any {
@@ -114,6 +116,7 @@ func TestUserPrincipals(t *testing.T) {
 // With a service identity, ward serves coffer and atoll, which their
 // certificates name, and no other service, whatever token it holds.
 func TestAuthzCallers(t *testing.T) {
+	t.Parallel()
 	ca, err := mint.NewCA("test")
 	if err != nil {
 		t.Fatal(err)

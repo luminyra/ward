@@ -19,6 +19,7 @@ import (
 // Signing in with a second factor: an authenticator is enrolled and then
 // asked for, recovery codes stand in for it, and the operator resets it.
 func TestSecondFactor(t *testing.T) {
+	t.Parallel()
 	key := make([]byte, 32)
 	_, _ = rand.Read(key)
 	encryption := base64.StdEncoding.EncodeToString(key)
@@ -124,6 +125,7 @@ func TestSecondFactor(t *testing.T) {
 
 // Without a key ward keeps no secrets, and says so.
 func TestSecondFactorNeedsAKey(t *testing.T) {
+	t.Parallel()
 	h := start(t)
 	c := h.c
 	created := c.do("POST", "/v1/apps", admin(), `{"name":"Shop"}`)

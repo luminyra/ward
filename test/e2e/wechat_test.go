@@ -58,6 +58,7 @@ func scan(t *testing.T, fake *wechattest.Fake, to *url.URL, p wechattest.Person)
 }
 
 func TestSignInWithWeChat(t *testing.T) {
+	t.Parallel()
 	h, fake := startWeChat(t)
 	shop := newClient(t, h, "Shop", "")
 	setWeChat(t, h, shop, true)
@@ -171,6 +172,7 @@ func TestSignInWithWeChat(t *testing.T) {
 // Users moved from another system keep the WeChat they signed in with
 // there.
 func TestImportWeChatUsers(t *testing.T) {
+	t.Parallel()
 	h, fake := startWeChat(t)
 	shop := newClient(t, h, "Shop", "")
 	setWeChat(t, h, shop, false)

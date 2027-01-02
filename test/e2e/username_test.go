@@ -17,6 +17,7 @@ import (
 // A username that is an app's public name: chosen once a year, kept from
 // others when it is left, and never one of the reserved ones.
 func TestUsernamePolicy(t *testing.T) {
+	t.Parallel()
 	dsn := casktest.URL(t, "WARD_TEST_DATABASE_URL")
 	h := startReplica(t, issuer, dsn)
 	c := h.c

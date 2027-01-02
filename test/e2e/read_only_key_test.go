@@ -23,6 +23,7 @@ var pathParameter = regexp.MustCompile(`\{(\w+)[^}]*\}`)
 // A key that only reads finds the app's users and their roles, and gets nowhere
 // else: not over HTTP, not over gRPC, and not at the OAuth endpoints.
 func TestReadOnlyKeys(t *testing.T) {
+	t.Parallel()
 	h := start(t, "[authz]\nenabled = true\n")
 	c := h.c
 	shop, blog := newClient(t, h, "Shop", ""), newClient(t, h, "Blog", "")

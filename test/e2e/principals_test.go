@@ -20,6 +20,7 @@ import (
 // the machine, its key or its owner is stopped, though the token
 // itself would last longer.
 func TestMachinePrincipals(t *testing.T) {
+	t.Parallel()
 	var target atomic.Pointer[url.URL]
 	public := httptest.NewServer(&httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) { r.SetURL(target.Load()) }})
 	t.Cleanup(public.Close)

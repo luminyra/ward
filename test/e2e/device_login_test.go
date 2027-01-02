@@ -110,6 +110,7 @@ func (d *deviceLogin) approve(code, secret string) string {
 // A signed-in phone lets a desktop sign in, whose tokens the phone never sees,
 // and every way around the approval is shut.
 func TestSignInFromAnotherDevice(t *testing.T) {
+	t.Parallel()
 	d := startDeviceLogin(t)
 	d.refused("while off", d.c.do("POST", "/v1/sessions:beginDeviceLogin", d.app, `{"method":"scan"}`), "SIGN_IN_METHOD_OFF")
 	on := d.ok(d.c.do("POST", "/v1/apps/"+d.appID+":setDeviceLogin", admin(), `{"enabled":true}`))
@@ -185,6 +186,7 @@ func TestSignInFromAnotherDevice(t *testing.T) {
 }
 
 func TestSignInThroughTheBrowser(t *testing.T) {
+	t.Parallel()
 	d := startDeviceLogin(t)
 	d.ok(d.c.do("POST", "/v1/apps/"+d.appID+":setDeviceLogin", admin(), `{"enabled":true}`))
 	code, secret := d.begin("browser")
@@ -203,6 +205,7 @@ func TestSignInThroughTheBrowser(t *testing.T) {
 }
 
 func TestDeviceLoginEnds(t *testing.T) {
+	t.Parallel()
 	d := startDeviceLogin(t)
 	d.ok(d.c.do("POST", "/v1/apps/"+d.appID+":setDeviceLogin", admin(), `{"enabled":true}`))
 	d.user("eve")
@@ -252,6 +255,7 @@ func jsonOf(t *testing.T, v any) string {
 
 // The sign-ins of one address are limited, and each asks in vain after that.
 func TestDeviceLoginLimits(t *testing.T) {
+	t.Parallel()
 	h := start(t, "[rate_limits.device_logins]\nper_address = \"2/1h burst=2\"\n")
 	appID, _ := h.c.do("POST", "/v1/apps", admin(), `{"name":"Shop"}`).body["appId"].(string)
 	h.c.do("POST", "/v1/apps/"+appID+":setDeviceLogin", admin(), `{"enabled":true}`)

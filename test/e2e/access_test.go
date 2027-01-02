@@ -14,6 +14,7 @@ import (
 // An app's backend says who has which role, in the app and in organizations of
 // its pool; access tokens carry them, and a refresh switches organization.
 func TestOrganizationsAndRoles(t *testing.T) {
+	t.Parallel()
 	h := start(t)
 	c := h.c
 	shop := newClient(t, h, "Shop", "")

@@ -222,6 +222,7 @@ func google(t *testing.T, u *upstream) string {
 }
 
 func TestSignInWithAProvider(t *testing.T) {
+	t.Parallel()
 	h := start(t)
 	c := h.c
 	u := newUpstream(t, nil)
@@ -358,6 +359,7 @@ func TestSignInWithAProvider(t *testing.T) {
 // Connecting from an app's account settings goes through the authorization
 // endpoint, and asks the signed-on user first.
 func TestConnectAProvider(t *testing.T) {
+	t.Parallel()
 	h := start(t)
 	u := newUpstream(t, nil)
 	shop := newClient(t, h, "Shop", "")
@@ -469,6 +471,7 @@ func TestConnectAProvider(t *testing.T) {
 // Sign in with Apple posts its answer from its own site, takes a signed client
 // secret, and tells the person's name only in the post.
 func TestSignInWithASignedSecret(t *testing.T) {
+	t.Parallel()
 	h := start(t)
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -519,6 +522,7 @@ func registerVerified(t *testing.T, h *harness, a oidcClient, email string) {
 
 // What connecting asks of a user who is signed on, or about to be.
 func TestConnectingAProviderCarefully(t *testing.T) {
+	t.Parallel()
 	h := start(t)
 	c := h.c
 	u := newUpstream(t, nil)

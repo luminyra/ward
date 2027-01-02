@@ -125,6 +125,7 @@ func createWebhook(t *testing.T, c client, appID, url, eventTypes string) string
 }
 
 func TestImportedUsersAndWebhooks(t *testing.T) {
+	t.Parallel()
 	h := start(t)
 	c := h.c
 	appID, _ := c.do("POST", "/v1/apps", admin(), `{"name":"Shop"}`).body["appId"].(string)
@@ -236,6 +237,7 @@ func TestImportedUsersAndWebhooks(t *testing.T) {
 // that is not enabled hears nothing, and one of the configuration is not
 // even checked.
 func TestWebhookSubscriptions(t *testing.T) {
+	t.Parallel()
 	auditURL, audit := receiver(t)
 	staleURL, stale := receiver(t)
 	const auditSecret = "whsec_YXVkaXRhdWRpdGF1ZGl0YXVkaXRhdWRpdGF1ZGl0"

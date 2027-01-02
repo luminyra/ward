@@ -18,6 +18,7 @@ import (
 // A service that heard of no deletion asks ward whom of its users and machines
 // it deleted: not those who are disabled, and not with another app's key.
 func TestLeavers(t *testing.T) {
+	t.Parallel()
 	dsn := casktest.URL(t, "WARD_TEST_DATABASE_URL")
 	h := startReplica(t, issuer, dsn)
 	call := func(path, body string) map[string]any {

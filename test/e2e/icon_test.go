@@ -35,6 +35,7 @@ func square(t *testing.T, w, h int, c color.Color) string {
 // An operator gives an app its icon, which anyone may then read, by the app's
 // ID, on ward's login page and from the URL that the API gives.
 func TestAppIcons(t *testing.T) {
+	t.Parallel()
 	h := start(t)
 	c := h.c
 	shop, blog := newClient(t, h, "Shop", ""), newClient(t, h, "Blog", "")

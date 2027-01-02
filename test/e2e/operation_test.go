@@ -33,6 +33,7 @@ func get(t *testing.T, url string) (int, string) {
 // The internal listener serves the probes and the metrics, and the public
 // one serves no metrics.
 func TestInternalListener(t *testing.T) {
+	t.Parallel()
 	h := start(t)
 	if r := h.c.do("POST", "/v1/apps", admin(), `{"name":"Shop"}`); r.status != http.StatusOK {
 		t.Fatalf("create an app: %d", r.status)
@@ -55,6 +56,7 @@ func TestInternalListener(t *testing.T) {
 // Without the access log, a request that ward answers, or refuses, leaves
 // no record of itself.
 func TestAccessLog(t *testing.T) {
+	t.Parallel()
 	for name, on := range map[string]bool{"on": true, "off": false} {
 		t.Run(name, func(t *testing.T) {
 			var settings []string

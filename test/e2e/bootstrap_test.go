@@ -75,6 +75,7 @@ func chooseOwn(t *testing.T, h *harness, console oidcClient, given, own string) 
 // ward bootstrap makes an empty database a ward that its administrator signs
 // in to, and lets nobody lock it.
 func TestBootstrap(t *testing.T) {
+	t.Parallel()
 	dsn := casktest.URL(t, "WARD_TEST_DATABASE_URL")
 	request := bootstrap.Request{ConsoleURL: consoleURL, Username: "root"}
 	first, err := bootstrapWard(t, dsn, request)
@@ -146,6 +147,7 @@ func TestBootstrap(t *testing.T) {
 
 // Two administrators who disable each other at once leave one of them.
 func TestAdministratorsCannotRemoveEachOther(t *testing.T) {
+	t.Parallel()
 	dsn := casktest.URL(t, "WARD_TEST_DATABASE_URL")
 	for _, name := range []string{"root", "ada"} {
 		if _, err := bootstrapWard(t, dsn, bootstrap.Request{ConsoleURL: consoleURL, Username: name}); err != nil {

@@ -51,4 +51,5 @@ export WARD_TEST_NATS_URL
 WARD_TEST_DATABASE_URL="postgres://ward:$password@$database/ward?sslmode=disable"
 export WARD_TEST_DATABASE_URL
 
-"$go_bin" test -race -count=1 -tags=integration "$@" ./...
+# Each parallel test runs a ward with connections of its own to PostgreSQL.
+"$go_bin" test -race -count=1 -parallel=4 -tags=integration "$@" ./...

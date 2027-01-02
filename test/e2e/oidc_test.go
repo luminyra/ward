@@ -186,6 +186,7 @@ func codeOf(t *testing.T, r pageResponse, a oidcClient) string {
 // An app signs its users in at ward's login page: the authorization code flow
 // with PKCE, single sign-on across the apps of a pool, and signing out.
 func TestSignInAtWard(t *testing.T) {
+	t.Parallel()
 	h := start(t)
 	c := h.c
 	shop := newClient(t, h, "Shop", "")
@@ -461,6 +462,7 @@ func TestSignInAtWard(t *testing.T) {
 
 // The login page takes codes, passkeys and second factors as the API does.
 func TestLoginPageWays(t *testing.T) {
+	t.Parallel()
 	key := make([]byte, 32)
 	_, _ = rand.Read(key)
 	h := start(t, "[factors]\nencryption_keys = \""+base64.StdEncoding.EncodeToString(key)+"\"\n")

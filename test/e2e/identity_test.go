@@ -16,6 +16,7 @@ import (
 // the other, which hears of its changes too, and an operator moves in users
 // known by phone.
 func TestAccountsByUsernameAndPhone(t *testing.T) {
+	t.Parallel()
 	h := start(t)
 	c := h.c
 	newApp := func(body string, wantClosed bool) string {

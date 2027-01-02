@@ -137,6 +137,9 @@ func startReplica(t *testing.T, issuerURL, dsn string, settings ...string) *harn
 	done := make(chan error, 1)
 	go func() { done <- svc.Run(ctx) }()
 	t.Cleanup(func() {
+		// The client may have dialed a connection that no request took. The
+		// server would wait five seconds for one before it stops.
+		http.DefaultClient.CloseIdleConnections()
 		stop()
 		if err := <-done; err != nil {
 			t.Errorf("shutdown: %v", err)

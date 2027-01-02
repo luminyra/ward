@@ -15,6 +15,7 @@ import (
 // Apps that share their users share the policy of who may join them, and one
 // that ward cannot check invitations for starts with a warning.
 func TestAppsOfAPoolShareTheirAdmission(t *testing.T) {
+	t.Parallel()
 	dsn := casktest.URL(t, "WARD_TEST_DATABASE_URL")
 	h := startReplica(t, issuer, dsn)
 	c := h.c

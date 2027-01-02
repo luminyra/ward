@@ -18,6 +18,7 @@ import (
 // settles the reports, disables who was reported for a time, and the app hears
 // of it.
 func TestReportsOfUsers(t *testing.T) {
+	t.Parallel()
 	dsn := casktest.URL(t, "WARD_TEST_DATABASE_URL")
 	h := startReplica(t, issuer, dsn)
 	c := h.c

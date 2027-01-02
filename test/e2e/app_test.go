@@ -18,6 +18,7 @@ import (
 )
 
 func TestAppSetupAndCallers(t *testing.T) {
+	t.Parallel()
 	h := start(t)
 	c := h.c
 	// The operator sets up an app.

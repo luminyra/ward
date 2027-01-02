@@ -16,6 +16,7 @@ import (
 
 // Errors and emails come in the language the request asks for.
 func TestLanguages(t *testing.T) {
+	t.Parallel()
 	h := start(t)
 	c := h.c
 	created := c.do("POST", "/v1/apps", admin(), `{"name":"Shop"}`)

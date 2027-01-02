@@ -32,6 +32,7 @@ import (
 // a key of its own and calls the app's services as itself; its owner stops
 // it, and the app hears of every change.
 func TestMachines(t *testing.T) {
+	t.Parallel()
 	var target atomic.Pointer[url.URL]
 	public := httptest.NewServer(&httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) { r.SetURL(target.Load()) }})
 	t.Cleanup(public.Close)

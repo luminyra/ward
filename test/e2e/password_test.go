@@ -16,6 +16,7 @@ import (
 
 // With a range API configured, a password that it knows is refused.
 func TestBreachedPasswords(t *testing.T) {
+	t.Parallel()
 	const exposed = "password1234567"
 	digest := fmt.Sprintf("%X", sha1.Sum([]byte(exposed))) //nolint:gosec // As above.
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

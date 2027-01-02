@@ -32,6 +32,7 @@ func claimsOf(t *testing.T, jwt string) map[string]any {
 }
 
 func TestDevicesPolicyPushAndSessionEnds(t *testing.T) {
+	t.Parallel()
 	h := start(t)
 	c := h.c
 	appID, browser := shopWithAda(t, h)

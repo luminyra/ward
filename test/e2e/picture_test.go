@@ -13,6 +13,7 @@ import (
 // A user's picture is set by themselves, a backend and the operator, told to
 // the apps as it is, and to OpenID Connect clients as a URL alone.
 func TestPictures(t *testing.T) {
+	t.Parallel()
 	h := start(t)
 	c := h.c
 	shop := newClient(t, h, "Shop", "")
@@ -124,6 +125,7 @@ func TestPictures(t *testing.T) {
 
 // A new account takes the picture its provider tells where the app says so.
 func TestPictureOfAProvider(t *testing.T) {
+	t.Parallel()
 	h, fake := startWeChat(t)
 	u := newUpstream(t, nil)
 	const photo = "https://photos.example.org/ada=s96-c"

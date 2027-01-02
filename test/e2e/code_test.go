@@ -63,6 +63,7 @@ func nextText(t *testing.T, got <-chan text) text {
 // sign-in, a number is added to one, and proving an address takes it from
 // whoever set a password on it without proving it.
 func TestSignInByCode(t *testing.T) {
+	t.Parallel()
 	key := []byte("the secret shared with the phone company")
 	url, texts := phoneCompany(t, key)
 	secret := "whsec_" + base64.StdEncoding.EncodeToString(key)
@@ -170,6 +171,7 @@ func TestSignInByCode(t *testing.T) {
 // account a way in of their own, and an app without passwords takes no
 // registration with one.
 func TestCodeSignInCannotBePreempted(t *testing.T) {
+	t.Parallel()
 	key := []byte("the secret shared with the phone company")
 	url, texts := phoneCompany(t, key)
 	h := start(t, "[sms]\nenabled = true\nurl = \""+url+"\"\nsecret = \"whsec_"+base64.StdEncoding.EncodeToString(key)+"\"\n")
