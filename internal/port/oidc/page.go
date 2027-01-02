@@ -59,6 +59,8 @@ type view struct {
 	// to choose one.
 	UserID string
 	Held   *heldIdentity
+	// Client is the registered client that a question about consent names.
+	Client *asking
 	// Token is that of an email's link.
 	Token string
 	// Message says something, and Error that something went wrong.
@@ -103,6 +105,7 @@ const (
 	stepResend  = "resend"
 	stepConfirm = "confirm_email"
 	stepConnect = "connect"
+	stepConsent = "consent"
 )
 
 // render writes a page that nothing but itself may script, style, frame or
@@ -129,6 +132,8 @@ func (p *Provider) render(w http.ResponseWriter, r *http.Request, status int, v 
 	// post.
 	header.Set("Content-Security-Policy", "default-src 'none'; img-src 'self' "+pictureOrigin+"; style-src 'nonce-"+v.Nonce+"'; script-src 'nonce-"+v.Nonce+
 		"'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'")
+	// For what reads no frame-ancestors.
+	header.Set("X-Frame-Options", "DENY")
 	// Not no-referrer, under which a browser posts with "Origin: null".
 	header.Set("Referrer-Policy", "same-origin")
 	header.Set("X-Content-Type-Options", "nosniff")

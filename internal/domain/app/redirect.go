@@ -53,15 +53,31 @@ func (a *App) Redirects() Redirects {
 // AllowsRedirect reports whether a sign-in may return to uri: one of the
 // app's redirect URIs exactly, or, for http on a loopback address, one of
 // them but for the port, which a native app picks as it starts.
-func (a *App) AllowsRedirect(uri string) bool {
-	if slices.Contains(a.redirects.URIs, uri) {
+func (a *App) AllowsRedirect(uri string) bool { return RedirectIn(a.redirects.URIs, uri) }
+
+// RedirectIn reports whether uri is one of the registered redirect URIs, as
+// AllowsRedirect says.
+func RedirectIn(registered []string, uri string) bool {
+	if slices.Contains(registered, uri) {
 		return true
 	}
 	anyPort, ok := withoutLoopbackPort(uri)
-	return ok && slices.ContainsFunc(a.redirects.URIs, func(registered string) bool {
-		other, ok := withoutLoopbackPort(registered)
+	return ok && slices.ContainsFunc(registered, func(one string) bool {
+		other, ok := withoutLoopbackPort(one)
 		return ok && other == anyPort
 	})
+}
+
+// IsLoopbackRedirect reports whether uri is a redirect URI of a program on the
+// user's own computer: http on a loopback address.
+func IsLoopbackRedirect(uri string) bool {
+	_, ok := withoutLoopbackPort(uri)
+	return ok
+}
+
+// IsWebRedirect reports whether uri is a redirect URI on https.
+func IsWebRedirect(uri string) bool {
+	return strings.HasPrefix(uri, "https://") && isRedirectURI(uri)
 }
 
 // AllowsPostLogout reports whether a sign-out may return to uri.

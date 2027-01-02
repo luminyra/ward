@@ -33,6 +33,7 @@ import (
 // The paths of the provider's endpoints, below the issuer.
 const (
 	discoveryPath = "/.well-known/openid-configuration"
+	metadataPath  = "/.well-known/oauth-authorization-server"
 	jwksPath      = "/oauth2/jwks.json"
 	authorizePath = "/oauth2/authorize"
 	tokenPath     = "/oauth2/token"
@@ -48,6 +49,8 @@ const (
 	verifyPath    = "/oauth2/verify-email"
 	confirmPath   = "/oauth2/confirm-email"
 	callbackPath  = "/oauth2/callback"
+	registerPath  = "/oauth2/register"
+	consentPath   = "/oauth2/consent"
 )
 
 // maxForm bounds the body of a form post.
@@ -79,6 +82,7 @@ type SignIns interface {
 	Exchange(ctx context.Context, c sessions.CodeExchange) (sessions.Granted, error)
 	Refresh(ctx context.Context, appID uuid.UUID, refreshToken string, options ...sessions.RefreshOption) (sessions.Tokens, error)
 	Logout(ctx context.Context, appID uuid.UUID, refreshToken string) error
+	LogoutClient(ctx context.Context, clientID uuid.UUID, refreshToken string) error
 	UserOf(ctx context.Context, accessToken string, check func(uuid.UUID) error) (*user.User, uuid.UUID, error)
 	SignInWithIdentity(ctx context.Context, c sessions.IdentityCredentials) (sessions.Tokens, error)
 	SignUpWithIdentity(ctx context.Context, c sessions.IdentityCredentials) (sessions.Tokens, error)
@@ -141,8 +145,12 @@ type Config struct {
 	Services ServiceTokens
 	// Machines issues machines' tokens; nil issues none.
 	Machines MachineTokens
-	Clock    clock.Clock
-	Logger   *slog.Logger
+	// Registrations registers clients that ask for the Resources, such as MCP
+	// clients; without either, none may register or sign anyone in.
+	Registrations Registrations
+	Resources     oauth.Resources
+	Clock         clock.Clock
+	Logger        *slog.Logger
 }
 
 // Provider serves the endpoints of an OpenID Provider.
@@ -220,6 +228,13 @@ func (p *Provider) Handlers() map[string]http.Handler {
 	for _, path := range []string{tokenPath, userInfoPath, revokePath} {
 		apps["OPTIONS "+path] = p.preflight
 	}
+	if p.registers() {
+		for _, path := range p.metadataPaths() {
+			browsers["GET "+path] = p.discovery
+		}
+		browsers["POST "+registerPath] = p.register
+		browsers["POST "+consentPath] = p.consent
+	}
 	handlers := make(map[string]http.Handler, len(browsers)+len(apps))
 	for pattern, serve := range browsers {
 		handlers[pattern] = p.withClient(p.limited(serve))
@@ -260,6 +275,8 @@ func tooMany(w http.ResponseWriter) {
 	writeOAuthError(w, http.StatusTooManyRequests, "temporarily_unavailable", "Too many requests. Try again later.")
 }
 
+// discovery is the metadata of OpenID Connect Discovery and RFC 8414, the same at
+// both addresses.
 func (p *Provider) discovery(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Cache-Control", "public, max-age=300")
@@ -291,6 +308,9 @@ func (p *Provider) discovery(w http.ResponseWriter, _ *http.Request) {
 	}
 	if p.Machines != nil {
 		doc["token_endpoint_auth_signing_alg_values_supported"] = []string{"ES256", "EdDSA", "RS256"}
+	}
+	if p.registers() {
+		doc["registration_endpoint"] = p.issuer + registerPath
 	}
 	writeJSON(w, http.StatusOK, doc)
 }

@@ -76,6 +76,10 @@ type Session struct {
 	// authenticatedAt is when the user signed in, for a session started later
 	// from a sign-on, or zero.
 	authenticatedAt time.Time
+	// clientID is the registered client the session was given to, for the
+	// resource, or both zero for an app's own.
+	clientID uuid.UUID
+	resource string
 }
 
 // EndReason says why a session ended.
@@ -253,6 +257,19 @@ func (s *Session) AuthenticatedAt() time.Time {
 	}
 	return s.authenticatedAt
 }
+
+// GiveTo records that the session, new or restored, is a registered client's,
+// which alone refreshes it, for the resource.
+func (s *Session) GiveTo(clientID uuid.UUID, resource string) {
+	s.clientID, s.resource = clientID, resource
+}
+
+// ClientID is the registered client whose the session is, or zero for an app's
+// own.
+func (s *Session) ClientID() uuid.UUID { return s.clientID }
+
+// Resource is what a registered client asked the session for, or "".
+func (s *Session) Resource() string { return s.resource }
 
 // SignOnID is the sign-on the session was started from, or zero.
 func (s *Session) SignOnID() uuid.UUID { return s.signOnID }

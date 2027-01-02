@@ -7,6 +7,7 @@ import (
 
 	"github.com/luminyra/seal"
 	"github.com/luminyra/ward/internal/domain/activity"
+	"github.com/luminyra/ward/internal/domain/oauth"
 	"github.com/luminyra/ward/internal/domain/session"
 	"github.com/luminyra/ward/internal/domain/user"
 )
@@ -17,6 +18,9 @@ type RefreshOption func(*refreshing)
 type refreshing struct {
 	organization  *uuid.UUID
 	authenticated bool
+	// clientID and resource are those of a registered client.
+	clientID uuid.UUID
+	resource string
 }
 
 // Authenticated says that the app proved itself with its secret key, which a
@@ -30,6 +34,15 @@ func Authenticated() RefreshOption {
 // who is not in it, and leaves the refresh token usable.
 func InOrganization(id uuid.UUID) RefreshOption {
 	return func(r *refreshing) { r.organization = &id }
+}
+
+// ByClient says that a registered client asks rather than an app itself, for
+// the resource or, with "", without naming one. Refresh then takes the zero app
+// ID. It fails with session.ErrInvalidToken for a session that is not the
+// client's, and with oauth.ErrInvalidTarget for another resource than the
+// session's.
+func ByClient(clientID uuid.UUID, resource string) RefreshOption {
+	return func(r *refreshing) { r.clientID, r.resource = clientID, resource }
 }
 
 // Refresh exchanges an app's refresh token for new tokens. It fails with
@@ -55,6 +68,20 @@ func (s *Service) Refresh(ctx context.Context, appID uuid.UUID, refreshToken str
 	// database connection, never one while it waits for another.
 	err := s.Sessions.UpdateByToken(ctx, digest, func(ctx context.Context, found *session.Session, presented session.Presented) error {
 		current = found
+		// Before anything is made of the token, so that only its owner's reuse
+		// of it counts.
+		if found.ClientID() != changes.clientID {
+			return session.ErrInvalidToken
+		}
+		if found.ClientID() != (uuid.UUID{}) {
+			if changes.resource != "" && changes.resource != found.Resource() {
+				return oauth.ErrInvalidTarget
+			}
+			if !s.serves(found.Resource(), found.AppID()) {
+				return session.ErrInvalidToken
+			}
+			appID = found.AppID()
+		}
 		// Refused before the token is rotated, which stays good.
 		if found.AppID() == appID && found.EndedAt() == nil && found.IsConfidential() && !changes.authenticated {
 			return session.ErrClientRequired

@@ -13,6 +13,7 @@ An app builds its own screens and calls ward over gRPC or HTTP/JSON, from the br
 - **Passkeys.** Users sign in with their device's fingerprint, face or PIN, with no password to type or to steal.
 - **Single sign-on.** ward is an OpenID Provider: apps send users to its login page with the authorization code flow and PKCE, and a user signed in once is signed in to every app of the pool.
 - **Google, Apple, WeChat and others.** ward's login page also signs users in with any OpenID Provider an app names, and with WeChat: by QR code on a computer, and inside WeChat's own browser.
+- **MCP clients.** Claude Code and other clients of an MCP server register themselves, and sign a user in once the user allows it on ward's page.
 - **Organizations and roles.** Your backend says which roles a user has in an app and in organizations such as your customers, and access tokens carry them. What a role allows stays your business.
 - **Browser or backend.** A browser names its app in a header and is held to the app's allowed origins. A backend authenticates with the app's secret key.
 - **Refresh tokens that rotate.** Each refresh issues a new token. Replaying a used one ends the session, unless it was replaced within the last `tokens.refresh_reuse_grace`, 10 seconds by default, as when a response was lost or two tabs refreshed at once. Browsers keep the token in an `HttpOnly` cookie that page scripts cannot read.
@@ -497,6 +498,37 @@ curl -s "${admin[@]}" "$base/v1/apps/${app}:setIdentityProvider" -d '{
   ```
 
   Go tests use the same fake in process, from `internal/adapter/wechat/wechattest`.
+
+### MCP clients
+
+An MCP server, such as Deck's at `/mcp`, can take the access tokens of an app and name ward as its authorization server. Claude Code and other MCP clients then sign a user in with nothing set up by hand, as the [MCP authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) describes. Name the server in ward's configuration; without one, all of this is off:
+
+```toml
+[mcp]
+redirect_uris = []                     # https ones of clients on the web, each exactly
+
+[[mcp.resources]]
+url = "https://deck.example.com/mcp"   # as the server's own metadata has it
+app = ""                               # whose tokens it takes; empty is the console's app
+```
+
+The server publishes its protected resource metadata ([RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)) with `resource` as that `url` and ward's `issuer`, letter for letter, in `authorization_servers`. Clients do the rest:
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /.well-known/oauth-authorization-server` | ward's metadata ([RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)), the same as the OpenID one, with the `registration_endpoint` in both. For an issuer with a path, that path follows. |
+| `POST /oauth2/register` | Registers a client ([RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)), without a token: JSON with `redirect_uris` and optionally `client_name`. Answers 201 with a `client_id` that starts with `mcp_`, and never a secret. |
+| `GET /oauth2/authorize` | As for an app, with the registered `client_id`, and with `resource` ([RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)), one of the configured ones, or the answer is `invalid_target`. |
+| `POST /oauth2/token`, `POST /oauth2/revoke` | As for an app, with the `client_id` alone. `resource` may be left out, and otherwise must be the one granted. |
+
+- **Redirect URIs** are `http` on `localhost`, `127.0.0.1` or `[::1]`, whose port may differ from the one registered, or an entry of `mcp.redirect_uris`, exactly. ward registers those that are, and refuses with `invalid_redirect_uri` a client that has none.
+- **The user is asked every time,** signed on or not, on a page that shows the client's name, which is only what it calls itself, the host it goes back to, the app and the account. No other site can frame the page or answer for the user, and `prompt=none` gets `consent_required`.
+- **The access token** is like any other of the app: `aud` is the app ID, and the user's roles hold as everywhere, so whoever allows a client lets it do all they can do. There is no ID token.
+- **Its session** is its own. It is listed under the client's name as the device's, and its user ends it as any other; so do a password change, a disabled account, and a reused code or refresh token. Signing the browser out leaves it open. Of the app's [login policy](#devices-and-push), `max_sessions` counts these sessions apart from the app's own, so that neither signs the other out.
+- **Codes and refresh tokens** work for the client they were given to, with its resource, and for no app or other client, nor at `sessions:refresh`. Taking a resource out of the configuration stops its refresh tokens at the next start.
+- **Registrations** count against `rate_limits.client_registrations`. One that nobody allowed anything goes after a week, and the oldest of those as soon as there are more than 10,000; any other 180 days after the last time, once it has no open session. A client whose registration is gone gets `invalid_client`, and registers again.
+
+ward does not read client ID metadata documents; clients that prefer them register instead.
 
 ## Calling ward from a browser
 
@@ -1193,6 +1225,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/sessions:refresh` | Browser, backend | Exchange a refresh token for new tokens. |
 | `POST /v1/sessions:logout` | Browser, backend | End the session of a refresh token. |
 | `/.well-known/openid-configuration`, `/oauth2/*` | OpenID Connect clients and browsers | [Sign in at ward](#signing-in-at-ward). |
+| `GET /.well-known/oauth-authorization-server`, `POST /oauth2/register` | MCP clients | [Register and sign a user in](#mcp-clients). |
 | `GET /v1/me` | Signed-in user | Read their profile. |
 | `POST /v1/me:update` | Signed-in user | Change their display name and [picture](#accounts). |
 | `POST /v1/me:setUsername` | Signed-in user | Set the username they sign in with. |
@@ -1392,6 +1425,9 @@ The file may hold ward's secrets, as before, so make it readable by ward's user 
 | `rate_limits.max_keys` | `100000` | Client addresses each instance remembers. |
 | `rate_limits.machine_tokens` | `120/1h burst=30` | Token requests of one [machine](#machines), whatever key it signs with, counted once its assertion is verified; before that they count against `client_ip`. |
 | `rate_limits.service_lookups` | `1200/1m burst=200` | How often one platform service, known by its service identity (`[identity]`), may ask `/v1/authz/` about one caller. Coffer asks on every use of a credential, so these lookups have a budget of their own and spend nothing of `client_ip`. Calls to that API without a service identity count against `client_ip`. |
+| `rate_limits.client_registrations` | `30/1h burst=30` | [MCP clients](#mcp-clients) registered from one client address. |
+| `mcp.resources` | None | The MCP servers that [clients sign in to](#mcp-clients), each with `url`, https or http on a loopback address, and `app`, the ID of the app whose tokens it takes, empty for the console's. From the file or Consul alone. Without any, no client may register. |
+| `mcp.redirect_uris` | Empty | The https redirect URIs that MCP clients on the web may register, each exactly. Loopback addresses need no entry. |
 | `machines.token_ttl` | `15m` | Lifetime of a machine's access token, `1m` to `24h`. Machines get no refresh token. |
 | `machines.enrollment_ttl` | `1h` | How long a machine's enrollment code works, `1m` to `168h`. |
 | `authz.enabled` | `false` | Whether Coffer and Atoll may [look principals up](#principal-lookups-for-coffer-and-atoll) at `/v1/authz/`. Off, it answers 404 with the reason `AUTHZ_DISABLED`. |
@@ -1487,7 +1523,7 @@ sdk                        what a Go backend uses ward with, a module of its own
 cmd/ward                   the program
 cmd/wechat-fake            a fake of WeChat's sign-in, for development and tests
 internal/domain            aggregates, value objects, domain events and repository interfaces
-internal/application       use cases in apps, accounts, access, machines and sessions, declaring what they need from adapters; usecase holds what they share
+internal/application       use cases in apps, accounts, access, clients, machines and sessions, declaring what they need from adapters; usecase holds what they share
 internal/adapter           requests going out: PostgreSQL repositories and migrations, the repositories that raise domain events, Argon2id, mail staged in an outbox, webhooks and texts staged in hail's queues, access tokens, OpenID Providers and WeChat
 internal/port              requests coming in: gRPC servers, authentication, and the HTTP gateway's cross-origin policy and cookies
 internal/ward              configuration and its reloads, wiring with ioc, and the logger

@@ -49,6 +49,10 @@ type Authorization struct {
 	Challenge string
 	Nonce     string
 	Scopes    []string
+	// ClientID is the registered client that asks and Resource what for, or
+	// both zero when the app itself does.
+	ClientID uuid.UUID
+	Resource string
 }
 
 // Authorize grants the app what it asks, for the user of the sign-on, and
@@ -56,7 +60,7 @@ type Authorization struct {
 func (s *Service) Authorize(ctx context.Context, signOn *session.Session, a Authorization) (string, error) {
 	code, plain := oauth.NewCode(oauth.Grant{
 		AppID: a.AppID, UserID: signOn.UserID(), SignOnID: signOn.ID(), RedirectURI: a.RedirectURI, Challenge: a.Challenge,
-		Nonce: a.Nonce, Scopes: a.Scopes, AuthTime: signOn.CreatedAt(),
+		Nonce: a.Nonce, Scopes: a.Scopes, AuthTime: signOn.CreatedAt(), ClientID: a.ClientID, Resource: a.Resource,
 	}, s.Clock.Now())
 	if err := s.AuthCodes.Add(ctx, code); err != nil {
 		return "", err
@@ -66,6 +70,7 @@ func (s *Service) Authorize(ctx context.Context, signOn *session.Session, a Auth
 
 // CodeExchange trades an authorization code for tokens.
 type CodeExchange struct {
+	// AppID is zero for a registered client, whose code says the app.
 	AppID       uuid.UUID
 	Code        string
 	RedirectURI string
@@ -73,6 +78,10 @@ type CodeExchange struct {
 	// Authenticated says that the app gave its secret key, which refreshing
 	// the session then takes too.
 	Authenticated bool
+	// Client is the registered client that asks, or nil for an app itself.
+	// Resource is the one it names, or "" for none.
+	Client   *oauth.Client
+	Resource string
 }
 
 // Granted is a session an app got through the authorization code flow.
@@ -89,6 +98,11 @@ type Granted struct {
 // verifier that does not fit, and when the sign-on has ended or the account
 // may not be used. A code traded a second time ends the session it was first
 // traded for.
+//
+// A registered client gets a session of its own: it goes by the client's name,
+// signing the browser out leaves it open, and the login policy counts it among
+// those of registered clients alone, so that it takes the place of none of the
+// app's.
 func (s *Service) Exchange(ctx context.Context, c CodeExchange) (Granted, error) {
 	now := s.Clock.Now()
 	digest := seal.HashOpaqueToken(c.Code)
@@ -98,6 +112,9 @@ func (s *Service) Exchange(ctx context.Context, c CodeExchange) (Granted, error)
 	var code oauth.Code
 	reused := false
 	err := s.AuthCodes.Redeem(ctx, digest, func(found *oauth.Code) error {
+		if err := s.issuedTo(found, &c); err != nil {
+			return err
+		}
 		err := found.Redeem(c.AppID, c.RedirectURI, c.Verifier, now)
 		code = *found
 		switch {
@@ -123,10 +140,15 @@ func (s *Service) Exchange(ctx context.Context, c CodeExchange) (Granted, error)
 	if err != nil {
 		return Granted{}, err
 	}
-	// The browser that signed on, rather than the backend that asks.
-	ctx = activity.WithClient(ctx, signOn.Client())
+	var device session.Device
+	if c.Client != nil {
+		device.Name = c.Client.Name
+	} else {
+		// The browser that signed on, rather than the backend that asks.
+		ctx = activity.WithClient(ctx, signOn.Client())
+	}
 	var signedID string
-	tokens, err := s.open(ctx, a, sessionID, code.UserID, session.Device{}, bothFactors,
+	tokens, err := s.open(ctx, a, sessionID, code.UserID, device, bothFactors,
 		func(ctx context.Context, u *user.User) (*user.User, error) {
 			// Again, under the user's lock, under which sign-ons are ended and
 			// a second use calls the session off.
@@ -142,7 +164,11 @@ func (s *Service) Exchange(ctx context.Context, c CodeExchange) (Granted, error)
 			}
 			return u, nil
 		}, func(ctx context.Context, of *session.Session, current *user.User) error {
-			of.StartFrom(signOn.ID())
+			if c.Client != nil {
+				of.GiveTo(c.Client.ID, code.Resource)
+			} else {
+				of.StartFrom(signOn.ID())
+			}
 			of.AuthenticatedOn(code.AuthTime)
 			if c.Authenticated {
 				of.MakeConfidential()
@@ -166,6 +192,29 @@ func (s *Service) Exchange(ctx context.Context, c CodeExchange) (Granted, error)
 		return Granted{}, err
 	}
 	return Granted{Tokens: tokens, Scopes: code.Scopes, IDToken: signedID}, nil
+}
+
+// issuedTo checks that the code is the caller's, and for a registered client
+// that its resource is still one of the same app, which c then names.
+func (s *Service) issuedTo(code *oauth.Code, c *CodeExchange) error {
+	if c.Client == nil {
+		return code.IssuedTo(uuid.UUID{}, "")
+	}
+	if err := code.IssuedTo(c.Client.ID, c.Resource); err != nil {
+		return err
+	}
+	if !s.serves(code.Resource, code.AppID) {
+		return oauth.ErrInvalidGrant
+	}
+	c.AppID = code.AppID
+	return nil
+}
+
+// serves reports whether registered clients may still have the app for the
+// resource.
+func (s *Service) serves(resource string, appID uuid.UUID) bool {
+	configured, ok := s.Resources[resource]
+	return ok && configured == appID
 }
 
 // openSignOn returns the sign-on, which must still be open, or fails with

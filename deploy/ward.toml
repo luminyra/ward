@@ -188,6 +188,7 @@ retention = "2160h"  # 90 days
 [rate_limits]
 client_ip = "60/1m burst=30"  # calls per end-user address
 machine_tokens = "120/1h burst=30"  # token requests of one machine, whatever key it signs with
+client_registrations = "30/1h burst=30"  # MCP clients registered from one address
 service_lookups = "1200/1m burst=200"  # one caller, asked about by one platform service at /v1/authz/
 max_keys = 100000
 
@@ -300,6 +301,16 @@ allow_http = false
 [machines]
 token_ttl = "15m"  # lifetime of a machine's access token, 1m to 24h
 enrollment_ttl = "1h"  # how long an enrollment code works, 1m to 168h
+
+# MCP clients, such as Claude Code, which register themselves and sign a user in
+# to an MCP server with the tokens of an app (see MCP clients in the README). A
+# page asks the user every time. Without resources, none may register. Add each
+# server as a table:
+#   [[mcp.resources]]
+#   url = "https://deck.example.com/mcp"   # as the server's metadata names itself
+#   app = ""                               # whose tokens it takes; empty is the console's
+[mcp]
+redirect_uris = []  # https ones of clients on the web, each exactly; loopback ones need no entry
 
 # The services that ward issues service tokens to, by the client
 # credentials grant of /oauth2/token: client_id is the service's name, the

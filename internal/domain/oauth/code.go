@@ -64,6 +64,10 @@ type Grant struct {
 	Challenge   string
 	Nonce       string
 	Scopes      []string
+	// ClientID is the registered client that asked and Resource what it asked
+	// for, or both zero when the app itself did.
+	ClientID uuid.UUID
+	Resource string
 	// AuthTime is when the user last proved who they are.
 	AuthTime time.Time
 }
@@ -101,6 +105,19 @@ func (c *Code) Redeem(appID uuid.UUID, redirectURI, verifier string, now time.Ti
 		return ErrInvalidGrant
 	}
 	c.Used = true
+	return nil
+}
+
+// IssuedTo checks that the code was sent to the registered client, or to an app
+// itself for the zero ID, failing with ErrInvalidGrant, and that it is for the
+// resource, failing with ErrInvalidTarget, unless that is "".
+func (c *Code) IssuedTo(clientID uuid.UUID, resource string) error {
+	if c.ClientID != clientID {
+		return ErrInvalidGrant
+	}
+	if resource != "" && c.Resource != resource {
+		return ErrInvalidTarget
+	}
 	return nil
 }
 

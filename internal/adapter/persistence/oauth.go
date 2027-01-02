@@ -26,6 +26,9 @@ type authCodePO struct {
 	ExpiresAt time.Time  `db:"expires_at"`
 	Used      bool       `db:"used"`
 	SessionID *uuid.UUID `db:"session_id"`
+	// ClientID is null, and Resource empty, for an app's own.
+	ClientID *uuid.UUID `db:"client_id"`
+	Resource string     `db:"resource"`
 }
 
 func (po authCodePO) toDomain() *oauth.Code {
@@ -33,7 +36,10 @@ func (po authCodePO) toDomain() *oauth.Code {
 		Digest: [sha256.Size]byte(po.Digest),
 		AppID:  po.AppID, UserID: po.UserID, SignOnID: po.SignOnID, RedirectURI: po.RedirectURI, Challenge: po.CodeChallenge,
 		Nonce: po.Nonce, Scopes: strings.Fields(po.Scopes), AuthTime: po.AuthTime,
-		ExpiresAt: po.ExpiresAt, Used: po.Used,
+		ExpiresAt: po.ExpiresAt, Used: po.Used, Resource: po.Resource,
+	}
+	if po.ClientID != nil {
+		c.ClientID = *po.ClientID
 	}
 	if po.SessionID != nil {
 		c.SessionID = *po.SessionID
@@ -56,7 +62,7 @@ func (r *CodeRepository) Add(ctx context.Context, c *oauth.Code) error {
 	return r.codes.Insert(ctx, &authCodePO{
 		Digest: c.Digest[:], AppID: c.AppID, UserID: c.UserID, SignOnID: c.SignOnID, RedirectURI: c.RedirectURI,
 		CodeChallenge: c.Challenge, Nonce: c.Nonce, Scopes: strings.Join(c.Scopes, " "), AuthTime: c.AuthTime,
-		ExpiresAt: c.ExpiresAt, Used: c.Used,
+		ExpiresAt: c.ExpiresAt, Used: c.Used, ClientID: nullable(c.ClientID), Resource: c.Resource,
 	})
 }
 

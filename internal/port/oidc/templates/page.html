@@ -87,6 +87,9 @@
   .back { display: inline-block; margin-top: 20px; font-size: .9375rem; }
   .back + .back { margin-left: 20px; }
   nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-top: 24px; font-size: .9375rem; }
+  dl { display: grid; gap: 12px; margin: 0 0 20px; }
+  dt { font-size: .875rem; color: var(--muted); }
+  dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
   .closed { margin: 24px 0 0; font-size: .9375rem; }
   /* The language and the scheme, in the page's corner: the two buttons of a
      console's top bar. */
@@ -158,9 +161,10 @@
 {{- else if eq .Step "resend"}}{{template "resend" .}}
 {{- else if eq .Step "confirm_email"}}{{template "confirm_email" .}}
 {{- else if eq .Step "connect"}}{{template "connect" .}}
+{{- else if eq .Step "consent"}}{{template "consent" .}}
 {{- end}}
 {{- if .ContinueURL}}<a class="back" href="{{.ContinueURL}}">{{if eq .Step "connect"}}{{.L.T "page/cancel"}}{{else}}{{.L.T "page/continue"}}{{end}}</a>{{end}}
-{{- if .BackURL}}<a class="back" href="{{.BackURL}}">{{.L.T "page/to_sign_in"}}</a>{{end}}
+{{- if .BackURL}}<a class="back" href="{{.BackURL}}">{{if eq .Step "consent"}}{{.L.T "page/other_account"}}{{else}}{{.L.T "page/to_sign_in"}}{{end}}</a>{{end}}
 </main>
 <div class="wall"><img src="{{.Picture}}" alt="" width="640" height="480"></div>
 </div>

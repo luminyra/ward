@@ -211,6 +211,22 @@ func (d DeviceLoginLimit) AllowBegin(ctx context.Context) error {
 	return nil
 }
 
+// RegistrationLimit limits the clients, such as MCP clients, that one client
+// address registers.
+type RegistrationLimit struct {
+	PerAddress Counter
+}
+
+// AllowRegistration counts a registration from the client address of ctx, and
+// those without one together.
+func (l RegistrationLimit) AllowRegistration(ctx context.Context) error {
+	key := "unknown"
+	if ip := ClientIP(ctx); ip.IsValid() {
+		key = ipKey(ip)
+	}
+	return take(ctx, l.PerAddress, key, app.Rate{})
+}
+
 // MachineLimit limits the token requests of one machine, from wherever it
 // asks, once its assertion is verified.
 type MachineLimit struct {

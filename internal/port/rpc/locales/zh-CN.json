@@ -268,5 +268,17 @@
   "veto/CONSOLE_SIGN_UP": "必须为空：控制台的账号由管理员创建",
   "page/own_password": "这是别人给你的临时密码。请设置自己的密码后继续。",
   "page/own_password_set": "密码已设置，请用新密码登录。",
+  "page/consent_title": "允许这个程序代表你操作吗？",
+  "page/consent_help": "有程序请求以 {identifier} 的身份使用 {app}。允许后，你在其中能做的一切它都能做，直到你结束它的会话。",
+  "page/consent_client": "程序（名称由对方自称，未经核实）",
+  "page/consent_host": "返回到",
+  "page/consent_app": "应用",
+  "page/consent_account": "账号",
+  "page/consent_local": "这是本机地址。只有当你刚刚从这台电脑上的程序发起连接时，才允许。",
+  "page/consent_web": "只有当你刚刚从这个地址发起连接时，才允许。",
+  "page/consent_allow": "允许",
+  "page/consent_refuse": "拒绝",
+  "page/other_account": "换一个账号",
+  "page/unknown_client": "这个程序在这里的注册已失效，或请求返回一个它没有注册过的地址。请在程序里清除已保存的登录信息，然后重新连接。",
   "veto/CONSOLE_URL": "必须是控制台的 https 地址，或回环地址上的 http 地址，且不带查询参数"
 }

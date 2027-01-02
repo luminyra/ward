@@ -229,5 +229,17 @@
   "veto/CONSOLE_SIGN_UP": "must stay empty: the console's administrators create its accounts",
   "page/own_password": "This password was given to you. Choose your own to go on.",
   "page/own_password_set": "Your password is set. Sign in with it.",
+  "page/consent_title": "Let this program act for you?",
+  "page/consent_help": "A program asks to use {app} as {identifier}. It will be able to do everything you can do there, until you end its session.",
+  "page/consent_client": "Program (the name it gives itself, not verified)",
+  "page/consent_host": "Goes back to",
+  "page/consent_app": "App",
+  "page/consent_account": "Account",
+  "page/consent_local": "The address is on this computer. Allow this only if you have just connected from a program running here.",
+  "page/consent_web": "Allow this only if you have just connected from this address.",
+  "page/consent_allow": "Allow",
+  "page/consent_refuse": "Refuse",
+  "page/other_account": "Use another account",
+  "page/unknown_client": "This program is not registered here any more, or asks to go back to an address it did not register. Clear its saved sign-in and connect it again.",
   "veto/CONSOLE_URL": "must be the https URL of the console, or an http one on a loopback address, without a query"
 }

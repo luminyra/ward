@@ -32,7 +32,7 @@ func (p *Provider) loginRequest(w http.ResponseWriter, r *http.Request) *request
 	case err != nil:
 		p.failPage(w, r, err)
 	case req == nil:
-		p.errorPage(w, r, http.StatusBadRequest, "page/invalid_request")
+		p.unanswerable(w, r)
 	case refused != nil:
 		p.refuse(w, r, req, *refused)
 	default:
@@ -50,7 +50,10 @@ func (p *Provider) newView(r *http.Request, req *request) view {
 		// The browser uses passkeys only of the page's own domain.
 		Passkey: slices.Contains(req.app.PasskeyOriginsWith(p.origin), p.origin),
 	}
-	v.ReturnsTo = returnsTo(req.query.Get("redirect_uri"))
+	// A registered client's user is asked first, on a page that says it.
+	if req.client == nil {
+		v.ReturnsTo = returnsTo(req.query.Get("redirect_uri"))
+	}
 	v.InviteOnly = !req.query.Has("link") && req.app.Admission() == app.InviteOnly
 	v.Closed = !req.query.Has("link") && signUpClosed(req.app)
 	p.offer(r, req, &v)

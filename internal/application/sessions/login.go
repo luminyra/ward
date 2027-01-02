@@ -286,7 +286,7 @@ func (s *Service) admit(ctx context.Context, started *session.Session, policy se
 	if err != nil {
 		return err
 	}
-	endings, err := policy.Admit(of(started.AppID(), open), started.Device())
+	endings, err := policy.Admit(alike(started, of(started.AppID(), open)), started.Device())
 	if err != nil {
 		return err
 	}
@@ -303,6 +303,14 @@ func (s *Service) admit(ctx context.Context, started *session.Session, policy se
 // but for sign-ons. The sessions of a user run in every app of their pool.
 func of(appID uuid.UUID, sessions []*session.Session) []*session.Session {
 	return slices.DeleteFunc(sessions, func(s *session.Session) bool { return s.AppID() != appID || s.IsSignOn() })
+}
+
+// alike keeps the sessions that started may take the place of: a registered
+// client's those of registered clients, and the app's own those of its own. An
+// AI that signs in does not sign the browser out, nor the other way around.
+func alike(started *session.Session, sessions []*session.Session) []*session.Session {
+	none := uuid.UUID{}
+	return slices.DeleteFunc(sessions, func(s *session.Session) bool { return (s.ClientID() == none) != (started.ClientID() == none) })
 }
 
 func (s *Service) verifyDecoy(ctx context.Context, password string) error {

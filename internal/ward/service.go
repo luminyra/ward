@@ -46,6 +46,7 @@ import (
 	"github.com/luminyra/ward/internal/application/access"
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/application/apps"
+	"github.com/luminyra/ward/internal/application/clients"
 	"github.com/luminyra/ward/internal/application/federation"
 	"github.com/luminyra/ward/internal/application/machines"
 	"github.com/luminyra/ward/internal/application/reports"
@@ -317,14 +318,17 @@ func newProvider(c *ioc.Container, directory apps.Directory, messages *glot.Bund
 	if err != nil {
 		return nil, err
 	}
+	signIns := c.Need[*sessions.Service]()
 	provider, err := oidc.New(oidc.Config{
-		Issuer: cfg.Issuer, LookDomain: cfg.LookDomain, Apps: directory, Icons: c.Need[*appcache.Icons](), SignIns: c.Need[*sessions.Service](),
+		Issuer: cfg.Issuer, LookDomain: cfg.LookDomain, Apps: directory, Icons: c.Need[*appcache.Icons](), SignIns: signIns,
 		Accounts:   c.Need[*accounts.Service](),
 		Federation: c.Need[*federation.Service](),
 		Hints:      jwt.NewVerifier(cfg.Issuer, keys, clk), PublicKeys: published, Lifetime: cfg.Tokens.SessionTTL,
 		Messages: messages, Clients: c.Need[limits]().client, Clock: clk, Logger: c.Need[*slog.Logger](),
 		Services: services,
 		Machines: c.Need[*machines.Service](),
+		// The same that the use cases check codes and sessions by.
+		Registrations: c.Need[*clients.Service](), Resources: signIns.Resources,
 	})
 	if err != nil {
 		return nil, err
@@ -450,7 +454,7 @@ const expiredBatch = 500
 
 // newHousekeeping ends the sessions whose refresh token expired, telling
 // apps of each, and deletes expired sessions, one-time tokens and codes,
-// waiting sign-ins, those that wait for another device, passkey challenges, authorization codes, sign-ins with providers, machines' enrollment codes and used assertions, rate limit counts, usernames held long enough, settled reports and security, machine and app events past their retention, and webhooks and
+// waiting sign-ins, those that wait for another device, passkey challenges, authorization codes, registrations of clients that are not used, sign-ins with providers, machines' enrollment codes and used assertions, rate limit counts, usernames held long enough, settled reports and security, machine and app events past their retention, and webhooks and
 // text messages long past theirs, hourly. Every minute, it enables the users
 // who were disabled until then, and every ten, it gives a username to those who
 // have none in the pools that give them, such as who signed up before.
@@ -463,6 +467,7 @@ func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.S
 	pending := c.Need[*persistence.PendingRepository]()
 	passkeys := c.Need[*persistence.PasskeyChallengeRepository]()
 	codes := c.Need[*persistence.CodeRepository]()
+	registered := c.Need[*persistence.ClientRepository]()
 	flows := c.Need[*persistence.FlowRepository]()
 	deviceLogins := c.Need[*persistence.DeviceLoginRepository]()
 	machineStore := c.Need[*persistence.MachineRepository]()
@@ -485,6 +490,7 @@ func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.S
 			_, pendingErr := pending.DeleteExpired(ctx, clk.Now())
 			_, passkeyErr := passkeys.DeleteExpired(ctx, clk.Now())
 			_, grantErr := codes.DeleteExpired(ctx, clk.Now())
+			_, clientErr := registered.DeleteExpired(ctx, clk.Now())
 			_, flowErr := flows.DeleteExpired(ctx, clk.Now())
 			_, deviceErr := deviceLogins.DeleteExpired(ctx, clk.Now())
 			_, machineErr := machineStore.DeleteExpired(ctx, clk.Now())
@@ -492,7 +498,7 @@ func newHousekeeping(c *ioc.Container, webhooks, texts *hail.Dispatcher) *tick.S
 			_, appEventErr := appEvents.DeleteBefore(ctx, clk.Now().Add(-retention))
 			_, holdErr := users.DeleteExpiredHolds(ctx)
 			_, reportErr := cases.DeleteSettledBefore(ctx, clk.Now().Add(-retention))
-			return errors.Join(holdErr, reportErr, deviceErr, sessionErr, tokenErr, limitErr, eventErr, codeErr, pendingErr, passkeyErr, grantErr, flowErr,
+			return errors.Join(holdErr, reportErr, deviceErr, sessionErr, tokenErr, limitErr, eventErr, codeErr, pendingErr, passkeyErr, grantErr, clientErr, flowErr,
 				machineErr, machineEventErr, appEventErr,
 				webhooks.Sweep(ctx), texts.Sweep(ctx))
 		},

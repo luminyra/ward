@@ -36,6 +36,9 @@ type Service struct {
 	// wait in AuthCodes to be traded.
 	IDs       IDTokenIssuer
 	AuthCodes oauth.Repository
+	// Resources are those that registered clients sign in to. None of their
+	// codes and sessions work for another, and none at all without any.
+	Resources oauth.Resources
 	// Origin is ward's own, such as https://auth.example.com, where its
 	// login page uses passkeys.
 	Origin string

@@ -40,6 +40,10 @@ type sessionPO struct {
 	Confidential bool `db:"confidential"`
 	// AuthenticatedAt is null when the session's start says it.
 	AuthenticatedAt *time.Time `db:"authenticated_at"`
+	// ClientID is null, and Resource empty, for an app's own session. Neither
+	// changes after the session starts.
+	ClientID *uuid.UUID `db:"client_id"`
+	Resource string     `db:"resource"`
 }
 
 type sessionTokenPO struct {
@@ -70,8 +74,8 @@ func newSessionPO(s *session.Session) sessionPO {
 		authenticated = &at
 	}
 	return sessionPO{
-		AuthenticatedAt: authenticated,
-		SignOn:          s.IsSignOn(), Confidential: s.IsConfidential(), SignOnID: nullable(s.SignOnID()), OrgID: nullable(s.Organization()),
+		AuthenticatedAt: authenticated, ClientID: nullable(s.ClientID()), Resource: s.Resource(),
+		SignOn: s.IsSignOn(), Confidential: s.IsConfidential(), SignOnID: nullable(s.SignOnID()), OrgID: nullable(s.Organization()),
 		IP: s.Client().IP, UserAgent: s.Client().UserAgent, LastUsedAt: &used,
 		ID: s.ID(), AppID: s.AppID(), UserID: s.UserID(), TokenDigest: digest[:], TokenExpiresAt: s.TokenExpiresAt(),
 		CreatedAt: s.CreatedAt(), ExpiresAt: s.ExpiresAt(), EndedAt: s.EndedAt(), EndReason: string(s.EndReason()),
@@ -105,6 +109,9 @@ func (po sessionPO) toDomain() *session.Session {
 	}
 	if po.OrgID != nil {
 		s.SwitchOrganization(*po.OrgID)
+	}
+	if po.ClientID != nil {
+		s.GiveTo(*po.ClientID, po.Resource)
 	}
 	if po.EndedAt != nil {
 		s.End(*po.EndedAt, session.EndReason(po.EndReason))

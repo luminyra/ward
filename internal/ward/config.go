@@ -32,6 +32,7 @@ import (
 	"github.com/luminyra/ward/internal/adapter/beacon"
 	"github.com/luminyra/ward/internal/adapter/webhook"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/domain/oauth"
 )
 
 // Config is ward's configuration, secrets included. Program says where it
@@ -91,6 +92,8 @@ type Config struct {
 	Services ServicesConfig `toml:"services" env:"-" reload:"restart"`
 	// Machines sets up the tokens of apps' machines, such as AI agents.
 	Machines MachinesConfig `toml:"machines" env:"MACHINES" reload:"restart"`
+	// MCP lets MCP clients, such as Claude Code, sign users in.
+	MCP MCPConfig `toml:"mcp" env:"MCP" reload:"restart"`
 	// Webhooks are subscriptions of the operator's, on top of those the
 	// admin API gives each app. They are read only from the file or Consul,
 	// and take effect at once.
@@ -299,6 +302,81 @@ type MachinesConfig struct {
 	EnrollmentTTL time.Duration `toml:"enrollment_ttl" env:"ENROLLMENT_TTL" default:"1h" usage:"how long a machine's enrollment code works"`
 }
 
+// MCPConfig lets the clients of MCP servers register themselves and sign users
+// in to them, with the tokens of an app. Without resources, none may.
+type MCPConfig struct {
+	// RedirectURIs are the https ones that clients may ask for, each exactly,
+	// as a client on the web needs. A program on the user's own computer comes
+	// back to a loopback address, which needs no entry.
+	RedirectURIs []string            `toml:"redirect_uris" env:"REDIRECT_URIS" usage:"https redirect URIs that MCP clients on the web may register, each exactly"`
+	Resources    []MCPResourceConfig `toml:"resources" env:"-"`
+}
+
+// MCPResourceConfig is one MCP server that clients may sign in to.
+type MCPResourceConfig struct {
+	// URL is the server's, such as https://deck.example.com/mcp, as its
+	// protected resource metadata (RFC 9728) has it.
+	URL string `toml:"url" usage:"URL of the MCP server, as its metadata names it"`
+	// App is the app whose access tokens the server takes.
+	App string `toml:"app" usage:"app ID whose tokens the server takes; empty is the console's"`
+}
+
+func (c MCPConfig) check(console ConsoleConfig) error {
+	return veto.All(
+		veto.Field("mcp.redirect_uris", c.RedirectURIs, veto.Items(func(s string) error {
+			if !app.IsWebRedirect(s) {
+				return veto.Fail("INVALID_REDIRECT_URI", "must be an https URL without a fragment")
+			}
+			return nil
+		})),
+		veto.Field("mcp.resources", c.Resources, veto.Items(func(r MCPResourceConfig) error {
+			return veto.All(
+				veto.Field("url", r.URL, func(s string) error {
+					if !oauth.IsResource(s) {
+						return veto.Fail("INVALID_URL", "must be an https URL without a fragment, or an http one on a loopback address")
+					}
+					return nil
+				}),
+				veto.Field("app", r.App, func(s string) error {
+					if s == "" {
+						return nil
+					}
+					if _, err := app.ParseID(s); err != nil {
+						return veto.Fail("INVALID_APP_ID", "must be an app ID")
+					}
+					return nil
+				}),
+			)
+		}), func([]MCPResourceConfig) error {
+			// What is invalid is told above.
+			if found, err := c.resources(console); err == nil && len(found) < len(c.Resources) {
+				return veto.Fail("DUPLICATE_URL", "must each have a url of its own")
+			}
+			return nil
+		}),
+	)
+}
+
+// resources returns the app of each resource.
+func (c MCPConfig) resources(console ConsoleConfig) (oauth.Resources, error) {
+	found := make(oauth.Resources, len(c.Resources))
+	for _, r := range c.Resources {
+		canonical, ok := oauth.CanonicalResource(r.URL)
+		if !ok {
+			return nil, fmt.Errorf("mcp.resources: %q is no URL of a resource", r.URL)
+		}
+		id, err := console.appID()
+		if r.App != "" {
+			id, err = app.ParseID(r.App)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("mcp.resources: %w", err)
+		}
+		found[canonical] = id
+	}
+	return found, nil
+}
+
 // GRPCConfig sets up the gRPC listener.
 type GRPCConfig struct {
 	Addr string `toml:"addr" env:"ADDR" default:":9090" usage:"gRPC listen address"`
@@ -412,6 +490,9 @@ type RateLimitConfig struct {
 	// MachineTokens counts the token requests of one machine, whatever key
 	// or address it asks from, once its assertion is verified.
 	MachineTokens resil.LimiterConfig `toml:"machine_tokens" env:"MACHINE_TOKENS" default:"120/1h burst=30" usage:"token requests of one machine"`
+	// ClientRegistrations counts the MCP clients that one client address
+	// registers.
+	ClientRegistrations resil.LimiterConfig `toml:"client_registrations" env:"CLIENT_REGISTRATIONS" default:"30/1h burst=30" usage:"MCP clients registered from one client address"`
 	// ServiceLookups counts the callers that a platform service, one that
 	// identity knows, asks about at /v1/authz/, each on its own. Calls to
 	// that API without a service identity count against ClientIP.
@@ -569,6 +650,7 @@ func (cfg Config) Validate() error {
 		veto.Field("tokens.refresh_reuse_grace", cfg.Tokens.RefreshReuseGrace, veto.Between(0, time.Minute)),
 		veto.Field("rate_limits.max_keys", cfg.RateLimits.MaxKeys, veto.Min(1)),
 		veto.Field("events.retention", cfg.Events.Retention, positive),
+		cfg.MCP.check(cfg.Console),
 		cfg.Mail.check(),
 		cfg.SMS.check(),
 		veto.Field("factors.encryption_keys", cfg.Factors.EncryptionKeys, encryptionKeys),

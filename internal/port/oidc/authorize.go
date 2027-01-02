@@ -25,7 +25,11 @@ const maxParameter = 2048
 // request is an authorization request that may be answered at its redirect
 // URI.
 type request struct {
-	app         *app.App
+	app *app.App
+	// client is the registered client that asks for the resource of the app, or
+	// nil when the app itself does.
+	client      *oauth.Client
+	resource    string
 	query       url.Values
 	redirectURI string
 	state       string
@@ -46,25 +50,44 @@ type refusal struct{ code, description string }
 
 // parse reads an authorization request. It returns nil for one that names no
 // app with that redirect URI, which must not be sent anywhere; any other
-// fault comes as a refusal to send back to the app.
+// fault comes as a refusal to send back to the app. The app is a registered
+// client's by the resource it asks for; see parseRegistered.
 func (p *Provider) parse(ctx context.Context, q url.Values) (*request, *refusal, error) {
+	if p.isRegistered(q.Get("client_id")) {
+		return p.parseRegistered(ctx, q)
+	}
 	a, err := p.client(ctx, q.Get("client_id"))
 	if err != nil || a == nil {
 		return nil, nil, err
 	}
-	r := &request{
+	r := newRequest(a, q)
+	if !single(q) || !a.AllowsRedirect(r.redirectURI) {
+		return nil, nil, nil
+	}
+	return p.check(ctx, r)
+}
+
+// newRequest reads the parameters, which are yet to be checked.
+func newRequest(a *app.App, q url.Values) *request {
+	return &request{
 		app: a, query: q, redirectURI: q.Get("redirect_uri"), state: q.Get("state"), nonce: q.Get("nonce"),
 		challenge: q.Get("code_challenge"), scopes: oauth.ParseScopes(q.Get("scope")), prompt: strings.Fields(q.Get("prompt")),
 		maxAge: -1,
 	}
-	if !single(q) || !a.AllowsRedirect(r.redirectURI) {
-		return nil, nil, nil
-	}
+}
+
+// check reports what is wrong with a request that may be answered at its
+// redirect URI, as a refusal to send there. A registered client's has no app
+// without a resource that names one.
+func (p *Provider) check(ctx context.Context, r *request) (*request, *refusal, error) {
+	q, a := r.query, r.app
 	if !plain(r.state) || !plain(r.nonce) {
 		r.state = ""
 		return r, &refusal{"invalid_request", "state and nonce may have 2048 printable characters."}, nil
 	}
 	switch {
+	case a == nil:
+		return r, &refusal{"invalid_target", "resource must name a server that this one signs in to."}, nil
 	case q.Has("request"):
 		return r, &refusal{"request_not_supported", "Request objects are not supported."}, nil
 	case q.Has("request_uri"):
@@ -152,7 +175,7 @@ func seeOther(w http.ResponseWriter, location string) {
 }
 
 // authorize grants a signed-on browser's app a code, and sends any other
-// browser to the login page first.
+// browser to the login page first. For a registered client it asks the user.
 func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		// Another site's post carries no Lax cookie; the same request as a
@@ -170,7 +193,7 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 		p.failPage(w, r, err)
 		return
 	case req == nil:
-		p.errorPage(w, r, http.StatusBadRequest, "page/invalid_request")
+		p.unanswerable(w, r)
 		return
 	case refused != nil:
 		p.refuse(w, r, req, *refused)
@@ -183,10 +206,7 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
-	case signOn == nil || slices.Contains(req.prompt, "login") || slices.Contains(req.prompt, "select_account") ||
-		req.maxAge >= 0 && p.Clock.Now().Sub(signOn.CreatedAt()) > req.maxAge ||
-		req.subject != (uuid.UUID{}) && req.subject != signOn.UserID() ||
-		req.query.Has("link") && !p.recent(signOn):
+	case p.asksSignIn(req, signOn):
 		if slices.Contains(req.prompt, "none") {
 			p.refuse(w, r, req, refusal{"login_required", "The user is not signed in."})
 			return
@@ -200,6 +220,10 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		seeOther(w, p.issuer+loginPath+"?"+req.query.Encode())
+	case req.client != nil && slices.Contains(req.prompt, "none"):
+		p.refuse(w, r, req, refusal{"consent_required", "The user is asked every time."})
+	case req.client != nil:
+		p.askConsent(w, r, req, signOn.UserID())
 	case req.query.Has("link"):
 		p.askToConnect(w, r, req, signOn.UserID())
 	default:

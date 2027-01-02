@@ -26,6 +26,7 @@ import (
 	"github.com/luminyra/ward/internal/application/access"
 	"github.com/luminyra/ward/internal/application/accounts"
 	"github.com/luminyra/ward/internal/application/apps"
+	"github.com/luminyra/ward/internal/application/clients"
 	"github.com/luminyra/ward/internal/application/codes"
 	"github.com/luminyra/ward/internal/application/federation"
 	"github.com/luminyra/ward/internal/application/machines"
@@ -130,6 +131,10 @@ func registerUseCases(c *ioc.Container) {
 		if err != nil {
 			return nil, err
 		}
+		resources, err := cfg.MCP.resources(cfg.Console)
+		if err != nil {
+			return nil, err
+		}
 		return &sessions.Service{
 			Invitations: c.Need[*beacon.Invitations](),
 			Users:       c.Need[*changes.Users](),
@@ -141,6 +146,7 @@ func registerUseCases(c *ioc.Container) {
 			IDs:         issuer,
 			Verifier:    jwt.NewVerifier(cfg.Issuer, c.Need[jwt.Keys](), clk),
 			AuthCodes:   c.Need[*persistence.CodeRepository](),
+			Resources:   resources,
 			Origin:      origin,
 			Events:      c.Need[*persistence.EventRepository](),
 			Roles:       c.Need[*persistence.OrgRepository](),
@@ -160,6 +166,14 @@ func registerUseCases(c *ioc.Container) {
 			Tx:     c.Need[*usecase.Unit](),
 			Policy: session.Policy{Idle: cfg.Tokens.RefreshTTL, Lifetime: cfg.Tokens.SessionTTL, ReuseGrace: cfg.Tokens.RefreshReuseGrace},
 			Clock:  clk,
+		}, nil
+	})
+	c.Provide(func(c *ioc.Container) (*clients.Service, error) {
+		return &clients.Service{
+			Clients:      c.Need[*persistence.ClientRepository](),
+			Throttle:     c.Need[limits]().registrations,
+			RedirectURIs: c.Need[Config]().MCP.RedirectURIs,
+			Clock:        c.Need[clock.Clock](),
 		}, nil
 	})
 	c.Provide(func(c *ioc.Container) (*federation.Service, error) {

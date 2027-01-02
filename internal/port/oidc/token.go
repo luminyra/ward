@@ -18,7 +18,9 @@ import (
 
 // client is the app that a call to the token or revocation endpoint is of.
 type client struct {
-	app *app.App
+	// app is nil for a registered client, which is no app's.
+	app        *app.App
+	registered *oauth.Client
 	// authenticated says that the app gave a secret key of its own.
 	authenticated bool
 }
@@ -52,10 +54,13 @@ func (p *Provider) caller(w http.ResponseWriter, r *http.Request) (*http.Request
 	if secret != "" && r.Header.Get("Origin") != "" {
 		return refuse(http.StatusBadRequest, "invalid_request", "A secret key must not be used in a browser.")
 	}
+	if p.isRegistered(id) {
+		return p.registeredCaller(w, r, id, secret)
+	}
 	if secret != "" {
 		if owner, ok := p.Apps.CachedSecretKey(secret); ok {
 			if parsed, err := uuid.Parse(id); err == nil && parsed == owner.ID() {
-				return r.WithContext(activity.WithClient(r.Context(), activity.Client{})), client{owner, true}, true
+				return r.WithContext(activity.WithClient(r.Context(), activity.Client{})), client{app: owner, authenticated: true}, true
 			}
 		}
 	}
@@ -93,7 +98,7 @@ func (p *Provider) caller(w http.ResponseWriter, r *http.Request) (*http.Request
 	if authenticated {
 		r = r.WithContext(activity.WithClient(r.Context(), activity.Client{}))
 	}
-	return r, client{a, authenticated}, true
+	return r, client{app: a, authenticated: authenticated}, true
 }
 
 // token trades a code or a refresh token for tokens.
@@ -121,13 +126,18 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 		granted sessions.Granted
 		err     error
 	)
-	switch form.Get("grant_type") {
-	case "authorization_code":
+	switch grant := form.Get("grant_type"); {
+	case grant != "authorization_code" && grant != "refresh_token":
+		writeOAuthError(w, http.StatusBadRequest, "unsupported_grant_type", "grant_type must be authorization_code or refresh_token.")
+		return
+	case from.registered != nil:
+		granted, err = p.trade(r.Context(), from.registered, form) //nolint:contextcheck // caller's request derives from r's.
+	case grant == "authorization_code":
 		granted, err = p.SignIns.Exchange(r.Context(), sessions.CodeExchange{ //nolint:contextcheck // caller's request derives from r's.
 			AppID: from.app.ID(), Code: form.Get("code"), RedirectURI: form.Get("redirect_uri"), Verifier: form.Get("code_verifier"),
 			Authenticated: from.authenticated,
 		})
-	case "refresh_token":
+	default:
 		options, ok := organization(form)
 		if !ok {
 			writeOAuthError(w, http.StatusBadRequest, "invalid_request", "organization must be the ID of one, or empty.")
@@ -137,9 +147,6 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 			options = append(options, sessions.Authenticated())
 		}
 		granted.Tokens, err = p.SignIns.Refresh(r.Context(), from.app.ID(), form.Get("refresh_token"), options...) //nolint:contextcheck // caller's request derives from r's.
-	default:
-		writeOAuthError(w, http.StatusBadRequest, "unsupported_grant_type", "grant_type must be authorization_code or refresh_token.")
-		return
 	}
 	if err != nil {
 		p.tokenError(w, r, err)
@@ -181,6 +188,8 @@ func (p *Provider) tokenError(w http.ResponseWriter, r *http.Request, err error)
 	switch {
 	case errors.Is(err, oauth.ErrInvalidGrant):
 		writeOAuthError(w, http.StatusBadRequest, "invalid_grant", "The code, redirect_uri or code_verifier does not fit, or has expired.")
+	case errors.Is(err, oauth.ErrInvalidTarget):
+		writeOAuthError(w, http.StatusBadRequest, "invalid_target", "resource is not the one that was granted.")
 	case errors.Is(err, session.ErrClientRequired):
 		writeOAuthError(w, http.StatusUnauthorized, "invalid_client", "Authenticate with the secret key that the session was got with.")
 	case errors.Is(err, session.ErrInvalidToken):
@@ -195,14 +204,20 @@ func (p *Provider) tokenError(w http.ResponseWriter, r *http.Request, err error)
 	}
 }
 
-// revoke signs out the session of a refresh token of the app. Any other token
+// revoke signs out the session of a refresh token of the app or client. Any other token
 // is revoked already, as far as the app is concerned.
 func (p *Provider) revoke(w http.ResponseWriter, r *http.Request) {
 	r, from, ok := p.caller(w, r)
 	if !ok {
 		return
 	}
-	if err := p.SignIns.Logout(r.Context(), from.app.ID(), r.PostForm.Get("token")); err != nil { //nolint:contextcheck // caller's request derives from r's.
+	var err error
+	if token := r.PostForm.Get("token"); from.registered != nil {
+		err = p.SignIns.LogoutClient(r.Context(), from.registered.ID, token) //nolint:contextcheck // caller's request derives from r's.
+	} else {
+		err = p.SignIns.Logout(r.Context(), from.app.ID(), token) //nolint:contextcheck // as above
+	}
+	if err != nil {
 		p.fail(w, r, err)
 		return
 	}

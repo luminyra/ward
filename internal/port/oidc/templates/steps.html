@@ -102,6 +102,23 @@
 </form>
 {{end}}
 
+{{define "consent"}}
+{{- /* bdi keeps the name, which anyone may choose, from turning what is around it. */ -}}
+<p>{{.L.T "page/consent_help" "app" .App "identifier" .Identifier}}</p>
+<dl>
+  <div><dt>{{.L.T "page/consent_client"}}</dt><dd><bdi>{{.Client.Name}}</bdi></dd></div>
+  <div><dt>{{.L.T "page/consent_host"}}</dt><dd>{{.Client.Host}}</dd></div>
+  <div><dt>{{.L.T "page/consent_app"}}</dt><dd>{{.App}}</dd></div>
+  <div><dt>{{.L.T "page/consent_account"}}</dt><dd><bdi>{{.Identifier}}</bdi></dd></div>
+</dl>
+<p>{{if .Client.Local}}{{.L.T "page/consent_local"}}{{else}}{{.L.T "page/consent_web"}}{{end}}</p>
+<form method="post" action="{{.Action}}" id="main">
+  <input type="hidden" name="user" value="{{.UserID}}">
+  <button name="action" value="allow">{{.L.T "page/consent_allow"}}</button>
+  <button class="quiet" name="action" value="refuse">{{.L.T "page/consent_refuse"}}</button>
+</form>
+{{end}}
+
 {{define "code"}}
 <p>{{.L.T "page/code_sent" "identifier" .Identifier}}</p>
 <form method="post" action="{{.Action}}" id="main">
