@@ -52,6 +52,7 @@ import (
 	"github.com/luminyra/ward/internal/application/reports"
 	"github.com/luminyra/ward/internal/application/sessions"
 	"github.com/luminyra/ward/internal/domain/app"
+	"github.com/luminyra/ward/internal/port/console"
 	"github.com/luminyra/ward/internal/port/gateway"
 	"github.com/luminyra/ward/internal/port/oidc"
 	"github.com/luminyra/ward/internal/port/rpc"
@@ -262,13 +263,20 @@ func newServer(c *ioc.Container, lifecycle *srv.App, id *workload.Identity) (*re
 
 	auth := rpc.NewAuth(directory, users, c.Need[*access.Admins](), cfg.AdminToken)
 	middleware := rpc.Middleware(auth, c.Need[limits]().client, c.Need[limits]().waiting, logger, mw.LogConfig{Quiet: !cfg.AccessLog}, messages)
-	httpMiddleware := []func(http.Handler) http.Handler{sl.HTTPMiddleware(logger, requestLog(cfg))}
+	accessLog := sl.HTTPMiddleware(logger, requestLog(cfg))
+	httpMiddleware := []func(http.Handler) http.Handler{accessLog}
 	if id != nil {
 		// The calling service, by its certificate or service token, apart
 		// from the app or user in authorization.
 		middleware = append([]mw.Server{mw.Workload(id.Authenticate)}, middleware...)
 		httpMiddleware = append(httpMiddleware, id.HTTP)
 	}
+	// What a request passes before the gateway, from a browser and from a tool
+	// of the console's MCP endpoint alike.
+	wrap := func(h http.Handler) http.Handler { return cors(gateway.SessionCookies(gateway.UserAgent(h))) }
+	var mcp http.Handler // set below, once the gateway has its services
+	handlers[console.Path] = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { mcp.ServeHTTP(w, r) })
+
 	server := rest.NewServer(rest.ServerOptions{
 		Translator: messages,
 		GRPCAddr:   cfg.GRPC.Addr, HTTPAddr: cfg.HTTP.Addr, Logger: logger,
@@ -279,7 +287,7 @@ func newServer(c *ioc.Container, lifecycle *srv.App, id *workload.Identity) (*re
 			ForwardHeaders:   []string{rpc.InviteHeader, rpc.AppHeader, rpc.ForAppHeader, rpc.ClientIPHeader, rpc.ClientUserAgentHeader, rpc.UserAgentHeader},
 			AllowCrossOrigin: true,
 		},
-		WrapGateway:     func(h http.Handler) http.Handler { return cors(gateway.SessionCookies(gateway.UserAgent(h))) },
+		WrapGateway:     wrap,
 		Handlers:        handlers,
 		Ready:           lifecycle.ReadyHandler(),
 		HTTPMiddleware:  httpMiddleware,
@@ -288,7 +296,7 @@ func newServer(c *ioc.Container, lifecycle *srv.App, id *workload.Identity) (*re
 	})
 	account, signIns, operator := c.Need[*accounts.Service](), c.Need[*sessions.Service](), c.Need[*accounts.Operator]()
 	cases := c.Need[*reports.Service]()
-	return server, auth, rpc.RegisterServices(server.Gateway(), rpc.Servers{
+	if err := rpc.RegisterServices(server.Gateway(), rpc.Servers{
 		User:      rpc.NewUserServer(account, operator, signIns, cases),
 		Account:   rpc.NewAccountServer(account, signIns),
 		Session:   rpc.NewSessionServer(signIns),
@@ -296,7 +304,13 @@ func newServer(c *ioc.Container, lifecycle *srv.App, id *workload.Identity) (*re
 		UserAdmin: rpc.NewUserAdminServer(operator, cases),
 		Access:    rpc.NewAccessServer(c.Need[*access.Service]()),
 		Machine:   rpc.NewMachineServer(c.Need[*machines.Service]()),
-	})
+	}); err != nil {
+		return nil, nil, err
+	}
+	if mcp, err = console.New(wrap(server.Gateway()), accessLog, srv.Version()); err != nil {
+		return nil, nil, err
+	}
+	return server, auth, nil
 }
 
 // hintParameters are the OpenID parameters that name a user, which the

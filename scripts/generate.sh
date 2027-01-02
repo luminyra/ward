@@ -1,6 +1,7 @@
 #!/bin/sh
 # Generates Go, gRPC and trans bindings for every proto package under
-# api/proto/ward into api/gen/go.
+# api/proto/ward into api/gen/go, and the comments that describe the tools of
+# the console's MCP endpoint.
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -41,6 +42,8 @@ cp "$trans_dir/access.proto" "$trans_dir/binding.proto" "$stage/proto/trans/v1/"
     cd "$stage"
     "$buf_bin" lint --path proto/ward
     "$buf_bin" generate --path proto/ward
+    "$buf_bin" build --as-file-descriptor-set --exclude-imports --path proto/ward -o comments.binpb
 )
+cp "$stage/comments.binpb" internal/port/console/comments.binpb
 rm -rf api/gen/go/ward
 (cd "$stage/gen/go" && find ward -name '*.pb.go' -exec sh -c 'mkdir -p "$1/$(dirname "$2")" && cp "$2" "$1/$2"' _ "$root/api/gen/go" {} \;)

@@ -1041,6 +1041,17 @@ Then [deploy Deck](https://github.com/luminyra/deck#deploy). In Deck's image, se
 - **Acting for an app.** Roles, organizations and machines belong to an app's backend, which calls with the app's secret key. An operator, by either credential, reaches the same methods by naming the app in the `X-Ward-For-App` header, as the last command does.
 - **Keep it apart.** Whoever holds a full secret key of the console app can make operators, so issue none. One that [only reads](#calling-ward-from-a-backend) cannot, and lets bell find the operators to tell of what waits for them. Anyone in its pool can sign in to it, and is then told they have no access.
 
+### Operating ward from an AI
+
+`POST /console/mcp`, on the same listener, serves what Deck's pages of ward do as tools of the [Model Context Protocol](https://modelcontextprotocol.io), such as `list_users`, `set_sign_in` and `delete_app`. Deck's own MCP server finds it there; clients sign in to that one, by [MCP clients](#mcp-clients).
+
+- **Who may.** It takes the operator's access token of the console app, and answers 401 without one. The admin token is refused with 403, since it stands for no user. Each call goes through the same API as Deck's, so roles, validation, limits and errors are the same: whoever holds no role of `console.roles` is refused, and an operator's AI may delete whatever the operator may.
+- **Acting for an app.** The tools for roles, organizations and machines take an `appId` in place of `X-Ward-For-App`.
+- **Telling it apart.** [Security events](#signed-in-users), the events of an app and the access log name the operator, and a User-Agent of `mcp` followed by the client's.
+- **What it has not.** Uploading an app's icon, and what Deck has no page for. New secrets are in the answer of the call that made them, and never in the log.
+
+The tools are declared in `internal/port/console`. A new RPC needs a tool there, or a reason to have none, or a test fails.
+
 ## Managing users and apps
 
 The operator finds and manages any app's users:
@@ -1253,6 +1264,7 @@ The HTTP paths below map one to one onto the gRPC services in [`api/proto`](api/
 | `POST /v1/me/sessions/{session_id}:revoke`, `POST /v1/me/sessions:revokeAll` | Signed-in user | End one session, or all of them. |
 | `POST /v1/me:setPushToken` | Signed-in user | Set or clear the push token of the calling session. |
 | `GET /v1/me/events` | Signed-in user | List the account's security events. |
+| `POST /console/mcp` | Operator | The operator's calls as [tools for an AI](#operating-ward-from-an-ai). |
 | `POST /v1/apps`, `GET /v1/apps`, `GET /v1/apps/{app_id}` | Operator | Create, list and read apps. On creation, send `"closeSignUp": true` to close sign-up before the app becomes visible. Omit it for the default email sign-up. |
 | `POST /v1/apps/{app_id}:rename`, `POST /v1/apps/{app_id}:delete` | Operator | Rename an app, or delete it with everything it has. |
 | `POST /v1/apps/{app_id}:setIcon`, `POST /v1/apps/{app_id}:removeIcon` | Operator | Set or remove an app's [icon](#names-and-icons-of-apps). |
