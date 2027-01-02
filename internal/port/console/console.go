@@ -31,7 +31,7 @@ func New(gateway http.Handler, log func(http.Handler) http.Handler, version stri
 		return nil, err
 	}
 	logged := log(gateway)
-	endpoint, err := httptools.New(httptools.Config{
+	return httptools.New(httptools.Config{
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			// Asked before every call, whose record says who it was.
 			if r.Method == http.MethodGet && r.URL.Path == profile {
@@ -52,15 +52,4 @@ func New(gateway http.Handler, log func(http.Handler) http.Handler, version stri
 		},
 		Server: dock.Options{Name: "ward", Version: version, Instructions: instructions},
 	})
-	if err != nil {
-		return nil, err
-	}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// A proxy on ward's own machine may pass its name on, which dock would
-		// refuse on loopback. That guards servers without authentication
-		// against rebound names; every request here has a token.
-		r = r.WithContext(r.Context())
-		r.Host = "localhost"
-		endpoint.ServeHTTP(w, r)
-	}), nil
 }
